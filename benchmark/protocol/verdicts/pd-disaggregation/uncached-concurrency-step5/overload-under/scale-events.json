@@ -1,0 +1,62 @@
+{
+ "prefill": [
+  {
+   "t": 2846,
+   "from": 2.0,
+   "to": 3.0,
+   "ready_at": 2966,
+   "lag_s": 120
+  }
+ ],
+ "decode": [
+  {
+   "t": 1331,
+   "from": 2.0,
+   "to": 4.0,
+   "ready_at": 1571,
+   "lag_s": 240
+  },
+  {
+   "t": 1991,
+   "from": 4.0,
+   "to": 5.0,
+   "ready_at": 2111,
+   "lag_s": 120
+  },
+  {
+   "t": 2231,
+   "from": 5.0,
+   "to": 6.0,
+   "ready_at": 2426,
+   "lag_s": 195
+  },
+  {
+   "t": 3026,
+   "from": 6.0,
+   "to": 5.0,
+   "ready_at": null,
+   "lag_s": null
+  },
+  {
+   "t": 3146,
+   "from": 5.0,
+   "to": 4.0,
+   "ready_at": null,
+   "lag_s": null
+  },
+  {
+   "t": 3266,
+   "from": 4.0,
+   "to": 3.0,
+   "ready_at": null,
+   "lag_s": null
+  },
+  {
+   "t": 3386,
+   "from": 3.0,
+   "to": 2.0,
+   "ready_at": null,
+   "lag_s": null
+  }
+ ]
+}
