@@ -89,10 +89,14 @@ three phases.
   for 3 at 2,648 s, for 5 at 2,768 s and 6 at 2,948 s; the extra pods are Ready
   180 to 420 s later (3,188 and 3,248 s). The composite then reads 2.61 over
   the last 120 s (need 3) and decode sheds pods at 3,608, 3,728 and 3,848 s.
-  The offered-output term drives it: `gen / ok` reads 4,158 tokens in phase
-  3, 1.02 × the mix's 4,096, but only after the 5 m windows refill; at the
-  switch the term still used phase 2's ~2,057-token mean OSL, so it under-read
-  by half for several minutes (P8 of `gen`/`ok`, step 1).
+  The decode triggers at the switch (exported series, 15 s samples): at
+  2,528 s and 2,588 s `gen / ok` still reads 2,069 and 2,223 tokens (phase
+  2's completions fill the 5 m windows), so the offered-output term reads
+  1.46 and 1.47 against the phase's need of 3. From 2,648 s `conc` (2.54 to
+  4.92) and `itl` (1.81 to 4.84 on 3 pods) take over and ask for 5 to 6, and
+  `gen / ok` overshoots to 5,621 tokens at 2,888 s (above the 4,096 maximum),
+  since the 5 m `gen` window counts tokens of requests that `ok` has not yet
+  counted (P8, step 1).
 - **Prefill does not release (by design).** Its 3,600 s scale-down window
   holds 4 pods from 1,388 s to 4,928 s, through phases 2 and 3 where the need
   is the floor of 2: 2,520 prefill replica-seconds above the floor in phase 2
