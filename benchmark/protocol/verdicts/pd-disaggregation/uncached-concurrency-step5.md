@@ -163,7 +163,7 @@ schedules with the prefill capacities, for the prefill tables' need; `need` ther
 is `ceil(q / μ)` before the `minReplicaCount` floor of 2). Requests: stair 64,108,
 mixshift 43,725, overload-under 50,251, overload-over 85,164, bursty 229,971,
 short-spikes 201,518, scale-down 237,393; agentic 0.969 then 2.908 req/s.
-Runs 2 to 10 use a harness of 32 CPU and 128 Gi (256 Gi for run 4b, 512 Gi for
+Runs 2 to 10 use a harness of 32 CPU and 256 Gi (128 Gi for run 3; 512 Gi for
 runs 8 to 10; the knees used 8 and 32 Gi): inference-perf holds every streamed
 chunk of every request in memory, about 1.7 MB per request of the blend. Their
 profiles run 16 inference-perf workers (`num_workers: 16`; `gen_load.py` writes
@@ -179,7 +179,7 @@ profiles run 16 inference-perf workers (`num_workers: 16`; `gen_load.py` writes
 | 1d | knee decode blend | done | as expected; μ_SLO 6.632 req/s; KV binds; the `kv` guard crosses 1.1 at the knee, the drivers past it | 0.658 (whole run) | 0 | 4,800 (3,600 + 1,200) | [report](uncached-concurrency-step5/knees/decode-blend/report.md) |
 | 1e | knee prefill 8192:256 | done (second attempt) | as expected; μ_SLO 7.978 req/s (65,356 tok/s); the prefill composite reads about 2.8 at this knee | 0.385 (whole run) | 2,479 timeout | 3,600 (1,200 + 2,400) | [report](uncached-concurrency-step5/knees/prefill-8192x256/report.md) |
 | 1f | knee prefill blend | done | as expected; μ_SLO 15.205 req/s (53,202 tok/s); the prefill composite reads 2.19 at the knee (EPP tokens 1.6 × engine tokens) | 0.627 (whole run) | 82 `ClientConnectorError`, 4 HTTP 503 | 7,200 (1,200 + 6,000) | [report](uncached-concurrency-step5/knees/prefill-blend/report.md) |
-| 2 | SO-active staircase | running (third attempt) | | | | | |
+| 2 | SO-active staircase | running (fourth attempt) | | | | | |
 | 3 | mix-shift | done (second attempt) | problem shown: A 0.922 in phase 1 with prefill at its need (2:1 router split); decode one phase late on 256:4096 (A 0.501 in its first half); prefill held at 4 where 2 suffice; 361 streams cut at decode scale-downs | 0.881 | 361 `ClientPayloadError`, 66 timeout | 24,355 (12,962 + 11,393) | [report](uncached-concurrency-step5/mixshift/report.md) |
 | 4a | overload under the cap | pending | | | | | |
 | 4b | overload over the cap | pending | | | | | |
@@ -209,6 +209,7 @@ rows are on the first (TCP) plant.
 | 1e, knee prefill 8192:256 at blis's estimate, 6.095 req/s | `villardl-20261125-025851-854` | Stage 4 (7.55 req/s) A 0.992: the crossing is above the stages | estimate 10 req/s (run 1e) |
 | 2, SO-active staircase (first attempt) | `villardl-20261125-050105-679` | The router's Envoy at its 4-CPU limit from stage 3 (19.9 req/s) on: 3,546 `ClientConnectorError`, A 0.078 to 0.137 with the GPU pools at or near their need. A failed attempt, kept as the evidence for the router change ([report](uncached-concurrency-step5/discarded/stair-envoy4/report.md)) | second attempt, Envoy at 16 CPU |
 | 2, second attempt (Envoy at 16 CPU) | `villardl-20261125-071613-408` | The load generator fell behind in stage 5: 22.3 of 35.8 req/s sent, 8,712 requests after the schedule's end; not open loop (run-set.md §4). A tool limit: 4 inference-perf workers. The router held (Envoy at most 3.94 CPU, EPP 2.85) ([report](uncached-concurrency-step5/discarded/stair-genlag/report.md)) | third attempt with 16 workers and a 32-CPU harness, after run 3 |
+| 2, third attempt (16 workers) | `villardl-20261125-111753-484` | The harness was OOMKilled at its 128 Gi limit while writing its reports, 50 min after the load ended: no per-request records. A tool limit | fourth attempt, 256 Gi harness |
 | 3, mix-shift (first attempt) | `villardl-20261125-065917-331` | Stopped 11 min into phase 1 for the router change | after run 2 |
 
 ## Conclusions
@@ -325,3 +326,5 @@ Entries before 2026-11-25 02:00 UTC are about the first plant.
   attempt follows it (out of the run set's order: run 3 was already armed).
 - 2026-11-25 14:28–15:31 UTC: run 3 (second attempt) load; results at 16:10 UTC.
   Run 3's peak Ready: decode 6, prefill 4 (run 6 pins these).
+- 2026-11-25 16:18–17:13 UTC: run 2's third attempt; the harness was OOMKilled
+  at 128 Gi at 18:03 UTC. 18:12 UTC: run 2's fourth attempt armed, 256 Gi.
