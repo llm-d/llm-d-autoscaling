@@ -179,9 +179,9 @@ profiles run 16 inference-perf workers (`num_workers: 16`; `gen_load.py` writes
 | 1d | knee decode blend | done | as expected; μ_SLO 6.632 req/s; KV binds; the `kv` guard crosses 1.1 at the knee, the drivers past it | 0.658 (whole run) | 0 | 4,800 (3,600 + 1,200) | [report](uncached-concurrency-step5/knees/decode-blend/report.md) |
 | 1e | knee prefill 8192:256 | done (second attempt) | as expected; μ_SLO 7.978 req/s (65,356 tok/s); the prefill composite reads about 2.8 at this knee | 0.385 (whole run) | 2,479 timeout | 3,600 (1,200 + 2,400) | [report](uncached-concurrency-step5/knees/prefill-8192x256/report.md) |
 | 1f | knee prefill blend | done | as expected; μ_SLO 15.205 req/s (53,202 tok/s); the prefill composite reads 2.19 at the knee (EPP tokens 1.6 × engine tokens) | 0.627 (whole run) | 82 `ClientConnectorError`, 4 HTTP 503 | 7,200 (1,200 + 6,000) | [report](uncached-concurrency-step5/knees/prefill-blend/report.md) |
-| 2 | SO-active staircase | running (fourth attempt) | | | | | |
+| 2 | SO-active staircase | done (fourth attempt) | problem shown: A 0.361 in stage 3 while decode caught up (pods Ready 120 to 300 s after request); A 0.820 in stage 4, decode one pod under the need after a scale-down (PF5) that cut 299 streams (PF9); A 0.970 at 0.9 × C | 0.813 | 299 `ClientPayloadError`, 2 HTTP 503 | 19,764 (7,623 + 12,141) | [report](uncached-concurrency-step5/stair/report.md) |
 | 3 | mix-shift | done (second attempt) | problem shown: A 0.922 in phase 1 with prefill at its need (2:1 router split); decode one phase late on 256:4096 (A 0.501 in its first half); prefill held at 4 where 2 suffice; 361 streams cut at decode scale-downs | 0.881 | 361 `ClientPayloadError`, 66 timeout | 24,355 (12,962 + 11,393) | [report](uncached-concurrency-step5/mixshift/report.md) |
-| 4a | overload under the cap | pending | | | | | |
+| 4a | overload under the cap | running | | | | | |
 | 4b | overload over the cap | pending | | | | | |
 | 5 | agentic | pending | | | | | |
 | 8 | bursty | pending | | | | | |
@@ -328,3 +328,7 @@ Entries before 2026-11-25 02:00 UTC are about the first plant.
   Run 3's peak Ready: decode 6, prefill 4 (run 6 pins these).
 - 2026-11-25 16:18–17:13 UTC: run 2's third attempt; the harness was OOMKilled
   at 128 Gi at 18:03 UTC. 18:12 UTC: run 2's fourth attempt armed, 256 Gi.
+- 2026-11-25 18:12–19:16 UTC: runs 2, 4a, 4b and 5 failed to start: a 256 Gi harness
+  request above llm-d-benchmark's default `harness.resources.memoryLimit` of
+  128 Gi; no load was sent. 19:17 UTC: run 2's fourth attempt; load
+  19:18–20:14 UTC, results 21:12 UTC.
