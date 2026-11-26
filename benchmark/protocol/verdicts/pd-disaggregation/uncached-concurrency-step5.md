@@ -183,8 +183,8 @@ profiles run 16 inference-perf workers (`num_workers: 16`; `gen_load.py` writes
 | 3 | mix-shift | done (second attempt) | problem shown: A 0.922 in phase 1 with prefill at its need (2:1 router split); decode one phase late on 256:4096 (A 0.501 in its first half); prefill held at 4 where 2 suffice; 361 streams cut at decode scale-downs | 0.881 | 361 `ClientPayloadError`, 66 timeout | 24,355 (12,962 + 11,393) | [report](uncached-concurrency-step5/mixshift/report.md) |
 | 4a | overload under the cap | done; gate failed from 1,680 s (generator behind), reported, not rerun | problem shown before 1,680 s: A 0.064 at 0.8 × C with prefill held at 2 pods (need 3) by its 900 s window (PF6) and decode at 2 to 4 (need 5); rest inconclusive | 0.218 | 19,027 timeout | 12,490 (5,040 + 7,450) | [report](uncached-concurrency-step5/overload-under/report.md) |
 | 4b | overload over the cap | done; gate failed from about 1,440 s (generator behind), reported, not rerun | problem shown: prefill never scaled (900 s window, PF6); Envoy restarted at its 8 GiB memory limit and the decode trigger fell to 0 with requests outstanding; decode asked for its cap in 72 s | 0.195 | 36,579 timeout, 2,742 `ClientConnectorError` | 14,862 (5,040 + 9,822) | [report](uncached-concurrency-step5/overload-over/report.md) |
-| 5 | agentic | running | | | | | |
-| 8 | bursty | pending | | | | | |
+| 5 | agentic | done | problem shown: A 0.893 to 0.907 at the floor of 2 + 2 pods, all misses TPOT on short answers, which no trigger reads; no context overflow; `comp / done` 0.15 to 0.20 (prefix hits discounted) | 0.895 | 0 | 7,560 (2,520 + 5,040) | [report](uncached-concurrency-step5/agentic/report.md) |
+| 8 | bursty | running | | | | | |
 | 9 | short spikes | pending | | | | | |
 | 10 | scale-down | pending | | | | | |
 | 6 | static-replica baseline | pending | | | | | |
@@ -344,3 +344,4 @@ Entries before 2026-11-25 02:00 UTC are about the first plant.
   token expired at 01:45 UTC before the copy, and the evaluation's session
   stopped at about 22:50 UTC on an API error; resumed 02:32 UTC with the
   kubeconfig rebuilt from the user's `~/.kube/config`.
+- 2026-11-26 02:45–03:52 UTC: run 5. Run 8 armed at 03:52 UTC (512 Gi harness).

@@ -1,0 +1,23 @@
+LAST SEEN   TYPE     REASON                   OBJECT                                            MESSAGE
+65m         Normal   Scheduled                pod/smoketest-zd9l6bii                            Successfully assigned step5-uncached-concurrency-20261125/smoketest-zd9l6bii to pokprod-b93r44s0
+65m         Normal   Scheduled                pod/inference-perf-r02dn0zj                       Successfully assigned step5-uncached-concurrency-20261125/inference-perf-r02dn0zj to pokprod-b93r44s0
+71m         Normal   ScaledObjectPaused       scaledobject/deepseek-569eb6ed--v2-lite-prefill   ScaledObject is paused
+71m         Normal   ScaledObjectPaused       scaledobject/deepseek-569eb6ed--v2-lite-decode    ScaledObject is paused
+71m         Normal   KEDAScalersStopped       scaledobject/deepseek-569eb6ed--v2-lite-decode    Stopped scalers watch
+71m         Normal   KEDAScalersStopped       scaledobject/deepseek-569eb6ed--v2-lite-prefill   Stopped scalers watch
+66m         Normal   KEDAScalersStarted       scaledobject/deepseek-569eb6ed--v2-lite-prefill   Scaler prometheus is built
+66m         Normal   ScaledObjectUnpaused     scaledobject/deepseek-569eb6ed--v2-lite-prefill   pause annotation removed for ScaledObject
+66m         Normal   KEDAScalersStarted       scaledobject/deepseek-569eb6ed--v2-lite-prefill   Started scalers watch
+66m         Normal   KEDAScalersStarted       scaledobject/deepseek-569eb6ed--v2-lite-decode    Started scalers watch
+66m         Normal   KEDAScalersStarted       scaledobject/deepseek-569eb6ed--v2-lite-decode    Scaler prometheus is built
+66m         Normal   ScaledObjectUnpaused     scaledobject/deepseek-569eb6ed--v2-lite-decode    pause annotation removed for ScaledObject
+65m         Normal   Started                  pod/smoketest-zd9l6bii                            Started container smoketest-zd9l6bii
+65m         Normal   Created                  pod/smoketest-zd9l6bii                            Created container: smoketest-zd9l6bii
+65m         Normal   Pulled                   pod/smoketest-zd9l6bii                            Container image "quay.io/fedora/fedora:45" already present on machine
+65m         Normal   AddedInterface           pod/smoketest-zd9l6bii                            Add eth0 [10.130.3.113/23] from ovn-kubernetes
+65m         Normal   SuccessfulAttachVolume   pod/inference-perf-r02dn0zj                       AttachVolume.Attach succeeded for volume "pvc-d321d042-4af5-4c93-9daa-6eb6b3dec417"
+65m         Normal   Pulling                  pod/inference-perf-r02dn0zj                       Pulling image "ghcr.io/llm-d/llm-d-benchmark:nightly"
+65m         Normal   AddedInterface           pod/inference-perf-r02dn0zj                       Add eth0 [10.130.3.114/23] from ovn-kubernetes
+64m         Normal   Started                  pod/inference-perf-r02dn0zj                       Started container harness
+64m         Normal   Created                  pod/inference-perf-r02dn0zj                       Created container: harness
+64m         Normal   Pulled                   pod/inference-perf-r02dn0zj                       Successfully pulled image "ghcr.io/llm-d/llm-d-benchmark:nightly" in 55.75s (55.75s including waiting). Image size: 7782737539 bytes.

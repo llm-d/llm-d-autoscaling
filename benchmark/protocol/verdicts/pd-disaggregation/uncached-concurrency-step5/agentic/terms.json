@@ -1,0 +1,68 @@
+{
+ "run": "agentic",
+ "t0": 1795660917.97231,
+ "rows": [
+  {
+   "phase": 1,
+   "rate": 0.969,
+   "mix": null,
+   "window": [
+    1140.0,
+    1260.0
+   ],
+   "prefill.comp": 2887.2794674305314,
+   "prefill.composite": 0.12079376720781089,
+   "prefill.done": 14626.611532456722,
+   "prefill.offered": 22893.965,
+   "prefill.replicas-ready": 2.0,
+   "prefill.replicas-spec": 2.0,
+   "decode.composite": 0.36122155765026415,
+   "decode.conc": 2.5,
+   "decode.gen": 401.03728070175436,
+   "decode.itl": 0.009030538941256605,
+   "decode.kv": 0.009923113887554062,
+   "decode.lam": 1.185,
+   "decode.ok": 1.057456140350877,
+   "decode.pods": 2.0,
+   "decode.replicas-ready": 2.0,
+   "decode.replicas-spec": 2.0,
+   "decode.term_conc": 0.004901960784313725,
+   "decode.term_lam": 0.025082486794432042,
+   "decode.term_kv": 0.024807784718885156,
+   "decode.term_itl": 0.3612215576502642,
+   "decode.gen_over_ok": 379.2472003318125,
+   "prefill.e": null
+  },
+  {
+   "phase": 2,
+   "rate": 2.908,
+   "mix": null,
+   "window": [
+    3660.0,
+    3780.0
+   ],
+   "prefill.comp": 6098.219298245614,
+   "prefill.composite": 0.2388859290367087,
+   "prefill.done": 40763.98771929824,
+   "prefill.offered": 58503.4875,
+   "prefill.replicas-ready": 2.0,
+   "prefill.replicas-spec": 2.0,
+   "decode.composite": 0.36136912637636404,
+   "decode.conc": 6.75,
+   "decode.gen": 1067.1149122807017,
+   "decode.itl": 0.009034228159409102,
+   "decode.kv": 0.026549735703988463,
+   "decode.lam": 2.7800000000000002,
+   "decode.ok": 2.7728070175438595,
+   "decode.pods": 2.0,
+   "decode.replicas-ready": 2.0,
+   "decode.replicas-spec": 2.0,
+   "decode.term_conc": 0.013235294117647059,
+   "decode.term_lam": 0.05971262987075427,
+   "decode.term_kv": 0.06637433925997115,
+   "decode.term_itl": 0.3613691263763641,
+   "decode.gen_over_ok": 384.85004745333754,
+   "prefill.e": null
+  }
+ ]
+}

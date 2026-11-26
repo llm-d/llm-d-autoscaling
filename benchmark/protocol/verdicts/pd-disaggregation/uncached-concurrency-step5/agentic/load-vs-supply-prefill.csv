@@ -1,0 +1,1945 @@
+series,t_s,value,source
+offered_in,15.0,7903.2667,"client records, sent per 30 s"
+offered_in,45.0,12463.9333,"client records, sent per 30 s"
+offered_in,75.0,7055.2667,"client records, sent per 30 s"
+offered_in,105.0,9041.5333,"client records, sent per 30 s"
+offered_in,135.0,8988.0333,"client records, sent per 30 s"
+offered_in,165.0,10032.7,"client records, sent per 30 s"
+offered_in,195.0,6179.0,"client records, sent per 30 s"
+offered_in,225.0,17600.3,"client records, sent per 30 s"
+offered_in,255.0,14989.6667,"client records, sent per 30 s"
+offered_in,285.0,13673.6667,"client records, sent per 30 s"
+offered_in,315.0,12923.9333,"client records, sent per 30 s"
+offered_in,345.0,10321.1333,"client records, sent per 30 s"
+offered_in,375.0,14828.6,"client records, sent per 30 s"
+offered_in,405.0,12593.4667,"client records, sent per 30 s"
+offered_in,435.0,13789.0,"client records, sent per 30 s"
+offered_in,465.0,15095.8,"client records, sent per 30 s"
+offered_in,495.0,22249.3,"client records, sent per 30 s"
+offered_in,525.0,18495.7667,"client records, sent per 30 s"
+offered_in,555.0,13534.3333,"client records, sent per 30 s"
+offered_in,585.0,15572.3667,"client records, sent per 30 s"
+offered_in,615.0,14276.0333,"client records, sent per 30 s"
+offered_in,645.0,14100.0,"client records, sent per 30 s"
+offered_in,675.0,11300.7,"client records, sent per 30 s"
+offered_in,705.0,12832.2333,"client records, sent per 30 s"
+offered_in,735.0,21034.8667,"client records, sent per 30 s"
+offered_in,765.0,16924.0,"client records, sent per 30 s"
+offered_in,795.0,14064.4667,"client records, sent per 30 s"
+offered_in,825.0,17759.7,"client records, sent per 30 s"
+offered_in,855.0,15608.0,"client records, sent per 30 s"
+offered_in,885.0,10950.7333,"client records, sent per 30 s"
+offered_in,915.0,11889.2333,"client records, sent per 30 s"
+offered_in,945.0,13014.5667,"client records, sent per 30 s"
+offered_in,975.0,20829.2333,"client records, sent per 30 s"
+offered_in,1005.0,17325.1,"client records, sent per 30 s"
+offered_in,1035.0,14057.6667,"client records, sent per 30 s"
+offered_in,1065.0,11585.9333,"client records, sent per 30 s"
+offered_in,1095.0,11996.0333,"client records, sent per 30 s"
+offered_in,1125.0,16200.8333,"client records, sent per 30 s"
+offered_in,1155.0,14292.1667,"client records, sent per 30 s"
+offered_in,1185.0,13657.0,"client records, sent per 30 s"
+offered_in,1215.0,15623.2667,"client records, sent per 30 s"
+offered_out,15.0,362.8333,"client records, sent per 30 s"
+offered_out,45.0,762.9,"client records, sent per 30 s"
+offered_out,75.0,615.0,"client records, sent per 30 s"
+offered_out,105.0,349.1333,"client records, sent per 30 s"
+offered_out,135.0,618.4667,"client records, sent per 30 s"
+offered_out,165.0,367.8667,"client records, sent per 30 s"
+offered_out,195.0,260.7333,"client records, sent per 30 s"
+offered_out,225.0,578.4333,"client records, sent per 30 s"
+offered_out,255.0,360.2333,"client records, sent per 30 s"
+offered_out,285.0,365.2667,"client records, sent per 30 s"
+offered_out,315.0,325.5333,"client records, sent per 30 s"
+offered_out,345.0,333.2333,"client records, sent per 30 s"
+offered_out,375.0,956.4,"client records, sent per 30 s"
+offered_out,405.0,557.2,"client records, sent per 30 s"
+offered_out,435.0,233.5333,"client records, sent per 30 s"
+offered_out,465.0,516.0333,"client records, sent per 30 s"
+offered_out,495.0,656.7667,"client records, sent per 30 s"
+offered_out,525.0,514.2,"client records, sent per 30 s"
+offered_out,555.0,750.5333,"client records, sent per 30 s"
+offered_out,585.0,253.4667,"client records, sent per 30 s"
+offered_out,615.0,773.1333,"client records, sent per 30 s"
+offered_out,645.0,640.3333,"client records, sent per 30 s"
+offered_out,675.0,279.1,"client records, sent per 30 s"
+offered_out,705.0,301.4,"client records, sent per 30 s"
+offered_out,735.0,559.9,"client records, sent per 30 s"
+offered_out,765.0,295.5,"client records, sent per 30 s"
+offered_out,795.0,841.9333,"client records, sent per 30 s"
+offered_out,825.0,1107.4667,"client records, sent per 30 s"
+offered_out,855.0,511.7333,"client records, sent per 30 s"
+offered_out,885.0,738.2333,"client records, sent per 30 s"
+offered_out,915.0,583.5667,"client records, sent per 30 s"
+offered_out,945.0,293.7667,"client records, sent per 30 s"
+offered_out,975.0,456.5,"client records, sent per 30 s"
+offered_out,1005.0,373.7333,"client records, sent per 30 s"
+offered_out,1035.0,433.9667,"client records, sent per 30 s"
+offered_out,1065.0,587.1,"client records, sent per 30 s"
+offered_out,1095.0,307.6333,"client records, sent per 30 s"
+offered_out,1125.0,934.6667,"client records, sent per 30 s"
+offered_out,1155.0,750.0,"client records, sent per 30 s"
+offered_out,1185.0,514.2333,"client records, sent per 30 s"
+offered_out,1215.0,854.2667,"client records, sent per 30 s"
+offered_req,15.0,1.0,"client records, sent per 30 s"
+offered_req,45.0,1.5,"client records, sent per 30 s"
+offered_req,75.0,0.7667,"client records, sent per 30 s"
+offered_req,105.0,0.9333,"client records, sent per 30 s"
+offered_req,135.0,0.8667,"client records, sent per 30 s"
+offered_req,165.0,0.8667,"client records, sent per 30 s"
+offered_req,195.0,0.5333,"client records, sent per 30 s"
+offered_req,225.0,1.4,"client records, sent per 30 s"
+offered_req,255.0,1.1333,"client records, sent per 30 s"
+offered_req,285.0,1.0333,"client records, sent per 30 s"
+offered_req,315.0,0.9,"client records, sent per 30 s"
+offered_req,345.0,0.7333,"client records, sent per 30 s"
+offered_req,375.0,1.0333,"client records, sent per 30 s"
+offered_req,405.0,0.8333,"client records, sent per 30 s"
+offered_req,435.0,0.9,"client records, sent per 30 s"
+offered_req,465.0,0.9,"client records, sent per 30 s"
+offered_req,495.0,1.3667,"client records, sent per 30 s"
+offered_req,525.0,1.3,"client records, sent per 30 s"
+offered_req,555.0,0.9333,"client records, sent per 30 s"
+offered_req,585.0,1.0667,"client records, sent per 30 s"
+offered_req,615.0,0.9667,"client records, sent per 30 s"
+offered_req,645.0,0.9667,"client records, sent per 30 s"
+offered_req,675.0,0.8333,"client records, sent per 30 s"
+offered_req,705.0,0.8333,"client records, sent per 30 s"
+offered_req,735.0,1.4333,"client records, sent per 30 s"
+offered_req,765.0,1.0,"client records, sent per 30 s"
+offered_req,795.0,0.9333,"client records, sent per 30 s"
+offered_req,825.0,1.1333,"client records, sent per 30 s"
+offered_req,855.0,1.0,"client records, sent per 30 s"
+offered_req,885.0,0.7,"client records, sent per 30 s"
+offered_req,915.0,0.8333,"client records, sent per 30 s"
+offered_req,945.0,0.8667,"client records, sent per 30 s"
+offered_req,975.0,1.3667,"client records, sent per 30 s"
+offered_req,1005.0,1.1667,"client records, sent per 30 s"
+offered_req,1035.0,1.2,"client records, sent per 30 s"
+offered_req,1065.0,0.9667,"client records, sent per 30 s"
+offered_req,1095.0,0.9333,"client records, sent per 30 s"
+offered_req,1125.0,1.1667,"client records, sent per 30 s"
+offered_req,1155.0,1.0333,"client records, sent per 30 s"
+offered_req,1185.0,0.9333,"client records, sent per 30 s"
+offered_req,1215.0,1.6,"client records, sent per 30 s"
+trigger_offered,-160.97,0.0,Prometheus range query
+trigger_offered,-145.97,0.0,Prometheus range query
+trigger_offered,-130.97,0.0,Prometheus range query
+trigger_offered,-115.97,0.0,Prometheus range query
+trigger_offered,-100.97,0.0,Prometheus range query
+trigger_offered,-85.97,0.0,Prometheus range query
+trigger_offered,-70.97,0.0,Prometheus range query
+trigger_offered,-55.97,0.0,Prometheus range query
+trigger_offered,-40.97,0.0,Prometheus range query
+trigger_offered,-25.97,0.0,Prometheus range query
+trigger_offered,-10.97,0.0,Prometheus range query
+trigger_offered,4.03,484.32,Prometheus range query
+trigger_offered,19.03,5213.68,Prometheus range query
+trigger_offered,34.03,7931.02,Prometheus range query
+trigger_offered,49.03,11387.9,Prometheus range query
+trigger_offered,64.03,14963.7,Prometheus range query
+trigger_offered,79.03,16601.04,Prometheus range query
+trigger_offered,94.03,15733.72,Prometheus range query
+trigger_offered,109.03,13415.08,Prometheus range query
+trigger_offered,124.03,12709.04,Prometheus range query
+trigger_offered,139.03,13142.86,Prometheus range query
+trigger_offered,154.03,13892.38,Prometheus range query
+trigger_offered,169.03,14455.08,Prometheus range query
+trigger_offered,184.03,16458.18,Prometheus range query
+trigger_offered,199.03,15759.58,Prometheus range query
+trigger_offered,214.03,12058.14,Prometheus range query
+trigger_offered,229.03,14917.12,Prometheus range query
+trigger_offered,244.03,20456.1,Prometheus range query
+trigger_offered,259.03,23451.58,Prometheus range query
+trigger_offered,274.03,24061.6,Prometheus range query
+trigger_offered,289.03,22960.18,Prometheus range query
+trigger_offered,304.03,21251.3,Prometheus range query
+trigger_offered,319.03,22367.4,Prometheus range query
+trigger_offered,334.03,19496.0,Prometheus range query
+trigger_offered,349.03,17693.42,Prometheus range query
+trigger_offered,364.03,18526.62,Prometheus range query
+trigger_offered,379.03,20242.02,Prometheus range query
+trigger_offered,394.03,18732.32,Prometheus range query
+trigger_offered,409.03,17478.38,Prometheus range query
+trigger_offered,424.03,18211.98,Prometheus range query
+trigger_offered,439.03,20867.0,Prometheus range query
+trigger_offered,454.03,21810.86,Prometheus range query
+trigger_offered,469.03,22159.24,Prometheus range query
+trigger_offered,484.03,20461.6,Prometheus range query
+trigger_offered,499.03,22758.72,Prometheus range query
+trigger_offered,514.03,27456.8,Prometheus range query
+trigger_offered,529.03,29874.54,Prometheus range query
+trigger_offered,544.03,31302.66,Prometheus range query
+trigger_offered,559.03,28693.28,Prometheus range query
+trigger_offered,574.03,21597.9,Prometheus range query
+trigger_offered,589.03,21137.06,Prometheus range query
+trigger_offered,604.03,22500.64,Prometheus range query
+trigger_offered,619.03,23089.48,Prometheus range query
+trigger_offered,634.03,21833.62,Prometheus range query
+trigger_offered,649.03,20811.42,Prometheus range query
+trigger_offered,664.03,21058.24,Prometheus range query
+trigger_offered,679.03,23302.38,Prometheus range query
+trigger_offered,694.03,17649.24,Prometheus range query
+trigger_offered,709.03,17084.76,Prometheus range query
+trigger_offered,724.03,17693.78,Prometheus range query
+trigger_offered,739.03,21724.12,Prometheus range query
+trigger_offered,754.03,27365.8,Prometheus range query
+trigger_offered,769.03,29213.04,Prometheus range query
+trigger_offered,784.03,27336.66,Prometheus range query
+trigger_offered,799.03,27627.34,Prometheus range query
+trigger_offered,814.03,21038.4,Prometheus range query
+trigger_offered,829.03,21325.06,Prometheus range query
+trigger_offered,844.03,23499.2,Prometheus range query
+trigger_offered,859.03,27621.34,Prometheus range query
+trigger_offered,874.03,24932.48,Prometheus range query
+trigger_offered,889.03,22990.12,Prometheus range query
+trigger_offered,904.03,18346.76,Prometheus range query
+trigger_offered,919.03,17693.98,Prometheus range query
+trigger_offered,934.03,17392.02,Prometheus range query
+trigger_offered,949.03,20709.16,Prometheus range query
+trigger_offered,964.03,18975.82,Prometheus range query
+trigger_offered,979.03,19938.02,Prometheus range query
+trigger_offered,994.03,24892.5,Prometheus range query
+trigger_offered,1009.03,29209.16,Prometheus range query
+trigger_offered,1024.03,29873.96,Prometheus range query
+trigger_offered,1039.03,24474.94,Prometheus range query
+trigger_offered,1054.03,22028.94,Prometheus range query
+trigger_offered,1069.03,21891.38,Prometheus range query
+trigger_offered,1084.03,19793.7,Prometheus range query
+trigger_offered,1099.03,19361.84,Prometheus range query
+trigger_offered,1114.03,15963.16,Prometheus range query
+trigger_offered,1129.03,16711.9,Prometheus range query
+trigger_offered,1144.03,23198.1,Prometheus range query
+trigger_offered,1159.03,22863.54,Prometheus range query
+trigger_offered,1174.03,23640.3,Prometheus range query
+trigger_offered,1189.03,21225.46,Prometheus range query
+trigger_offered,1204.03,19018.24,Prometheus range query
+trigger_offered,1219.03,21605.5,Prometheus range query
+trigger_offered,1234.03,25347.0,Prometheus range query
+trigger_offered,1249.03,26253.58,Prometheus range query
+trigger_offered,1264.03,37266.56,Prometheus range query
+trigger_offered,1279.03,42357.64,Prometheus range query
+trigger_offered,1294.03,49372.56,Prometheus range query
+trigger_offered,1309.03,47070.18,Prometheus range query
+trigger_offered,1324.03,53821.0,Prometheus range query
+trigger_offered,1339.03,56227.88,Prometheus range query
+trigger_offered,1354.03,61080.32,Prometheus range query
+trigger_offered,1369.03,58955.5,Prometheus range query
+trigger_offered,1384.03,68143.7,Prometheus range query
+trigger_offered,1399.03,65748.14,Prometheus range query
+trigger_offered,1414.03,61251.26,Prometheus range query
+trigger_offered,1429.03,56357.92,Prometheus range query
+trigger_offered,1444.03,53617.94,Prometheus range query
+trigger_offered,1459.03,56674.28,Prometheus range query
+trigger_offered,1474.03,60805.72,Prometheus range query
+trigger_offered,1489.03,68868.46,Prometheus range query
+trigger_offered,1504.03,69648.8,Prometheus range query
+trigger_offered,1519.03,70424.56,Prometheus range query
+trigger_offered,1534.03,69603.52,Prometheus range query
+trigger_offered,1549.03,72380.62,Prometheus range query
+trigger_offered,1564.03,77848.04,Prometheus range query
+trigger_offered,1579.03,85380.0,Prometheus range query
+trigger_offered,1594.03,94964.6,Prometheus range query
+trigger_offered,1609.03,100087.6,Prometheus range query
+trigger_offered,1624.03,91631.12,Prometheus range query
+trigger_offered,1639.03,90665.12,Prometheus range query
+trigger_offered,1654.03,89057.54,Prometheus range query
+trigger_offered,1669.03,85998.4,Prometheus range query
+trigger_offered,1684.03,89595.16,Prometheus range query
+trigger_offered,1699.03,90679.92,Prometheus range query
+trigger_offered,1714.03,84161.6,Prometheus range query
+trigger_offered,1729.03,80711.98,Prometheus range query
+trigger_offered,1744.03,80800.8,Prometheus range query
+trigger_offered,1759.03,77111.98,Prometheus range query
+trigger_offered,1774.03,79327.52,Prometheus range query
+trigger_offered,1789.03,75273.04,Prometheus range query
+trigger_offered,1804.03,68409.92,Prometheus range query
+trigger_offered,1819.03,62809.24,Prometheus range query
+trigger_offered,1834.03,58813.02,Prometheus range query
+trigger_offered,1849.03,64548.18,Prometheus range query
+trigger_offered,1864.03,55165.72,Prometheus range query
+trigger_offered,1879.03,62034.56,Prometheus range query
+trigger_offered,1894.03,61278.36,Prometheus range query
+trigger_offered,1909.03,63334.14,Prometheus range query
+trigger_offered,1924.03,62560.22,Prometheus range query
+trigger_offered,1939.03,55917.96,Prometheus range query
+trigger_offered,1954.03,60509.22,Prometheus range query
+trigger_offered,1969.03,60698.54,Prometheus range query
+trigger_offered,1984.03,61298.78,Prometheus range query
+trigger_offered,1999.03,61435.28,Prometheus range query
+trigger_offered,2014.03,66911.34,Prometheus range query
+trigger_offered,2029.03,60776.94,Prometheus range query
+trigger_offered,2044.03,56884.92,Prometheus range query
+trigger_offered,2059.03,51733.02,Prometheus range query
+trigger_offered,2074.03,61614.78,Prometheus range query
+trigger_offered,2089.03,62948.72,Prometheus range query
+trigger_offered,2104.03,70104.18,Prometheus range query
+trigger_offered,2119.03,71851.58,Prometheus range query
+trigger_offered,2134.03,68663.12,Prometheus range query
+trigger_offered,2149.03,68524.14,Prometheus range query
+trigger_offered,2164.03,54968.44,Prometheus range query
+trigger_offered,2179.03,54561.2,Prometheus range query
+trigger_offered,2194.03,59388.84,Prometheus range query
+trigger_offered,2209.03,59736.98,Prometheus range query
+trigger_offered,2224.03,61275.2,Prometheus range query
+trigger_offered,2239.03,62540.24,Prometheus range query
+trigger_offered,2254.03,67598.0,Prometheus range query
+trigger_offered,2269.03,71450.18,Prometheus range query
+trigger_offered,2284.03,72731.62,Prometheus range query
+trigger_offered,2299.03,79759.42,Prometheus range query
+trigger_offered,2314.03,77875.8,Prometheus range query
+trigger_offered,2329.03,71446.96,Prometheus range query
+trigger_offered,2344.03,54799.7,Prometheus range query
+trigger_offered,2359.03,57495.78,Prometheus range query
+trigger_offered,2374.03,59449.34,Prometheus range query
+trigger_offered,2389.03,64983.48,Prometheus range query
+trigger_offered,2404.03,65670.36,Prometheus range query
+trigger_offered,2419.03,67744.38,Prometheus range query
+trigger_offered,2434.03,67371.16,Prometheus range query
+trigger_offered,2449.03,70391.14,Prometheus range query
+trigger_offered,2464.03,67769.92,Prometheus range query
+trigger_offered,2479.03,65769.3,Prometheus range query
+trigger_offered,2494.03,59715.98,Prometheus range query
+trigger_offered,2509.03,55297.28,Prometheus range query
+trigger_offered,2524.03,54937.08,Prometheus range query
+trigger_offered,2539.03,55233.32,Prometheus range query
+trigger_offered,2554.03,65915.84,Prometheus range query
+trigger_offered,2569.03,67169.1,Prometheus range query
+trigger_offered,2584.03,66797.84,Prometheus range query
+trigger_offered,2599.03,60525.78,Prometheus range query
+trigger_offered,2614.03,70316.74,Prometheus range query
+trigger_offered,2629.03,74495.08,Prometheus range query
+trigger_offered,2644.03,76641.06,Prometheus range query
+trigger_offered,2659.03,66368.54,Prometheus range query
+trigger_offered,2674.03,57367.36,Prometheus range query
+trigger_offered,2689.03,52524.4,Prometheus range query
+trigger_offered,2704.03,55009.44,Prometheus range query
+trigger_offered,2719.03,53436.1,Prometheus range query
+trigger_offered,2734.03,62410.42,Prometheus range query
+trigger_offered,2749.03,65711.54,Prometheus range query
+trigger_offered,2764.03,76084.98,Prometheus range query
+trigger_offered,2779.03,73931.0,Prometheus range query
+trigger_offered,2794.03,66953.22,Prometheus range query
+trigger_offered,2809.03,69829.1,Prometheus range query
+trigger_offered,2824.03,66379.56,Prometheus range query
+trigger_offered,2839.03,67729.88,Prometheus range query
+trigger_offered,2854.03,62408.68,Prometheus range query
+trigger_offered,2869.03,60569.2,Prometheus range query
+trigger_offered,2884.03,62136.62,Prometheus range query
+trigger_offered,2899.03,61044.5,Prometheus range query
+trigger_offered,2914.03,63083.76,Prometheus range query
+trigger_offered,2929.03,63807.82,Prometheus range query
+trigger_offered,2944.03,70483.2,Prometheus range query
+trigger_offered,2959.03,63116.92,Prometheus range query
+trigger_offered,2974.03,68659.04,Prometheus range query
+trigger_offered,2989.03,70048.96,Prometheus range query
+trigger_offered,3004.03,68692.24,Prometheus range query
+trigger_offered,3019.03,71489.1,Prometheus range query
+trigger_offered,3034.03,62541.26,Prometheus range query
+trigger_offered,3049.03,64924.08,Prometheus range query
+trigger_offered,3064.03,61960.7,Prometheus range query
+trigger_offered,3079.03,61492.08,Prometheus range query
+trigger_offered,3094.03,65240.16,Prometheus range query
+trigger_offered,3109.03,63621.84,Prometheus range query
+trigger_offered,3124.03,59685.62,Prometheus range query
+trigger_offered,3139.03,59494.6,Prometheus range query
+trigger_offered,3154.03,73848.42,Prometheus range query
+trigger_offered,3169.03,73530.0,Prometheus range query
+trigger_offered,3184.03,71374.38,Prometheus range query
+trigger_offered,3199.03,73648.04,Prometheus range query
+trigger_offered,3214.03,66764.44,Prometheus range query
+trigger_offered,3229.03,65639.28,Prometheus range query
+trigger_offered,3244.03,63363.1,Prometheus range query
+trigger_offered,3259.03,66140.38,Prometheus range query
+trigger_offered,3274.03,65451.3,Prometheus range query
+trigger_offered,3289.03,65613.9,Prometheus range query
+trigger_offered,3304.03,65863.12,Prometheus range query
+trigger_offered,3319.03,68705.78,Prometheus range query
+trigger_offered,3334.03,68367.46,Prometheus range query
+trigger_offered,3349.03,70264.44,Prometheus range query
+trigger_offered,3364.03,64565.3,Prometheus range query
+trigger_offered,3379.03,61376.76,Prometheus range query
+trigger_offered,3394.03,56305.32,Prometheus range query
+trigger_offered,3409.03,51326.4,Prometheus range query
+trigger_offered,3424.03,55508.8,Prometheus range query
+trigger_offered,3439.03,54614.64,Prometheus range query
+trigger_offered,3454.03,60868.36,Prometheus range query
+trigger_offered,3469.03,61829.44,Prometheus range query
+trigger_offered,3484.03,63645.12,Prometheus range query
+trigger_offered,3499.03,61849.96,Prometheus range query
+trigger_offered,3514.03,70003.52,Prometheus range query
+trigger_offered,3529.03,64511.04,Prometheus range query
+trigger_offered,3544.03,54394.56,Prometheus range query
+trigger_offered,3559.03,50695.2,Prometheus range query
+trigger_offered,3574.03,45591.54,Prometheus range query
+trigger_offered,3589.03,52650.1,Prometheus range query
+trigger_offered,3604.03,56433.6,Prometheus range query
+trigger_offered,3619.03,64149.32,Prometheus range query
+trigger_offered,3634.03,67343.64,Prometheus range query
+trigger_offered,3649.03,69800.86,Prometheus range query
+trigger_offered,3664.03,76766.92,Prometheus range query
+trigger_offered,3679.03,71574.32,Prometheus range query
+trigger_offered,3694.03,72823.3,Prometheus range query
+trigger_offered,3709.03,67343.4,Prometheus range query
+trigger_offered,3724.03,60377.84,Prometheus range query
+trigger_offered,3739.03,54544.68,Prometheus range query
+trigger_offered,3754.03,37203.44,Prometheus range query
+trigger_offered,3769.03,27394.0,Prometheus range query
+trigger_offered,3784.03,4564.48,Prometheus range query
+trigger_offered,3799.03,0.0,Prometheus range query
+trigger_offered,3814.03,0.0,Prometheus range query
+trigger_offered,3829.03,0.0,Prometheus range query
+trigger_offered,3844.03,0.0,Prometheus range query
+trigger_offered,3859.03,0.0,Prometheus range query
+trigger_offered,3874.03,0.0,Prometheus range query
+trigger_offered,3889.03,0.0,Prometheus range query
+trigger_comp,-160.97,0.0,Prometheus range query
+trigger_comp,-145.97,0.0,Prometheus range query
+trigger_comp,-130.97,0.0,Prometheus range query
+trigger_comp,-115.97,0.0,Prometheus range query
+trigger_comp,-100.97,0.0,Prometheus range query
+trigger_comp,-85.97,0.0,Prometheus range query
+trigger_comp,-70.97,0.0,Prometheus range query
+trigger_comp,-55.97,0.0,Prometheus range query
+trigger_comp,-40.97,0.0,Prometheus range query
+trigger_comp,-25.97,0.0,Prometheus range query
+trigger_comp,-10.97,0.0,Prometheus range query
+trigger_comp,4.03,24.7719,Prometheus range query
+trigger_comp,19.03,302.5895,Prometheus range query
+trigger_comp,34.03,402.1123,Prometheus range query
+trigger_comp,49.03,661.407,Prometheus range query
+trigger_comp,64.03,951.6596,Prometheus range query
+trigger_comp,79.03,1026.5579,Prometheus range query
+trigger_comp,94.03,1110.7614,Prometheus range query
+trigger_comp,109.03,1233.4667,Prometheus range query
+trigger_comp,124.03,1348.4526,Prometheus range query
+trigger_comp,139.03,1404.1544,Prometheus range query
+trigger_comp,154.03,1535.614,Prometheus range query
+trigger_comp,169.03,1661.3404,Prometheus range query
+trigger_comp,184.03,1785.393,Prometheus range query
+trigger_comp,199.03,1856.3088,Prometheus range query
+trigger_comp,214.03,1933.5298,Prometheus range query
+trigger_comp,229.03,2106.7965,Prometheus range query
+trigger_comp,244.03,2228.5579,Prometheus range query
+trigger_comp,259.03,2386.8491,Prometheus range query
+trigger_comp,274.03,2535.7789,Prometheus range query
+trigger_comp,289.03,2653.5439,Prometheus range query
+trigger_comp,304.03,2436.3754,Prometheus range query
+trigger_comp,319.03,2440.1193,Prometheus range query
+trigger_comp,334.03,2281.5544,Prometheus range query
+trigger_comp,349.03,2069.207,Prometheus range query
+trigger_comp,364.03,2044.5965,Prometheus range query
+trigger_comp,379.03,2157.6912,Prometheus range query
+trigger_comp,394.03,2135.007,Prometheus range query
+trigger_comp,409.03,2053.4526,Prometheus range query
+trigger_comp,424.03,2083.0982,Prometheus range query
+trigger_comp,439.03,2090.6947,Prometheus range query
+trigger_comp,454.03,2042.2632,Prometheus range query
+trigger_comp,469.03,2103.1333,Prometheus range query
+trigger_comp,484.03,2113.4912,Prometheus range query
+trigger_comp,499.03,2144.2632,Prometheus range query
+trigger_comp,514.03,2115.7088,Prometheus range query
+trigger_comp,529.03,2113.0351,Prometheus range query
+trigger_comp,544.03,2015.3333,Prometheus range query
+trigger_comp,559.03,1976.6526,Prometheus range query
+trigger_comp,574.03,1933.5579,Prometheus range query
+trigger_comp,589.03,1943.9193,Prometheus range query
+trigger_comp,604.03,1942.8,Prometheus range query
+trigger_comp,619.03,1923.2035,Prometheus range query
+trigger_comp,634.03,1952.1754,Prometheus range query
+trigger_comp,649.03,1960.2421,Prometheus range query
+trigger_comp,664.03,1860.1018,Prometheus range query
+trigger_comp,679.03,1878.6632,Prometheus range query
+trigger_comp,694.03,1895.1404,Prometheus range query
+trigger_comp,709.03,1887.5614,Prometheus range query
+trigger_comp,724.03,1872.6807,Prometheus range query
+trigger_comp,739.03,1938.6316,Prometheus range query
+trigger_comp,754.03,1889.4456,Prometheus range query
+trigger_comp,769.03,1938.5789,Prometheus range query
+trigger_comp,784.03,1964.9018,Prometheus range query
+trigger_comp,799.03,1919.2596,Prometheus range query
+trigger_comp,814.03,1885.6035,Prometheus range query
+trigger_comp,829.03,1976.986,Prometheus range query
+trigger_comp,844.03,1965.6456,Prometheus range query
+trigger_comp,859.03,2056.207,Prometheus range query
+trigger_comp,874.03,2247.993,Prometheus range query
+trigger_comp,889.03,2234.0526,Prometheus range query
+trigger_comp,904.03,2320.3158,Prometheus range query
+trigger_comp,919.03,2268.7368,Prometheus range query
+trigger_comp,934.03,2277.807,Prometheus range query
+trigger_comp,949.03,2302.3544,Prometheus range query
+trigger_comp,964.03,2275.6772,Prometheus range query
+trigger_comp,979.03,2477.7053,Prometheus range query
+trigger_comp,994.03,2680.4281,Prometheus range query
+trigger_comp,1009.03,2791.6456,Prometheus range query
+trigger_comp,1024.03,2760.4211,Prometheus range query
+trigger_comp,1039.03,2671.9509,Prometheus range query
+trigger_comp,1054.03,2724.2561,Prometheus range query
+trigger_comp,1069.03,2669.0211,Prometheus range query
+trigger_comp,1084.03,2710.2335,Prometheus range query
+trigger_comp,1099.03,2763.6286,Prometheus range query
+trigger_comp,1114.03,2690.9816,Prometheus range query
+trigger_comp,1129.03,2769.95,Prometheus range query
+trigger_comp,1144.03,2769.6097,Prometheus range query
+trigger_comp,1159.03,2690.7057,Prometheus range query
+trigger_comp,1174.03,2695.9979,Prometheus range query
+trigger_comp,1189.03,2715.5099,Prometheus range query
+trigger_comp,1204.03,2798.8486,Prometheus range query
+trigger_comp,1219.03,2878.2469,Prometheus range query
+trigger_comp,1234.03,3058.0851,Prometheus range query
+trigger_comp,1249.03,3491.2319,Prometheus range query
+trigger_comp,1264.03,3713.6768,Prometheus range query
+trigger_comp,1279.03,3733.1053,Prometheus range query
+trigger_comp,1294.03,3901.5518,Prometheus range query
+trigger_comp,1309.03,4045.1619,Prometheus range query
+trigger_comp,1324.03,4433.7552,Prometheus range query
+trigger_comp,1339.03,4538.7994,Prometheus range query
+trigger_comp,1354.03,4804.1794,Prometheus range query
+trigger_comp,1369.03,4761.6766,Prometheus range query
+trigger_comp,1384.03,5163.6456,Prometheus range query
+trigger_comp,1399.03,5325.1719,Prometheus range query
+trigger_comp,1414.03,5352.5158,Prometheus range query
+trigger_comp,1429.03,5359.9404,Prometheus range query
+trigger_comp,1444.03,5427.7333,Prometheus range query
+trigger_comp,1459.03,5616.814,Prometheus range query
+trigger_comp,1474.03,5831.7193,Prometheus range query
+trigger_comp,1489.03,6134.9754,Prometheus range query
+trigger_comp,1504.03,6287.3088,Prometheus range query
+trigger_comp,1519.03,6407.014,Prometheus range query
+trigger_comp,1534.03,6516.9614,Prometheus range query
+trigger_comp,1549.03,6495.9684,Prometheus range query
+trigger_comp,1564.03,6897.9404,Prometheus range query
+trigger_comp,1579.03,7637.6,Prometheus range query
+trigger_comp,1594.03,8792.2947,Prometheus range query
+trigger_comp,1609.03,9378.0456,Prometheus range query
+trigger_comp,1624.03,10057.6211,Prometheus range query
+trigger_comp,1639.03,10596.9088,Prometheus range query
+trigger_comp,1654.03,11388.7404,Prometheus range query
+trigger_comp,1669.03,11913.0912,Prometheus range query
+trigger_comp,1684.03,12492.1123,Prometheus range query
+trigger_comp,1699.03,13115.1404,Prometheus range query
+trigger_comp,1714.03,13654.6386,Prometheus range query
+trigger_comp,1729.03,14140.4912,Prometheus range query
+trigger_comp,1744.03,14817.9544,Prometheus range query
+trigger_comp,1759.03,15546.6421,Prometheus range query
+trigger_comp,1774.03,15975.6246,Prometheus range query
+trigger_comp,1789.03,16247.6561,Prometheus range query
+trigger_comp,1804.03,16455.8947,Prometheus range query
+trigger_comp,1819.03,16507.1614,Prometheus range query
+trigger_comp,1834.03,16657.214,Prometheus range query
+trigger_comp,1849.03,16905.6281,Prometheus range query
+trigger_comp,1864.03,16355.5825,Prometheus range query
+trigger_comp,1879.03,15369.6351,Prometheus range query
+trigger_comp,1894.03,15073.7018,Prometheus range query
+trigger_comp,1909.03,14563.2,Prometheus range query
+trigger_comp,1924.03,13851.3088,Prometheus range query
+trigger_comp,1939.03,13292.1158,Prometheus range query
+trigger_comp,1954.03,12629.0456,Prometheus range query
+trigger_comp,1969.03,12060.7368,Prometheus range query
+trigger_comp,1984.03,11499.6561,Prometheus range query
+trigger_comp,1999.03,11093.4807,Prometheus range query
+trigger_comp,2014.03,10725.3123,Prometheus range query
+trigger_comp,2029.03,10009.2561,Prometheus range query
+trigger_comp,2044.03,9094.4281,Prometheus range query
+trigger_comp,2059.03,8563.5228,Prometheus range query
+trigger_comp,2074.03,8368.1228,Prometheus range query
+trigger_comp,2089.03,7965.0,Prometheus range query
+trigger_comp,2104.03,7667.3123,Prometheus range query
+trigger_comp,2119.03,7406.4316,Prometheus range query
+trigger_comp,2134.03,6736.2035,Prometheus range query
+trigger_comp,2149.03,6274.3719,Prometheus range query
+trigger_comp,2164.03,6148.7123,Prometheus range query
+trigger_comp,2179.03,5716.0877,Prometheus range query
+trigger_comp,2194.03,5697.3193,Prometheus range query
+trigger_comp,2209.03,5881.0807,Prometheus range query
+trigger_comp,2224.03,5772.7509,Prometheus range query
+trigger_comp,2239.03,5914.8772,Prometheus range query
+trigger_comp,2254.03,6117.8772,Prometheus range query
+trigger_comp,2269.03,6121.386,Prometheus range query
+trigger_comp,2284.03,6251.4316,Prometheus range query
+trigger_comp,2299.03,6483.8246,Prometheus range query
+trigger_comp,2314.03,6526.1193,Prometheus range query
+trigger_comp,2329.03,6583.4246,Prometheus range query
+trigger_comp,2344.03,6474.0421,Prometheus range query
+trigger_comp,2359.03,6421.1158,Prometheus range query
+trigger_comp,2374.03,6590.7439,Prometheus range query
+trigger_comp,2389.03,6506.2982,Prometheus range query
+trigger_comp,2404.03,6512.6386,Prometheus range query
+trigger_comp,2419.03,6592.9439,Prometheus range query
+trigger_comp,2434.03,6743.3719,Prometheus range query
+trigger_comp,2449.03,6815.4912,Prometheus range query
+trigger_comp,2464.03,6946.0386,Prometheus range query
+trigger_comp,2479.03,6765.6,Prometheus range query
+trigger_comp,2494.03,6667.014,Prometheus range query
+trigger_comp,2509.03,6582.9158,Prometheus range query
+trigger_comp,2524.03,6516.4807,Prometheus range query
+trigger_comp,2539.03,6707.1404,Prometheus range query
+trigger_comp,2554.03,6938.0667,Prometheus range query
+trigger_comp,2569.03,6854.6246,Prometheus range query
+trigger_comp,2584.03,6473.4807,Prometheus range query
+trigger_comp,2599.03,6446.9088,Prometheus range query
+trigger_comp,2614.03,6553.2667,Prometheus range query
+trigger_comp,2629.03,6734.6561,Prometheus range query
+trigger_comp,2644.03,6806.9509,Prometheus range query
+trigger_comp,2659.03,6573.2772,Prometheus range query
+trigger_comp,2674.03,6515.0246,Prometheus range query
+trigger_comp,2689.03,6423.9474,Prometheus range query
+trigger_comp,2704.03,6408.5754,Prometheus range query
+trigger_comp,2719.03,6450.6175,Prometheus range query
+trigger_comp,2734.03,6376.6456,Prometheus range query
+trigger_comp,2749.03,6354.3018,Prometheus range query
+trigger_comp,2764.03,6538.5474,Prometheus range query
+trigger_comp,2779.03,6605.4386,Prometheus range query
+trigger_comp,2794.03,6525.5614,Prometheus range query
+trigger_comp,2809.03,6498.8982,Prometheus range query
+trigger_comp,2824.03,6169.8491,Prometheus range query
+trigger_comp,2839.03,5919.5333,Prometheus range query
+trigger_comp,2854.03,5858.1754,Prometheus range query
+trigger_comp,2869.03,6183.2842,Prometheus range query
+trigger_comp,2884.03,6338.1965,Prometheus range query
+trigger_comp,2899.03,6372.7579,Prometheus range query
+trigger_comp,2914.03,6357.393,Prometheus range query
+trigger_comp,2929.03,6285.2526,Prometheus range query
+trigger_comp,2944.03,6595.1789,Prometheus range query
+trigger_comp,2959.03,6596.4105,Prometheus range query
+trigger_comp,2974.03,6724.0281,Prometheus range query
+trigger_comp,2989.03,6896.8807,Prometheus range query
+trigger_comp,3004.03,6842.0491,Prometheus range query
+trigger_comp,3019.03,6802.0246,Prometheus range query
+trigger_comp,3034.03,6691.5263,Prometheus range query
+trigger_comp,3049.03,6638.5263,Prometheus range query
+trigger_comp,3064.03,6738.9474,Prometheus range query
+trigger_comp,3079.03,6859.2105,Prometheus range query
+trigger_comp,3094.03,6808.6526,Prometheus range query
+trigger_comp,3109.03,6711.1088,Prometheus range query
+trigger_comp,3124.03,6692.4877,Prometheus range query
+trigger_comp,3139.03,6853.2667,Prometheus range query
+trigger_comp,3154.03,6772.407,Prometheus range query
+trigger_comp,3169.03,6722.3544,Prometheus range query
+trigger_comp,3184.03,6732.1614,Prometheus range query
+trigger_comp,3199.03,6821.5263,Prometheus range query
+trigger_comp,3214.03,6720.7088,Prometheus range query
+trigger_comp,3229.03,6687.5158,Prometheus range query
+trigger_comp,3244.03,6688.1789,Prometheus range query
+trigger_comp,3259.03,6702.2842,Prometheus range query
+trigger_comp,3274.03,6560.1684,Prometheus range query
+trigger_comp,3289.03,6672.6667,Prometheus range query
+trigger_comp,3304.03,6802.3158,Prometheus range query
+trigger_comp,3319.03,6898.1509,Prometheus range query
+trigger_comp,3334.03,6775.3684,Prometheus range query
+trigger_comp,3349.03,6553.7158,Prometheus range query
+trigger_comp,3364.03,6527.4667,Prometheus range query
+trigger_comp,3379.03,6548.9719,Prometheus range query
+trigger_comp,3394.03,6637.7298,Prometheus range query
+trigger_comp,3409.03,6665.9053,Prometheus range query
+trigger_comp,3424.03,6488.8842,Prometheus range query
+trigger_comp,3439.03,6250.9333,Prometheus range query
+trigger_comp,3454.03,6208.0772,Prometheus range query
+trigger_comp,3469.03,6096.9368,Prometheus range query
+trigger_comp,3484.03,6081.4316,Prometheus range query
+trigger_comp,3499.03,6125.1018,Prometheus range query
+trigger_comp,3514.03,6096.4175,Prometheus range query
+trigger_comp,3529.03,6133.5158,Prometheus range query
+trigger_comp,3544.03,5842.7439,Prometheus range query
+trigger_comp,3559.03,5682.8386,Prometheus range query
+trigger_comp,3574.03,5623.1404,Prometheus range query
+trigger_comp,3589.03,5512.8035,Prometheus range query
+trigger_comp,3604.03,5382.2105,Prometheus range query
+trigger_comp,3619.03,5652.8491,Prometheus range query
+trigger_comp,3634.03,5765.9825,Prometheus range query
+trigger_comp,3649.03,5718.3228,Prometheus range query
+trigger_comp,3664.03,5878.4772,Prometheus range query
+trigger_comp,3679.03,6113.6456,Prometheus range query
+trigger_comp,3694.03,6099.7088,Prometheus range query
+trigger_comp,3709.03,6142.5614,Prometheus range query
+trigger_comp,3724.03,6355.4526,Prometheus range query
+trigger_comp,3739.03,6348.8772,Prometheus range query
+trigger_comp,3754.03,6157.8982,Prometheus range query
+trigger_comp,3769.03,5689.1333,Prometheus range query
+trigger_comp,3784.03,5424.8912,Prometheus range query
+trigger_comp,3799.03,5018.207,Prometheus range query
+trigger_comp,3814.03,4742.1088,Prometheus range query
+trigger_comp,3829.03,4637.3158,Prometheus range query
+trigger_comp,3844.03,4422.3298,Prometheus range query
+trigger_comp,3859.03,4103.6561,Prometheus range query
+trigger_comp,3874.03,3830.7228,Prometheus range query
+trigger_comp,3889.03,3591.831,Prometheus range query
+trigger_done,-160.97,0.0,Prometheus range query
+trigger_done,-145.97,0.0,Prometheus range query
+trigger_done,-130.97,0.0,Prometheus range query
+trigger_done,-115.97,0.0,Prometheus range query
+trigger_done,-100.97,0.0,Prometheus range query
+trigger_done,-85.97,0.0,Prometheus range query
+trigger_done,-70.97,0.0,Prometheus range query
+trigger_done,-55.97,0.0,Prometheus range query
+trigger_done,-40.97,0.0,Prometheus range query
+trigger_done,-25.97,0.0,Prometheus range query
+trigger_done,-10.97,0.0,Prometheus range query
+trigger_done,4.03,24.7719,Prometheus range query
+trigger_done,19.03,613.8316,Prometheus range query
+trigger_done,34.03,831.9228,Prometheus range query
+trigger_done,49.03,1417.2807,Prometheus range query
+trigger_done,64.03,2199.3228,Prometheus range query
+trigger_done,79.03,2565.7018,Prometheus range query
+trigger_done,94.03,2941.8351,Prometheus range query
+trigger_done,109.03,3386.5614,Prometheus range query
+trigger_done,124.03,3866.6842,Prometheus range query
+trigger_done,139.03,4170.7509,Prometheus range query
+trigger_done,154.03,4821.3965,Prometheus range query
+trigger_done,169.03,5270.9404,Prometheus range query
+trigger_done,184.03,5878.6982,Prometheus range query
+trigger_done,199.03,6196.1825,Prometheus range query
+trigger_done,214.03,6604.407,Prometheus range query
+trigger_done,229.03,7522.7684,Prometheus range query
+trigger_done,244.03,8375.7018,Prometheus range query
+trigger_done,259.03,9107.0737,Prometheus range query
+trigger_done,274.03,9970.1088,Prometheus range query
+trigger_done,289.03,10898.0912,Prometheus range query
+trigger_done,304.03,10746.9439,Prometheus range query
+trigger_done,319.03,11233.4947,Prometheus range query
+trigger_done,334.03,11393.3579,Prometheus range query
+trigger_done,349.03,11254.6667,Prometheus range query
+trigger_done,364.03,11296.5263,Prometheus range query
+trigger_done,379.03,11767.5719,Prometheus range query
+trigger_done,394.03,12044.9018,Prometheus range query
+trigger_done,409.03,11852.414,Prometheus range query
+trigger_done,424.03,12523.407,Prometheus range query
+trigger_done,439.03,12766.3439,Prometheus range query
+trigger_done,454.03,12910.586,Prometheus range query
+trigger_done,469.03,13386.8947,Prometheus range query
+trigger_done,484.03,13672.1158,Prometheus range query
+trigger_done,499.03,14229.2596,Prometheus range query
+trigger_done,514.03,14706.4175,Prometheus range query
+trigger_done,529.03,14991.6316,Prometheus range query
+trigger_done,544.03,14970.2807,Prometheus range query
+trigger_done,559.03,14822.014,Prometheus range query
+trigger_done,574.03,14625.3193,Prometheus range query
+trigger_done,589.03,15038.993,Prometheus range query
+trigger_done,604.03,15103.4456,Prometheus range query
+trigger_done,619.03,15069.4772,Prometheus range query
+trigger_done,634.03,15254.7439,Prometheus range query
+trigger_done,649.03,15517.9123,Prometheus range query
+trigger_done,664.03,15465.8281,Prometheus range query
+trigger_done,679.03,15500.1088,Prometheus range query
+trigger_done,694.03,15544.8807,Prometheus range query
+trigger_done,709.03,15292.0807,Prometheus range query
+trigger_done,724.03,15176.5965,Prometheus range query
+trigger_done,739.03,15503.4877,Prometheus range query
+trigger_done,754.03,15591.7333,Prometheus range query
+trigger_done,769.03,15989.386,Prometheus range query
+trigger_done,784.03,15835.1614,Prometheus range query
+trigger_done,799.03,15177.3649,Prometheus range query
+trigger_done,814.03,14761.0561,Prometheus range query
+trigger_done,829.03,14887.9193,Prometheus range query
+trigger_done,844.03,15217.9123,Prometheus range query
+trigger_done,859.03,15334.9719,Prometheus range query
+trigger_done,874.03,15336.3298,Prometheus range query
+trigger_done,889.03,14942.8807,Prometheus range query
+trigger_done,904.03,14927.193,Prometheus range query
+trigger_done,919.03,14717.0737,Prometheus range query
+trigger_done,934.03,14627.3368,Prometheus range query
+trigger_done,949.03,14720.1509,Prometheus range query
+trigger_done,964.03,14497.207,Prometheus range query
+trigger_done,979.03,15213.0316,Prometheus range query
+trigger_done,994.03,15710.8281,Prometheus range query
+trigger_done,1009.03,15905.5825,Prometheus range query
+trigger_done,1024.03,15821.8105,Prometheus range query
+trigger_done,1039.03,15190.8,Prometheus range query
+trigger_done,1054.03,15107.0211,Prometheus range query
+trigger_done,1069.03,14965.5544,Prometheus range query
+trigger_done,1084.03,15013.5037,Prometheus range query
+trigger_done,1099.03,14836.8528,Prometheus range query
+trigger_done,1114.03,14587.5536,Prometheus range query
+trigger_done,1129.03,14023.2253,Prometheus range query
+trigger_done,1144.03,14257.1863,Prometheus range query
+trigger_done,1159.03,14350.6839,Prometheus range query
+trigger_done,1174.03,14562.9602,Prometheus range query
+trigger_done,1189.03,14390.3544,Prometheus range query
+trigger_done,1204.03,14537.4267,Prometheus range query
+trigger_done,1219.03,14980.4275,Prometheus range query
+trigger_done,1234.03,14680.6589,Prometheus range query
+trigger_done,1249.03,15253.1943,Prometheus range query
+trigger_done,1264.03,15982.757,Prometheus range query
+trigger_done,1279.03,16170.4605,Prometheus range query
+trigger_done,1294.03,16845.5661,Prometheus range query
+trigger_done,1309.03,17742.3681,Prometheus range query
+trigger_done,1324.03,19595.0002,Prometheus range query
+trigger_done,1339.03,20631.3749,Prometheus range query
+trigger_done,1354.03,21938.5012,Prometheus range query
+trigger_done,1369.03,22853.1955,Prometheus range query
+trigger_done,1384.03,25505.3158,Prometheus range query
+trigger_done,1399.03,27119.7544,Prometheus range query
+trigger_done,1414.03,28504.7965,Prometheus range query
+trigger_done,1429.03,29150.4246,Prometheus range query
+trigger_done,1444.03,30083.6772,Prometheus range query
+trigger_done,1459.03,31782.7088,Prometheus range query
+trigger_done,1474.03,33697.0947,Prometheus range query
+trigger_done,1489.03,35691.2982,Prometheus range query
+trigger_done,1504.03,36782.7474,Prometheus range query
+trigger_done,1519.03,38879.4912,Prometheus range query
+trigger_done,1534.03,40276.6246,Prometheus range query
+trigger_done,1549.03,41002.5228,Prometheus range query
+trigger_done,1564.03,42140.607,Prometheus range query
+trigger_done,1579.03,44472.407,Prometheus range query
+trigger_done,1594.03,46338.5123,Prometheus range query
+trigger_done,1609.03,47243.5895,Prometheus range query
+trigger_done,1624.03,48683.0807,Prometheus range query
+trigger_done,1639.03,50259.393,Prometheus range query
+trigger_done,1654.03,50469.1614,Prometheus range query
+trigger_done,1669.03,51152.0526,Prometheus range query
+trigger_done,1684.03,52670.6386,Prometheus range query
+trigger_done,1699.03,53661.9474,Prometheus range query
+trigger_done,1714.03,54636.1965,Prometheus range query
+trigger_done,1729.03,55152.5895,Prometheus range query
+trigger_done,1744.03,56201.9263,Prometheus range query
+trigger_done,1759.03,56722.2211,Prometheus range query
+trigger_done,1774.03,56760.9158,Prometheus range query
+trigger_done,1789.03,56792.6667,Prometheus range query
+trigger_done,1804.03,56426.9263,Prometheus range query
+trigger_done,1819.03,56038.5018,Prometheus range query
+trigger_done,1834.03,55290.7579,Prometheus range query
+trigger_done,1849.03,55583.6351,Prometheus range query
+trigger_done,1864.03,53221.3789,Prometheus range query
+trigger_done,1879.03,51598.1263,Prometheus range query
+trigger_done,1894.03,51354.2912,Prometheus range query
+trigger_done,1909.03,50087.4667,Prometheus range query
+trigger_done,1924.03,47916.3754,Prometheus range query
+trigger_done,1939.03,48055.5684,Prometheus range query
+trigger_done,1954.03,46674.8,Prometheus range query
+trigger_done,1969.03,44961.6772,Prometheus range query
+trigger_done,1984.03,44167.9509,Prometheus range query
+trigger_done,1999.03,43880.3439,Prometheus range query
+trigger_done,2014.03,43747.0667,Prometheus range query
+trigger_done,2029.03,42115.2491,Prometheus range query
+trigger_done,2044.03,40825.4035,Prometheus range query
+trigger_done,2059.03,40167.8456,Prometheus range query
+trigger_done,2074.03,40681.6105,Prometheus range query
+trigger_done,2089.03,40269.9544,Prometheus range query
+trigger_done,2104.03,40535.0175,Prometheus range query
+trigger_done,2119.03,41495.7509,Prometheus range query
+trigger_done,2134.03,41374.3509,Prometheus range query
+trigger_done,2149.03,41513.8947,Prometheus range query
+trigger_done,2164.03,41329.4,Prometheus range query
+trigger_done,2179.03,40259.4702,Prometheus range query
+trigger_done,2194.03,40477.8386,Prometheus range query
+trigger_done,2209.03,41164.1684,Prometheus range query
+trigger_done,2224.03,40206.9965,Prometheus range query
+trigger_done,2239.03,40878.1895,Prometheus range query
+trigger_done,2254.03,41512.3474,Prometheus range query
+trigger_done,2269.03,41690.1158,Prometheus range query
+trigger_done,2284.03,41697.5509,Prometheus range query
+trigger_done,2299.03,42869.0596,Prometheus range query
+trigger_done,2314.03,43525.7544,Prometheus range query
+trigger_done,2329.03,43909.5719,Prometheus range query
+trigger_done,2344.03,43537.9018,Prometheus range query
+trigger_done,2359.03,42831.5018,Prometheus range query
+trigger_done,2374.03,43700.8632,Prometheus range query
+trigger_done,2389.03,43404.8807,Prometheus range query
+trigger_done,2404.03,43023.1789,Prometheus range query
+trigger_done,2419.03,42918.8947,Prometheus range query
+trigger_done,2434.03,43592.5509,Prometheus range query
+trigger_done,2449.03,44319.0421,Prometheus range query
+trigger_done,2464.03,45123.7228,Prometheus range query
+trigger_done,2479.03,44773.9649,Prometheus range query
+trigger_done,2494.03,44471.9263,Prometheus range query
+trigger_done,2509.03,44499.2105,Prometheus range query
+trigger_done,2524.03,43404.7333,Prometheus range query
+trigger_done,2539.03,43358.7053,Prometheus range query
+trigger_done,2554.03,43592.3263,Prometheus range query
+trigger_done,2569.03,43330.5825,Prometheus range query
+trigger_done,2584.03,41761.9579,Prometheus range query
+trigger_done,2599.03,41690.0246,Prometheus range query
+trigger_done,2614.03,42802.8667,Prometheus range query
+trigger_done,2629.03,43569.9123,Prometheus range query
+trigger_done,2644.03,44462.7544,Prometheus range query
+trigger_done,2659.03,43249.0947,Prometheus range query
+trigger_done,2674.03,43281.1158,Prometheus range query
+trigger_done,2689.03,42732.8316,Prometheus range query
+trigger_done,2704.03,42050.5123,Prometheus range query
+trigger_done,2719.03,41404.4982,Prometheus range query
+trigger_done,2734.03,41139.2,Prometheus range query
+trigger_done,2749.03,40935.8596,Prometheus range query
+trigger_done,2764.03,41939.7544,Prometheus range query
+trigger_done,2779.03,42662.814,Prometheus range query
+trigger_done,2794.03,42968.7333,Prometheus range query
+trigger_done,2809.03,44056.3439,Prometheus range query
+trigger_done,2824.03,43901.1053,Prometheus range query
+trigger_done,2839.03,43295.5333,Prometheus range query
+trigger_done,2854.03,42908.1123,Prometheus range query
+trigger_done,2869.03,43738.4842,Prometheus range query
+trigger_done,2884.03,43428.1053,Prometheus range query
+trigger_done,2899.03,42200.6316,Prometheus range query
+trigger_done,2914.03,42487.5263,Prometheus range query
+trigger_done,2929.03,41505.014,Prometheus range query
+trigger_done,2944.03,42782.3509,Prometheus range query
+trigger_done,2959.03,42733.7298,Prometheus range query
+trigger_done,2974.03,42874.8211,Prometheus range query
+trigger_done,2989.03,44246.3825,Prometheus range query
+trigger_done,3004.03,44450.6947,Prometheus range query
+trigger_done,3019.03,44600.6491,Prometheus range query
+trigger_done,3034.03,44438.9509,Prometheus range query
+trigger_done,3049.03,43501.1789,Prometheus range query
+trigger_done,3064.03,43192.0,Prometheus range query
+trigger_done,3079.03,43243.0982,Prometheus range query
+trigger_done,3094.03,43090.1404,Prometheus range query
+trigger_done,3109.03,42735.2491,Prometheus range query
+trigger_done,3124.03,42644.7684,Prometheus range query
+trigger_done,3139.03,43224.1298,Prometheus range query
+trigger_done,3154.03,43641.7965,Prometheus range query
+trigger_done,3169.03,44295.0702,Prometheus range query
+trigger_done,3184.03,44654.2947,Prometheus range query
+trigger_done,3199.03,44350.6772,Prometheus range query
+trigger_done,3214.03,44407.9509,Prometheus range query
+trigger_done,3229.03,44125.0456,Prometheus range query
+trigger_done,3244.03,43810.4246,Prometheus range query
+trigger_done,3259.03,44575.9123,Prometheus range query
+trigger_done,3274.03,43527.0175,Prometheus range query
+trigger_done,3289.03,43766.1684,Prometheus range query
+trigger_done,3304.03,43794.7649,Prometheus range query
+trigger_done,3319.03,43837.6035,Prometheus range query
+trigger_done,3334.03,44325.1789,Prometheus range query
+trigger_done,3349.03,44341.5614,Prometheus range query
+trigger_done,3364.03,44351.2421,Prometheus range query
+trigger_done,3379.03,44083.9614,Prometheus range query
+trigger_done,3394.03,43730.3333,Prometheus range query
+trigger_done,3409.03,43747.2807,Prometheus range query
+trigger_done,3424.03,43148.9825,Prometheus range query
+trigger_done,3439.03,42165.4877,Prometheus range query
+trigger_done,3454.03,41872.9193,Prometheus range query
+trigger_done,3469.03,41676.4456,Prometheus range query
+trigger_done,3484.03,41627.2561,Prometheus range query
+trigger_done,3499.03,41954.7719,Prometheus range query
+trigger_done,3514.03,42344.2211,Prometheus range query
+trigger_done,3529.03,42503.0316,Prometheus range query
+trigger_done,3544.03,40902.6175,Prometheus range query
+trigger_done,3559.03,40438.207,Prometheus range query
+trigger_done,3574.03,39929.8351,Prometheus range query
+trigger_done,3589.03,39426.9649,Prometheus range query
+trigger_done,3604.03,38695.8947,Prometheus range query
+trigger_done,3619.03,39463.7123,Prometheus range query
+trigger_done,3634.03,39782.993,Prometheus range query
+trigger_done,3649.03,39469.0035,Prometheus range query
+trigger_done,3664.03,40114.6596,Prometheus range query
+trigger_done,3679.03,41468.593,Prometheus range query
+trigger_done,3694.03,41695.386,Prometheus range query
+trigger_done,3709.03,41805.607,Prometheus range query
+trigger_done,3724.03,41757.1088,Prometheus range query
+trigger_done,3739.03,41444.6807,Prometheus range query
+trigger_done,3754.03,40146.614,Prometheus range query
+trigger_done,3769.03,37679.2526,Prometheus range query
+trigger_done,3784.03,35437.9719,Prometheus range query
+trigger_done,3799.03,32484.7614,Prometheus range query
+trigger_done,3814.03,30585.0842,Prometheus range query
+trigger_done,3829.03,29506.593,Prometheus range query
+trigger_done,3844.03,27721.9228,Prometheus range query
+trigger_done,3859.03,26015.9088,Prometheus range query
+trigger_done,3874.03,24105.9228,Prometheus range query
+trigger_done,3889.03,22464.6215,Prometheus range query
+trigger_composite,-160.97,0.0,Prometheus range query
+trigger_composite,-145.97,0.0,Prometheus range query
+trigger_composite,-130.97,0.0,Prometheus range query
+trigger_composite,-115.97,0.0,Prometheus range query
+trigger_composite,-100.97,0.0,Prometheus range query
+trigger_composite,-85.97,0.0,Prometheus range query
+trigger_composite,-70.97,0.0,Prometheus range query
+trigger_composite,-55.97,0.0,Prometheus range query
+trigger_composite,-40.97,0.0,Prometheus range query
+trigger_composite,-25.97,0.0,Prometheus range query
+trigger_composite,-10.97,0.0,Prometheus range query
+trigger_composite,4.03,0.0129,Prometheus range query
+trigger_composite,19.03,0.0685,Prometheus range query
+trigger_composite,34.03,0.1021,Prometheus range query
+trigger_composite,49.03,0.1416,Prometheus range query
+trigger_composite,64.03,0.1725,Prometheus range query
+trigger_composite,79.03,0.1769,Prometheus range query
+trigger_composite,94.03,0.1582,Prometheus range query
+trigger_composite,109.03,0.1302,Prometheus range query
+trigger_composite,124.03,0.1181,Prometheus range query
+trigger_composite,139.03,0.1179,Prometheus range query
+trigger_composite,154.03,0.1179,Prometheus range query
+trigger_composite,169.03,0.1214,Prometheus range query
+trigger_composite,184.03,0.1331,Prometheus range query
+trigger_composite,199.03,0.1258,Prometheus range query
+trigger_composite,214.03,0.094,Prometheus range query
+trigger_composite,229.03,0.1113,Prometheus range query
+trigger_composite,244.03,0.145,Prometheus range query
+trigger_composite,259.03,0.1637,Prometheus range query
+trigger_composite,274.03,0.163,Prometheus range query
+trigger_composite,289.03,0.1489,Prometheus range query
+trigger_composite,304.03,0.1283,Prometheus range query
+trigger_composite,319.03,0.1294,Prometheus range query
+trigger_composite,334.03,0.104,Prometheus range query
+trigger_composite,349.03,0.0867,Prometheus range query
+trigger_composite,364.03,0.0893,Prometheus range query
+trigger_composite,379.03,0.0989,Prometheus range query
+trigger_composite,394.03,0.0884,Prometheus range query
+trigger_composite,409.03,0.0807,Prometheus range query
+trigger_composite,424.03,0.0807,Prometheus range query
+trigger_composite,439.03,0.091,Prometheus range query
+trigger_composite,454.03,0.0919,Prometheus range query
+trigger_composite,469.03,0.0927,Prometheus range query
+trigger_composite,484.03,0.0843,Prometheus range query
+trigger_composite,499.03,0.0914,Prometheus range query
+trigger_composite,514.03,0.1052,Prometheus range query
+trigger_composite,529.03,0.1122,Prometheus range query
+trigger_composite,544.03,0.1123,Prometheus range query
+trigger_composite,559.03,0.1019,Prometheus range query
+trigger_composite,574.03,0.0761,Prometheus range query
+trigger_composite,589.03,0.0728,Prometheus range query
+trigger_composite,604.03,0.0771,Prometheus range query
+trigger_composite,619.03,0.0785,Prometheus range query
+trigger_composite,634.03,0.0744,Prometheus range query
+trigger_composite,649.03,0.07,Prometheus range query
+trigger_composite,664.03,0.0675,Prometheus range query
+trigger_composite,679.03,0.0752,Prometheus range query
+trigger_composite,694.03,0.0573,Prometheus range query
+trigger_composite,709.03,0.0562,Prometheus range query
+trigger_composite,724.03,0.0582,Prometheus range query
+trigger_composite,739.03,0.0724,Prometheus range query
+trigger_composite,754.03,0.0883,Prometheus range query
+trigger_composite,769.03,0.0943,Prometheus range query
+trigger_composite,784.03,0.0904,Prometheus range query
+trigger_composite,799.03,0.0931,Prometheus range query
+trigger_composite,814.03,0.0716,Prometheus range query
+trigger_composite,829.03,0.0754,Prometheus range query
+trigger_composite,844.03,0.0809,Prometheus range query
+trigger_composite,859.03,0.0987,Prometheus range query
+trigger_composite,874.03,0.0974,Prometheus range query
+trigger_composite,889.03,0.0916,Prometheus range query
+trigger_composite,904.03,0.076,Prometheus range query
+trigger_composite,919.03,0.0727,Prometheus range query
+trigger_composite,934.03,0.0721,Prometheus range query
+trigger_composite,949.03,0.0863,Prometheus range query
+trigger_composite,964.03,0.0793,Prometheus range query
+trigger_composite,979.03,0.0865,Prometheus range query
+trigger_composite,994.03,0.1131,Prometheus range query
+trigger_composite,1009.03,0.1366,Prometheus range query
+trigger_composite,1024.03,0.1388,Prometheus range query
+trigger_composite,1039.03,0.1147,Prometheus range query
+trigger_composite,1054.03,0.1058,Prometheus range query
+trigger_composite,1069.03,0.104,Prometheus range query
+trigger_composite,1084.03,0.0952,Prometheus range query
+trigger_composite,1099.03,0.0961,Prometheus range query
+trigger_composite,1114.03,0.0784,Prometheus range query
+trigger_composite,1129.03,0.0879,Prometheus range query
+trigger_composite,1144.03,0.12,Prometheus range query
+trigger_composite,1159.03,0.1142,Prometheus range query
+trigger_composite,1174.03,0.1166,Prometheus range query
+trigger_composite,1189.03,0.1067,Prometheus range query
+trigger_composite,1204.03,0.0975,Prometheus range query
+trigger_composite,1219.03,0.1106,Prometheus range query
+trigger_composite,1234.03,0.1406,Prometheus range query
+trigger_composite,1249.03,0.1601,Prometheus range query
+trigger_composite,1264.03,0.2307,Prometheus range query
+trigger_composite,1279.03,0.2605,Prometheus range query
+trigger_composite,1294.03,0.3046,Prometheus range query
+trigger_composite,1309.03,0.2859,Prometheus range query
+trigger_composite,1324.03,0.3244,Prometheus range query
+trigger_composite,1339.03,0.3295,Prometheus range query
+trigger_composite,1354.03,0.3563,Prometheus range query
+trigger_composite,1369.03,0.3272,Prometheus range query
+trigger_composite,1384.03,0.3675,Prometheus range query
+trigger_composite,1399.03,0.3439,Prometheus range query
+trigger_composite,1414.03,0.3064,Prometheus range query
+trigger_composite,1429.03,0.276,Prometheus range query
+trigger_composite,1444.03,0.2577,Prometheus range query
+trigger_composite,1459.03,0.2668,Prometheus range query
+trigger_composite,1474.03,0.2803,Prometheus range query
+trigger_composite,1489.03,0.3153,Prometheus range query
+trigger_composite,1504.03,0.3171,Prometheus range query
+trigger_composite,1519.03,0.3091,Prometheus range query
+trigger_composite,1534.03,0.3,Prometheus range query
+trigger_composite,1549.03,0.3055,Prometheus range query
+trigger_composite,1564.03,0.3394,Prometheus range query
+trigger_composite,1579.03,0.3906,Prometheus range query
+trigger_composite,1594.03,0.48,Prometheus range query
+trigger_composite,1609.03,0.5292,Prometheus range query
+trigger_composite,1624.03,0.5043,Prometheus range query
+trigger_composite,1639.03,0.5092,Prometheus range query
+trigger_composite,1654.03,0.5353,Prometheus range query
+trigger_composite,1669.03,0.5335,Prometheus range query
+trigger_composite,1684.03,0.5661,Prometheus range query
+trigger_composite,1699.03,0.5904,Prometheus range query
+trigger_composite,1714.03,0.5603,Prometheus range query
+trigger_composite,1729.03,0.5512,Prometheus range query
+trigger_composite,1744.03,0.5675,Prometheus range query
+trigger_composite,1759.03,0.563,Prometheus range query
+trigger_composite,1774.03,0.5948,Prometheus range query
+trigger_composite,1789.03,0.5736,Prometheus range query
+trigger_composite,1804.03,0.5314,Prometheus range query
+trigger_composite,1819.03,0.4929,Prometheus range query
+trigger_composite,1834.03,0.472,Prometheus range query
+trigger_composite,1849.03,0.523,Prometheus range query
+trigger_composite,1864.03,0.4516,Prometheus range query
+trigger_composite,1879.03,0.4922,Prometheus range query
+trigger_composite,1894.03,0.4791,Prometheus range query
+trigger_composite,1909.03,0.4905,Prometheus range query
+trigger_composite,1924.03,0.4817,Prometheus range query
+trigger_composite,1939.03,0.412,Prometheus range query
+trigger_composite,1954.03,0.4361,Prometheus range query
+trigger_composite,1969.03,0.4337,Prometheus range query
+trigger_composite,1984.03,0.4251,Prometheus range query
+trigger_composite,1999.03,0.4137,Prometheus range query
+trigger_composite,2014.03,0.437,Prometheus range query
+trigger_composite,2029.03,0.3848,Prometheus range query
+trigger_composite,2044.03,0.3376,Prometheus range query
+trigger_composite,2059.03,0.2938,Prometheus range query
+trigger_composite,2074.03,0.3376,Prometheus range query
+trigger_composite,2089.03,0.3317,Prometheus range query
+trigger_composite,2104.03,0.3532,Prometheus range query
+trigger_composite,2119.03,0.3416,Prometheus range query
+trigger_composite,2134.03,0.2978,Prometheus range query
+trigger_composite,2149.03,0.2759,Prometheus range query
+trigger_composite,2164.03,0.2178,Prometheus range query
+trigger_composite,2179.03,0.2064,Prometheus range query
+trigger_composite,2194.03,0.2227,Prometheus range query
+trigger_composite,2209.03,0.2273,Prometheus range query
+trigger_composite,2224.03,0.2344,Prometheus range query
+trigger_composite,2239.03,0.2411,Prometheus range query
+trigger_composite,2254.03,0.2654,Prometheus range query
+trigger_composite,2269.03,0.2795,Prometheus range query
+trigger_composite,2284.03,0.2905,Prometheus range query
+trigger_composite,2299.03,0.3213,Prometheus range query
+trigger_composite,2314.03,0.311,Prometheus range query
+trigger_composite,2329.03,0.2854,Prometheus range query
+trigger_composite,2344.03,0.2171,Prometheus range query
+trigger_composite,2359.03,0.2296,Prometheus range query
+trigger_composite,2374.03,0.2388,Prometheus range query
+trigger_composite,2389.03,0.2595,Prometheus range query
+trigger_composite,2404.03,0.2648,Prometheus range query
+trigger_composite,2419.03,0.2772,Prometheus range query
+trigger_composite,2434.03,0.2776,Prometheus range query
+trigger_composite,2449.03,0.2884,Prometheus range query
+trigger_composite,2464.03,0.2779,Prometheus range query
+trigger_composite,2479.03,0.2647,Prometheus range query
+trigger_composite,2494.03,0.2385,Prometheus range query
+trigger_composite,2509.03,0.2179,Prometheus range query
+trigger_composite,2524.03,0.2197,Prometheus range query
+trigger_composite,2539.03,0.2276,Prometheus range query
+trigger_composite,2554.03,0.2795,Prometheus range query
+trigger_composite,2569.03,0.2831,Prometheus range query
+trigger_composite,2584.03,0.2758,Prometheus range query
+trigger_composite,2599.03,0.2493,Prometheus range query
+trigger_composite,2614.03,0.2868,Prometheus range query
+trigger_composite,2629.03,0.3067,Prometheus range query
+trigger_composite,2644.03,0.3126,Prometheus range query
+trigger_composite,2659.03,0.2687,Prometheus range query
+trigger_composite,2674.03,0.23,Prometheus range query
+trigger_composite,2689.03,0.2103,Prometheus range query
+trigger_composite,2704.03,0.2233,Prometheus range query
+trigger_composite,2719.03,0.2218,Prometheus range query
+trigger_composite,2734.03,0.2577,Prometheus range query
+trigger_composite,2749.03,0.2717,Prometheus range query
+trigger_composite,2764.03,0.316,Prometheus range query
+trigger_composite,2779.03,0.3049,Prometheus range query
+trigger_composite,2794.03,0.2709,Prometheus range query
+trigger_composite,2809.03,0.2744,Prometheus range query
+trigger_composite,2824.03,0.2485,Prometheus range query
+trigger_composite,2839.03,0.2467,Prometheus range query
+trigger_composite,2854.03,0.227,Prometheus range query
+trigger_composite,2869.03,0.2281,Prometheus range query
+trigger_composite,2884.03,0.2416,Prometheus range query
+trigger_composite,2899.03,0.2456,Prometheus range query
+trigger_composite,2914.03,0.2514,Prometheus range query
+trigger_composite,2929.03,0.2574,Prometheus range query
+trigger_composite,2944.03,0.2894,Prometheus range query
+trigger_composite,2959.03,0.2595,Prometheus range query
+trigger_composite,2974.03,0.2868,Prometheus range query
+trigger_composite,2989.03,0.2909,Prometheus range query
+trigger_composite,3004.03,0.2817,Prometheus range query
+trigger_composite,3019.03,0.2904,Prometheus range query
+trigger_composite,3034.03,0.2509,Prometheus range query
+trigger_composite,3049.03,0.2639,Prometheus range query
+trigger_composite,3064.03,0.2575,Prometheus range query
+trigger_composite,3079.03,0.2598,Prometheus range query
+trigger_composite,3094.03,0.2746,Prometheus range query
+trigger_composite,3109.03,0.2661,Prometheus range query
+trigger_composite,3124.03,0.2495,Prometheus range query
+trigger_composite,3139.03,0.2513,Prometheus range query
+trigger_composite,3154.03,0.3053,Prometheus range query
+trigger_composite,3169.03,0.2973,Prometheus range query
+trigger_composite,3184.03,0.2866,Prometheus range query
+trigger_composite,3199.03,0.3018,Prometheus range query
+trigger_composite,3214.03,0.2692,Prometheus range query
+trigger_composite,3229.03,0.265,Prometheus range query
+trigger_composite,3244.03,0.2577,Prometheus range query
+trigger_composite,3259.03,0.2649,Prometheus range query
+trigger_composite,3274.03,0.2628,Prometheus range query
+trigger_composite,3289.03,0.2665,Prometheus range query
+trigger_composite,3304.03,0.2725,Prometheus range query
+trigger_composite,3319.03,0.288,Prometheus range query
+trigger_composite,3334.03,0.2784,Prometheus range query
+trigger_composite,3349.03,0.2766,Prometheus range query
+trigger_composite,3364.03,0.2531,Prometheus range query
+trigger_composite,3379.03,0.2429,Prometheus range query
+trigger_composite,3394.03,0.2277,Prometheus range query
+trigger_composite,3409.03,0.2083,Prometheus range query
+trigger_composite,3424.03,0.2224,Prometheus range query
+trigger_composite,3439.03,0.2157,Prometheus range query
+trigger_composite,3454.03,0.2404,Prometheus range query
+trigger_composite,3469.03,0.2409,Prometheus range query
+trigger_composite,3484.03,0.2477,Prometheus range query
+trigger_composite,3499.03,0.2405,Prometheus range query
+trigger_composite,3514.03,0.2685,Prometheus range query
+trigger_composite,3529.03,0.248,Prometheus range query
+trigger_composite,3544.03,0.207,Prometheus range query
+trigger_composite,3559.03,0.1898,Prometheus range query
+trigger_composite,3574.03,0.171,Prometheus range query
+trigger_composite,3589.03,0.1961,Prometheus range query
+trigger_composite,3604.03,0.2091,Prometheus range query
+trigger_composite,3619.03,0.2448,Prometheus range query
+trigger_composite,3634.03,0.26,Prometheus range query
+trigger_composite,3649.03,0.2694,Prometheus range query
+trigger_composite,3664.03,0.2997,Prometheus range query
+trigger_composite,3679.03,0.2811,Prometheus range query
+trigger_composite,3694.03,0.2838,Prometheus range query
+trigger_composite,3709.03,0.2636,Prometheus range query
+trigger_composite,3724.03,0.2448,Prometheus range query
+trigger_composite,3739.03,0.2226,Prometheus range query
+trigger_composite,3754.03,0.164,Prometheus range query
+trigger_composite,3769.03,0.1515,Prometheus range query
+trigger_composite,3784.03,0.1445,Prometheus range query
+trigger_composite,3799.03,0.1337,Prometheus range query
+trigger_composite,3814.03,0.1263,Prometheus range query
+trigger_composite,3829.03,0.1235,Prometheus range query
+trigger_composite,3844.03,0.1178,Prometheus range query
+trigger_composite,3859.03,0.1093,Prometheus range query
+trigger_composite,3874.03,0.102,Prometheus range query
+trigger_composite,3889.03,0.0957,Prometheus range query
+hpa_desired,-7.97,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,8.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,25.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,41.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,58.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,74.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,91.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,107.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,124.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,140.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,156.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,173.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,189.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,206.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,222.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,239.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,255.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,272.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,288.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,305.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,321.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,338.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,355.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,372.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,389.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,406.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,423.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,439.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,456.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,472.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,489.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,507.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,524.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,542.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,560.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,580.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,596.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,613.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,629.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,646.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,662.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,679.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,695.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,711.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,728.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,744.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,761.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,777.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,794.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,810.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,827.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,843.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,860.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,876.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,892.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,909.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,925.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,942.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,959.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,975.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,992.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1008.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1025.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1041.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1058.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1074.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1090.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1107.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1124.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1140.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1156.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1173.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1189.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1206.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1222.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1239.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1255.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1272.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1288.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1305.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1321.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1338.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1354.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1371.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1387.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1403.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1420.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1436.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1453.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1469.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1486.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1502.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1519.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1535.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1552.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1568.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1584.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1601.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1617.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1634.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1650.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1667.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1683.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1700.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1716.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1733.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1749.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1766.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1782.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1799.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1815.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1832.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1848.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1865.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1881.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1897.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1914.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1930.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1947.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1963.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1980.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,1996.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2013.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2029.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2045.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2062.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2078.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2095.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2111.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2128.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2144.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2161.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2177.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2194.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2210.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2227.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2243.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2260.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2276.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2293.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2310.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2326.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2342.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2359.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2375.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2392.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2408.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2425.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2441.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2458.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2474.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2491.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2507.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2524.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2540.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2557.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2573.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2590.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2606.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2623.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2639.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2656.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2672.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2689.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2706.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2722.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2739.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2755.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2772.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2788.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2805.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2821.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2838.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2854.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2871.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2887.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2904.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2920.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2936.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2953.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2970.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,2986.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3002.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3019.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3035.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3052.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3068.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3085.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3101.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3118.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3134.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3151.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3167.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3184.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3200.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3217.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3234.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3250.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3267.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3283.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3300.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3316.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3334.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3350.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3367.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3383.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3400.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3416.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3433.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3449.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3466.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3482.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3499.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3515.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3532.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3548.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3565.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3581.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3598.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3614.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3630.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3647.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3663.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3680.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3696.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3713.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3729.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3746.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3763.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3779.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3796.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+hpa_desired,3812.03,2,autoscaler_timeseries.json (keda-hpa-deepseek-569eb6ed--v2-lite-prefill)
+ready,-8.97,2,replica_status_timeseries.json
+ready,8.03,2,replica_status_timeseries.json
+ready,25.03,2,replica_status_timeseries.json
+ready,41.03,2,replica_status_timeseries.json
+ready,57.03,2,replica_status_timeseries.json
+ready,74.03,2,replica_status_timeseries.json
+ready,90.03,2,replica_status_timeseries.json
+ready,107.03,2,replica_status_timeseries.json
+ready,123.03,2,replica_status_timeseries.json
+ready,140.03,2,replica_status_timeseries.json
+ready,156.03,2,replica_status_timeseries.json
+ready,173.03,2,replica_status_timeseries.json
+ready,189.03,2,replica_status_timeseries.json
+ready,206.03,2,replica_status_timeseries.json
+ready,222.03,2,replica_status_timeseries.json
+ready,238.03,2,replica_status_timeseries.json
+ready,255.03,2,replica_status_timeseries.json
+ready,271.03,2,replica_status_timeseries.json
+ready,288.03,2,replica_status_timeseries.json
+ready,304.03,2,replica_status_timeseries.json
+ready,321.03,2,replica_status_timeseries.json
+ready,338.03,2,replica_status_timeseries.json
+ready,355.03,2,replica_status_timeseries.json
+ready,372.03,2,replica_status_timeseries.json
+ready,389.03,2,replica_status_timeseries.json
+ready,406.03,2,replica_status_timeseries.json
+ready,423.03,2,replica_status_timeseries.json
+ready,439.03,2,replica_status_timeseries.json
+ready,456.03,2,replica_status_timeseries.json
+ready,472.03,2,replica_status_timeseries.json
+ready,488.03,2,replica_status_timeseries.json
+ready,507.03,2,replica_status_timeseries.json
+ready,523.03,2,replica_status_timeseries.json
+ready,542.03,2,replica_status_timeseries.json
+ready,560.03,2,replica_status_timeseries.json
+ready,580.03,2,replica_status_timeseries.json
+ready,596.03,2,replica_status_timeseries.json
+ready,613.03,2,replica_status_timeseries.json
+ready,629.03,2,replica_status_timeseries.json
+ready,645.03,2,replica_status_timeseries.json
+ready,662.03,2,replica_status_timeseries.json
+ready,678.03,2,replica_status_timeseries.json
+ready,695.03,2,replica_status_timeseries.json
+ready,711.03,2,replica_status_timeseries.json
+ready,728.03,2,replica_status_timeseries.json
+ready,744.03,2,replica_status_timeseries.json
+ready,760.03,2,replica_status_timeseries.json
+ready,777.03,2,replica_status_timeseries.json
+ready,793.03,2,replica_status_timeseries.json
+ready,810.03,2,replica_status_timeseries.json
+ready,826.03,2,replica_status_timeseries.json
+ready,843.03,2,replica_status_timeseries.json
+ready,859.03,2,replica_status_timeseries.json
+ready,876.03,2,replica_status_timeseries.json
+ready,892.03,2,replica_status_timeseries.json
+ready,909.03,2,replica_status_timeseries.json
+ready,925.03,2,replica_status_timeseries.json
+ready,942.03,2,replica_status_timeseries.json
+ready,958.03,2,replica_status_timeseries.json
+ready,975.03,2,replica_status_timeseries.json
+ready,991.03,2,replica_status_timeseries.json
+ready,1008.03,2,replica_status_timeseries.json
+ready,1024.03,2,replica_status_timeseries.json
+ready,1041.03,2,replica_status_timeseries.json
+ready,1057.03,2,replica_status_timeseries.json
+ready,1074.03,2,replica_status_timeseries.json
+ready,1090.03,2,replica_status_timeseries.json
+ready,1107.03,2,replica_status_timeseries.json
+ready,1123.03,2,replica_status_timeseries.json
+ready,1140.03,2,replica_status_timeseries.json
+ready,1156.03,2,replica_status_timeseries.json
+ready,1173.03,2,replica_status_timeseries.json
+ready,1189.03,2,replica_status_timeseries.json
+ready,1206.03,2,replica_status_timeseries.json
+ready,1222.03,2,replica_status_timeseries.json
+ready,1238.03,2,replica_status_timeseries.json
+ready,1255.03,2,replica_status_timeseries.json
+ready,1271.03,2,replica_status_timeseries.json
+ready,1288.03,2,replica_status_timeseries.json
+ready,1304.03,2,replica_status_timeseries.json
+ready,1321.03,2,replica_status_timeseries.json
+ready,1337.03,2,replica_status_timeseries.json
+ready,1354.03,2,replica_status_timeseries.json
+ready,1370.03,2,replica_status_timeseries.json
+ready,1387.03,2,replica_status_timeseries.json
+ready,1403.03,2,replica_status_timeseries.json
+ready,1420.03,2,replica_status_timeseries.json
+ready,1436.03,2,replica_status_timeseries.json
+ready,1452.03,2,replica_status_timeseries.json
+ready,1469.03,2,replica_status_timeseries.json
+ready,1485.03,2,replica_status_timeseries.json
+ready,1502.03,2,replica_status_timeseries.json
+ready,1518.03,2,replica_status_timeseries.json
+ready,1535.03,2,replica_status_timeseries.json
+ready,1551.03,2,replica_status_timeseries.json
+ready,1568.03,2,replica_status_timeseries.json
+ready,1584.03,2,replica_status_timeseries.json
+ready,1601.03,2,replica_status_timeseries.json
+ready,1617.03,2,replica_status_timeseries.json
+ready,1633.03,2,replica_status_timeseries.json
+ready,1650.03,2,replica_status_timeseries.json
+ready,1667.03,2,replica_status_timeseries.json
+ready,1683.03,2,replica_status_timeseries.json
+ready,1700.03,2,replica_status_timeseries.json
+ready,1716.03,2,replica_status_timeseries.json
+ready,1733.03,2,replica_status_timeseries.json
+ready,1749.03,2,replica_status_timeseries.json
+ready,1765.03,2,replica_status_timeseries.json
+ready,1782.03,2,replica_status_timeseries.json
+ready,1799.03,2,replica_status_timeseries.json
+ready,1815.03,2,replica_status_timeseries.json
+ready,1832.03,2,replica_status_timeseries.json
+ready,1848.03,2,replica_status_timeseries.json
+ready,1864.03,2,replica_status_timeseries.json
+ready,1881.03,2,replica_status_timeseries.json
+ready,1897.03,2,replica_status_timeseries.json
+ready,1914.03,2,replica_status_timeseries.json
+ready,1930.03,2,replica_status_timeseries.json
+ready,1947.03,2,replica_status_timeseries.json
+ready,1963.03,2,replica_status_timeseries.json
+ready,1979.03,2,replica_status_timeseries.json
+ready,1996.03,2,replica_status_timeseries.json
+ready,2012.03,2,replica_status_timeseries.json
+ready,2029.03,2,replica_status_timeseries.json
+ready,2045.03,2,replica_status_timeseries.json
+ready,2062.03,2,replica_status_timeseries.json
+ready,2078.03,2,replica_status_timeseries.json
+ready,2095.03,2,replica_status_timeseries.json
+ready,2111.03,2,replica_status_timeseries.json
+ready,2128.03,2,replica_status_timeseries.json
+ready,2144.03,2,replica_status_timeseries.json
+ready,2160.03,2,replica_status_timeseries.json
+ready,2177.03,2,replica_status_timeseries.json
+ready,2194.03,2,replica_status_timeseries.json
+ready,2210.03,2,replica_status_timeseries.json
+ready,2227.03,2,replica_status_timeseries.json
+ready,2243.03,2,replica_status_timeseries.json
+ready,2260.03,2,replica_status_timeseries.json
+ready,2276.03,2,replica_status_timeseries.json
+ready,2293.03,2,replica_status_timeseries.json
+ready,2309.03,2,replica_status_timeseries.json
+ready,2326.03,2,replica_status_timeseries.json
+ready,2342.03,2,replica_status_timeseries.json
+ready,2359.03,2,replica_status_timeseries.json
+ready,2375.03,2,replica_status_timeseries.json
+ready,2392.03,2,replica_status_timeseries.json
+ready,2408.03,2,replica_status_timeseries.json
+ready,2425.03,2,replica_status_timeseries.json
+ready,2441.03,2,replica_status_timeseries.json
+ready,2458.03,2,replica_status_timeseries.json
+ready,2474.03,2,replica_status_timeseries.json
+ready,2490.03,2,replica_status_timeseries.json
+ready,2507.03,2,replica_status_timeseries.json
+ready,2524.03,2,replica_status_timeseries.json
+ready,2540.03,2,replica_status_timeseries.json
+ready,2557.03,2,replica_status_timeseries.json
+ready,2573.03,2,replica_status_timeseries.json
+ready,2590.03,2,replica_status_timeseries.json
+ready,2606.03,2,replica_status_timeseries.json
+ready,2623.03,2,replica_status_timeseries.json
+ready,2639.03,2,replica_status_timeseries.json
+ready,2656.03,2,replica_status_timeseries.json
+ready,2672.03,2,replica_status_timeseries.json
+ready,2689.03,2,replica_status_timeseries.json
+ready,2706.03,2,replica_status_timeseries.json
+ready,2722.03,2,replica_status_timeseries.json
+ready,2739.03,2,replica_status_timeseries.json
+ready,2755.03,2,replica_status_timeseries.json
+ready,2772.03,2,replica_status_timeseries.json
+ready,2788.03,2,replica_status_timeseries.json
+ready,2805.03,2,replica_status_timeseries.json
+ready,2821.03,2,replica_status_timeseries.json
+ready,2838.03,2,replica_status_timeseries.json
+ready,2854.03,2,replica_status_timeseries.json
+ready,2870.03,2,replica_status_timeseries.json
+ready,2887.03,2,replica_status_timeseries.json
+ready,2903.03,2,replica_status_timeseries.json
+ready,2920.03,2,replica_status_timeseries.json
+ready,2936.03,2,replica_status_timeseries.json
+ready,2953.03,2,replica_status_timeseries.json
+ready,2969.03,2,replica_status_timeseries.json
+ready,2986.03,2,replica_status_timeseries.json
+ready,3002.03,2,replica_status_timeseries.json
+ready,3019.03,2,replica_status_timeseries.json
+ready,3035.03,2,replica_status_timeseries.json
+ready,3052.03,2,replica_status_timeseries.json
+ready,3068.03,2,replica_status_timeseries.json
+ready,3085.03,2,replica_status_timeseries.json
+ready,3101.03,2,replica_status_timeseries.json
+ready,3118.03,2,replica_status_timeseries.json
+ready,3134.03,2,replica_status_timeseries.json
+ready,3151.03,2,replica_status_timeseries.json
+ready,3167.03,2,replica_status_timeseries.json
+ready,3184.03,2,replica_status_timeseries.json
+ready,3200.03,2,replica_status_timeseries.json
+ready,3217.03,2,replica_status_timeseries.json
+ready,3233.03,2,replica_status_timeseries.json
+ready,3250.03,2,replica_status_timeseries.json
+ready,3266.03,2,replica_status_timeseries.json
+ready,3283.03,2,replica_status_timeseries.json
+ready,3300.03,2,replica_status_timeseries.json
+ready,3316.03,2,replica_status_timeseries.json
+ready,3334.03,2,replica_status_timeseries.json
+ready,3350.03,2,replica_status_timeseries.json
+ready,3367.03,2,replica_status_timeseries.json
+ready,3383.03,2,replica_status_timeseries.json
+ready,3400.03,2,replica_status_timeseries.json
+ready,3416.03,2,replica_status_timeseries.json
+ready,3433.03,2,replica_status_timeseries.json
+ready,3449.03,2,replica_status_timeseries.json
+ready,3465.03,2,replica_status_timeseries.json
+ready,3482.03,2,replica_status_timeseries.json
+ready,3498.03,2,replica_status_timeseries.json
+ready,3515.03,2,replica_status_timeseries.json
+ready,3531.03,2,replica_status_timeseries.json
+ready,3548.03,2,replica_status_timeseries.json
+ready,3564.03,2,replica_status_timeseries.json
+ready,3581.03,2,replica_status_timeseries.json
+ready,3597.03,2,replica_status_timeseries.json
+ready,3614.03,2,replica_status_timeseries.json
+ready,3630.03,2,replica_status_timeseries.json
+ready,3647.03,2,replica_status_timeseries.json
+ready,3663.03,2,replica_status_timeseries.json
+ready,3680.03,2,replica_status_timeseries.json
+ready,3696.03,2,replica_status_timeseries.json
+ready,3713.03,2,replica_status_timeseries.json
+ready,3729.03,2,replica_status_timeseries.json
+ready,3746.03,2,replica_status_timeseries.json
+ready,3762.03,2,replica_status_timeseries.json
+ready,3779.03,2,replica_status_timeseries.json
+ready,3795.03,2,replica_status_timeseries.json
+ready,3812.03,2,replica_status_timeseries.json
+requested,-8.97,2,replica_status_timeseries.json
+requested,8.03,2,replica_status_timeseries.json
+requested,25.03,2,replica_status_timeseries.json
+requested,41.03,2,replica_status_timeseries.json
+requested,57.03,2,replica_status_timeseries.json
+requested,74.03,2,replica_status_timeseries.json
+requested,90.03,2,replica_status_timeseries.json
+requested,107.03,2,replica_status_timeseries.json
+requested,123.03,2,replica_status_timeseries.json
+requested,140.03,2,replica_status_timeseries.json
+requested,156.03,2,replica_status_timeseries.json
+requested,173.03,2,replica_status_timeseries.json
+requested,189.03,2,replica_status_timeseries.json
+requested,206.03,2,replica_status_timeseries.json
+requested,222.03,2,replica_status_timeseries.json
+requested,238.03,2,replica_status_timeseries.json
+requested,255.03,2,replica_status_timeseries.json
+requested,271.03,2,replica_status_timeseries.json
+requested,288.03,2,replica_status_timeseries.json
+requested,304.03,2,replica_status_timeseries.json
+requested,321.03,2,replica_status_timeseries.json
+requested,338.03,2,replica_status_timeseries.json
+requested,355.03,2,replica_status_timeseries.json
+requested,372.03,2,replica_status_timeseries.json
+requested,389.03,2,replica_status_timeseries.json
+requested,406.03,2,replica_status_timeseries.json
+requested,423.03,2,replica_status_timeseries.json
+requested,439.03,2,replica_status_timeseries.json
+requested,456.03,2,replica_status_timeseries.json
+requested,472.03,2,replica_status_timeseries.json
+requested,488.03,2,replica_status_timeseries.json
+requested,507.03,2,replica_status_timeseries.json
+requested,523.03,2,replica_status_timeseries.json
+requested,542.03,2,replica_status_timeseries.json
+requested,560.03,2,replica_status_timeseries.json
+requested,580.03,2,replica_status_timeseries.json
+requested,596.03,2,replica_status_timeseries.json
+requested,613.03,2,replica_status_timeseries.json
+requested,629.03,2,replica_status_timeseries.json
+requested,645.03,2,replica_status_timeseries.json
+requested,662.03,2,replica_status_timeseries.json
+requested,678.03,2,replica_status_timeseries.json
+requested,695.03,2,replica_status_timeseries.json
+requested,711.03,2,replica_status_timeseries.json
+requested,728.03,2,replica_status_timeseries.json
+requested,744.03,2,replica_status_timeseries.json
+requested,760.03,2,replica_status_timeseries.json
+requested,777.03,2,replica_status_timeseries.json
+requested,793.03,2,replica_status_timeseries.json
+requested,810.03,2,replica_status_timeseries.json
+requested,826.03,2,replica_status_timeseries.json
+requested,843.03,2,replica_status_timeseries.json
+requested,859.03,2,replica_status_timeseries.json
+requested,876.03,2,replica_status_timeseries.json
+requested,892.03,2,replica_status_timeseries.json
+requested,909.03,2,replica_status_timeseries.json
+requested,925.03,2,replica_status_timeseries.json
+requested,942.03,2,replica_status_timeseries.json
+requested,958.03,2,replica_status_timeseries.json
+requested,975.03,2,replica_status_timeseries.json
+requested,991.03,2,replica_status_timeseries.json
+requested,1008.03,2,replica_status_timeseries.json
+requested,1024.03,2,replica_status_timeseries.json
+requested,1041.03,2,replica_status_timeseries.json
+requested,1057.03,2,replica_status_timeseries.json
+requested,1074.03,2,replica_status_timeseries.json
+requested,1090.03,2,replica_status_timeseries.json
+requested,1107.03,2,replica_status_timeseries.json
+requested,1123.03,2,replica_status_timeseries.json
+requested,1140.03,2,replica_status_timeseries.json
+requested,1156.03,2,replica_status_timeseries.json
+requested,1173.03,2,replica_status_timeseries.json
+requested,1189.03,2,replica_status_timeseries.json
+requested,1206.03,2,replica_status_timeseries.json
+requested,1222.03,2,replica_status_timeseries.json
+requested,1238.03,2,replica_status_timeseries.json
+requested,1255.03,2,replica_status_timeseries.json
+requested,1271.03,2,replica_status_timeseries.json
+requested,1288.03,2,replica_status_timeseries.json
+requested,1304.03,2,replica_status_timeseries.json
+requested,1321.03,2,replica_status_timeseries.json
+requested,1337.03,2,replica_status_timeseries.json
+requested,1354.03,2,replica_status_timeseries.json
+requested,1370.03,2,replica_status_timeseries.json
+requested,1387.03,2,replica_status_timeseries.json
+requested,1403.03,2,replica_status_timeseries.json
+requested,1420.03,2,replica_status_timeseries.json
+requested,1436.03,2,replica_status_timeseries.json
+requested,1452.03,2,replica_status_timeseries.json
+requested,1469.03,2,replica_status_timeseries.json
+requested,1485.03,2,replica_status_timeseries.json
+requested,1502.03,2,replica_status_timeseries.json
+requested,1518.03,2,replica_status_timeseries.json
+requested,1535.03,2,replica_status_timeseries.json
+requested,1551.03,2,replica_status_timeseries.json
+requested,1568.03,2,replica_status_timeseries.json
+requested,1584.03,2,replica_status_timeseries.json
+requested,1601.03,2,replica_status_timeseries.json
+requested,1617.03,2,replica_status_timeseries.json
+requested,1633.03,2,replica_status_timeseries.json
+requested,1650.03,2,replica_status_timeseries.json
+requested,1667.03,2,replica_status_timeseries.json
+requested,1683.03,2,replica_status_timeseries.json
+requested,1700.03,2,replica_status_timeseries.json
+requested,1716.03,2,replica_status_timeseries.json
+requested,1733.03,2,replica_status_timeseries.json
+requested,1749.03,2,replica_status_timeseries.json
+requested,1765.03,2,replica_status_timeseries.json
+requested,1782.03,2,replica_status_timeseries.json
+requested,1799.03,2,replica_status_timeseries.json
+requested,1815.03,2,replica_status_timeseries.json
+requested,1832.03,2,replica_status_timeseries.json
+requested,1848.03,2,replica_status_timeseries.json
+requested,1864.03,2,replica_status_timeseries.json
+requested,1881.03,2,replica_status_timeseries.json
+requested,1897.03,2,replica_status_timeseries.json
+requested,1914.03,2,replica_status_timeseries.json
+requested,1930.03,2,replica_status_timeseries.json
+requested,1947.03,2,replica_status_timeseries.json
+requested,1963.03,2,replica_status_timeseries.json
+requested,1979.03,2,replica_status_timeseries.json
+requested,1996.03,2,replica_status_timeseries.json
+requested,2012.03,2,replica_status_timeseries.json
+requested,2029.03,2,replica_status_timeseries.json
+requested,2045.03,2,replica_status_timeseries.json
+requested,2062.03,2,replica_status_timeseries.json
+requested,2078.03,2,replica_status_timeseries.json
+requested,2095.03,2,replica_status_timeseries.json
+requested,2111.03,2,replica_status_timeseries.json
+requested,2128.03,2,replica_status_timeseries.json
+requested,2144.03,2,replica_status_timeseries.json
+requested,2160.03,2,replica_status_timeseries.json
+requested,2177.03,2,replica_status_timeseries.json
+requested,2194.03,2,replica_status_timeseries.json
+requested,2210.03,2,replica_status_timeseries.json
+requested,2227.03,2,replica_status_timeseries.json
+requested,2243.03,2,replica_status_timeseries.json
+requested,2260.03,2,replica_status_timeseries.json
+requested,2276.03,2,replica_status_timeseries.json
+requested,2293.03,2,replica_status_timeseries.json
+requested,2309.03,2,replica_status_timeseries.json
+requested,2326.03,2,replica_status_timeseries.json
+requested,2342.03,2,replica_status_timeseries.json
+requested,2359.03,2,replica_status_timeseries.json
+requested,2375.03,2,replica_status_timeseries.json
+requested,2392.03,2,replica_status_timeseries.json
+requested,2408.03,2,replica_status_timeseries.json
+requested,2425.03,2,replica_status_timeseries.json
+requested,2441.03,2,replica_status_timeseries.json
+requested,2458.03,2,replica_status_timeseries.json
+requested,2474.03,2,replica_status_timeseries.json
+requested,2490.03,2,replica_status_timeseries.json
+requested,2507.03,2,replica_status_timeseries.json
+requested,2524.03,2,replica_status_timeseries.json
+requested,2540.03,2,replica_status_timeseries.json
+requested,2557.03,2,replica_status_timeseries.json
+requested,2573.03,2,replica_status_timeseries.json
+requested,2590.03,2,replica_status_timeseries.json
+requested,2606.03,2,replica_status_timeseries.json
+requested,2623.03,2,replica_status_timeseries.json
+requested,2639.03,2,replica_status_timeseries.json
+requested,2656.03,2,replica_status_timeseries.json
+requested,2672.03,2,replica_status_timeseries.json
+requested,2689.03,2,replica_status_timeseries.json
+requested,2706.03,2,replica_status_timeseries.json
+requested,2722.03,2,replica_status_timeseries.json
+requested,2739.03,2,replica_status_timeseries.json
+requested,2755.03,2,replica_status_timeseries.json
+requested,2772.03,2,replica_status_timeseries.json
+requested,2788.03,2,replica_status_timeseries.json
+requested,2805.03,2,replica_status_timeseries.json
+requested,2821.03,2,replica_status_timeseries.json
+requested,2838.03,2,replica_status_timeseries.json
+requested,2854.03,2,replica_status_timeseries.json
+requested,2870.03,2,replica_status_timeseries.json
+requested,2887.03,2,replica_status_timeseries.json
+requested,2903.03,2,replica_status_timeseries.json
+requested,2920.03,2,replica_status_timeseries.json
+requested,2936.03,2,replica_status_timeseries.json
+requested,2953.03,2,replica_status_timeseries.json
+requested,2969.03,2,replica_status_timeseries.json
+requested,2986.03,2,replica_status_timeseries.json
+requested,3002.03,2,replica_status_timeseries.json
+requested,3019.03,2,replica_status_timeseries.json
+requested,3035.03,2,replica_status_timeseries.json
+requested,3052.03,2,replica_status_timeseries.json
+requested,3068.03,2,replica_status_timeseries.json
+requested,3085.03,2,replica_status_timeseries.json
+requested,3101.03,2,replica_status_timeseries.json
+requested,3118.03,2,replica_status_timeseries.json
+requested,3134.03,2,replica_status_timeseries.json
+requested,3151.03,2,replica_status_timeseries.json
+requested,3167.03,2,replica_status_timeseries.json
+requested,3184.03,2,replica_status_timeseries.json
+requested,3200.03,2,replica_status_timeseries.json
+requested,3217.03,2,replica_status_timeseries.json
+requested,3233.03,2,replica_status_timeseries.json
+requested,3250.03,2,replica_status_timeseries.json
+requested,3266.03,2,replica_status_timeseries.json
+requested,3283.03,2,replica_status_timeseries.json
+requested,3300.03,2,replica_status_timeseries.json
+requested,3316.03,2,replica_status_timeseries.json
+requested,3334.03,2,replica_status_timeseries.json
+requested,3350.03,2,replica_status_timeseries.json
+requested,3367.03,2,replica_status_timeseries.json
+requested,3383.03,2,replica_status_timeseries.json
+requested,3400.03,2,replica_status_timeseries.json
+requested,3416.03,2,replica_status_timeseries.json
+requested,3433.03,2,replica_status_timeseries.json
+requested,3449.03,2,replica_status_timeseries.json
+requested,3465.03,2,replica_status_timeseries.json
+requested,3482.03,2,replica_status_timeseries.json
+requested,3498.03,2,replica_status_timeseries.json
+requested,3515.03,2,replica_status_timeseries.json
+requested,3531.03,2,replica_status_timeseries.json
+requested,3548.03,2,replica_status_timeseries.json
+requested,3564.03,2,replica_status_timeseries.json
+requested,3581.03,2,replica_status_timeseries.json
+requested,3597.03,2,replica_status_timeseries.json
+requested,3614.03,2,replica_status_timeseries.json
+requested,3630.03,2,replica_status_timeseries.json
+requested,3647.03,2,replica_status_timeseries.json
+requested,3663.03,2,replica_status_timeseries.json
+requested,3680.03,2,replica_status_timeseries.json
+requested,3696.03,2,replica_status_timeseries.json
+requested,3713.03,2,replica_status_timeseries.json
+requested,3729.03,2,replica_status_timeseries.json
+requested,3746.03,2,replica_status_timeseries.json
+requested,3762.03,2,replica_status_timeseries.json
+requested,3779.03,2,replica_status_timeseries.json
+requested,3795.03,2,replica_status_timeseries.json
+requested,3812.03,2,replica_status_timeseries.json
+attainment,15.0,0.9333,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,45.0,0.9556,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,75.0,0.913,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,105.0,0.9286,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,135.0,0.7692,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,165.0,0.9231,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,195.0,0.8125,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,225.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,255.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,285.0,0.8065,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,315.0,0.9259,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,345.0,0.9091,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,375.0,0.871,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,405.0,0.88,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,435.0,0.8889,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,465.0,0.8889,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,495.0,0.9268,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,525.0,0.8462,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,555.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,585.0,0.8438,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,615.0,0.8621,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,645.0,0.7586,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,675.0,0.88,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,705.0,0.92,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,735.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,765.0,0.9333,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,795.0,0.8929,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,825.0,0.9412,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,855.0,0.9667,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,885.0,0.9048,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,915.0,0.96,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,945.0,0.9231,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,975.0,0.8537,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1005.0,0.9143,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1035.0,0.8889,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1065.0,0.931,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1095.0,0.8571,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1125.0,0.8857,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1155.0,0.8065,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1185.0,0.9286,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1215.0,0.9583,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"

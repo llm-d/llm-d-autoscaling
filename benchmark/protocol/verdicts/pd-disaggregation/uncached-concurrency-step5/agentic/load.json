@@ -1,0 +1,20 @@
+{
+ "agentic": {
+  "what": "agentic: 0.969 then 2.908 req/s = 0.1 and 0.3 x C x mean ISL of the blend (139219 prompt tok/s) / estimated mean prompt 14364",
+  "seed": 106,
+  "duration_s": 3780,
+  "timeout_s": 311,
+  "drain_s": 311,
+  "phases": [
+   {
+    "seconds": 1260,
+    "rate": 0.969
+   },
+   {
+    "seconds": 2520,
+    "rate": 2.908
+   }
+  ],
+  "mean_prompt_estimate": 14364.0
+ }
+}
