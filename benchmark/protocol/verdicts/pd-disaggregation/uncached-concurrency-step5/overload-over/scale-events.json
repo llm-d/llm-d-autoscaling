@@ -1,0 +1,54 @@
+{
+ "prefill": [],
+ "decode": [
+  {
+   "t": 1332,
+   "from": 2.0,
+   "to": 6.0,
+   "ready_at": 2412,
+   "lag_s": 1080
+  },
+  {
+   "t": 2172,
+   "from": 6.0,
+   "to": 5.0,
+   "ready_at": null,
+   "lag_s": null
+  },
+  {
+   "t": 2232,
+   "from": 5.0,
+   "to": 6.0,
+   "ready_at": 2412,
+   "lag_s": 180
+  },
+  {
+   "t": 2772,
+   "from": 6.0,
+   "to": 5.0,
+   "ready_at": null,
+   "lag_s": null
+  },
+  {
+   "t": 2892,
+   "from": 5.0,
+   "to": 4.0,
+   "ready_at": null,
+   "lag_s": null
+  },
+  {
+   "t": 3012,
+   "from": 4.0,
+   "to": 3.0,
+   "ready_at": null,
+   "lag_s": null
+  },
+  {
+   "t": 3132,
+   "from": 3.0,
+   "to": 2.0,
+   "ready_at": null,
+   "lag_s": null
+  }
+ ]
+}

@@ -182,8 +182,8 @@ profiles run 16 inference-perf workers (`num_workers: 16`; `gen_load.py` writes
 | 2 | SO-active staircase | done (fourth attempt) | problem shown: A 0.361 in stage 3 while decode caught up (pods Ready 120 to 300 s after request); A 0.820 in stage 4, decode one pod under the need after a scale-down (PF5) that cut 299 streams (PF9); A 0.970 at 0.9 × C | 0.813 | 299 `ClientPayloadError`, 2 HTTP 503 | 19,764 (7,623 + 12,141) | [report](uncached-concurrency-step5/stair/report.md) |
 | 3 | mix-shift | done (second attempt) | problem shown: A 0.922 in phase 1 with prefill at its need (2:1 router split); decode one phase late on 256:4096 (A 0.501 in its first half); prefill held at 4 where 2 suffice; 361 streams cut at decode scale-downs | 0.881 | 361 `ClientPayloadError`, 66 timeout | 24,355 (12,962 + 11,393) | [report](uncached-concurrency-step5/mixshift/report.md) |
 | 4a | overload under the cap | done; gate failed from 1,680 s (generator behind), reported, not rerun | problem shown before 1,680 s: A 0.064 at 0.8 × C with prefill held at 2 pods (need 3) by its 900 s window (PF6) and decode at 2 to 4 (need 5); rest inconclusive | 0.218 | 19,027 timeout | 12,490 (5,040 + 7,450) | [report](uncached-concurrency-step5/overload-under/report.md) |
-| 4b | overload over the cap | running | | | | | |
-| 5 | agentic | pending | | | | | |
+| 4b | overload over the cap | done; gate failed from about 1,440 s (generator behind), reported, not rerun | problem shown: prefill never scaled (900 s window, PF6); Envoy restarted at its 8 GiB memory limit and the decode trigger fell to 0 with requests outstanding; decode asked for its cap in 72 s | 0.195 | 36,579 timeout, 2,742 `ClientConnectorError` | 14,862 (5,040 + 9,822) | [report](uncached-concurrency-step5/overload-over/report.md) |
+| 5 | agentic | running | | | | | |
 | 8 | bursty | pending | | | | | |
 | 9 | short spikes | pending | | | | | |
 | 10 | scale-down | pending | | | | | |
@@ -339,3 +339,8 @@ Entries before 2026-11-25 02:00 UTC are about the first plant.
 - 2026-11-25 22:50 UTC: run 4a's generator fell behind in phase 2 (gate). By the
   conservative rule it is reported with that part marked inconclusive, not
   rerun: the stall comes with the overload's mass timeouts.
+- 2026-11-25 22:39–23:22 UTC: run 4b's load; Envoy restarted at 23:17:45 UTC
+  (8 GiB limit reached). Its harness finished at 00:30 UTC; the workstation's
+  token expired at 01:45 UTC before the copy, and the evaluation's session
+  stopped at about 22:50 UTC on an API error; resumed 02:32 UTC with the
+  kubeconfig rebuilt from the user's `~/.kube/config`.
