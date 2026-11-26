@@ -184,8 +184,8 @@ profiles run 16 inference-perf workers (`num_workers: 16`; `gen_load.py` writes
 | 4a | overload under the cap | done; gate failed from 1,680 s (generator behind), reported, not rerun | problem shown before 1,680 s: A 0.064 at 0.8 × C with prefill held at 2 pods (need 3) by its 900 s window (PF6) and decode at 2 to 4 (need 5); rest inconclusive | 0.218 | 19,027 timeout | 12,490 (5,040 + 7,450) | [report](uncached-concurrency-step5/overload-under/report.md) |
 | 4b | overload over the cap | done; gate failed from about 1,440 s (generator behind), reported, not rerun | problem shown: prefill never scaled (900 s window, PF6); Envoy restarted at its 8 GiB memory limit and the decode trigger fell to 0 with requests outstanding; decode asked for its cap in 72 s | 0.195 | 36,579 timeout, 2,742 `ClientConnectorError` | 14,862 (5,040 + 9,822) | [report](uncached-concurrency-step5/overload-over/report.md) |
 | 5 | agentic | done | problem shown: A 0.893 to 0.907 at the floor of 2 + 2 pods, all misses TPOT on short answers, which no trigger reads; no context overflow; `comp / done` 0.15 to 0.20 (prefix hits discounted) | 0.895 | 0 | 7,560 (2,520 + 5,040) | [report](uncached-concurrency-step5/agentic/report.md) |
-| 8 | bursty | running | | | | | |
-| 9 | short spikes | pending | | | | | |
+| 8 | bursty | done | problem shown: 689 streams cut at decode scale-downs (PF9); every spike lost (A 0.037 to 0.042) to the backlog built while decode scaled (52 to 97 s to react, cap reached late) and prefill waited out its 900 s window (PF6); quiet phases A 0.950 to 0.985 | 0.617 | 5,841 timeout, 689 `ClientPayloadError`, 1 HTTP 502 | 110,475 (52,600 + 57,875) | [report](uncached-concurrency-step5/bursty/report.md) |
+| 9 | short spikes | running | | | | | |
 | 10 | scale-down | pending | | | | | |
 | 6 | static-replica baseline | pending | | | | | |
 | 7 | scale from zero | not run | `minReplicaCount` is 2 for both roles (run-set.md §2: only with `minReplicaCount: 0`) | | | | |
@@ -345,3 +345,8 @@ Entries before 2026-11-25 02:00 UTC are about the first plant.
   stopped at about 22:50 UTC on an API error; resumed 02:32 UTC with the
   kubeconfig rebuilt from the user's `~/.kube/config`.
 - 2026-11-26 02:45–03:52 UTC: run 5. Run 8 armed at 03:52 UTC (512 Gi harness).
+- 2026-11-26 03:58–09:38 UTC: run 8's load; results written 12:25 UTC (about
+  2 h 45 min of post-processing, up to 412 GiB resident). The copy hit API
+  Bad Gateway at 12:41 UTC and was redone by hand (the 24 GB per-request file
+  slimmed on the PVC). Run 9 armed at 12:46 UTC. The `oc` wrapper's reads now
+  carry a 60 s request timeout and a 180 s wall-clock limit.

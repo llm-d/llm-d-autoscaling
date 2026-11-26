@@ -1,0 +1,6 @@
+LAST SEEN   TYPE      REASON              OBJECT                                                                MESSAGE
+178m        Normal    Killing             pod/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-jcl8v               Stopping container vllm
+178m        Normal    SuccessfulDelete    replicaset/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd              Deleted pod: deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-jcl8v
+178m        Normal    ScalingReplicaSet   deployment/deepseek-569eb6ed--v2-lite-prefill                         Scaled down replica set deepseek-569eb6ed--v2-lite-prefill-6d48c955fd from 3 to 2
+178m        Normal    SuccessfulRescale   horizontalpodautoscaler/keda-hpa-deepseek-569eb6ed--v2-lite-prefill   New size: 2; reason: All metrics below target
+178m        Warning   Unhealthy           pod/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-jcl8v               Readiness probe failed: Get "http://10.130.4.21:8000/health": dial tcp 10.130.4.21:8000: connect: connection refused
