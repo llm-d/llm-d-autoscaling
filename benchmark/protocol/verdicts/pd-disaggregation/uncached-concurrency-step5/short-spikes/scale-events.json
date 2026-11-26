@@ -1,0 +1,313 @@
+{
+ "prefill": [],
+ "decode": [
+  {
+   "t": 364,
+   "from": 2.0,
+   "to": 3.0,
+   "ready_at": 544,
+   "lag_s": 180
+  },
+  {
+   "t": 424,
+   "from": 3.0,
+   "to": 4.0,
+   "ready_at": 604,
+   "lag_s": 180
+  },
+  {
+   "t": 784,
+   "from": 4.0,
+   "to": 5.0,
+   "ready_at": 904,
+   "lag_s": 120
+  },
+  {
+   "t": 1024,
+   "from": 5.0,
+   "to": 6.0,
+   "ready_at": 1204,
+   "lag_s": 180
+  },
+  {
+   "t": 1504,
+   "from": 6.0,
+   "to": 5.0,
+   "ready_at": null,
+   "lag_s": null
+  },
+  {
+   "t": 1624,
+   "from": 5.0,
+   "to": 4.0,
+   "ready_at": null,
+   "lag_s": null
+  },
+  {
+   "t": 1744,
+   "from": 4.0,
+   "to": 3.0,
+   "ready_at": null,
+   "lag_s": null
+  },
+  {
+   "t": 1924,
+   "from": 3.0,
+   "to": 2.0,
+   "ready_at": null,
+   "lag_s": null
+  },
+  {
+   "t": 2704,
+   "from": 2.0,
+   "to": 4.0,
+   "ready_at": 2824,
+   "lag_s": 120
+  },
+  {
+   "t": 3004,
+   "from": 4.0,
+   "to": 5.0,
+   "ready_at": 3124,
+   "lag_s": 120
+  },
+  {
+   "t": 3064,
+   "from": 5.0,
+   "to": 6.0,
+   "ready_at": 3184,
+   "lag_s": 120
+  },
+  {
+   "t": 3784,
+   "from": 6.0,
+   "to": 5.0,
+   "ready_at": null,
+   "lag_s": null
+  },
+  {
+   "t": 3904,
+   "from": 5.0,
+   "to": 4.0,
+   "ready_at": null,
+   "lag_s": null
+  },
+  {
+   "t": 4024,
+   "from": 4.0,
+   "to": 3.0,
+   "ready_at": null,
+   "lag_s": null
+  },
+  {
+   "t": 4219,
+   "from": 3.0,
+   "to": 2.0,
+   "ready_at": null,
+   "lag_s": null
+  },
+  {
+   "t": 4999,
+   "from": 2.0,
+   "to": 4.0,
+   "ready_at": 5179,
+   "lag_s": 180
+  },
+  {
+   "t": 5299,
+   "from": 4.0,
+   "to": 5.0,
+   "ready_at": 5419,
+   "lag_s": 120
+  },
+  {
+   "t": 5599,
+   "from": 5.0,
+   "to": 6.0,
+   "ready_at": 5719,
+   "lag_s": 120
+  },
+  {
+   "t": 6139,
+   "from": 6.0,
+   "to": 5.0,
+   "ready_at": null,
+   "lag_s": null
+  },
+  {
+   "t": 6259,
+   "from": 5.0,
+   "to": 4.0,
+   "ready_at": null,
+   "lag_s": null
+  },
+  {
+   "t": 6379,
+   "from": 4.0,
+   "to": 3.0,
+   "ready_at": null,
+   "lag_s": null
+  },
+  {
+   "t": 6559,
+   "from": 3.0,
+   "to": 2.0,
+   "ready_at": null,
+   "lag_s": null
+  },
+  {
+   "t": 7339,
+   "from": 2.0,
+   "to": 4.0,
+   "ready_at": 7459,
+   "lag_s": 120
+  },
+  {
+   "t": 7699,
+   "from": 4.0,
+   "to": 5.0,
+   "ready_at": 7819,
+   "lag_s": 120
+  },
+  {
+   "t": 7999,
+   "from": 5.0,
+   "to": 6.0,
+   "ready_at": 8119,
+   "lag_s": 120
+  },
+  {
+   "t": 8479,
+   "from": 6.0,
+   "to": 5.0,
+   "ready_at": null,
+   "lag_s": null
+  },
+  {
+   "t": 8599,
+   "from": 5.0,
+   "to": 4.0,
+   "ready_at": null,
+   "lag_s": null
+  },
+  {
+   "t": 8719,
+   "from": 4.0,
+   "to": 3.0,
+   "ready_at": null,
+   "lag_s": null
+  },
+  {
+   "t": 8899,
+   "from": 3.0,
+   "to": 2.0,
+   "ready_at": null,
+   "lag_s": null
+  },
+  {
+   "t": 9619,
+   "from": 2.0,
+   "to": 3.0,
+   "ready_at": 9739,
+   "lag_s": 120
+  },
+  {
+   "t": 9679,
+   "from": 3.0,
+   "to": 4.0,
+   "ready_at": 9799,
+   "lag_s": 120
+  },
+  {
+   "t": 9919,
+   "from": 4.0,
+   "to": 5.0,
+   "ready_at": 10099,
+   "lag_s": 180
+  },
+  {
+   "t": 10219,
+   "from": 5.0,
+   "to": 6.0,
+   "ready_at": 10339,
+   "lag_s": 120
+  },
+  {
+   "t": 10759,
+   "from": 6.0,
+   "to": 5.0,
+   "ready_at": null,
+   "lag_s": null
+  },
+  {
+   "t": 10879,
+   "from": 5.0,
+   "to": 4.0,
+   "ready_at": null,
+   "lag_s": null
+  },
+  {
+   "t": 10999,
+   "from": 4.0,
+   "to": 3.0,
+   "ready_at": null,
+   "lag_s": null
+  },
+  {
+   "t": 11179,
+   "from": 3.0,
+   "to": 2.0,
+   "ready_at": null,
+   "lag_s": null
+  },
+  {
+   "t": 11959,
+   "from": 2.0,
+   "to": 4.0,
+   "ready_at": 12079,
+   "lag_s": 120
+  },
+  {
+   "t": 12259,
+   "from": 4.0,
+   "to": 5.0,
+   "ready_at": 12379,
+   "lag_s": 120
+  },
+  {
+   "t": 12559,
+   "from": 5.0,
+   "to": 6.0,
+   "ready_at": 12679,
+   "lag_s": 120
+  },
+  {
+   "t": 13039,
+   "from": 6.0,
+   "to": 5.0,
+   "ready_at": null,
+   "lag_s": null
+  },
+  {
+   "t": 13159,
+   "from": 5.0,
+   "to": 4.0,
+   "ready_at": null,
+   "lag_s": null
+  },
+  {
+   "t": 13279,
+   "from": 4.0,
+   "to": 3.0,
+   "ready_at": null,
+   "lag_s": null
+  },
+  {
+   "t": 13459,
+   "from": 3.0,
+   "to": 2.0,
+   "ready_at": null,
+   "lag_s": null
+  }
+ ]
+}

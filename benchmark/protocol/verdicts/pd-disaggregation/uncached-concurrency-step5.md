@@ -185,8 +185,8 @@ profiles run 16 inference-perf workers (`num_workers: 16`; `gen_load.py` writes
 | 4b | overload over the cap | done; gate failed from about 1,440 s (generator behind), reported, not rerun | problem shown: prefill never scaled (900 s window, PF6); Envoy restarted at its 8 GiB memory limit and the decode trigger fell to 0 with requests outstanding; decode asked for its cap in 72 s | 0.195 | 36,579 timeout, 2,742 `ClientConnectorError` | 14,862 (5,040 + 9,822) | [report](uncached-concurrency-step5/overload-over/report.md) |
 | 5 | agentic | done | problem shown: A 0.893 to 0.907 at the floor of 2 + 2 pods, all misses TPOT on short answers, which no trigger reads; no context overflow; `comp / done` 0.15 to 0.20 (prefix hits discounted) | 0.895 | 0 | 7,560 (2,520 + 5,040) | [report](uncached-concurrency-step5/agentic/report.md) |
 | 8 | bursty | done | problem shown: 689 streams cut at decode scale-downs (PF9); every spike lost (A 0.037 to 0.042) to the backlog built while decode scaled (52 to 97 s to react, cap reached late) and prefill waited out its 900 s window (PF6); quiet phases A 0.950 to 0.985 | 0.617 | 5,841 timeout, 689 `ClientPayloadError`, 1 HTTP 502 | 110,475 (52,600 + 57,875) | [report](uncached-concurrency-step5/bursty/report.md) |
-| 9 | short spikes | running | | | | | |
-| 10 | scale-down | pending | | | | | |
+| 9 | short spikes | done | problem shown: A 0.867 to 0.891 in every gap (the spikes' backlog drains into them); 1,322 streams cut at decode scale-downs (PF9); every spike caused a scale-up but none was caught (A 0.065 to 0.081); decode did not ratchet, prefill never left 2 | 0.533 | 6,591 timeout, 1,322 `ClientPayloadError`, 1 HTTP 502 | 92,663 (33,444 + 59,219) | [report](uncached-concurrency-step5/short-spikes/report.md) |
+| 10 | scale-down | running | | | | | |
 | 6 | static-replica baseline | pending | | | | | |
 | 7 | scale from zero | not run | `minReplicaCount` is 2 for both roles (run-set.md §2: only with `minReplicaCount: 0`) | | | | |
 
@@ -350,3 +350,5 @@ Entries before 2026-11-25 02:00 UTC are about the first plant.
   Bad Gateway at 12:41 UTC and was redone by hand (the 24 GB per-request file
   slimmed on the PVC). Run 9 armed at 12:46 UTC. The `oc` wrapper's reads now
   carry a 60 s request timeout and a 180 s wall-clock limit.
+- 2026-11-26 12:51–17:30 UTC: run 9's load; results 20:05 UTC. Run 10 armed
+  20:06 UTC.
