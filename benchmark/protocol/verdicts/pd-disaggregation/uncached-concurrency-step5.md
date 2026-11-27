@@ -187,7 +187,7 @@ profiles run 16 inference-perf workers (`num_workers: 16`; `gen_load.py` writes
 | 8 | bursty | done | problem shown: 689 streams cut at decode scale-downs (PF9); every spike lost (A 0.037 to 0.042) to the backlog built while decode scaled (52 to 97 s to react, cap reached late) and prefill waited out its 900 s window (PF6); quiet phases A 0.950 to 0.985 | 0.617 | 5,841 timeout, 689 `ClientPayloadError`, 1 HTTP 502 | 110,475 (52,600 + 57,875) | [report](uncached-concurrency-step5/bursty/report.md) |
 | 9 | short spikes | done | problem shown: A 0.867 to 0.891 in every gap (the spikes' backlog drains into them); 1,322 streams cut at decode scale-downs (PF9); every spike caused a scale-up but none was caught (A 0.065 to 0.081); decode did not ratchet, prefill never left 2 | 0.533 | 6,591 timeout, 1,322 `ClientPayloadError`, 1 HTTP 502 | 92,663 (33,444 + 59,219) | [report](uncached-concurrency-step5/short-spikes/report.md) |
 | 10 | scale-down | done | problem shown: hold at 0.9 × C lost (A 0.018, backlog while decode scaled and prefill waited 900 s); decode reached each new need 522 to 882 s after the step, then flapped; prefill held 4 pods 7,962 s after the load left; 923 requests failed at scale-downs (PF9) | 0.706 | 13,232 timeout, 919 `ClientPayloadError`, 4 HTTP 503 | 98,435 (49,972 + 48,463) | [report](uncached-concurrency-step5/scale-down/report.md) |
-| 6 | static-replica baseline | running | | | | | |
+| 6 | static-replica baseline | done | cost reference: 37,800 GPU-s at 4 + 6 pods, A 0.997 | 0.997 | 1 HTTP 503 | 37,800 (15,120 + 22,680) | [report](uncached-concurrency-step5/baseline/report.md) |
 | 7 | scale from zero | not run | `minReplicaCount` is 2 for both roles (run-set.md §2: only with `minReplicaCount: 0`) | | | | |
 
 ## Discarded attempts
@@ -212,25 +212,77 @@ rows are on the first (TCP) plant.
 | 2, third attempt (16 workers) | `villardl-20261125-111753-484` | The harness was OOMKilled at its 128 Gi limit while writing its reports, 50 min after the load ended: no per-request records. A tool limit | fourth attempt, 256 Gi harness |
 | 3, mix-shift (first attempt) | `villardl-20261125-065917-331` | Stopped 11 min into phase 1 for the router change | after run 2 |
 
+## Run 3 against run 6
+
+The same trace (`mixshift.csv`, byte-identical), autoscaled from 2 + 2 pods
+(run 3) and pinned at run 3's peak of 4 prefill + 6 decode (run 6). GPU-seconds
+are requested replica-seconds × 1 GPU, both pools.
+
+| Phase | Mix | A, run 3 | A, run 6 | GPU-s, run 3 | GPU-s, run 6 | Run 3 / run 6 |
+|---|---|---|---|---|---|---|
+| 1 | 8192:256 | 0.922 | 0.993 | 5,402 | 12,600 | 0.43 |
+| 2 | 2048:2048 | 0.999 | 0.999 | 7,560 | 12,600 | 0.60 |
+| 3 | 256:4096 | 0.723 | 0.999 | 11,393 | 12,600 | 0.90 |
+| all | | 0.881 | 0.997 | 24,355 | 37,800 | 0.64 |
+
+Run 3 used 36 % fewer GPU-seconds; it lost attainment in phase 1 (prefill at
+its need of 2 with a 2:1 router split) and in phase 3 (decode one phase late on
+256:4096). n = 1 each.
+
 ## Conclusions
 
-2026-11-25 12:20 UTC, partial: the knees, and run 2's first attempt (failed,
-router-bound). Runs 2 to 10 and 6 are pending on the 16-CPU router.
+2026-11-27 16:45 UTC, final: covering every run of the second plant; run 7 not
+run (`minReplicaCount` is 2).
 
-- On the RDMA plant the GPU knees are close to blis's: decode 0.91 to 1.16 ×
-  (8192:256 18.40, 2048:2048 6.53, 256:4096 3.83, blend 6.63 req/s), prefill
-  1.31 × on 8192:256 and 0.99 × on the blend. The scenario's constants, taken
-  from blis, are within 10 % of what the same rules give on the GPU (37,241,
-  570, 8.62 against 37,540, 510, 8.4).
-- The EPP counts 1.55 to 1.64 × the engine's prompt tokens in every knee
-  (PF3), so the prefill ScaledObject asks for about 1.6 × the pods its 0.7
-  target means.
-- KV binds decode on every mix, and the `kv` guard, not `conc` or the
-  offered-output term, is what crosses the HPA's tolerance first at the
-  8192:256 and blend knees (PF10, PF5).
-- Run 2's first attempt: decode followed load but one stage late, and the
-  router's Envoy saturated its 4-CPU limit above about 20 req/s of the blend;
-  A fell to 0.08 to 0.14 from 0.5 × C with the GPU pools at or near their need.
+**Verdict.** On DeepSeek-V2-Lite with one H100 per pod and RDMA KV transfer,
+the scenario's blis-calibrated constants are close to what the calibration rules
+give on the GPU, and the decode ScaledObject follows the load. It does not hold
+the SLO under any load that changes faster than about 10 minutes. Three
+properties of the configuration cost attainment, and two of the stack:
+
+1. **Prefill's 900 s scale-up window (PF6).** Every prefill scale-up came 915
+   to 952 s after its composite first asked for it (runs 2, 3, 4a, 8, 10); in
+   runs 4b and 9 prefill never scaled. Where prefill was the bottleneck (run 4a
+   at 0.8 × C, the hold of run 10, the spikes of run 8) the requests queued for
+   the whole window.
+2. **Decode's drivers target 1.27 to 1.3 × the knee (PF5, P3).** At 0.7 × C in
+   run 2 the composite fell to 2.5 to 3.9 for a need of 5 and the HPA removed a
+   needed pod; the `kv` and `itl` guards, not `conc` or the offered-output term,
+   are what crossed the HPA's tolerance first at the knees (PF10).
+3. **Every decode scale-down under load cuts streams (PF9).** 299 (run 2), 361
+   (run 3), 689 (run 8), 1,322 (run 9) and 919 (run 10) `ClientPayloadError`,
+   all at decode scale-downs or flaps.
+4. **Scale-up is too slow for this load's steps.** Decode reacts in 52 to 100 s
+   and a pod is Ready 120 to 300 s later (once 600 s, once 1,080 s), so a step
+   to 0.5 × C or more builds a queue on 2 pods that outlasts the step: A 0.36
+   in run 2's 0.5 × C stage, 0.04 in every spike of runs 8 and 9, 0.018 in run
+   10's hold. Short spikes (run 9) each scaled decode to 6 and back, without
+   ratcheting, and their backlog cost the gaps A 0.87 to 0.89.
+5. **The stack.** The EPP counts 1.55 to 1.64 × the engine's prompt tokens
+   (PF3), so prefill asks for about 1.6 × its target; the router split two
+   prefill pods' load about 2:1 (run 3); Envoy restarted at its 8 GiB memory
+   limit at 1.5 × C (run 4b), and under mass timeouts the load generator fell
+   behind (runs 4a, 4b; inconclusive there). On the first plant the KV transfer
+   ran over TCP and bound decode at 1.3 req/s of 8192:256; the router's 4-CPU
+   Envoy bound the first run 2.
+
+Against static capacity (runs 3 and 6): 36 % fewer GPU-seconds, A 0.881
+against 0.997.
+
+**Against step 1** ([`uncached-concurrency.md`](uncached-concurrency.md)):
+
+| Id | Shown on the GPU? | Where |
+|---|---|---|
+| PF1 | yes: one EPP producer series (`job`, `plugin_name`, `endpoint_role`), one `request_total` job, one decode series per pod | checked 2026-11-27 14:20 UTC |
+| PF2 | yes: the decode ScaledObject in fallback after standup and after the EPP or pods restarted, until the first requests | log, 02:18 UTC Nov 25 and 12:36 UTC Nov 27 |
+| PF3 | yes: `e` = 1.36 to 1.64 (1.55 to 1.64 on random prompts) | every knee; run 5 |
+| PF4 | partly: below the knee the offered-output term is the larger driver (runs 1c, 1d, 3), but `kv` and `itl` exceed both | runs 1a–1d |
+| PF5 | yes: decode one pod under the need at 0.7 × C | run 2 |
+| PF6 | yes | runs 2, 3, 4a, 4b, 8, 9, 10 |
+| PF7 | not isolated: KV reached 0.97 to 1.0 at every decode knee, no levelling below 0.88 measured | runs 1a–1d |
+| PF8 | partly: `itl` reads 0.47 per pod below the knees (its lowest bucket, against the predicted 0.58 at the knee) and 0.92 to 0.95 at them; it did not win below the knee at full GPU clock, but it was the largest term at run 1a's knee on the throttled GPU (discarded) and at the floor of runs 5 and 6 | runs 1a–1d, 5, 6 |
+| PF9 | yes | runs 2, 3, 8, 9, 10 |
+| PF10 | yes: on 8192:256 the drivers read 0.09 to 0.33 per pod and `kv` sizes decode | run 1a |
 
 ## Log
 
@@ -362,3 +414,5 @@ Entries before 2026-11-25 02:00 UTC are about the first plant.
   12:40 UTC. The cause is not found (no node or eviction event left);
   unexplained. It is 12 h after run 10's load ended and before run 6 was
   armed, so it touches no run.
+- 2026-11-27 14:15–15:18 UTC: run 6 (pinned 4 + 6); results 16:05 UTC.
+  Evaluation closed.
