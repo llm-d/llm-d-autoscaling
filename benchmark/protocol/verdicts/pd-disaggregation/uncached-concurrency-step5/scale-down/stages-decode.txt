@@ -1,0 +1,10 @@
+scale-down: 234732 requests in the records; schedule aligned by first row of /private/tmp/claude-501/t551/s5/load2/scale-down.csv (first request at offset 0.076 s)
+| stage | s | set req/s | offered req/s | λ_in tok/s | λ_out tok/s | sent | errors | A | TTFT p50/p90/p99 s | TPOT p50/p90/p99 ms | Ready | need | requested replica-s | Ready replica-s |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1755 | 35.813 | 35.748 | 117,642 | 51,036 | 62,738 | 13232 error | 1.8 % | 122.06/236.78/282.96 | 35.6/38.8/61.4 | 2–6 | 6 | 9,895 | 9,318 |
+| 2 | 4320 | 23.875 | 23.847 | 83,337 | 50,881 | 103,018 | 370 error | 93.7 % | 0.33/0.55/76.64 | 25.8/30.5/39.1 | 4–6 | 4 | 19,186 | 19,053 |
+| 3 | 4320 | 11.938 | 11.992 | 41,686 | 25,426 | 51,807 | 505 error | 98.6 % | 0.28/0.43/0.91 | 27.5/30.3/31.8 | 2–5 | 2 | 10,667 | 10,434 |
+| 4 | 4320 | 3.979 | 3.974 | 13,907 | 8,477 | 17,169 | 48 error | 99.5 % | 0.17/0.34/0.81 | 14.2/14.9/20.7 | 2–3 | 1 | 8,716 | 8,716 |
+
+run: 234,732 sent, A 70.6 %, errors {'error': 14155}, requested 48,463 replica-s = 48,463 GPU-s at 1 GPU per replica
+placement: 0 request(s) before the first stage, 0 after the last; stages more than 3 sd off their set rate: none: ok
