@@ -416,3 +416,9 @@ Entries before 2026-11-25 02:00 UTC are about the first plant.
   armed, so it touches no run.
 - 2026-11-27 14:15–15:18 UTC: run 6 (pinned 4 + 6); results 16:05 UTC.
   Evaluation closed.
+- 2026-11-27 16:55 UTC: torn down: both Helm releases uninstalled, the
+  namespace deleted, and the cluster-scoped objects named for it removed
+  (`allow-thanos-querier-api-access-step5-uncached-concurrency-20261125`, the
+  router's `…-epp` ClusterRole and ClusterRoleBinding). `llmdbenchmark
+  teardown` was not used, since it also deletes the shared
+  `llmdbench-modelservice-*` ClusterRoles.
