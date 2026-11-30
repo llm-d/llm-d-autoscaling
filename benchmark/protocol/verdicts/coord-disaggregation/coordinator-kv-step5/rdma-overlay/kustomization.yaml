@@ -1,0 +1,49 @@
+# Step 5 only: RDMA for the NIXL KV transfer between prefill and decode on the
+# OpenShift GPU plant. Used as the scenario's kustomize.overlayPath (a run-only
+# change, recorded in the step 5 plant record); the scenario itself stays portable.
+#
+# The guide's base overlay attaches only the pod network, so UCX would carry the
+# KV transfer over TCP. This attaches the cluster's Multus RDMA network
+# (`multi-nic-compute`, created in every namespace by the cluster's multi-NIC
+# operator) and one RoCE GPUDirect device to each prefill and decode pod, the same
+# three settings other vLLM v0.31.0 P/D stacks with NixlConnector use on this
+# cluster. UCX_TLS is left at UCX's default, which includes `rc`.
+#
+# Check before run 1 (transport gate) that UCX selected `rc` over mlx5 devices, not
+# `tcp`. If memory registration fails without it, add the IPC_LOCK capability.
+#
+# Roles by index, as in the scenario's patches: roles/1 prefill, roles/2 decode;
+# containers/0 is the modelserver container (the only one).
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target:
+      group: disaggregatedset.x-k8s.io
+      version: v1
+      kind: DisaggregatedSet
+      name: pd-disagg-coord
+    patch: |-
+      - op: add
+        path: /spec/roles/1/spec/leaderWorkerTemplate/workerTemplate/metadata/annotations
+        value: {k8s.v1.cni.cncf.io/networks: multi-nic-compute}
+      - op: add
+        path: /spec/roles/1/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/resources/limits/rdma~1roce_gdr
+        value: "1"
+      - op: add
+        path: /spec/roles/1/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/resources/requests/rdma~1roce_gdr
+        value: "1"
+      - op: add
+        path: /spec/roles/1/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/env/-
+        value: {name: UCX_MAX_RMA_RAILS, value: "1"}
+      - op: add
+        path: /spec/roles/2/spec/leaderWorkerTemplate/workerTemplate/metadata/annotations
+        value: {k8s.v1.cni.cncf.io/networks: multi-nic-compute}
+      - op: add
+        path: /spec/roles/2/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/resources/limits/rdma~1roce_gdr
+        value: "1"
+      - op: add
+        path: /spec/roles/2/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/resources/requests/rdma~1roce_gdr
+        value: "1"
+      - op: add
+        path: /spec/roles/2/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/env/-
+        value: {name: UCX_MAX_RMA_RAILS, value: "1"}
