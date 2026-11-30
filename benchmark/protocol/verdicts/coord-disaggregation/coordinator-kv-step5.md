@@ -1,0 +1,93 @@
+# GPU evaluation: coord-disaggregation/coordinator-kv
+
+Step 5 of the [evaluation protocol](../../README.md)
+([`5-gpu-evaluation.md`](../../5-gpu-evaluation.md)), produced with the
+`gpu-evaluation` skill. The plan, reviewed before the run, is #1645. The step 1
+verdict is [`coordinator-kv.md`](coordinator-kv.md), step 2
+[`coordinator-kv-step2.md`](coordinator-kv-step2.md), step 3 (blis)
+[`coordinator-kv-step3.md`](coordinator-kv-step3.md).
+
+Status: **standing up**. The plant is up and has passed the transport, RDMA,
+GPU clock and prefill selector gates; the ScaledObjects are not applied yet
+(see "Before the knees"). No run has started.
+
+| | |
+|---|---|
+| Namespace | `step5-coordinator-kv-20261130` (protocol naming) |
+| Cluster | OpenShift, H100 80GB HBM3 nodes, Multus RDMA network (RoCE) |
+| Scenario | `benchmark/config/scenarios/staging/coord-disaggregation/coordinator-kv.yaml` at `a6f6d695`, through `benchmark/config/specification/staging/coord-disaggregation/coordinator-kv.yaml.j2` |
+| Run-only settings | `kustomize.overlayPath` = [`coordinator-kv-step5/rdma-overlay/`](coordinator-kv-step5/rdma-overlay/) (`1680072e`); `kustomize.extraHelmSets` `router.epp.image.digest` (the EPP pin below); `keda.prometheus` = the OpenShift Thanos querier (9091, `bearer-secret`, `unsafeSsl: true`, `secretName: prometheus-auth`) |
+| Guide | llm-d/llm-d#3111 at `5433661c` (PD-only overlays, not merged), deployed from a local checkout with `--llmd-repo-path` (the harness log prints `ref 'main'`; the checkout is the source) |
+| llm-d-benchmark | `main` `b3ce174` with llm-d/llm-d-benchmark#2205, #2206 and #2207 merged locally (`2ee4d2c`), `standup -t kustomize` |
+| Prerequisites applied by hand | the namespace, and `guides/recipes/gateway/istio` (Gateway `llm-d-inference-gateway`): `-t kustomize` skips the namespace step, and the guide makes the Gateway a prerequisite. `--full-infra` was not used: it would reinstall the cluster-wide LWS controller |
+| Model | `Qwen/Qwen3-VL-32B-Instruct`, bf16, TP2 per role, `--block-size 128`, `--max-model-len 32000`, `--kv-transfer-config {"kv_connector":"NixlConnector","kv_role":"kv_both"}`, `--no-disable-hybrid-kv-cache-manager`, `--shutdown-timeout 45`; GPU KV cache 301,312 tokens per pod, both roles (vLLM's log) |
+| GPU | NVIDIA H100 80GB HBM3, 2 per replica, both roles |
+| Replica | one pod of the DisaggregatedSet's prefill or decode role (`DisaggregatedSetRoleScaler` `pd-disagg-coord-prefill` / `-decode`, 1 to 4 each) |
+| vLLM | `docker.io/vllm/vllm-openai@sha256:a4a4c0437bf7240089da5f08aa370c4aee17ae5290f7a3b468825ee26c4c3a6b` (`v0.31.0`) |
+| EPP | `ghcr.io/llm-d/llm-d-router-endpoint-picker@sha256:301057164a0d564f5b6436a2c2cb0fd9c05d18c47222948167cdf8e7de740d71` (`main` of 2026-11-30, pinned: the chart's default is a floating `:main` with `imagePullPolicy: Always`); chart `llm-d-router-gateway` `v0` (`sha256:1e2023ba4c2703571f86e51f326ff040ae19123ea6b095e75d02857a3128de7d`); requests 4 CPU / 8Gi, limit 16Gi |
+| Coordinator | `ghcr.io/llm-d/llm-d-router-coordinator@sha256:090c928ecb4a7b7e577a50f2bf4e6f69c3ddc4ebdb236c6da6ebefb78cfcacfb` (`v1.0.0`), `coordinator/pd-only` |
+| Gateway | Istio, `docker.io/istio/proxyv2@sha256:3397bd419ff2eb3d34c6e5500230961742b29dc715b5f1449f0e06620110e8b3`; proxy 2 CPU / 4Gi requested, 8 CPU / 16Gi limits |
+| KEDA | OpenShift Custom Metrics Autoscaler 2.19.0: CSV `v2.19.0-1` (marked replaced since 2026-07-13) with `v2.19.0-2` stuck installing; KEDA pods not restarted for 10 days. Every run's gate checks KEDA restarts |
+| LWS | `lws:v1.0.0` (cluster's) |
+| Prometheus | OpenShift Thanos Querier, bearer auth; the `prometheus-auth` Secret's token is minted for 24 h by llm-d-benchmark and must be re-minted before it expires |
+| SLO | TTFT ≤ 2 s, TPOT ≤ 0.05 s; X = 0.95 (as step 3) |
+| Mix set M | 8192:256, 2048:2048, 256:4096; blend B draws each request's mix from M with equal weight |
+| Profiles | as `gen_load.py` writes them, except `report.request_lifecycle.summary: false` and `per_request_fields.computed_metrics: false` (inference-perf re-tokenizes every streamed chunk once per report); TTFT and TPOT are derived from each record's token times (`lvs_adapters.inference_perf_latency`) |
+| Cold start | 811 s (decode) and 871 s (prefill) from pod creation to `Ready` at standup: about 555 s of model loading with no local copy of the weights (downloaded from Hugging Face; the guide has no model cache), 22 s reading the weights, 150 to 172 s engine init (compile 56 to 64 s) |
+
+## Gates before load (2026-11-30, about 19:25 UTC)
+
+| Gate | Result | Evidence |
+|---|---|---|
+| Model servers, EPP, Coordinator, Gateway Ready | pass | all `Running`, 0 restarts |
+| RDMA attached | pass | both pods: mlx5 devices under `/sys/class/infiniband`, `uverbs` devices, 16 secondary interfaces `net1-0` to `net1-15`, `UCX_MAX_RMA_RAILS=1`, memlock unlimited |
+| KV transfer on RDMA | **pass** | 11 sequential requests of 9,999 uncached prompt tokens through the Gateway: on the decode pod 22 NIXL transfers (2 per request, one per TP rank), 29.16 GB in 2.87 s, so **10.2 GB/s per transfer**, 0 failed (`vllm:nixl_bytes_transferred`, `vllm:nixl_xfer_time_seconds`, `vllm:nixl_num_failed_transfers`). Over TCP on the pod network about 0.3 GB/s is expected. 2.65 GB per request = 265 KB per token, as the model's shape predicts (64 layers × 8 KV heads × 128 × K and V × bf16 = 256 KiB). End to end 1.30 to 1.47 s per request with 16 output tokens. All 11 reached prefill (prefill `vllm:prompt_tokens_total` 109,989) |
+| GPU clocks under load | pass | 4 concurrent streams of 9,999:256: decode 1,980 MHz at 91 %, prefill 1,545 and 1,650 MHz at 100 % (of 1,980); HW slowdown, HW thermal, power brake and SW thermal slowdown all `Not Active`, 47 to 51 °C |
+| Prefill selector (P10) | pass | `llm_d_epp_prefix_prompt_tokens` series: one job, `coord-disaggregation-epp`; producers `decode-prefix-producer` and `approx-prefix-cache-producer`, each with `endpoint_role` `prefill` and `decode`; the trigger's query (pinned to `decode-prefix-producer`, `prefill`) read 2,909 uncached tokens/s after the load |
+| Decode selector (P10) | **fail** | the scenario's regex `pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-[0-9]+(-[0-9]+)?` matches 0 series. The decode pod is a Deployment pod, `pd-disagg-coord-0-cc2fcb67-decode-<pod-template-hash>-<suffix>`, not a LeaderWorkerSet group pod: the regex (#1637) was derived from LWS's group naming and was not checked on a cluster |
+| ScaledObjects | not applied | standup's KEDA step failed: `keda.prometheus.secretName` defaults to `""` in llm-d-benchmark, which the bearer-secret path does not replace with its own default; rerun with `secretName: prometheus-auth` (render checked) |
+| Prefill vLLM series | missing | the harness applies only the decode PodMonitor (`recipes/modelserver/components/monitoring`) for every guide; the prefill pod is not scraped. The triggers do not need it; the measured uncached share (#1645 item 8) does |
+
+## Before the knees
+
+- Fix the decode selector, rerun standup's KEDA step with `secretName`, add the prefill PodMonitor, and recheck P10 and the ScaledObjects.
+- The cold start is about 6 times what step 3 assumed (120 s) and what the #1644 plant measured with the model on a volume (121 to 186 s).
+
+## Runs
+
+| # | Run | Status | Outcome | A | Errors | GPU-s (prefill + decode) | Report |
+|---|---|---|---|---|---|---|---|
+| 1a | knee decode 8192:256 | pending | | | | | |
+| 1b | knee decode 2048:2048 | pending | | | | | |
+| 1c | knee decode 256:4096 | pending | | | | | |
+| 1d | knee decode blend | pending | | | | | |
+| 1e | knee prefill 8192:256 | pending | | | | | |
+| 1f | knee prefill blend | pending | | | | | |
+| 2 | SO-active staircase | pending | | | | | |
+| 3 | mix-shift | pending | | | | | |
+| 4a | overload under the cap | pending | | | | | |
+| 4b | overload over the cap | pending | | | | | |
+| 5 | agentic | pending | | | | | |
+| 8 | bursty | pending | | | | | |
+| 9 | short spikes | pending | | | | | |
+| 10 | scale-down | pending | | | | | |
+| 6 | static-replica baseline | pending | | | | | |
+| 7 | scale from zero | not run | `minReplicaCount` is 1 for both roles (run-set.md §2: only with `minReplicaCount: 0`) | | | | |
+
+## Discarded attempts
+
+| Attempt | Session | Reason | Rerun |
+|---|---|---|---|
+| standup 1 | `moabdi-20261130-140223-086` | failed before any deploy: the namespace did not exist (`-t kustomize` skips it); nothing created | standup 2 |
+| standup 2 | `moabdi-20261130-140838-880` | deployed the plant; failed at the KEDA step (empty `secretName`) | the KEDA step, after the fixes above |
+
+## Conclusions
+
+None yet.
+
+## Log
+
+- 2026-11-30 19:02 UTC: standup 1 failed (namespace).
+- 2026-11-30 19:08 UTC: namespace and Istio Gateway applied; standup 2 started.
+- 2026-11-30 19:23 UTC: model servers Ready (811 s, 871 s); standup 2 failed at the KEDA step.
+- 2026-11-30 19:25 UTC: gates above.
