@@ -1,0 +1,80 @@
+{
+ "run": "overload-under",
+ "aligned_by": "first row of /private/tmp/claude-501/t551/s5/load2/overload-under.csv",
+ "rows": [
+  {
+   "stage": 1,
+   "seconds": 1260,
+   "rate": 7.9584,
+   "mix": "8192:256,2048:2048,256:4096",
+   "offered_req_s": 8.018253968253969,
+   "lambda_in": 27731.504761904762,
+   "lambda_out": 17438.31984126984,
+   "sent": 10103,
+   "errors": {},
+   "A": 0.997327526477284,
+   "ttft": [
+    0.2647802159190178,
+    0.5149938990361989,
+    1.1476899250410497
+   ],
+   "tpot": [
+    0.018557782265242823,
+    0.01963112448474143,
+    0.028166305808735536
+   ],
+   "ready": [
+    2,
+    2
+   ],
+   "need": 1,
+   "requested_replica_s": 2520.0,
+   "ready_replica_s": 2520.0
+  },
+  {
+   "stage": 2,
+   "seconds": 1260,
+   "rate": 31.8336,
+   "mix": "8192:256,2048:2048,256:4096",
+   "offered_req_s": 31.84206349206349,
+   "lambda_in": 75601.47301587301,
+   "lambda_out": 27600.448412698413,
+   "sent": 40121,
+   "errors": {
+    "error": 19027
+   },
+   "A": 0.021809027691234016,
+   "ttft": [
+    189.61630587931722,
+    283.21561062010005,
+    330.9932939130813
+   ],
+   "tpot": [
+    0.027320918171886314,
+    0.03954037055932804,
+    0.1756247247149255
+   ],
+   "ready": [
+    2,
+    2
+   ],
+   "need": 3,
+   "requested_replica_s": 2520.0,
+   "ready_replica_s": 2520.0
+  }
+ ],
+ "summary": {
+  "sent": 50224,
+  "A": 0.2180431666135712,
+  "errors": {
+   "error": 19027
+  },
+  "requested_replica_s": 5040.0,
+  "gpu_s": 5040.0,
+  "placement": {
+   "before_first_stage": 0,
+   "after_last_stage": 27,
+   "stages_off_rate": []
+  }
+ }
+}

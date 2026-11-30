@@ -1,0 +1,9 @@
+mixshift: 43725 requests in the records; schedule aligned by first row of /private/tmp/claude-501/t551/s5/load2/mixshift.csv (first request at offset 0.337 s)
+| stage | s | set req/s | offered req/s | λ_in tok/s | λ_out tok/s | sent | errors | A | TTFT p50/p90/p99 s | TPOT p50/p90/p99 ms | Ready | need | requested replica-s | Ready replica-s |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1260 | 11.478 | 11.494 | 94,146 | 3,503 | 14,482 | 0 | 92.2 % | 0.44/1.59/7.12 | 8.7/10.8/14.9 | 2–3 | 2 | 2,882 | 2,601 |
+| 2 | 1260 | 11.478 | 11.638 | 23,835 | 23,864 | 14,664 | 0 | 99.9 % | 0.24/0.32/0.42 | 23.5/24.5/26.3 | 3–4 | 1 | 5,040 | 4,907 |
+| 3 | 1260 | 11.478 | 11.571 | 2,875 | 45,938 | 14,579 | 427 error | 72.3 % | 0.17/51.97/77.76 | 26.8/48.7/61.0 | 4–4 | 1 | 5,040 | 5,040 |
+
+run: 43,725 sent, A 88.1 %, errors {'error': 427}, requested 12,962 replica-s = 12,962 GPU-s at 1 GPU per replica
+placement: 0 request(s) before the first stage, 0 after the last; stages more than 3 sd off their set rate: none: ok

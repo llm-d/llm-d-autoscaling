@@ -1,0 +1,121 @@
+LAST SEEN   TYPE      REASON                   OBJECT                                                     MESSAGE
+105m        Normal    Scheduled                pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-n5cc6     Successfully assigned step5-uncached-concurrency-20261125/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-n5cc6 to pokprod-b93r44s1
+105m        Normal    Scheduled                pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-26f27     Successfully assigned step5-uncached-concurrency-20261125/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-26f27 to pokprod-b93r43s2
+105m        Normal    Scheduled                pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-mzc4h     Successfully assigned step5-uncached-concurrency-20261125/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-mzc4h to pokprod-b93r39s2
+105m        Normal    Scheduled                pod/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-5s65x    Successfully assigned step5-uncached-concurrency-20261125/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-5s65x to pokprod-b93r38s2
+100m        Normal    Scheduled                pod/smoketest-dft6wa65                                     Successfully assigned step5-uncached-concurrency-20261125/smoketest-dft6wa65 to pokprod-b93r44s0
+99m         Normal    Scheduled                pod/inference-perf-vpelulje                                Successfully assigned step5-uncached-concurrency-20261125/inference-perf-vpelulje to pokprod-b93r44s0
+105m        Normal    Scheduled                pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-d9m2f     Successfully assigned step5-uncached-concurrency-20261125/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-d9m2f to pokprod-b93r44s3
+105m        Normal    Scheduled                pod/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-7cspc    Successfully assigned step5-uncached-concurrency-20261125/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-7cspc to pokprod-b93r44s1
+178m        Normal    Started                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-n4vbm     Started container preprocess
+178m        Normal    Created                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-n4vbm     Created container: preprocess
+178m        Normal    Pulled                   pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-n4vbm     Successfully pulled image "ghcr.io/llm-d/llm-d-benchmark:nightly" in 21m21.623s (21m21.623s including waiting). Image size: 7783622272 bytes.
+177m        Normal    Pulled                   pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-n4vbm     Container image "docker.io/vllm/vllm-openai:v0.31.0" already present on machine
+177m        Normal    Created                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-n4vbm     Created container: vllm
+177m        Normal    Started                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-n4vbm     Started container vllm
+176m        Warning   Unhealthy                pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-n4vbm     Startup probe failed: Get "http://10.128.5.230:8200/health": dial tcp 10.128.5.230:8200: connect: connection refused
+105m        Normal    SuccessfulCreate         replicaset/deepseek-569eb6ed--v2-lite-decode-7549c47cfd    Created pod: deepseek-569eb6ed--v2-lite-decode-7549c47cfd-26f27
+105m        Normal    ScaledObjectPaused       scaledobject/deepseek-569eb6ed--v2-lite-decode             ScaledObject is paused
+105m        Normal    ScalingReplicaSet        deployment/deepseek-569eb6ed--v2-lite-prefill              Scaled up replica set deepseek-569eb6ed--v2-lite-prefill-6d48c955fd from 2 to 4
+105m        Normal    SuccessfulCreate         replicaset/deepseek-569eb6ed--v2-lite-decode-7549c47cfd    Created pod: deepseek-569eb6ed--v2-lite-decode-7549c47cfd-mzc4h
+105m        Normal    ScaledObjectPaused       scaledobject/deepseek-569eb6ed--v2-lite-prefill            ScaledObject is paused
+105m        Normal    SuccessfulCreate         replicaset/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd   Created pod: deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-7cspc
+105m        Normal    KEDAScalersStopped       scaledobject/deepseek-569eb6ed--v2-lite-prefill            Stopped scalers watch
+105m        Normal    SuccessfulCreate         replicaset/deepseek-569eb6ed--v2-lite-decode-7549c47cfd    Created pod: deepseek-569eb6ed--v2-lite-decode-7549c47cfd-n5cc6
+105m        Normal    KEDAScalersStopped       scaledobject/deepseek-569eb6ed--v2-lite-decode             Stopped scalers watch
+105m        Normal    SuccessfulCreate         replicaset/deepseek-569eb6ed--v2-lite-decode-7549c47cfd    Created pod: deepseek-569eb6ed--v2-lite-decode-7549c47cfd-d9m2f
+105m        Normal    SuccessfulCreate         replicaset/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd   Created pod: deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-5s65x
+105m        Normal    ScalingReplicaSet        deployment/deepseek-569eb6ed--v2-lite-decode               Scaled up replica set deepseek-569eb6ed--v2-lite-decode-7549c47cfd from 2 to 6
+105m        Normal    SuccessfulAttachVolume   pod/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-7cspc    AttachVolume.Attach succeeded for volume "pvc-d321d042-4af5-4c93-9daa-6eb6b3dec417"
+105m        Normal    SuccessfulAttachVolume   pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-26f27     AttachVolume.Attach succeeded for volume "pvc-d321d042-4af5-4c93-9daa-6eb6b3dec417"
+105m        Normal    SuccessfulAttachVolume   pod/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-7cspc    AttachVolume.Attach succeeded for volume "pvc-214dcf43-ad96-445d-b8df-f6f063b8e503"
+105m        Normal    SuccessfulAttachVolume   pod/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-5s65x    AttachVolume.Attach succeeded for volume "pvc-214dcf43-ad96-445d-b8df-f6f063b8e503"
+105m        Normal    AddedInterface           pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-d9m2f     Add eth0 [10.131.5.100/23] from ovn-kubernetes
+105m        Normal    SuccessfulAttachVolume   pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-26f27     AttachVolume.Attach succeeded for volume "pvc-214dcf43-ad96-445d-b8df-f6f063b8e503"
+105m        Normal    SuccessfulAttachVolume   pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-mzc4h     AttachVolume.Attach succeeded for volume "pvc-d321d042-4af5-4c93-9daa-6eb6b3dec417"
+105m        Normal    SuccessfulAttachVolume   pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-mzc4h     AttachVolume.Attach succeeded for volume "pvc-214dcf43-ad96-445d-b8df-f6f063b8e503"
+105m        Normal    AddedInterface           pod/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-7cspc    Add eth0 [10.131.2.95/23] from ovn-kubernetes
+105m        Normal    AddedInterface           pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-n5cc6     Add eth0 [10.131.2.96/23] from ovn-kubernetes
+105m        Normal    Pulled                   pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-d9m2f     Successfully pulled image "ghcr.io/llm-d/llm-d-router-disagg-sidecar:v1.0.0" in 319ms (319ms including waiting). Image size: 49107170 bytes.
+105m        Normal    Pulling                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-d9m2f     Pulling image "ghcr.io/llm-d/llm-d-router-disagg-sidecar:v1.0.0"
+105m        Normal    AddedInterface           pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-d9m2f     Add net1 [172.22.128.130/21 172.22.136.130/21 172.22.144.130/21 172.22.152.130/21 172.22.160.66/21 172.22.168.66/21 172.22.176.66/21 172.22.184.66/21 172.22.192.66/21 172.22.200.66/21 172.22.208.66/21 172.22.216.66/21 172.22.224.66/21 172.22.232.66/21 172.22.240.66/21 172.22.248.66/21] from step5-uncached-concurrency-20261125/multi-nic-compute
+105m        Normal    Pulled                   pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-d9m2f     Successfully pulled image "ghcr.io/llm-d/llm-d-benchmark:nightly" in 301ms (301ms including waiting). Image size: 7783622272 bytes.
+105m        Normal    Pulling                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-n5cc6     Pulling image "ghcr.io/llm-d/llm-d-router-disagg-sidecar:v1.0.0"
+105m        Normal    AddedInterface           pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-n5cc6     Add net1 [172.22.129.225/21 172.22.137.225/21 172.22.145.161/21 172.22.153.161/21 172.22.160.193/21 172.22.168.193/21 172.22.176.193/21 172.22.184.193/21 172.22.192.193/21 172.22.200.193/21 172.22.208.193/21 172.22.216.193/21 172.22.224.193/21 172.22.232.193/21 172.22.240.193/21 172.22.248.193/21] from step5-uncached-concurrency-20261125/multi-nic-compute
+105m        Normal    Pulling                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-d9m2f     Pulling image "ghcr.io/llm-d/llm-d-benchmark:nightly"
+105m        Normal    Started                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-d9m2f     Started container routing-proxy
+105m        Normal    Created                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-d9m2f     Created container: routing-proxy
+105m        Normal    AddedInterface           pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-26f27     Add eth0 [10.130.8.199/23] from ovn-kubernetes
+105m        Normal    Pulled                   pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-n5cc6     Successfully pulled image "ghcr.io/llm-d/llm-d-router-disagg-sidecar:v1.0.0" in 328ms (328ms including waiting). Image size: 49107170 bytes.
+105m        Normal    Created                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-n5cc6     Created container: routing-proxy
+105m        Normal    Started                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-d9m2f     Started container preprocess
+105m        Normal    Pulling                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-n5cc6     Pulling image "ghcr.io/llm-d/llm-d-benchmark:nightly"
+105m        Normal    Created                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-d9m2f     Created container: preprocess
+105m        Normal    Started                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-n5cc6     Started container routing-proxy
+105m        Normal    AddedInterface           pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-26f27     Add net1 [172.22.133.33/21 172.22.141.33/21 172.22.148.225/21 172.22.156.225/21 172.22.161.225/21 172.22.169.225/21 172.22.177.225/21 172.22.185.225/21 172.22.193.225/21 172.22.201.225/21 172.22.209.225/21 172.22.217.225/21 172.22.225.225/21 172.22.233.225/21 172.22.241.225/21 172.22.249.225/21] from step5-uncached-concurrency-20261125/multi-nic-compute
+105m        Normal    Pulling                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-26f27     Pulling image "ghcr.io/llm-d/llm-d-router-disagg-sidecar:v1.0.0"
+105m        Normal    Pulled                   pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-26f27     Successfully pulled image "ghcr.io/llm-d/llm-d-router-disagg-sidecar:v1.0.0" in 320ms (320ms including waiting). Image size: 49107170 bytes.
+105m        Normal    Created                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-26f27     Created container: routing-proxy
+105m        Normal    Started                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-26f27     Started container routing-proxy
+105m        Normal    Pulling                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-26f27     Pulling image "ghcr.io/llm-d/llm-d-benchmark:nightly"
+105m        Normal    AddedInterface           pod/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-5s65x    Add eth0 [10.128.9.130/23] from ovn-kubernetes
+105m        Normal    AddedInterface           pod/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-7cspc    Add net1 [172.22.129.226/21 172.22.137.226/21 172.22.145.162/21 172.22.153.162/21 172.22.160.194/21 172.22.168.194/21 172.22.176.194/21 172.22.184.194/21 172.22.192.194/21 172.22.200.194/21 172.22.208.194/21 172.22.216.194/21 172.22.224.194/21 172.22.232.194/21 172.22.240.194/21 172.22.248.194/21] from step5-uncached-concurrency-20261125/multi-nic-compute
+105m        Normal    Pulling                  pod/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-7cspc    Pulling image "ghcr.io/llm-d/llm-d-benchmark:nightly"
+105m        Normal    AddedInterface           pod/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-5s65x    Add net1 [172.22.130.129/21 172.22.138.129/21 172.22.146.65/21 172.22.154.65/21 172.22.161.1/21 172.22.169.1/21 172.22.177.1/21 172.22.185.1/21 172.22.193.1/21 172.22.201.1/21 172.22.209.1/21 172.22.217.1/21 172.22.225.1/21 172.22.233.1/21 172.22.241.1/21 172.22.249.1/21] from step5-uncached-concurrency-20261125/multi-nic-compute
+105m        Normal    AddedInterface           pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-mzc4h     Add eth0 [10.129.8.212/23] from ovn-kubernetes
+105m        Normal    Pulling                  pod/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-5s65x    Pulling image "ghcr.io/llm-d/llm-d-benchmark:nightly"
+105m        Normal    Created                  pod/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-5s65x    Created container: preprocess
+105m        Normal    AddedInterface           pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-mzc4h     Add net1 [172.22.131.193/21 172.22.139.193/21 172.22.147.129/21 172.22.155.129/21 172.22.161.129/21 172.22.169.129/21 172.22.177.129/21 172.22.185.129/21 172.22.193.129/21 172.22.201.129/21 172.22.209.129/21 172.22.217.129/21 172.22.225.129/21 172.22.233.129/21 172.22.241.129/21 172.22.249.129/21] from step5-uncached-concurrency-20261125/multi-nic-compute
+105m        Normal    Pulling                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-mzc4h     Pulling image "ghcr.io/llm-d/llm-d-router-disagg-sidecar:v1.0.0"
+105m        Normal    Pulled                   pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-mzc4h     Successfully pulled image "ghcr.io/llm-d/llm-d-router-disagg-sidecar:v1.0.0" in 319ms (319ms including waiting). Image size: 49107170 bytes.
+105m        Normal    Created                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-mzc4h     Created container: routing-proxy
+105m        Normal    Started                  pod/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-5s65x    Started container preprocess
+105m        Normal    Started                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-mzc4h     Started container routing-proxy
+105m        Normal    Pulled                   pod/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-5s65x    Successfully pulled image "ghcr.io/llm-d/llm-d-benchmark:nightly" in 1.369s (1.369s including waiting). Image size: 7783622272 bytes.
+105m        Normal    Pulling                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-mzc4h     Pulling image "ghcr.io/llm-d/llm-d-benchmark:nightly"
+105m        Normal    Pulled                   pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-d9m2f     Container image "docker.io/vllm/vllm-openai:v0.31.0" already present on machine
+105m        Normal    Started                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-d9m2f     Started container vllm
+105m        Normal    Created                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-d9m2f     Created container: vllm
+104m        Normal    Pulled                   pod/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-5s65x    Container image "docker.io/vllm/vllm-openai:v0.31.0" already present on machine
+104m        Normal    Created                  pod/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-5s65x    Created container: vllm
+104m        Normal    Started                  pod/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-5s65x    Started container vllm
+103m        Normal    Started                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-26f27     Started container preprocess
+103m        Normal    Created                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-26f27     Created container: preprocess
+103m        Normal    Pulled                   pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-26f27     Successfully pulled image "ghcr.io/llm-d/llm-d-benchmark:nightly" in 1m34.912s (1m34.912s including waiting). Image size: 7783622272 bytes.
+103m        Normal    Started                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-n5cc6     Started container preprocess
+103m        Normal    Created                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-n5cc6     Created container: preprocess
+103m        Normal    Pulled                   pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-n5cc6     Successfully pulled image "ghcr.io/llm-d/llm-d-benchmark:nightly" in 1m45.392s (1m45.392s including waiting). Image size: 7783622272 bytes.
+103m        Normal    Started                  pod/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-7cspc    Started container preprocess
+103m        Normal    Created                  pod/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-7cspc    Created container: preprocess
+103m        Normal    Pulled                   pod/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-7cspc    Successfully pulled image "ghcr.io/llm-d/llm-d-benchmark:nightly" in 1m43.128s (1m43.128s including waiting). Image size: 7783622272 bytes.
+103m        Normal    Started                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-mzc4h     Started container preprocess
+103m        Normal    Created                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-mzc4h     Created container: preprocess
+103m        Normal    Pulled                   pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-mzc4h     Successfully pulled image "ghcr.io/llm-d/llm-d-benchmark:nightly" in 1m41.193s (1m41.193s including waiting). Image size: 7783622272 bytes.
+103m        Warning   Unhealthy                pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-d9m2f     Startup probe failed: Get "http://10.131.5.100:8200/health": dial tcp 10.131.5.100:8200: connect: connection refused
+103m        Normal    Created                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-26f27     Created container: vllm
+103m        Normal    Pulled                   pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-26f27     Container image "docker.io/vllm/vllm-openai:v0.31.0" already present on machine
+103m        Normal    Started                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-26f27     Started container vllm
+103m        Warning   Unhealthy                pod/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-5s65x    Startup probe failed: Get "http://10.128.9.130:8000/health": dial tcp 10.128.9.130:8000: connect: connection refused
+103m        Normal    Pulled                   pod/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-7cspc    Container image "docker.io/vllm/vllm-openai:v0.31.0" already present on machine
+103m        Normal    Pulled                   pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-n5cc6     Container image "docker.io/vllm/vllm-openai:v0.31.0" already present on machine
+103m        Normal    Created                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-n5cc6     Created container: vllm
+103m        Normal    Started                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-mzc4h     Started container vllm
+103m        Normal    Created                  pod/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-7cspc    Created container: vllm
+103m        Normal    Started                  pod/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-7cspc    Started container vllm
+103m        Normal    Started                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-n5cc6     Started container vllm
+103m        Normal    Pulled                   pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-mzc4h     Container image "docker.io/vllm/vllm-openai:v0.31.0" already present on machine
+103m        Normal    Created                  pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-mzc4h     Created container: vllm
+102m        Warning   Unhealthy                pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-n5cc6     Startup probe failed: Get "http://10.131.2.96:8200/health": dial tcp 10.131.2.96:8200: connect: connection refused
+101m        Warning   Unhealthy                pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-26f27     Startup probe failed: Get "http://10.130.8.199:8200/health": dial tcp 10.130.8.199:8200: connect: connection refused
+101m        Warning   Unhealthy                pod/deepseek-569eb6ed--v2-lite-decode-7549c47cfd-mzc4h     Startup probe failed: Get "http://10.129.8.212:8200/health": dial tcp 10.129.8.212:8200: connect: connection refused
+101m        Warning   Unhealthy                pod/deepseek-569eb6ed--v2-lite-prefill-6d48c955fd-7cspc    Startup probe failed: Get "http://10.131.2.95:8000/health": dial tcp 10.131.2.95:8000: connect: connection refused
+100m        Normal    AddedInterface           pod/smoketest-dft6wa65                                     Add eth0 [10.130.2.30/23] from ovn-kubernetes
+100m        Normal    Pulled                   pod/smoketest-dft6wa65                                     Container image "quay.io/fedora/fedora:45" already present on machine
+100m        Normal    Created                  pod/smoketest-dft6wa65                                     Created container: smoketest-dft6wa65
+100m        Normal    Started                  pod/smoketest-dft6wa65                                     Started container smoketest-dft6wa65
+99m         Normal    SuccessfulAttachVolume   pod/inference-perf-vpelulje                                AttachVolume.Attach succeeded for volume "pvc-d321d042-4af5-4c93-9daa-6eb6b3dec417"
+99m         Normal    AddedInterface           pod/inference-perf-vpelulje                                Add eth0 [10.130.2.31/23] from ovn-kubernetes
+99m         Normal    Pulling                  pod/inference-perf-vpelulje                                Pulling image "ghcr.io/llm-d/llm-d-benchmark:nightly"
+99m         Normal    Pulled                   pod/inference-perf-vpelulje                                Successfully pulled image "ghcr.io/llm-d/llm-d-benchmark:nightly" in 340ms (340ms including waiting). Image size: 7783622272 bytes.
+99m         Normal    Created                  pod/inference-perf-vpelulje                                Created container: harness
+99m         Normal    Started                  pod/inference-perf-vpelulje                                Started container harness

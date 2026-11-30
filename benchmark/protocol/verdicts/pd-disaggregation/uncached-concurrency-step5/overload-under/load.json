@@ -1,0 +1,22 @@
+{
+ "overload-under": {
+  "what": "overload under the cap, blend: 7.958 then 0.8 x C = 31.834 req/s",
+  "seed": 104,
+  "duration_s": 2520,
+  "requests": 50251,
+  "timeout_s": 311,
+  "drain_s": 311,
+  "phases": [
+   {
+    "seconds": 1260,
+    "rate": 7.9584,
+    "mix": "8192:256,2048:2048,256:4096"
+   },
+   {
+    "seconds": 1260,
+    "rate": 31.8336,
+    "mix": "8192:256,2048:2048,256:4096"
+   }
+  ]
+ }
+}

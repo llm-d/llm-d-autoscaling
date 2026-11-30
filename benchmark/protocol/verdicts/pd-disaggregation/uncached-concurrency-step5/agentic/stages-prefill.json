@@ -1,0 +1,78 @@
+{
+ "run": "agentic",
+ "aligned_by": "first row of /private/tmp/claude-501/t551/s5/agentic-origin.csv",
+ "rows": [
+  {
+   "stage": 1,
+   "seconds": 1260,
+   "rate": 0.969,
+   "mix": "",
+   "offered_req_s": 1.073015873015873,
+   "lambda_in": 14159.689682539683,
+   "lambda_out": 556.3738095238095,
+   "sent": 1352,
+   "errors": {},
+   "A": 0.9068047337278107,
+   "ttft": [
+    0.26101929403375834,
+    0.5192381030065008,
+    1.2199325949768536
+   ],
+   "tpot": [
+    0.00939371909592173,
+    0.04627765852026641,
+    0.15471455457537397
+   ],
+   "ready": [
+    2,
+    2
+   ],
+   "need": null,
+   "requested_replica_s": 2520.0,
+   "ready_replica_s": 2520.0
+  },
+  {
+   "stage": 2,
+   "seconds": 2520,
+   "rate": 2.908,
+   "mix": "",
+   "offered_req_s": 2.8555555555555556,
+   "lambda_in": 43082.57777777778,
+   "lambda_out": 1502.6714285714286,
+   "sent": 7196,
+   "errors": {},
+   "A": 0.8929961089494164,
+   "ttft": [
+    0.27537280903197825,
+    0.515808071999345,
+    1.9808134489576332
+   ],
+   "tpot": [
+    0.010942533623550415,
+    0.0494669706806437,
+    0.18143172630967958
+   ],
+   "ready": [
+    2,
+    2
+   ],
+   "need": null,
+   "requested_replica_s": 5040.0,
+   "ready_replica_s": 5040.0
+  }
+ ],
+ "summary": {
+  "sent": 8548,
+  "A": 0.8951801591015442,
+  "errors": {},
+  "requested_replica_s": 7560.0,
+  "gpu_s": 7560.0,
+  "placement": {
+   "before_first_stage": 0,
+   "after_last_stage": 0,
+   "stages_off_rate": [
+    1
+   ]
+  }
+ }
+}

@@ -1,0 +1,27 @@
+{
+ "mixshift": {
+  "what": "mix-shift at 11.478 req/s, one phase per mix: 8192:256 needs 1, 2048:2048 needs 2, 256:4096 needs 3 replicas",
+  "seed": 103,
+  "duration_s": 3780,
+  "requests": 43725,
+  "timeout_s": 311,
+  "drain_s": 311,
+  "phases": [
+   {
+    "seconds": 1260,
+    "rate": 11.478,
+    "mix": "8192:256"
+   },
+   {
+    "seconds": 1260,
+    "rate": 11.478,
+    "mix": "2048:2048"
+   },
+   {
+    "seconds": 1260,
+    "rate": 11.478,
+    "mix": "256:4096"
+   }
+  ]
+ }
+}

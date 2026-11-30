@@ -1,0 +1,8 @@
+overload-under: 50251 requests in the records; schedule aligned by first row of /private/tmp/claude-501/t551/s5/load2/overload-under.csv (first request at offset 0.404 s)
+| stage | s | set req/s | offered req/s | λ_in tok/s | λ_out tok/s | sent | errors | A | TTFT p50/p90/p99 s | TPOT p50/p90/p99 ms | Ready | need | requested replica-s | Ready replica-s |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1260 | 7.958 | 8.018 | 27,732 | 17,438 | 10,103 | 0 | 99.7 % | 0.26/0.51/1.15 | 18.6/19.6/28.2 | 2–2 | 1 | 2,520 | 2,520 |
+| 2 | 1260 | 31.834 | 31.842 | 75,601 | 27,600 | 40,121 | 19027 error | 2.2 % | 189.62/283.22/330.99 | 27.3/39.5/175.6 | 2–2 | 3 | 2,520 | 2,520 |
+
+run: 50,224 sent, A 21.8 %, errors {'error': 19027}, requested 5,040 replica-s = 5,040 GPU-s at 1 GPU per replica
+placement: 0 request(s) before the first stage, 27 after the last; stages more than 3 sd off their set rate: none: FAIL

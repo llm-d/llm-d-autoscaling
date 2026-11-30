@@ -1,0 +1,32 @@
+{
+ "scale-down": {
+  "what": "scale-down, blend: 1755 s at 0.9 x C = 35.813 req/s, then 4320 s steps at 0.6, 0.3, 0.1 x C; needs 6, 4, 2, 1 replicas",
+  "seed": 110,
+  "duration_s": 14715,
+  "requests": 234732,
+  "timeout_s": 311,
+  "drain_s": 311,
+  "phases": [
+   {
+    "seconds": 1755,
+    "rate": 35.8128,
+    "mix": "8192:256,2048:2048,256:4096"
+   },
+   {
+    "seconds": 4320,
+    "rate": 23.8752,
+    "mix": "8192:256,2048:2048,256:4096"
+   },
+   {
+    "seconds": 4320,
+    "rate": 11.9376,
+    "mix": "8192:256,2048:2048,256:4096"
+   },
+   {
+    "seconds": 4320,
+    "rate": 3.9792,
+    "mix": "8192:256,2048:2048,256:4096"
+   }
+  ]
+ }
+}

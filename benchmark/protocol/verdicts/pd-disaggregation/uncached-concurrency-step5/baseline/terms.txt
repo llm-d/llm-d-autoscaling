@@ -1,0 +1,5 @@
+| phase | req/s | decode.conc | decode.kv | decode.itl | decode.lam | decode.gen_over_ok | decode.term_conc | decode.term_lam | decode.term_kv | decode.term_itl | decode.composite | prefill.offered | prefill.comp | prefill.done | prefill.composite |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 11.5 | 14.6 | 0.0153 | 0.00902 | 11.5 | 256 | 0.0287 | 0.164 | 0.115 | 1.08 | 1.08 | 152,840 | 94,632 | 94,632 | 4.07 |
+| 2 | 11.5 | 298 | 0.116 | 0.0235 | 11.5 | 2,054 | 0.584 | 1.32 | 0.872 | 2.82 | 2.82 | 38,164 | 23,380 | 23,380 | 1.02 |
+| 3 | 11.5 | 774 | 0.229 | 0.0235 | 11.4 | 4,081 | 1.52 | 2.59 | 1.72 | 2.82 | 2.82 | 4,723 | 2,992 | 2,992 | 0.126 |

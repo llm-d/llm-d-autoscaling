@@ -1,0 +1,11 @@
+stair: 64108 requests in the records; schedule aligned by first row of /private/tmp/claude-501/t551/s5/load2/stair.csv (first request at offset 0.027 s)
+| stage | s | set req/s | offered req/s | λ_in tok/s | λ_out tok/s | sent | errors | A | TTFT p50/p90/p99 s | TPOT p50/p90/p99 ms | Ready | need | requested replica-s | Ready replica-s |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 630 | 5.969 | 5.829 | 19,986 | 12,638 | 3,672 | 0 | 99.7 % | 0.27/0.52/1.07 | 16.3/17.0/22.4 | 2–2 | 1 | 1,260 | 1,260 |
+| 2 | 630 | 11.938 | 11.741 | 41,211 | 25,134 | 7,397 | 0 | 99.6 % | 0.31/0.52/1.26 | 24.6/25.4/34.4 | 2–2 | 1 | 1,260 | 1,260 |
+| 3 | 630 | 19.896 | 20.143 | 69,747 | 43,584 | 12,690 | 0 | 36.1 % | 11.45/63.46/91.62 | 35.2/39.1/51.8 | 2–2 | 2 | 1,260 | 1,260 |
+| 4 | 630 | 27.854 | 27.930 | 95,798 | 58,936 | 17,596 | 301 error | 82.0 % | 0.41/10.48/18.02 | 29.7/34.9/44.4 | 2–3 | 2 | 1,600 | 1,450 |
+| 5 | 630 | 35.813 | 36.116 | 125,411 | 77,944 | 22,753 | 0 | 97.0 % | 0.41/0.81/14.71 | 30.7/31.8/44.9 | 3–4 | 3 | 2,243 | 2,126 |
+
+run: 64,108 sent, A 81.3 %, errors {'error': 301}, requested 7,623 replica-s = 7,623 GPU-s at 1 GPU per replica
+placement: 0 request(s) before the first stage, 0 after the last; stages more than 3 sd off their set rate: none: ok
