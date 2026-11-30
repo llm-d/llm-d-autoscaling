@@ -7,9 +7,8 @@ verdict is [`coordinator-kv.md`](coordinator-kv.md), step 2
 [`coordinator-kv-step2.md`](coordinator-kv-step2.md), step 3 (blis)
 [`coordinator-kv-step3.md`](coordinator-kv-step3.md).
 
-Status: **standing up**. The plant is up and has passed the transport, RDMA,
-GPU clock and prefill selector gates; the ScaledObjects are not applied yet
-(see "Before the knees"). No run has started.
+Status: **ready for the knees**. Every gate before load passes on the plant
+as it stands (standup 3, revision `f36e9f9a`). No run has started.
 
 | | |
 |---|---|
@@ -19,7 +18,7 @@ GPU clock and prefill selector gates; the ScaledObjects are not applied yet
 | Run-only settings | `kustomize.overlayPath` = [`coordinator-kv-step5/plant-overlay/`](coordinator-kv-step5/plant-overlay/) (RDMA for the KV transfer, and a shared model cache); `kustomize.extraHelmSets` `router.epp.image.digest` (the EPP pin below); `keda.prometheus` = the OpenShift Thanos querier (9091, `bearer-secret`, `unsafeSsl: true`, `secretName: prometheus-auth`) |
 | Guide | llm-d/llm-d#3111 at `5433661c` (PD-only overlays, not merged), deployed from a local checkout with `--llmd-repo-path` (the harness log prints `ref 'main'`; the checkout is the source) |
 | llm-d-benchmark | `main` `b3ce174` with llm-d/llm-d-benchmark#2205, #2206 and #2207 merged locally (`2ee4d2c`), `standup -t kustomize` |
-| Prerequisites applied by hand | the namespace; `guides/recipes/gateway/istio` (Gateway `llm-d-inference-gateway`); the RWX PVC `model-pvc` from `guides/recipes/modelserver/components/model-cache/model-cache-pvc.yaml` (200Gi, default StorageClass); the prefill PodMonitor from `guides/recipes/modelserver/components/monitoring-pd`: `-t kustomize` skips the namespace step, and the guide makes the Gateway a prerequisite. `--full-infra` was not used: it would reinstall the cluster-wide LWS controller |
+| Prerequisites applied by hand | the namespace; `guides/recipes/gateway/istio` (Gateway `llm-d-inference-gateway`); the RWX PVC `model-pvc` from `guides/recipes/modelserver/components/model-cache/model-cache-pvc.yaml` (200Gi, default StorageClass); the prefill PodMonitor from `guides/recipes/modelserver/components/monitoring-pd`; a ClusterRoleBinding of the cluster's `allow-thanos-querier-api-access` ClusterRole to the `keda-prometheus-auth` ServiceAccount (llm-d-benchmark creates the ServiceAccount but no Thanos access, so every KEDA query returned 403 and both ScaledObjects held in fallback); removed at teardown: `-t kustomize` skips the namespace step, and the guide makes the Gateway a prerequisite. `--full-infra` was not used: it would reinstall the cluster-wide LWS controller |
 | Model | `Qwen/Qwen3-VL-32B-Instruct`, bf16, TP2 per role, `--block-size 128`, `--max-model-len 32000`, `--kv-transfer-config {"kv_connector":"NixlConnector","kv_role":"kv_both"}`, `--no-disable-hybrid-kv-cache-manager`, `--shutdown-timeout 45`; GPU KV cache 301,312 tokens per pod, both roles (vLLM's log) |
 | GPU | NVIDIA H100 80GB HBM3, 2 per replica, both roles |
 | Replica | one pod of the DisaggregatedSet's prefill or decode role (`DisaggregatedSetRoleScaler` `pd-disagg-coord-prefill` / `-decode`, 1 to 4 each) |
@@ -47,6 +46,21 @@ GPU clock and prefill selector gates; the ScaledObjects are not applied yet
 | Decode selector (P10) | **fail** | the scenario's regex `pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-[0-9]+(-[0-9]+)?` matches 0 series. The decode pod is a Deployment pod, `pd-disagg-coord-0-cc2fcb67-decode-<pod-template-hash>-<suffix>`, not a LeaderWorkerSet group pod: the regex (#1637) was derived from LWS's group naming and was not checked on a cluster |
 | ScaledObjects | not applied | standup's KEDA step failed: `keda.prometheus.secretName` defaults to `""` in llm-d-benchmark, which the bearer-secret path does not replace with its own default; rerun with `secretName: prometheus-auth` (render checked) |
 | Prefill vLLM series | missing | the harness applies only the decode PodMonitor (`recipes/modelserver/components/monitoring`) for every guide; the prefill pod is not scraped. The triggers do not need it; the measured uncached share (#1645 item 8) does |
+
+## Gates after the fixes (standup 3, 2026-11-30 20:01 to 20:40 UTC)
+
+Standup 3 rolled prefill and decode once to revision `f36e9f9a` (the model cache): 393 s (prefill) and 606 s (decode) to `Ready`, filling the empty cache, so the cached cold start is measured at the first scale-up.
+
+| Gate | Result | Evidence |
+|---|---|---|
+| Pods | pass | 1 prefill, 1 decode on `f36e9f9a`; EPP, Coordinator, Gateway, model servers and KEDA 0 restarts |
+| KV transfer on RDMA | pass | 10 requests of 9,999 tokens: 20 transfers, **8.3 GB/s** per transfer (the first, after the rollout, includes the NIXL handshake: 3.06 s end to end, the rest 1.30 to 1.38 s), 0 failed |
+| GPU clocks under load | pass | decode 1,980 MHz at 90 %; prefill 1,530 and 1,695 MHz at 100 % with only `sw_power_cap` active (power-limit capping); no HW, thermal or power-brake slowdown |
+| Decode selector (P10) | pass | the amended regex matches exactly the decode pod (`count by (pod)`) |
+| Prefill vLLM series | pass | both roles scraped; on prefill `local_compute` and `prompt_tokens` 1,568 and 1,570 tokens/s (5 m rate), a measured uncached share of 1.0 on random prompts |
+| ScaledObjects | pass | after the Thanos binding: `FALLBACK=False`, every trigger `Happy` with 0 failures; the HPAs read 0 at idle against 7,782, 0.45 and 5 |
+| Smoke load moves every trigger | pass | 60 s of 6 streams of 9,999:256 (`trigger_series.py`): `prefill-uncached-prompt-tokens` 8 of 9 points non-zero, `decode-kv-usage-2m` 7 of 9; `decode-waiting-alarm` present and 0 throughout, the alarm's baseline (decode did not queue), as in step 2 (S2) |
+| Replica series | workaround | `trigger_series.py` queries a Deployment named after the `scaleTargetRef` (`pd-disagg-coord-decode`), which does not exist: the role's Deployments are named per revision. Each report's replica series is exported with `sum(kube_deployment_status_replicas_ready{deployment=~"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-<role>"})` (and `kube_deployment_spec_replicas`), summed over revisions so a rollout counts both, and passed with `--replicas-json` |
 
 ## Before the knees
 
@@ -78,7 +92,8 @@ Decided 2026-11-30 (owner): fix the decode selector (both scenarios and the step
 | Attempt | Session | Reason | Rerun |
 |---|---|---|---|
 | standup 1 | `moabdi-20261130-140223-086` | failed before any deploy: the namespace did not exist (`-t kustomize` skips it); nothing created | standup 2 |
-| standup 2 | `moabdi-20261130-140838-880` | deployed the plant; failed at the KEDA step (empty `secretName`) | the KEDA step, after the fixes above |
+| standup 2 | `moabdi-20261130-140838-880` | deployed the plant; failed at the KEDA step (empty `secretName`) | standup 3 |
+| standup 3 | `moabdi-20261130-145003-767` | succeeded; ScaledObjects in fallback until the Thanos ClusterRoleBinding (403) | (kept: the plant) |
 
 ## Conclusions
 
@@ -89,4 +104,7 @@ None yet.
 - 2026-11-30 19:02 UTC: standup 1 failed (namespace).
 - 2026-11-30 19:08 UTC: namespace and Istio Gateway applied; standup 2 started.
 - 2026-11-30 19:23 UTC: model servers Ready (811 s, 871 s); standup 2 failed at the KEDA step.
-- 2026-11-30 19:25 UTC: gates above.
+- 2026-11-30 19:25 UTC: first gates (above).
+- 2026-11-30 19:50 UTC: decode selector fixed, model cache added, prefill PodMonitor applied; standup 3 (revision `f36e9f9a`).
+- 2026-11-30 20:32 UTC: Thanos ClusterRoleBinding for `keda-prometheus-auth`; ScaledObjects out of fallback.
+- 2026-11-30 20:40 UTC: gates after the fixes pass.
