@@ -7,8 +7,9 @@ verdict is [`coordinator-kv.md`](coordinator-kv.md), step 2
 [`coordinator-kv-step2.md`](coordinator-kv-step2.md), step 3 (blis)
 [`coordinator-kv-step3.md`](coordinator-kv-step3.md).
 
-Status: **ready for the knees**. Every gate before load passes on the plant
-as it stands (standup 3, revision `f36e9f9a`). No run has started.
+Status: **stopped before the knees: the KV transfer is slow between some
+prefill and decode pods** (see "The plant's KV transfer"). The first knee
+attempt is discarded; the plant is held at 1 prefill + 1 decode.
 
 | | |
 |---|---|
@@ -32,7 +33,7 @@ as it stands (standup 3, revision `f36e9f9a`). No run has started.
 | SLO | TTFT ≤ 2 s, TPOT ≤ 0.05 s; X = 0.95 (as step 3) |
 | Mix set M | 8192:256, 2048:2048, 256:4096; blend B draws each request's mix from M with equal weight |
 | Profiles | as `gen_load.py` writes them, except `report.request_lifecycle.summary: false` and `per_request_fields.computed_metrics: false` (inference-perf re-tokenizes every streamed chunk once per report); TTFT and TPOT are derived from each record's token times (`lvs_adapters.inference_perf_latency`) |
-| Cold start | 811 s (decode) and 871 s (prefill) from pod creation to `Ready` at standup: about 555 s of model loading with no local copy of the weights (downloaded from Hugging Face; the guide has no model cache), 22 s reading the weights, 150 to 172 s engine init (compile 56 to 64 s) |
+| Cold start | with the model cache: 367 to 370 s (prefill, 1 to 4). Without it (standup 2): 811 s (decode) and 871 s (prefill) from pod creation to `Ready` at standup: about 555 s of model loading with no local copy of the weights (downloaded from Hugging Face; the guide has no model cache), 22 s reading the weights, 150 to 172 s engine init (compile 56 to 64 s) |
 
 ## Gates before load (2026-11-30, about 19:25 UTC)
 
@@ -62,6 +63,42 @@ Standup 3 rolled prefill and decode once to revision `f36e9f9a` (the model cache
 | Smoke load moves every trigger | pass | 60 s of 6 streams of 9,999:256 (`trigger_series.py`): `prefill-uncached-prompt-tokens` 8 of 9 points non-zero, `decode-kv-usage-2m` 7 of 9; `decode-waiting-alarm` present and 0 throughout, the alarm's baseline (decode did not queue), as in step 2 (S2) |
 | Replica series | workaround | `trigger_series.py` queries a Deployment named after the `scaleTargetRef` (`pd-disagg-coord-decode`), which does not exist: the role's Deployments are named per revision. Each report's replica series is exported with `sum(kube_deployment_status_replicas_ready{deployment=~"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-<role>"})` (and `kube_deployment_spec_replicas`), summed over revisions so a rollout counts both, and passed with `--replicas-json` |
 
+## The plant's KV transfer
+
+The transport gate passed on one prefill and one decode pod (8.3 to 10.2 GB/s
+per transfer). Knee 1a then pinned prefill at 4, and the transfer collapsed.
+Measured on the decode pod (`vllm:nixl_xfer_time_seconds`,
+`vllm:nixl_bytes_transferred`) with sequential and concurrent 9,999-token
+requests through the Gateway, 60 s per level (`xfer_sweep`):
+
+| prefill pods | concurrency 1 | 2 | 4 | 8 |
+|---|---|---|---|---|
+| 4 (2 in the decode pod's rack, 2 in two other racks) | 2.07 s, 0.64 GB/s | 2.56 s, 0.52 GB/s | 4.53 s, 0.29 GB/s | 7.06 s, 0.19 GB/s |
+| 1 (in the decode pod's rack) | 0.13 s, 10.4 GB/s | 0.12 s, 11.0 GB/s | 0.11 s, 11.6 GB/s | 0.12 s, 11.5 GB/s |
+
+Average time and bandwidth per transfer; 0 failed transfers in every cell.
+With 4 prefill pods at concurrency 1, the 2.07 s average fits two pods at
+0.13 s and two at about 4 s (about 0.3 GB/s, the pod-network TCP rate). So
+transfers within the decode pod's rack run on RDMA, and the others most likely
+fall back to TCP. That last part is inferred, not measured per pod. During knee
+1a, vLLM's own transfer log shows the average pull rising from 14 s to 72 s
+(P90 up to 200 s), with no failed transfers and no expired requests; decode's
+KV filled (0.99) with 0 to 6 requests running and 100 to 140 waiting, and
+3,303 of 3,372 requests hit the 60 s client timeout.
+
+A likely cause, from the pod: 90 RDMA adapters are visible, and only 16
+(`mlx5_0` to `mlx5_5`, `mlx5_8` to `mlx5_17`) back the pod's `net1-*`
+interfaces, each with a RoCE v2 IPv4 GID at index 7. The overlay leaves
+`UCX_NET_DEVICES` unset, so UCX may use adapters that do not route between
+racks. llm-d-benchmark's `preprocess` init container (used by the
+`pd-disaggregation/ocp` overlay and by #1644) discovers the right adapters per
+pod and exports `UCX_NET_DEVICES`; the plant overlay does not run it. The
+same 16-adapter mapping was read on two nodes of one rack. Not yet tested: a
+fix, and cross-rack pairs measured one at a time.
+
+The transport gate tested one pod pair. A gate that holds for the evaluation
+must test every pair the run will use, across racks.
+
 ## Before the knees
 
 Decided 2026-11-30 (owner): fix the decode selector (both scenarios and the step 1 verdict), add the prefill PodMonitor, rerun standup with `secretName`, and add a shared model cache to the plant overlay. The cold start without it was about 6 times what step 3 assumed (120 s) and what the #1644 plant measured with the model on a volume (121 to 186 s), and it would depend on download speed. The standup-2 cold start (811 s, 871 s) is kept above as the guide-as-shipped value; the plant's cold start is re-measured with the cache.
@@ -70,7 +107,7 @@ Decided 2026-11-30 (owner): fix the decode selector (both scenarios and the step
 
 | # | Run | Status | Outcome | A | Errors | GPU-s (prefill + decode) | Report |
 |---|---|---|---|---|---|---|---|
-| 1a | knee decode 8192:256 | pending | | | | | |
+| 1a | knee decode 8192:256 | discarded (plant) | the KV transfer collapsed with prefill at 4; see "The plant's KV transfer" | 0.020 | 3,303 timeout | | |
 | 1b | knee decode 2048:2048 | pending | | | | | |
 | 1c | knee decode 256:4096 | pending | | | | | |
 | 1d | knee decode blend | pending | | | | | |
@@ -94,6 +131,7 @@ Decided 2026-11-30 (owner): fix the decode selector (both scenarios and the step
 | standup 1 | `moabdi-20261130-140223-086` | failed before any deploy: the namespace did not exist (`-t kustomize` skips it); nothing created | standup 2 |
 | standup 2 | `moabdi-20261130-140838-880` | deployed the plant; failed at the KEDA step (empty `secretName`) | standup 3 |
 | standup 3 | `moabdi-20261130-145003-767` | succeeded; ScaledObjects in fallback until the Thanos ClusterRoleBinding (403) | (kept: the plant) |
+| 1a, knee decode 8192:256, estimate 3.078 req/s | `moabdi-20261130-170234-853` | plant fault: KV transfers to the decode pod slowed to 14 to 72 s on average (P90 up to 200 s) with prefill at 4 across racks; 3,303 of 3,372 requests timed out (60 s), A 0.0 in every stage | after the transfer fix |
 
 ## Conclusions
 
@@ -108,3 +146,6 @@ None yet.
 - 2026-11-30 19:50 UTC: decode selector fixed, model cache added, prefill PodMonitor applied; standup 3 (revision `f36e9f9a`).
 - 2026-11-30 20:32 UTC: Thanos ClusterRoleBinding for `keda-prometheus-auth`; ScaledObjects out of fallback.
 - 2026-11-30 20:40 UTC: gates after the fixes pass.
+- 2026-11-30 21:19 UTC: knee 1a arming: `arm.sh` waits on `.status.readyReplicas`, which a `DisaggregatedSetRoleScaler` does not have; armed with a RoleScaler-aware variant instead (prefill 1 to 4: 367 to 370 s per pod from the model cache).
+- 2026-11-30 22:02 to 22:24 UTC: knee 1a; every stage failed (timeouts).
+- 2026-11-30 22:28 to 22:39 UTC: transfer sweeps with prefill at 4, then 1; prefill held at 1.
