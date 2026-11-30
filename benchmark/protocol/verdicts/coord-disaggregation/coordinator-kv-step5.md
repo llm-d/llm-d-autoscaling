@@ -16,10 +16,10 @@ GPU clock and prefill selector gates; the ScaledObjects are not applied yet
 | Namespace | `step5-coordinator-kv-20261130` (protocol naming) |
 | Cluster | OpenShift, H100 80GB HBM3 nodes, Multus RDMA network (RoCE) |
 | Scenario | `benchmark/config/scenarios/staging/coord-disaggregation/coordinator-kv.yaml` at `a6f6d695`, through `benchmark/config/specification/staging/coord-disaggregation/coordinator-kv.yaml.j2` |
-| Run-only settings | `kustomize.overlayPath` = [`coordinator-kv-step5/rdma-overlay/`](coordinator-kv-step5/rdma-overlay/) (`1680072e`); `kustomize.extraHelmSets` `router.epp.image.digest` (the EPP pin below); `keda.prometheus` = the OpenShift Thanos querier (9091, `bearer-secret`, `unsafeSsl: true`, `secretName: prometheus-auth`) |
+| Run-only settings | `kustomize.overlayPath` = [`coordinator-kv-step5/plant-overlay/`](coordinator-kv-step5/plant-overlay/) (RDMA for the KV transfer, and a shared model cache); `kustomize.extraHelmSets` `router.epp.image.digest` (the EPP pin below); `keda.prometheus` = the OpenShift Thanos querier (9091, `bearer-secret`, `unsafeSsl: true`, `secretName: prometheus-auth`) |
 | Guide | llm-d/llm-d#3111 at `5433661c` (PD-only overlays, not merged), deployed from a local checkout with `--llmd-repo-path` (the harness log prints `ref 'main'`; the checkout is the source) |
 | llm-d-benchmark | `main` `b3ce174` with llm-d/llm-d-benchmark#2205, #2206 and #2207 merged locally (`2ee4d2c`), `standup -t kustomize` |
-| Prerequisites applied by hand | the namespace, and `guides/recipes/gateway/istio` (Gateway `llm-d-inference-gateway`): `-t kustomize` skips the namespace step, and the guide makes the Gateway a prerequisite. `--full-infra` was not used: it would reinstall the cluster-wide LWS controller |
+| Prerequisites applied by hand | the namespace; `guides/recipes/gateway/istio` (Gateway `llm-d-inference-gateway`); the RWX PVC `model-pvc` from `guides/recipes/modelserver/components/model-cache/model-cache-pvc.yaml` (200Gi, default StorageClass); the prefill PodMonitor from `guides/recipes/modelserver/components/monitoring-pd`: `-t kustomize` skips the namespace step, and the guide makes the Gateway a prerequisite. `--full-infra` was not used: it would reinstall the cluster-wide LWS controller |
 | Model | `Qwen/Qwen3-VL-32B-Instruct`, bf16, TP2 per role, `--block-size 128`, `--max-model-len 32000`, `--kv-transfer-config {"kv_connector":"NixlConnector","kv_role":"kv_both"}`, `--no-disable-hybrid-kv-cache-manager`, `--shutdown-timeout 45`; GPU KV cache 301,312 tokens per pod, both roles (vLLM's log) |
 | GPU | NVIDIA H100 80GB HBM3, 2 per replica, both roles |
 | Replica | one pod of the DisaggregatedSet's prefill or decode role (`DisaggregatedSetRoleScaler` `pd-disagg-coord-prefill` / `-decode`, 1 to 4 each) |
@@ -50,8 +50,7 @@ GPU clock and prefill selector gates; the ScaledObjects are not applied yet
 
 ## Before the knees
 
-- Fix the decode selector, rerun standup's KEDA step with `secretName`, add the prefill PodMonitor, and recheck P10 and the ScaledObjects.
-- The cold start is about 6 times what step 3 assumed (120 s) and what the #1644 plant measured with the model on a volume (121 to 186 s).
+Decided 2026-11-30 (owner): fix the decode selector (both scenarios and the step 1 verdict), add the prefill PodMonitor, rerun standup with `secretName`, and add a shared model cache to the plant overlay. The cold start without it was about 6 times what step 3 assumed (120 s) and what the #1644 plant measured with the model on a volume (121 to 186 s), and it would depend on download speed. The standup-2 cold start (811 s, 871 s) is kept above as the guide-as-shipped value; the plant's cold start is re-measured with the cache.
 
 ## Runs
 
