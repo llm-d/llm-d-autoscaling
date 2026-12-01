@@ -35,6 +35,29 @@ need" of a pool in a stage is `max(1, ceil(q / μ_SLO))`, with q the stage's
 set rate and μ_SLO the plant's for the stage's mix ([`6-efficiency.md`](../../6-efficiency.md) §6.2).
 GPU-seconds are replica-seconds × GPUs per replica, summed over both pools.
 
+**What η means.** η compares the run with a perfect autoscaler, the oracle.
+The oracle knows the load in advance and, in every stage, holds exactly the
+replicas the stage needs, with no cold start and no delay. η is a score from
+0 to 1. A run scores 1 when it met the attainment objective (A ≥ 0.95) while
+holding no more GPU time than the oracle. It loses score in two ways, and the
+two multiply:
+
+- **It missed the objective.** Meeting the SLO for half of 95 % of the
+  requests halves the score.
+- **It held more GPU time than the oracle.** Holding twice the oracle's GPU
+  time halves the score.
+
+So η = 0.5 can mean "met the objective at twice the oracle's cost" or "cost
+what the oracle cost and served half the objective". The two factors and the
+waste columns say which. Three runs of step 5:
+
+- **The static baseline**, 0.333: it met the objective (A 0.997) but held
+  3 × the oracle's GPU time (37,800 against 12,600 GPU-s).
+- **Run 4a**, 0.230: it held less GPU time than the oracle and met the SLO
+  for 21.8 % of the requests. The whole loss is attainment.
+- **The staircase**, 0.709: it lost on both, 0.856 for attainment and 0.829
+  for cost.
+
 | Label | Definition |
 |---|---|
 | Status | *scored*; *inconclusive* (scored, but the run failed part of its gate; the reason follows); *flagged: the cap* (the need exceeds `maxReplicaCount` in some stage, so η measures the cap); *not scored* or *not run* (the reason follows) |
@@ -43,8 +66,8 @@ GPU-seconds are replica-seconds × GPUs per replica, summed over both pools.
 | Cost GPU-s | GPU time held: `max(requested, Ready)` replicas, integrated over the schedule |
 | Cost* GPU-s | the oracle's GPU time: the need, integrated over the schedule |
 | Cost*/Cost | the cost factor: 1 when the run held exactly the oracle's GPU time; above 1 when it held less |
-| η | min(1, A/X) × Cost*/Cost |
-| η_capped | min(1, A/X) × Cost* / max(Cost, Cost*). It equals η unless the run held less than the oracle. It is the score: the runs are ranked and the plants compared by it, and it is in bold |
+| η | min(1, A/X) × Cost*/Cost: the attainment factor times the cost factor. Above η_capped when the run held less than the oracle, because the cost factor then rewards the replicas it did not hold |
+| η_capped | min(1, A/X) × Cost* / max(Cost, Cost*): η with the cost factor capped at 1, so holding less than the oracle earns nothing. It equals η unless the run held less than the oracle. It is the score: the runs are ranked and the plants compared by it, and it is in bold |
 | μ ±10 % | η_capped with every μ_SLO multiplied by 0.9 and by 1.1: the score's range if the knees are off by 10 % |
 | surplus (floor) | Ready replicas above the need, as a share of Cost*. In parentheses, the part `minReplicaCount` holds: Ready replicas up to the floor, above the need |
 | starting | replicas held but not Ready, above the need, as a share of Cost* (pods paid for while they start) |
