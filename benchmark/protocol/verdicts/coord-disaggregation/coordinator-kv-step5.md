@@ -124,18 +124,19 @@ Taken by the owner before the run (#1645 and its review) and during it:
 - The plant overlay adds RDMA, a shared model cache and `UCX_NET_DEVICES`; the decode selector is amended (step 1 verdict).
 - 2026-12-01 ~02:05 UTC, for the rest of the evaluation: thresholds are re-derived from the GPU knees by the scenario's rules (prefill 0.7 × one pod's computed tokens/s at μ_SLO; decode KV at 70 % of the knee load) and applied with `kubectl patch` before run 2, both values recorded; decode keeps the guide's `--shutdown-timeout 45`; where a decision is fair, the evaluation continues with the best option and records it here.
 - `--no-prism` on every run (the persistent in-cluster dashboard is not part of the plant).
+- Latency and A use the server's `usage.completion_tokens` as each request's output length: inference-perf's client-side `output_tokens` undercounts in about a third of streamed records (profiles run with `computed_metrics: false`). Applied with a local copy of the load-vs-supply adapter; run 1a amended.
 
 ## μ_SLO
 
 | Pool | Mix | μ_SLO (req/s) | blis (step 3) | Source |
 |---|---|---|---|---|
-| decode | 8192:256 | 3.203 | 3.078 | [run 1a](coordinator-kv-step5/knees/decode-8192x256/report.md): A 0.953 at 3.20 req/s, 0.659 at 3.83 req/s |
+| decode | 8192:256 | 3.291 | 3.078 | [run 1a](coordinator-kv-step5/knees/decode-8192x256/report.md): A 0.995 at 3.20 req/s, 0.693 at 3.83 req/s |
 
 ## Runs
 
 | # | Run | Status | Outcome | A | Errors | GPU-s (prefill + decode) | Report |
 |---|---|---|---|---|---|---|---|
-| 1a | knee decode 8192:256 | done (second attempt) | as expected; μ_SLO 3.203 req/s; decode KV 0.36 at 0.7 × μ_SLO, 0.60 at μ_SLO | 0.856 (whole run) | 0 | 3,000 (2,400 + 600) | [report](coordinator-kv-step5/knees/decode-8192x256/report.md) |
+| 1a | knee decode 8192:256 | done (second attempt) | as expected; μ_SLO 3.291 req/s; decode KV 0.36 at 0.7 × μ_SLO, 0.60 at μ_SLO | 0.894 (whole run) | 0 | 12,000 (9,600 + 2,400) | [report](coordinator-kv-step5/knees/decode-8192x256/report.md) |
 | 1b | knee decode 2048:2048 | pending | | | | | |
 | 1c | knee decode 256:4096 | pending | | | | | |
 | 1d | knee decode blend | pending | | | | | |
@@ -177,5 +178,6 @@ None yet.
 - 2026-11-30 21:19 UTC: knee 1a arming: `arm.sh` waits on `.status.readyReplicas`, which a `DisaggregatedSetRoleScaler` does not have; armed with a RoleScaler-aware variant instead (prefill 1 to 4: 367 to 370 s per pod from the model cache).
 - 2026-11-30 22:02 to 22:24 UTC: knee 1a; every stage failed (timeouts).
 - 2026-11-30 22:28 to 22:39 UTC: transfer sweeps with prefill at 4, then 1; prefill held at 1.
-- 2026-12-01 01:50 to 02:14 UTC: knee 1a, second attempt: done, μ_SLO 3.203 req/s.
+- 2026-12-01 01:50 to 02:14 UTC: knee 1a, second attempt: done.
+- 2026-12-01 02:40 UTC: run 1a amended (server token count): μ_SLO 3.203 to 3.291 req/s.
 - 2026-12-01 01:21 UTC: `UCX_NET_DEVICES` applied (model-server overlay only; revision `8a593e95`, 392 s); 01:33 prefill pinned at 4 (310 s); 01:36 re-gate passes across racks.

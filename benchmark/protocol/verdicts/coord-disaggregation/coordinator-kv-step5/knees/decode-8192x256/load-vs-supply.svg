@@ -43,13 +43,13 @@
 <line x1="70.0" y1="386.0" x2="690.0" y2="386.0" class="grid"/>
 <text x="62.0" y="390.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">0</text>
 <line x1="70.0" y1="346.0" x2="690.0" y2="346.0" class="grid"/>
-<text x="62.0" y="350.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">1k</text>
+<text x="62.0" y="350.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">500</text>
 <line x1="70.0" y1="306.0" x2="690.0" y2="306.0" class="grid"/>
-<text x="62.0" y="310.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">2k</text>
+<text x="62.0" y="310.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">1k</text>
 <line x1="70.0" y1="266.0" x2="690.0" y2="266.0" class="grid"/>
-<text x="62.0" y="270.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">3k</text>
+<text x="62.0" y="270.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">1.5k</text>
 <line x1="70.0" y1="386.0" x2="690.0" y2="386.0" class="axis"/>
-<path d="M77.7,357.5 L93.0,367.6 L108.4,364.7 L123.7,359.5 L139.1,367.3 L154.4,358.1 L169.7,366.5 L185.1,370.9 L200.4,346.7 L215.8,368.3 L231.1,362.1 L246.5,360.6 L261.8,361.3 L277.2,365.5 L292.5,356.6 L307.8,366.0 L323.2,361.2 L338.5,356.9 L353.9,352.4 L369.2,354.8 L384.6,341.2 L399.9,337.9 L415.3,346.5 L430.6,355.9 L445.9,337.0 L461.3,356.4 L476.6,342.0 L492.0,358.4 L507.3,321.4 L522.7,308.5 L538.0,329.3 L553.4,352.6 L568.7,332.2 L584.0,315.9 L599.4,341.0 L614.7,331.1 L630.1,349.0 L645.4,347.4 L660.8,320.6 L676.1,347.7" class="s2" fill="none" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M77.7,348.5 L93.0,347.8 L108.4,340.9 L123.7,352.5 L139.1,347.8 L154.4,349.1 L169.7,345.7 L185.1,353.2 L200.4,350.5 L215.8,348.5 L231.1,334.8 L246.5,332.8 L261.8,335.5 L277.2,341.6 L292.5,347.8 L307.8,343.0 L323.2,334.1 L338.5,325.2 L353.9,338.2 L369.2,343.0 L384.6,315.0 L399.9,331.4 L415.3,326.6 L430.6,321.8 L445.9,306.8 L461.3,324.6 L476.6,315.7 L492.0,328.7 L507.3,318.4 L522.7,314.3 L538.0,313.0 L553.4,315.0 L568.7,296.6 L584.0,308.9 L599.4,313.6 L614.7,317.1 L630.1,308.2 L645.4,304.1 L660.8,295.9 L676.1,308.2" class="s2" fill="none" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"/>
 <text x="70.0" y="436.0" class="ink2" font-size="13" text-anchor="start" font-weight="normal">Offered requests/s (client records, sent per 30 s)</text>
 <line x1="70.0" y1="568.0" x2="690.0" y2="568.0" class="grid"/>
 <text x="62.0" y="572.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">0</text>
@@ -114,7 +114,7 @@
 <line x1="70.0" y1="1296.0" x2="690.0" y2="1296.0" class="axis"/>
 <line x1="70.0" y1="1182.0" x2="690.0" y2="1182.0" class="ref"/>
 <text x="686.0" y="1196.0" class="muted" font-size="11" text-anchor="end" font-weight="normal">objective 95%</text>
-<path d="M77.7,1180.4 L93.0,1180.3 L108.4,1181.5 L123.7,1180.9 L139.1,1178.1 L154.4,1184.9 L169.7,1180.1 L185.1,1183.5 L200.4,1176.0 L215.8,1180.4 L231.1,1182.4 L246.5,1180.6 L261.8,1176.0 L277.2,1183.4 L292.5,1180.3 L307.8,1183.6 L323.2,1179.2 L338.5,1180.0 L353.9,1181.1 L369.2,1181.7 L384.6,1181.8 L399.9,1180.5 L415.3,1178.8 L430.6,1182.4 L445.9,1183.2 L461.3,1181.3 L476.6,1183.0 L492.0,1178.9 L507.3,1182.1 L522.7,1182.9 L538.0,1181.6 L553.4,1192.2 L568.7,1220.9 L584.0,1261.0 L599.4,1187.3 L614.7,1179.6 L630.1,1182.3 L645.4,1190.0 L660.8,1255.1 L676.1,1296.0" class="s4" fill="none" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M77.7,1176.0 L93.0,1176.0 L108.4,1176.0 L123.7,1176.0 L139.1,1176.0 L154.4,1176.0 L169.7,1176.0 L185.1,1176.0 L200.4,1176.0 L215.8,1176.0 L231.1,1176.0 L246.5,1176.0 L261.8,1176.0 L277.2,1176.0 L292.5,1176.0 L307.8,1176.0 L323.2,1176.0 L338.5,1176.0 L353.9,1176.0 L369.2,1176.0 L384.6,1177.2 L399.9,1176.0 L415.3,1176.0 L430.6,1176.0 L445.9,1180.1 L461.3,1176.0 L476.6,1176.0 L492.0,1176.0 L507.3,1176.0 L522.7,1176.0 L538.0,1176.0 L553.4,1186.4 L568.7,1217.2 L584.0,1258.8 L599.4,1179.4 L614.7,1176.0 L630.1,1176.0 L645.4,1183.0 L660.8,1255.1 L676.1,1296.0" class="s4" fill="none" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"/>
 <text x="70.0" y="1314.0" class="muted" font-size="12" text-anchor="middle" font-weight="normal">0</text>
 <text x="223.4" y="1314.0" class="muted" font-size="12" text-anchor="middle" font-weight="normal">5</text>
 <text x="376.9" y="1314.0" class="muted" font-size="12" text-anchor="middle" font-weight="normal">10</text>
