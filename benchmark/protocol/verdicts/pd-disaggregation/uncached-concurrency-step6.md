@@ -28,10 +28,37 @@ step 5 evaluation ([`uncached-concurrency-step5.md`](uncached-concurrency-step5.
 | prefill | blend | 15.328 | 15.205 |
 | prefill | 2048:2048, 256:4096 | not reached: need 1 | not measured: need 1 |
 
-## Step 3 (blis-signal-lab)
+## Reading the tables
 
-Shares are of the run's own Cost*. "floor" is the part of the surplus that
-`minReplicaCount` holds; "cap" is the part of the need above `maxReplicaCount`.
+Each row is one run in one plant, scored over its schedule's stages. "The
+need" of a pool in a stage is `max(1, ceil(q / μ_SLO))`, with q the stage's
+set rate and μ_SLO the plant's for the stage's mix ([`6-efficiency.md`](../../6-efficiency.md) §6.2).
+GPU-seconds are replica-seconds × GPUs per replica, summed over both pools.
+
+| Label | Definition |
+|---|---|
+| Status | *scored*; *inconclusive* (scored, but the run failed part of its gate; the reason follows); *flagged: the cap* (the need exceeds `maxReplicaCount` in some stage, so η measures the cap); *not scored* or *not run* (the reason follows) |
+| A | attainment: requests sent that completed and met TTFT ≤ 2 s and TPOT ≤ 0.05 s, over requests sent. Errors and timeouts are misses |
+| min(1, A/X) | the attainment factor, with X = 0.95: 1 when A meets the objective |
+| Cost GPU-s | GPU time held: `max(requested, Ready)` replicas, integrated over the schedule |
+| Cost* GPU-s | the oracle's GPU time: the need, integrated over the schedule |
+| Cost*/Cost | the cost factor: 1 when the run held exactly the oracle's GPU time; above 1 when it held less |
+| η | min(1, A/X) × Cost*/Cost |
+| η_capped | min(1, A/X) × Cost* / max(Cost, Cost*). It equals η unless the run held less than the oracle; the runs are ranked by it |
+| μ ±10 % | η_capped with every μ_SLO multiplied by 0.9 and by 1.1: the score's range if the knees are off by 10 % |
+| surplus (floor) | Ready replicas above the need, as a share of Cost*. In parentheses, the part `minReplicaCount` holds: Ready replicas up to the floor, above the need |
+| starting | replicas held but not Ready, above the need, as a share of Cost* (pods paid for while they start) |
+| cold-start lag | replicas requested but not yet Ready, below the need, as a share of Cost* |
+| not requested (cap) | need the policy did not ask for, as a share of Cost*. In parentheses, the part above `maxReplicaCount` |
+| Output | `efficiency.py score`'s output for the run: the totals and a per-stage, per-pool table of the same quantities in GPU-seconds |
+| Δ (step 5 − step 3) | η_capped in step 5 minus η_capped in step 3 |
+| μ ±10 % ranges | *overlap*: the two plants' ranges share a value, so the difference is within the knees' error; *apart*: they do not |
+
+Every share is of the run's own Cost*. Surplus and starting cost GPU time;
+cold-start lag and not requested cost attainment, which A charges for.
+`Cost − Cost* = surplus + starting − not requested`, in GPU-seconds.
+
+## Step 3 (blis-signal-lab)
 
 | # | Run | Status | A | min(1, A/X) | Cost GPU-s | Cost* GPU-s | Cost*/Cost | η | η_capped (μ ±10 %) | surplus (floor) | starting | cold-start lag | not requested (cap) | Output |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|

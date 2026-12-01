@@ -204,15 +204,17 @@ The summary holds, in this order:
    of runs 2 to 10 in each plant; X; μ_SLO per pool and mix in each plant;
    GPUs per replica per pool; the oracle (§6.2) and the commit of
    `efficiency.py`; and any difference the inputs check of §6.1 found.
-2. **One table per plant**, one row per run: status (scored, inconclusive with
+2. **Reading the tables**: the definition of every column label the tables
+   use, the need, and what the shares are of.
+3. **One table per plant**, one row per run: status (scored, inconclusive with
    the reason, not scored with the reason), A, `min(1, A/X)`, Cost, Cost*,
    Cost*/Cost, η, η_capped with its μ_SLO range, each waste component as a
    share of Cost*, the flags, and a link to the run's `.txt`.
-3. **The comparison** (§6.5), when both plants are scored: `compare.txt`'s
+4. **The comparison** (§6.5), when both plants are scored: `compare.txt`'s
    table, then one paragraph per run that differs, with steps 1 to 4. Then the
    ranking (step 5).
-4. **Run 3 against run 6** (§6.6), per plant.
-5. **Conclusions**: per plant, the runs with the lowest η_capped and, for each,
+5. **Run 3 against run 6** (§6.6), per plant.
+6. **Conclusions**: per plant, the runs with the lowest η_capped and, for each,
    the factor and the component that cost the most, with the usual fix from
    §6.3 when the run's report measured the cause. Then whether step 3
    predicted step 5, run by run.

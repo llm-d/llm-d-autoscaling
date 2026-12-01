@@ -94,8 +94,9 @@ gap predicts is *unexplained*: give the numbers and name the gap.
 ## Step 4: Write the summary
 
 `benchmark/protocol/verdicts/<guide>/<scenario>-step6.md`, per §6.7: the
-header, one table per plant, the comparison and ranking, run 3 against run 6,
-the conclusions, and an empty **Amendments** section. Link each row to its
+header, the definitions of the table labels, one table per plant, the
+comparison and ranking, run 3 against run 6, the conclusions, and an empty
+**Amendments** section. Link each row to its
 `.txt`. Shares are of the run's own Cost*. Name the factor (`min(1, A/X)`
 or `Cost*/Cost`) that is smaller in each run, before the waste split.
 
