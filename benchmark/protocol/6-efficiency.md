@@ -25,11 +25,8 @@ Step 6 needs no cluster and no simulator. It reads the run directories that
 steps 3 and 5 commit, and takes minutes. It can score one plant alone, if only
 one of the two steps exists.
 
-The definition of η and its waste split come from
-`llm-d-autoscaling-research` (`findings/derived/system/model/campaign-k-efficiency.md`,
-implemented in `experiments/k-m-metrics/`, and the `autoscaling-efficiency`
-skill). §6.2 adapts them to the run set: the oracle reads the run's schedule
-and μ_SLO, and the cost reads the replica series the harness records.
+The oracle reads the run's schedule and μ_SLO, and the cost reads the
+replica series the harness records (§6.2).
 
 ## 6.1 Inputs
 
@@ -74,12 +71,11 @@ A       = requests sent that met every SLO limit / requests sent
 - **Why the schedule, not the arrivals.** Every run is open loop, so the
   schedule is the offered load, and it does not depend on the policy. A
   policy that sheds, times out or delays requests cannot shrink its own
-  oracle. With an oracle built from each run's admitted requests, it could
-  (research §2.1). μ_SLO was measured over 300 s stages of Poisson arrivals at
-  a set rate, so it already absorbs Poisson noise, and sizing to a 60 s
-  window of the realized arrivals would count that noise twice. On the
-  research's C2 runs, the realized-arrival oracle (τ = 60 s) and the
-  set-rate oracle differed by 0.9 % in Cost*.
+  oracle. With an oracle built from each run's admitted requests, it could:
+  every rejected request would lower the oracle's need along with the
+  policy's cost. μ_SLO was measured over 300 s stages of Poisson arrivals at a
+  set rate, so it already absorbs Poisson noise, and sizing to a 60 s window
+  of the realized arrivals would count that noise twice.
 - **The cost** is the GPU time held: a pod holds its GPU from scheduling, so
   requested replicas count, and a Ready pod above `requested` (being removed)
   counts too. This matches the run set's GPU-seconds. Two limits:
@@ -138,7 +134,7 @@ series.
 | 6 | Static-replica baseline | yes | the static fleet's η on run 3's load, the reference for run 3 (§6.6) |
 | 7 | Scale from zero | yes | the oracle holds 1 replica from the first request; the cold start shows as cold-start lag and in A |
 | 8 | Bursty | yes | each spike lasts about the pool's reaction time R. Below-need time inside a spike is mostly the reaction, and surplus in the quiet phases is the time to shrink |
-| 9 | Short spikes | yes | no reactive policy catches a spike of R/2 (research: a burst shorter than about twice the cold start is served only by standing capacity). Below-need time in the spikes is the price of holding no standing capacity, not a trigger fault. Surplus in the gaps is the pool chasing spikes |
+| 9 | Short spikes | yes | no reactive policy catches a spike of R/2: a replica requested at its start is Ready only after it ends (run-set.md §2), so only standing capacity serves it. Below-need time in the spikes is the price of holding no standing capacity, not a trigger fault. Surplus in the gaps is the pool chasing spikes |
 | 10 | Scale-down | yes | surplus after each step down is how fast capacity is released |
 
 A run whose gate failed for part of its window (for example "generator

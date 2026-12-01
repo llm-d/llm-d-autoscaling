@@ -21,9 +21,7 @@ commands. Read first:
   the runs (§2) and the writing rules (§3);
 - the step 3 and step 5 summaries of the scenario, and §3.2 of
   [`3-blis-evaluation.md`](../../../benchmark/protocol/3-blis-evaluation.md)
-  for the simulator's gaps;
-- for the definition's background, the `autoscaling:autoscaling-efficiency`
-  skill (llm-d-autoscaling-research).
+  for the simulator's gaps.
 
 The script is `benchmark/protocol/scripts/efficiency.py` (standard library
 Python). `score` scores one run, and `compare` tabulates the two plants.
