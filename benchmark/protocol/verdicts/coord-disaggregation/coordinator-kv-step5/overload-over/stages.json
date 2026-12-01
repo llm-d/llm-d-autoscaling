@@ -1,0 +1,82 @@
+{
+ "run": "overload-over",
+ "aligned_by": "first row of /Users/moabdi/Documents/coordkv-step5/loads/runs/overload-over.csv",
+ "rows": [
+  {
+   "stage": 1,
+   "seconds": 1380,
+   "rate": 1.512,
+   "mix": "8192:256,2048:2048,256:4096",
+   "offered_req_s": 1.4869565217391305,
+   "lambda_in": 5381.750724637681,
+   "lambda_out": 3081.4608695652173,
+   "sent": 2052,
+   "errors": {
+    "error": 1
+   },
+   "A": 0.9848927875243665,
+   "ttft": [
+    0.22884688999329228,
+    1.1393596940033603,
+    2.281158436991973
+   ],
+   "tpot": [
+    0.02077642120029801,
+    0.03077441086666202,
+    0.03363305170981524
+   ],
+   "ready": [
+    1.0,
+    3.0
+   ],
+   "need": 2,
+   "requested_replica_s": null,
+   "ready_replica_s": 2464.060663901642
+  },
+  {
+   "stage": 2,
+   "seconds": 1380,
+   "rate": 7.56,
+   "mix": "8192:256,2048:2048,256:4096",
+   "offered_req_s": 7.4021739130434785,
+   "lambda_in": 11128.208695652174,
+   "lambda_out": 7698.736231884058,
+   "sent": 10215,
+   "errors": {
+    "error": 5126
+   },
+   "A": 0.04072442486539403,
+   "ttft": [
+    160.49478409899166,
+    224.96309800900053,
+    270.5401810839976
+   ],
+   "tpot": [
+    0.037596359375665675,
+    0.048639491396070475,
+    0.07883474943924275
+   ],
+   "ready": [
+    2.0,
+    4.0
+   ],
+   "need": 6,
+   "requested_replica_s": null,
+   "ready_replica_s": 4688.121327803284
+  }
+ ],
+ "summary": {
+  "sent": 12267,
+  "A": 0.1986630798076139,
+  "errors": {
+   "error": 5127
+  },
+  "requested_replica_s": 0,
+  "gpu_s": 0.0,
+  "placement": {
+   "before_first_stage": 0,
+   "after_last_stage": 0,
+   "stages_off_rate": []
+  }
+ }
+}

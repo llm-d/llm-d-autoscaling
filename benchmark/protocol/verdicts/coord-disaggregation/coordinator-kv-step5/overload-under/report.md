@@ -46,8 +46,9 @@ capacity. Prefill requests queue past the Coordinator's 60 s gateway timeout
 (`llm-d-coordinator-config` `timeout: 60s`, "timeout awaiting response
 headers"): 166 HTTP 502 at 1,560 to 1,680 s, one per Coordinator `prefill`
 step failure. 211 `ClientPayloadError` (streams cut mid-response) follow at
-1,680 to 2,160 s, during decode's ramp; their cause is not traced (not at a
-decode scale-down, unlike #1644). With every replica Ready, phase 2's last
+1,680 to 2,160 s, during decode's ramp: 210 of them end at 300 to 301 s, the
+Coordinator's `write_timeout: 300s` (amended, see below); not at a decode
+scale-down, unlike #1644. With every replica Ready, phase 2's last
 600 s still hold A 0.874 while the backlog drains (TTFT p99 136 s over the
 phase). Against this run's column: the pool reaches the replicas 0.8 × C needs,
 but A after the reaction stays below X. The EPP's 1,842 `PreconditionFailed -
@@ -59,4 +60,6 @@ Files: `stages.json`, `load-vs-supply-<role>.svg` and `.csv`, `scaledobject-<so>
 
 ## Amendments
 
-None.
+- 2026-12-01 12:45 UTC: the cause of the 211 `ClientPayloadError`, untraced
+  in the first version, is the Coordinator's `write_timeout: 300s`: 210 of
+  them end at 300 to 301 s (found with run 4b, where 2,929 of 2,930 do).
