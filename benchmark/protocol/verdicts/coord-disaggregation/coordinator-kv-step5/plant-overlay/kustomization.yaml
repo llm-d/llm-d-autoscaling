@@ -8,7 +8,11 @@
 #    created in every namespace by the cluster's multi-NIC operator) and one RoCE
 #    GPUDirect device to each prefill and decode pod, the same three settings other
 #    vLLM v0.31.0 P/D stacks with NixlConnector use on this cluster. UCX_TLS is left
-#    at UCX's default, which includes `rc`. Checked before run 1 (transport gate).
+#    at UCX's default, which includes `rc`. UCX_NET_DEVICES pins UCX to the 16 adapters that
+#    back the pod's net1-* interfaces (each with a RoCE v2 IPv4 GID): the pod sees 90 RDMA
+#    adapters, and with all of them allowed, transfers between racks ran at about TCP speed
+#    (knee 1a, step 5 summary). The numbering was read on the plant's nodes. Checked before
+#    run 1 with prefill and decode pods in different racks (transport gate).
 #
 # 2. A shared model cache, as the guide recipes' `components/model-cache` does:
 #    HF_HOME on the RWX PVC `model-pvc` (created in the namespace before standup from
@@ -42,6 +46,9 @@ patches:
         path: /spec/roles/1/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/env/-
         value: {name: UCX_MAX_RMA_RAILS, value: "1"}
       - op: add
+        path: /spec/roles/1/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/env/-
+        value: {name: UCX_NET_DEVICES, value: "mlx5_0:1,mlx5_1:1,mlx5_2:1,mlx5_3:1,mlx5_4:1,mlx5_5:1,mlx5_8:1,mlx5_9:1,mlx5_10:1,mlx5_11:1,mlx5_12:1,mlx5_13:1,mlx5_14:1,mlx5_15:1,mlx5_16:1,mlx5_17:1"}
+      - op: add
         path: /spec/roles/2/spec/leaderWorkerTemplate/workerTemplate/metadata/annotations
         value: {k8s.v1.cni.cncf.io/networks: multi-nic-compute}
       - op: add
@@ -53,6 +60,9 @@ patches:
       - op: add
         path: /spec/roles/2/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/env/-
         value: {name: UCX_MAX_RMA_RAILS, value: "1"}
+      - op: add
+        path: /spec/roles/2/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/env/-
+        value: {name: UCX_NET_DEVICES, value: "mlx5_0:1,mlx5_1:1,mlx5_2:1,mlx5_3:1,mlx5_4:1,mlx5_5:1,mlx5_8:1,mlx5_9:1,mlx5_10:1,mlx5_11:1,mlx5_12:1,mlx5_13:1,mlx5_14:1,mlx5_15:1,mlx5_16:1,mlx5_17:1"}
       - op: add
         path: /spec/roles/1/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/env/-
         value: {name: HF_HOME, value: /model-cache}
