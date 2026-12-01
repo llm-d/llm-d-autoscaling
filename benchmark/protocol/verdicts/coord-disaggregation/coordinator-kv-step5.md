@@ -7,7 +7,8 @@ verdict is [`coordinator-kv.md`](coordinator-kv.md), step 2
 [`coordinator-kv-step2.md`](coordinator-kv-step2.md), step 3 (blis)
 [`coordinator-kv-step3.md`](coordinator-kv-step3.md).
 
-Status: **knees running** (session 1). Done: 1a to 1f (the knees). The first attempt of 1a is
+Status: **session 2 running**. The knees (1a to 1f) are done; the thresholds
+are re-derived from them. The first attempt of 1a is
 discarded (KV transfer across racks, fixed).
 
 | | |
@@ -137,6 +138,25 @@ Taken by the owner before the run (#1645 and its review) and during it:
 | decode | blend | 1.260 | 1.165 | [run 1d](coordinator-kv-step5/knees/decode-blend/report.md): A 0.997 at 1.09 req/s, 0.893 at 1.46 req/s; C = 4 × 1.260 = **5.04 req/s** |
 | decode | 8192:256 | 3.291 | 3.078 | [run 1a](coordinator-kv-step5/knees/decode-8192x256/report.md): A 0.995 at 3.20 req/s, 0.693 at 3.83 req/s |
 
+## Thresholds from the GPU knees
+
+Applied with `kubectl patch` at 05:38 UTC on 2026-12-01, before run 2, by the
+scenario's rules (step 1 verdict). Every report from run 2 on reads the
+patched values from its `scaledobject.json`; the rendered manifest in the plan
+still holds the blis values.
+
+| Trigger | blis (scenario) | GPU | Rule and evidence |
+|---|---|---|---|
+| prefill `prefill-uncached-prompt-tokens` | 7782 | **5549** | 0.7 × the trigger's reading at one prefill pod's μ_SLO (7,927 uncached tokens/s, run 1e) |
+| decode `decode-kv-usage-2m` | 0.45 | **0.38** | KV usage at 70 % of each mix's knee load: 0.38 puts a pod at 70 % (8192:256), 72 % (2048:2048), 66 % (256:4096) and 74 % (blend) of its knee load (runs 1a to 1d); 0.45 would put it at 71 to 80 % |
+| decode `decode-waiting-alarm` | 5 | 5 | an alarm, not capacity-derived |
+
+Run timing (run-set.md §2), from the cold start with the model cache (370 s,
+the slowest measured) and the ScaledObjects' behavior (prefill up 1 pod / 180
+s; both down after 300 s, 1 pod / 300 s; polling 15 s): T = 690 s, phases
+1,380 s, R = 385 s, Q = 720 s, G = 150 s, H = 1,045 s, D = 1,020 s. The loads
+are `gen_load.py runs` with decode's knees (`--mu 8192:256=3.291,2048:2048=1.169,256:4096=1.034 --mu-blend 1.260`, C = 5.04 req/s; decode sets C).
+
 ## Runs
 
 | # | Run | Status | Outcome | A | Errors | GPU-s (prefill + decode) | Report |
@@ -194,5 +214,6 @@ None yet.
 - 2026-12-01 04:19 to 04:41 UTC: knee 1e at 1.7 req/s: crossing below the stages (discarded).
 - 2026-12-01 04:43 to 05:04 UTC: knee 1e at 0.85 req/s: done.
 - 2026-12-01 05:05 to 05:37 UTC: knee 1f (prefill blend, estimate 2.9 req/s): done.
+- 2026-12-01 05:38 UTC: thresholds patched (prefill 5549, decode KV 0.38).
 - 2026-12-01 02:40 UTC: run 1a amended (server token count): μ_SLO 3.203 to 3.291 req/s.
 - 2026-12-01 01:21 UTC: `UCX_NET_DEVICES` applied (model-server overlay only; revision `8a593e95`, 392 s); 01:33 prefill pinned at 4 (310 s); 01:36 re-gate passes across racks.
