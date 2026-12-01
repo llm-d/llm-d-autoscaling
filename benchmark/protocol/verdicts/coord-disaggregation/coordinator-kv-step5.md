@@ -7,8 +7,8 @@ verdict is [`coordinator-kv.md`](coordinator-kv.md), step 2
 [`coordinator-kv-step2.md`](coordinator-kv-step2.md), step 3 (blis)
 [`coordinator-kv-step3.md`](coordinator-kv-step3.md).
 
-Status: **ready for the knees** after the KV-transfer fix (see "The plant's
-KV transfer"). The first knee attempt is discarded.
+Status: **knees running** (session 1). Done: 1a. The first attempt of 1a is
+discarded (KV transfer across racks, fixed).
 
 | | |
 |---|---|
@@ -116,11 +116,26 @@ GPUs: no slowdown reason active.
 
 Decided 2026-11-30 (owner): fix the decode selector (both scenarios and the step 1 verdict), add the prefill PodMonitor, rerun standup with `secretName`, and add a shared model cache to the plant overlay. The cold start without it was about 6 times what step 3 assumed (120 s) and what the #1644 plant measured with the model on a volume (121 to 186 s), and it would depend on download speed. The standup-2 cold start (811 s, 871 s) is kept above as the guide-as-shipped value; the plant's cold start is re-measured with the cache.
 
+## Decisions
+
+Taken by the owner before the run (#1645 and its review) and during it:
+
+- Decode scale-up policy kept at 4 pods / 60 s (#1645).
+- The plant overlay adds RDMA, a shared model cache and `UCX_NET_DEVICES`; the decode selector is amended (step 1 verdict).
+- 2026-12-01 ~02:05 UTC, for the rest of the evaluation: thresholds are re-derived from the GPU knees by the scenario's rules (prefill 0.7 × one pod's computed tokens/s at μ_SLO; decode KV at 70 % of the knee load) and applied with `kubectl patch` before run 2, both values recorded; decode keeps the guide's `--shutdown-timeout 45`; where a decision is fair, the evaluation continues with the best option and records it here.
+- `--no-prism` on every run (the persistent in-cluster dashboard is not part of the plant).
+
+## μ_SLO
+
+| Pool | Mix | μ_SLO (req/s) | blis (step 3) | Source |
+|---|---|---|---|---|
+| decode | 8192:256 | 3.203 | 3.078 | [run 1a](coordinator-kv-step5/knees/decode-8192x256/report.md): A 0.953 at 3.20 req/s, 0.659 at 3.83 req/s |
+
 ## Runs
 
 | # | Run | Status | Outcome | A | Errors | GPU-s (prefill + decode) | Report |
 |---|---|---|---|---|---|---|---|
-| 1a | knee decode 8192:256 | discarded (plant) | the KV transfer collapsed with prefill at 4; see "The plant's KV transfer" | 0.020 | 3,303 timeout | | |
+| 1a | knee decode 8192:256 | done (second attempt) | as expected; μ_SLO 3.203 req/s; decode KV 0.36 at 0.7 × μ_SLO, 0.60 at μ_SLO | 0.856 (whole run) | 0 | 3,000 (2,400 + 600) | [report](coordinator-kv-step5/knees/decode-8192x256/report.md) |
 | 1b | knee decode 2048:2048 | pending | | | | | |
 | 1c | knee decode 256:4096 | pending | | | | | |
 | 1d | knee decode blend | pending | | | | | |
@@ -162,4 +177,5 @@ None yet.
 - 2026-11-30 21:19 UTC: knee 1a arming: `arm.sh` waits on `.status.readyReplicas`, which a `DisaggregatedSetRoleScaler` does not have; armed with a RoleScaler-aware variant instead (prefill 1 to 4: 367 to 370 s per pod from the model cache).
 - 2026-11-30 22:02 to 22:24 UTC: knee 1a; every stage failed (timeouts).
 - 2026-11-30 22:28 to 22:39 UTC: transfer sweeps with prefill at 4, then 1; prefill held at 1.
+- 2026-12-01 01:50 to 02:14 UTC: knee 1a, second attempt: done, μ_SLO 3.203 req/s.
 - 2026-12-01 01:21 UTC: `UCX_NET_DEVICES` applied (model-server overlay only; revision `8a593e95`, 392 s); 01:33 prefill pinned at 4 (310 s); 01:36 re-gate passes across racks.
