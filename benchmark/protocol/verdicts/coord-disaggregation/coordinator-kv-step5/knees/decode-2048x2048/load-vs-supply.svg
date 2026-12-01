@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1352" viewBox="0 0 720 1352" role="img" aria-label="coordinator-kv: knee decode 2048:2048 (step 5)">
+<title>coordinator-kv: knee decode 2048:2048 (step 5)</title>
+<style>
+  .bg { fill: #fcfcfb; }
+  .ink { fill: #0b0b0b; } .ink2 { fill: #52514e; } .muted { fill: #898781; }
+  .grid { stroke: #e1e0d9; stroke-width: 1; }
+  .axis { stroke: #c3c2b7; stroke-width: 1; }
+  .s1 { stroke: #2a78d6; } .f1 { fill: #2a78d6; }
+  .s2 { stroke: #eb6834; } .f2 { fill: #eb6834; }
+  .s3 { stroke: #1baf7a; } .f3 { fill: #1baf7a; }
+  .s4 { stroke: #eda100; } .f4 { fill: #eda100; }
+  .track { fill: #e1e0d9; }
+  .ring { stroke: #fcfcfb; stroke-width: 2; }
+  .ref { stroke: #898781; stroke-width: 1.5; stroke-dasharray: 5 4; }
+  text { font-family: system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+  @media (prefers-color-scheme: dark) {
+    .bg { fill: #1a1a19; }
+    .ink { fill: #ffffff; } .ink2 { fill: #c3c2b7; }
+    .grid { stroke: #2c2c2a; } .axis { stroke: #383835; }
+    .s1 { stroke: #3987e5; } .f1 { fill: #3987e5; }
+    .s2 { stroke: #d95926; } .f2 { fill: #d95926; }
+    .s3 { stroke: #199e70; } .f3 { fill: #199e70; }
+    .s4 { stroke: #c98500; } .f4 { fill: #c98500; }
+    .track { fill: #2c2c2a; }
+    .ring { stroke: #1a1a19; }
+  }
+</style>
+<rect class="bg" width="720" height="1352" rx="8"/>
+<text x="24.0" y="28.0" class="ink" font-size="14" text-anchor="start" font-weight="600">coordinator-kv: knee decode 2048:2048 (step 5)</text>
+<text x="24.0" y="46.0" class="muted" font-size="12" text-anchor="start" font-weight="normal">Qwen3-VL-32B, H100 TP2, 2026-12-01</text>
+<text x="70.0" y="72.0" class="ink2" font-size="13" text-anchor="start" font-weight="normal">Offered input tokens/s (client records, sent per 30 s)</text>
+<line x1="70.0" y1="204.0" x2="690.0" y2="204.0" class="grid"/>
+<text x="62.0" y="208.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">0</text>
+<line x1="70.0" y1="164.0" x2="690.0" y2="164.0" class="grid"/>
+<text x="62.0" y="168.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">2k</text>
+<line x1="70.0" y1="124.0" x2="690.0" y2="124.0" class="grid"/>
+<text x="62.0" y="128.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">4k</text>
+<line x1="70.0" y1="84.0" x2="690.0" y2="84.0" class="grid"/>
+<text x="62.0" y="88.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">6k</text>
+<line x1="70.0" y1="204.0" x2="690.0" y2="204.0" class="axis"/>
+<path d="M76.9,165.8 L90.8,171.2 L104.7,167.1 L118.6,178.1 L132.5,156.2 L146.4,157.6 L160.3,176.7 L174.1,171.2 L188.0,175.3 L201.9,171.2 L215.8,160.3 L229.7,158.9 L243.6,161.7 L257.5,148.0 L271.3,160.3 L285.2,169.9 L299.1,152.1 L313.0,158.9 L326.9,164.4 L340.8,153.5 L354.7,141.2 L368.5,153.5 L382.4,139.8 L396.3,145.3 L410.2,156.2 L424.1,152.1 L438.0,158.9 L451.9,160.3 L465.8,150.8 L479.6,153.5 L493.5,137.1 L507.4,113.9 L521.3,128.9 L535.2,133.0 L549.1,142.6 L563.0,135.7 L576.8,146.7 L590.7,204.0 L604.6,174.0 L618.5,131.6 L632.4,202.6 L646.3,204.0 L660.2,204.0 L674.0,204.0 L687.9,204.0" class="s2" fill="none" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="70.0" y="254.0" class="ink2" font-size="13" text-anchor="start" font-weight="normal">Offered output tokens/s (client records, sent per 30 s)</text>
+<line x1="70.0" y1="386.0" x2="690.0" y2="386.0" class="grid"/>
+<text x="62.0" y="390.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">0</text>
+<line x1="70.0" y1="346.0" x2="690.0" y2="346.0" class="grid"/>
+<text x="62.0" y="350.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">2k</text>
+<line x1="70.0" y1="306.0" x2="690.0" y2="306.0" class="grid"/>
+<text x="62.0" y="310.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">4k</text>
+<line x1="70.0" y1="266.0" x2="690.0" y2="266.0" class="grid"/>
+<text x="62.0" y="270.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">6k</text>
+<line x1="70.0" y1="386.0" x2="690.0" y2="386.0" class="axis"/>
+<path d="M76.9,347.8 L90.8,353.2 L104.7,349.1 L118.6,360.1 L132.5,338.2 L146.4,339.6 L160.3,358.7 L174.1,353.2 L188.0,357.3 L201.9,353.2 L215.8,342.3 L229.7,340.9 L243.6,343.7 L257.5,330.0 L271.3,342.3 L285.2,351.9 L299.1,334.1 L313.0,340.9 L326.9,346.4 L340.8,335.5 L354.7,323.2 L368.5,335.5 L382.4,321.8 L396.3,327.3 L410.2,338.2 L424.1,334.1 L438.0,340.9 L451.9,342.3 L465.8,332.8 L479.6,335.5 L493.5,319.1 L507.4,295.9 L521.3,310.9 L535.2,315.0 L549.1,324.6 L563.0,317.7 L576.8,328.7 L590.7,386.0 L604.6,356.0 L618.5,313.6 L632.4,384.6 L646.3,386.0 L660.2,386.0 L674.0,386.0 L687.9,386.0" class="s2" fill="none" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="70.0" y="436.0" class="ink2" font-size="13" text-anchor="start" font-weight="normal">Offered requests/s (client records, sent per 30 s)</text>
+<line x1="70.0" y1="568.0" x2="690.0" y2="568.0" class="grid"/>
+<text x="62.0" y="572.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">0</text>
+<line x1="70.0" y1="528.0" x2="690.0" y2="528.0" class="grid"/>
+<text x="62.0" y="532.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">1</text>
+<line x1="70.0" y1="488.0" x2="690.0" y2="488.0" class="grid"/>
+<text x="62.0" y="492.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">2</text>
+<line x1="70.0" y1="448.0" x2="690.0" y2="448.0" class="grid"/>
+<text x="62.0" y="452.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">3</text>
+<line x1="70.0" y1="568.0" x2="690.0" y2="568.0" class="axis"/>
+<path d="M76.9,530.7 L90.8,536.0 L104.7,532.0 L118.6,542.7 L132.5,521.3 L146.4,522.7 L160.3,541.3 L174.1,536.0 L188.0,540.0 L201.9,536.0 L215.8,525.3 L229.7,524.0 L243.6,526.7 L257.5,513.3 L271.3,525.3 L285.2,534.7 L299.1,517.3 L313.0,524.0 L326.9,529.3 L340.8,518.7 L354.7,506.7 L368.5,518.7 L382.4,505.3 L396.3,510.7 L410.2,521.3 L424.1,517.3 L438.0,524.0 L451.9,525.3 L465.8,516.0 L479.6,518.7 L493.5,502.7 L507.4,480.0 L521.3,494.7 L535.2,498.7 L549.1,508.0 L563.0,501.3 L576.8,481.3 L590.7,500.0 L604.6,518.7 L618.5,497.3 L632.4,566.7 L646.3,568.0 L660.2,568.0 L674.0,568.0 L687.9,568.0" class="s2" fill="none" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="70.0" y="618.0" class="ink2" font-size="13" text-anchor="start" font-weight="normal">What KEDA read: trigger decode-kv-usage-2m (Prometheus range query; AverageValue: HPA asks ceil(value ÷ 0.45))</text>
+<line x1="70.0" y1="750.0" x2="690.0" y2="750.0" class="grid"/>
+<text x="62.0" y="754.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">0</text>
+<line x1="70.0" y1="710.0" x2="690.0" y2="710.0" class="grid"/>
+<text x="62.0" y="714.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">0.5</text>
+<line x1="70.0" y1="670.0" x2="690.0" y2="670.0" class="grid"/>
+<text x="62.0" y="674.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">1</text>
+<line x1="70.0" y1="630.0" x2="690.0" y2="630.0" class="grid"/>
+<text x="62.0" y="634.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">1.5</text>
+<line x1="70.0" y1="750.0" x2="690.0" y2="750.0" class="axis"/>
+<line x1="70.0" y1="714.0" x2="690.0" y2="714.0" class="ref"/>
+<text x="686.0" y="708.0" class="muted" font-size="11" text-anchor="end" font-weight="normal">threshold 0.45: 2 replicas above</text>
+<line x1="70.0" y1="678.0" x2="690.0" y2="678.0" class="ref"/>
+<text x="686.0" y="672.0" class="muted" font-size="11" text-anchor="end" font-weight="normal">3 above</text>
+<path d="M75.2,750.0 L82.2,747.1 L89.1,747.1 L96.1,739.0 L103.0,739.0 L109.9,731.9 L116.9,731.9 L123.8,723.6 L130.8,723.6 L137.7,719.1 L144.7,719.1 L151.6,715.0 L158.5,715.0 L165.5,710.4 L172.4,710.4 L179.4,710.8 L186.3,710.8 L193.3,710.6 L200.2,710.6 L207.1,715.7 L214.1,715.7 L221.0,718.2 L228.0,718.2 L234.9,716.0 L241.9,716.0 L248.8,712.7 L255.7,712.7 L262.7,707.0 L269.6,707.0 L276.6,701.9 L283.5,701.9 L290.5,698.8 L297.4,698.8 L304.3,697.6 L311.3,697.6 L318.2,697.3 L325.2,697.3 L332.1,699.4 L339.1,699.4 L346.0,701.8 L353.0,701.8 L359.9,701.2 L366.8,701.2 L373.8,697.0 L380.7,697.0 L387.7,689.8 L394.6,689.8 L401.6,680.6 L408.5,680.6 L415.4,673.8 L422.4,673.8 L429.3,671.7 L436.3,671.7 L443.2,671.8 L450.2,671.8 L457.1,672.5 L464.0,672.5 L471.0,676.9 L477.9,676.9 L484.9,682.2 L491.8,682.2 L498.8,685.6 L505.7,685.6 L512.6,685.0 L519.6,685.0 L526.5,680.8 L533.5,680.8 L540.4,675.0 L547.4,675.0 L554.3,670.8 L561.2,670.8 L568.2,670.8 L575.1,670.8 L582.1,670.1 L589.0,670.1 L596.0,670.1 L602.9,670.1 L609.8,670.2 L616.8,670.2 L623.7,670.2 L630.7,670.2 L637.6,670.7 L644.6,670.7 L651.5,670.7 L658.4,670.7 L665.4,670.8 L672.3,670.8 L679.3,673.3 L686.2,673.3" class="s3" fill="none" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="70.0" y="800.0" class="ink2" font-size="13" text-anchor="start" font-weight="normal">What KEDA read: trigger decode-waiting-alarm (Prometheus range query; AverageValue: HPA asks ceil(value ÷ 5))</text>
+<line x1="70.0" y1="932.0" x2="690.0" y2="932.0" class="grid"/>
+<text x="62.0" y="936.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">0</text>
+<line x1="70.0" y1="902.0" x2="690.0" y2="902.0" class="grid"/>
+<text x="62.0" y="906.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">50</text>
+<line x1="70.0" y1="872.0" x2="690.0" y2="872.0" class="grid"/>
+<text x="62.0" y="876.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">100</text>
+<line x1="70.0" y1="842.0" x2="690.0" y2="842.0" class="grid"/>
+<text x="62.0" y="846.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">150</text>
+<line x1="70.0" y1="812.0" x2="690.0" y2="812.0" class="grid"/>
+<text x="62.0" y="816.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">200</text>
+<line x1="70.0" y1="932.0" x2="690.0" y2="932.0" class="axis"/>
+<line x1="70.0" y1="929.0" x2="690.0" y2="929.0" class="ref"/>
+<text x="686.0" y="923.0" class="muted" font-size="11" text-anchor="end" font-weight="normal">threshold 5: 2 replicas above</text>
+<line x1="70.0" y1="926.0" x2="690.0" y2="926.0" class="ref"/>
+<text x="686.0" y="920.0" class="muted" font-size="11" text-anchor="end" font-weight="normal">3 above</text>
+<line x1="70.0" y1="923.0" x2="690.0" y2="923.0" class="ref"/>
+<text x="686.0" y="917.0" class="muted" font-size="11" text-anchor="end" font-weight="normal">4 above</text>
+<line x1="70.0" y1="920.0" x2="690.0" y2="920.0" class="ref"/>
+<text x="686.0" y="914.0" class="muted" font-size="11" text-anchor="end" font-weight="normal">5 above</text>
+<line x1="70.0" y1="917.0" x2="690.0" y2="917.0" class="ref"/>
+<text x="686.0" y="911.0" class="muted" font-size="11" text-anchor="end" font-weight="normal">6 above</text>
+<line x1="70.0" y1="914.0" x2="690.0" y2="914.0" class="ref"/>
+<text x="686.0" y="908.0" class="muted" font-size="11" text-anchor="end" font-weight="normal">7 above</text>
+<line x1="70.0" y1="911.0" x2="690.0" y2="911.0" class="ref"/>
+<text x="686.0" y="905.0" class="muted" font-size="11" text-anchor="end" font-weight="normal">8 above</text>
+<line x1="70.0" y1="908.0" x2="690.0" y2="908.0" class="ref"/>
+<text x="686.0" y="902.0" class="muted" font-size="11" text-anchor="end" font-weight="normal">9 above</text>
+<path d="M75.2,932.0 L82.2,932.0 L89.1,932.0 L96.1,932.0 L103.0,932.0 L109.9,932.0 L116.9,932.0 L123.8,932.0 L130.8,932.0 L137.7,932.0 L144.7,932.0 L151.6,932.0 L158.5,932.0 L165.5,932.0 L172.4,932.0 L179.4,932.0 L186.3,932.0 L193.3,932.0 L200.2,932.0 L207.1,932.0 L214.1,932.0 L221.0,932.0 L228.0,932.0 L234.9,932.0 L241.9,932.0 L248.8,932.0 L255.7,932.0 L262.7,932.0 L269.6,932.0 L276.6,932.0 L283.5,932.0 L290.5,932.0 L297.4,932.0 L304.3,932.0 L311.3,932.0 L318.2,932.0 L325.2,932.0 L332.1,932.0 L339.1,932.0 L346.0,932.0 L353.0,932.0 L359.9,932.0 L366.8,932.0 L373.8,932.0 L380.7,932.0 L387.7,932.0 L394.6,932.0 L401.6,931.4 L408.5,931.4 L415.4,926.0 L422.4,926.0 L429.3,932.0 L436.3,932.0 L443.2,932.0 L450.2,932.0 L457.1,932.0 L464.0,932.0 L471.0,932.0 L477.9,932.0 L484.9,932.0 L491.8,932.0 L498.8,932.0 L505.7,932.0 L512.6,915.8 L519.6,915.8 L526.5,899.6 L533.5,899.6 L540.4,903.2 L547.4,903.2 L554.3,889.4 L561.2,889.4 L568.2,881.0 L575.1,881.0 L582.1,881.6 L589.0,881.6 L596.0,845.6 L602.9,845.6 L609.8,872.0 L616.8,872.0 L623.7,853.4 L630.7,853.4 L637.6,837.8 L644.6,837.8 L651.5,899.6 L658.4,899.6 L665.4,921.2 L672.3,921.2 L679.3,932.0 L686.2,932.0" class="s3" fill="none" stroke-width="1.25" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="70.0" y="982.0" class="ink2" font-size="13" text-anchor="start" font-weight="normal">Replicas (Prometheus kube_deployment_status_replicas_ready)</text>
+<line x1="70.0" y1="1114.0" x2="690.0" y2="1114.0" class="grid"/>
+<text x="62.0" y="1118.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">0</text>
+<line x1="70.0" y1="1054.0" x2="690.0" y2="1054.0" class="grid"/>
+<text x="62.0" y="1058.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">1</text>
+<line x1="70.0" y1="994.0" x2="690.0" y2="994.0" class="grid"/>
+<text x="62.0" y="998.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">2</text>
+<line x1="70.0" y1="1114.0" x2="690.0" y2="1114.0" class="axis"/>
+<path d="M70.0,1054.0 L75.2,1054.0 L75.2,1054.0 L82.2,1054.0 L82.2,1054.0 L89.1,1054.0 L89.1,1054.0 L96.1,1054.0 L96.1,1054.0 L103.0,1054.0 L103.0,1054.0 L109.9,1054.0 L109.9,1054.0 L116.9,1054.0 L116.9,1054.0 L123.8,1054.0 L123.8,1054.0 L130.8,1054.0 L130.8,1054.0 L137.7,1054.0 L137.7,1054.0 L144.7,1054.0 L144.7,1054.0 L151.6,1054.0 L151.6,1054.0 L158.5,1054.0 L158.5,1054.0 L165.5,1054.0 L165.5,1054.0 L172.4,1054.0 L172.4,1054.0 L179.4,1054.0 L179.4,1054.0 L186.3,1054.0 L186.3,1054.0 L193.3,1054.0 L193.3,1054.0 L200.2,1054.0 L200.2,1054.0 L207.1,1054.0 L207.1,1054.0 L214.1,1054.0 L214.1,1054.0 L221.0,1054.0 L221.0,1054.0 L228.0,1054.0 L228.0,1054.0 L234.9,1054.0 L234.9,1054.0 L241.9,1054.0 L241.9,1054.0 L248.8,1054.0 L248.8,1054.0 L255.7,1054.0 L255.7,1054.0 L262.7,1054.0 L262.7,1054.0 L269.6,1054.0 L269.6,1054.0 L276.6,1054.0 L276.6,1054.0 L283.5,1054.0 L283.5,1054.0 L290.5,1054.0 L290.5,1054.0 L297.4,1054.0 L297.4,1054.0 L304.3,1054.0 L304.3,1054.0 L311.3,1054.0 L311.3,1054.0 L318.2,1054.0 L318.2,1054.0 L325.2,1054.0 L325.2,1054.0 L332.1,1054.0 L332.1,1054.0 L339.1,1054.0 L339.1,1054.0 L346.0,1054.0 L346.0,1054.0 L353.0,1054.0 L353.0,1054.0 L359.9,1054.0 L359.9,1054.0 L366.8,1054.0 L366.8,1054.0 L373.8,1054.0 L373.8,1054.0 L380.7,1054.0 L380.7,1054.0 L387.7,1054.0 L387.7,1054.0 L394.6,1054.0 L394.6,1054.0 L401.6,1054.0 L401.6,1054.0 L408.5,1054.0 L408.5,1054.0 L415.4,1054.0 L415.4,1054.0 L422.4,1054.0 L422.4,1054.0 L429.3,1054.0 L429.3,1054.0 L436.3,1054.0 L436.3,1054.0 L443.2,1054.0 L443.2,1054.0 L450.2,1054.0 L450.2,1054.0 L457.1,1054.0 L457.1,1054.0 L464.0,1054.0 L464.0,1054.0 L471.0,1054.0 L471.0,1054.0 L477.9,1054.0 L477.9,1054.0 L484.9,1054.0 L484.9,1054.0 L491.8,1054.0 L491.8,1054.0 L498.8,1054.0 L498.8,1054.0 L505.7,1054.0 L505.7,1054.0 L512.6,1054.0 L512.6,1054.0 L519.6,1054.0 L519.6,1054.0 L526.5,1054.0 L526.5,1054.0 L533.5,1054.0 L533.5,1054.0 L540.4,1054.0 L540.4,1054.0 L547.4,1054.0 L547.4,1054.0 L554.3,1054.0 L554.3,1054.0 L561.2,1054.0 L561.2,1054.0 L568.2,1054.0 L568.2,1054.0 L575.1,1054.0 L575.1,1054.0 L582.1,1054.0 L582.1,1054.0 L589.0,1054.0 L589.0,1054.0 L596.0,1054.0 L596.0,1054.0 L602.9,1054.0 L602.9,1054.0 L609.8,1054.0 L609.8,1054.0 L616.8,1054.0 L616.8,1054.0 L623.7,1054.0 L623.7,1054.0 L630.7,1054.0 L630.7,1054.0 L637.6,1054.0 L637.6,1054.0 L644.6,1054.0 L644.6,1054.0 L651.5,1054.0 L651.5,1054.0 L658.4,1054.0 L658.4,1054.0 L665.4,1054.0 L665.4,1054.0 L672.3,1054.0 L672.3,1054.0 L679.3,1054.0 L679.3,1054.0 L686.2,1054.0 L686.2,1054.0 L690.0,1054.0 L690.0,1054.0" class="s1" fill="none" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="70.0" y="1164.0" class="ink2" font-size="13" text-anchor="start" font-weight="normal">SLO attainment (requests sent in the bin meeting TTFT ≤ 2 s, TPOT ≤ 50 ms; errors are misses)</text>
+<line x1="70.0" y1="1296.0" x2="690.0" y2="1296.0" class="grid"/>
+<text x="62.0" y="1300.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">0%</text>
+<line x1="70.0" y1="1266.0" x2="690.0" y2="1266.0" class="grid"/>
+<text x="62.0" y="1270.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">25%</text>
+<line x1="70.0" y1="1236.0" x2="690.0" y2="1236.0" class="grid"/>
+<text x="62.0" y="1240.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">50%</text>
+<line x1="70.0" y1="1206.0" x2="690.0" y2="1206.0" class="grid"/>
+<text x="62.0" y="1210.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">75%</text>
+<line x1="70.0" y1="1176.0" x2="690.0" y2="1176.0" class="grid"/>
+<text x="62.0" y="1180.0" class="muted" font-size="12" text-anchor="end" font-weight="normal">100%</text>
+<line x1="70.0" y1="1296.0" x2="690.0" y2="1296.0" class="axis"/>
+<line x1="70.0" y1="1182.0" x2="690.0" y2="1182.0" class="ref"/>
+<text x="686.0" y="1196.0" class="muted" font-size="11" text-anchor="end" font-weight="normal">objective 95%</text>
+<path d="M76.9,1176.0 L90.8,1176.0 L104.7,1176.0 L118.6,1176.0 L132.5,1176.0 L146.4,1176.0 L160.3,1176.0 L174.1,1176.0 L188.0,1176.0 L201.9,1176.0 L215.8,1176.0 L229.7,1176.0 L243.6,1176.0 L257.5,1176.0 L271.3,1176.0 L285.2,1176.0 L299.1,1176.0 L313.0,1176.0 L326.9,1176.0 L340.8,1176.0 L354.7,1176.0 L368.5,1176.0 L382.4,1201.5 L396.3,1187.2 L410.2,1282.3 L424.1,1191.8 L438.0,1183.3 L451.9,1176.0 L465.8,1176.0 L479.6,1176.0 L493.5,1176.0 L507.4,1252.4 L521.3,1296.0 L535.2,1296.0 L549.1,1296.0 L563.0,1296.0 L576.8,1296.0 L590.7,1296.0 L604.6,1296.0 L618.5,1296.0 L632.4,1296.0" class="s4" fill="none" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="70.0" y="1314.0" class="muted" font-size="12" text-anchor="middle" font-weight="normal">0</text>
+<text x="208.9" y="1314.0" class="muted" font-size="12" text-anchor="middle" font-weight="normal">5</text>
+<text x="347.7" y="1314.0" class="muted" font-size="12" text-anchor="middle" font-weight="normal">10</text>
+<text x="486.6" y="1314.0" class="muted" font-size="12" text-anchor="middle" font-weight="normal">15</text>
+<text x="625.4" y="1314.0" class="muted" font-size="12" text-anchor="middle" font-weight="normal">20</text>
+<text x="380.0" y="1336.0" class="ink2" font-size="13" text-anchor="middle" font-weight="normal">Time since load start (minutes)</text>
+</svg>

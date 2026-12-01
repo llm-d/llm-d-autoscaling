@@ -7,7 +7,7 @@ verdict is [`coordinator-kv.md`](coordinator-kv.md), step 2
 [`coordinator-kv-step2.md`](coordinator-kv-step2.md), step 3 (blis)
 [`coordinator-kv-step3.md`](coordinator-kv-step3.md).
 
-Status: **knees running** (session 1). Done: 1a. The first attempt of 1a is
+Status: **knees running** (session 1). Done: 1a, 1b. The first attempt of 1a is
 discarded (KV transfer across racks, fixed).
 
 | | |
@@ -130,6 +130,7 @@ Taken by the owner before the run (#1645 and its review) and during it:
 
 | Pool | Mix | μ_SLO (req/s) | blis (step 3) | Source |
 |---|---|---|---|---|
+| decode | 2048:2048 | 1.169 | 1.000 | [run 1b](coordinator-kv-step5/knees/decode-2048x2048/report.md): A 1.000 at 1.10 req/s, 0.863 at 1.29 req/s |
 | decode | 8192:256 | 3.291 | 3.078 | [run 1a](coordinator-kv-step5/knees/decode-8192x256/report.md): A 0.995 at 3.20 req/s, 0.693 at 3.83 req/s |
 
 ## Runs
@@ -137,7 +138,7 @@ Taken by the owner before the run (#1645 and its review) and during it:
 | # | Run | Status | Outcome | A | Errors | GPU-s (prefill + decode) | Report |
 |---|---|---|---|---|---|---|---|
 | 1a | knee decode 8192:256 | done (second attempt) | as expected; μ_SLO 3.291 req/s; decode KV 0.36 at 0.7 × μ_SLO, 0.60 at μ_SLO | 0.894 (whole run) | 0 | 12,000 (9,600 + 2,400) | [report](coordinator-kv-step5/knees/decode-8192x256/report.md) |
-| 1b | knee decode 2048:2048 | pending | | | | | |
+| 1b | knee decode 2048:2048 | done (second attempt) | as expected; μ_SLO 1.169 req/s; decode KV 0.36 at 0.7 × μ_SLO, 0.70 at μ_SLO | 0.664 (whole run) | 89 timeout (stage 4) | 12,000 (9,600 + 2,400) | [report](coordinator-kv-step5/knees/decode-2048x2048/report.md) |
 | 1c | knee decode 256:4096 | pending | | | | | |
 | 1d | knee decode blend | pending | | | | | |
 | 1e | knee prefill 8192:256 | pending | | | | | |
@@ -160,6 +161,7 @@ Taken by the owner before the run (#1645 and its review) and during it:
 | standup 1 | `moabdi-20261130-140223-086` | failed before any deploy: the namespace did not exist (`-t kustomize` skips it); nothing created | standup 2 |
 | standup 2 | `moabdi-20261130-140838-880` | deployed the plant; failed at the KEDA step (empty `secretName`) | standup 3 |
 | standup 3 | `moabdi-20261130-145003-767` | succeeded; ScaledObjects in fallback until the Thanos ClusterRoleBinding (403) | (kept: the plant) |
+| 1b, knee decode 2048:2048, estimate 1.0 req/s (blis) | `moabdi-20261130-211709-286` | the crossing is above the stages: A 1.000 in every stage up to 1.18 req/s | estimate 1.4 req/s (run 1b) |
 | 1a, knee decode 8192:256, estimate 3.078 req/s | `moabdi-20261130-170234-853` | plant fault: KV transfers to the decode pod slowed to 14 to 72 s on average (P90 up to 200 s) with prefill at 4 across racks; 3,303 of 3,372 requests timed out (60 s), A 0.0 in every stage | after the transfer fix |
 
 ## Conclusions
@@ -179,5 +181,7 @@ None yet.
 - 2026-11-30 22:02 to 22:24 UTC: knee 1a; every stage failed (timeouts).
 - 2026-11-30 22:28 to 22:39 UTC: transfer sweeps with prefill at 4, then 1; prefill held at 1.
 - 2026-12-01 01:50 to 02:14 UTC: knee 1a, second attempt: done.
+- 2026-12-01 02:16 to 02:41 UTC: knee 1b at the blis estimate: crossing above the stages (discarded).
+- 2026-12-01 02:43 to 03:10 UTC: knee 1b at 1.4 req/s: done.
 - 2026-12-01 02:40 UTC: run 1a amended (server token count): μ_SLO 3.203 to 3.291 req/s.
 - 2026-12-01 01:21 UTC: `UCX_NET_DEVICES` applied (model-server overlay only; revision `8a593e95`, 392 s); 01:33 prefill pinned at 4 (310 s); 01:36 re-gate passes across racks.

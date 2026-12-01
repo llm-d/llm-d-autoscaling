@@ -1,0 +1,146 @@
+{
+ "run": "knee-decode-2048x2048",
+ "aligned_by": "first row of /Users/moabdi/Documents/coordkv-step5/loads/knee-decode-2048x2048.csv",
+ "rows": [
+  {
+   "stage": 1,
+   "seconds": 300,
+   "rate": 0.84,
+   "mix": "2048:2048",
+   "offered_req_s": 0.86,
+   "lambda_in": 1761.28,
+   "lambda_out": 1761.28,
+   "sent": 258,
+   "errors": {},
+   "A": 1.0,
+   "ttft": [
+    0.2184264890020131,
+    0.3128399869965506,
+    0.48337979799543973
+   ],
+   "tpot": [
+    0.022121331815829048,
+    0.02463607897362077,
+    0.02517296218221828
+   ],
+   "ready": [
+    1.0,
+    1.0
+   ],
+   "need": null,
+   "requested_replica_s": null,
+   "ready_replica_s": 300.0
+  },
+  {
+   "stage": 2,
+   "seconds": 300,
+   "rate": 1.12,
+   "mix": "2048:2048",
+   "offered_req_s": 1.1,
+   "lambda_in": 2252.8,
+   "lambda_out": 2252.8,
+   "sent": 330,
+   "errors": {},
+   "A": 1.0,
+   "ttft": [
+    0.2327221829982591,
+    0.30598067000391893,
+    0.4111201199993957
+   ],
+   "tpot": [
+    0.026286301360527065,
+    0.028031619039079404,
+    0.02947738200439708
+   ],
+   "ready": [
+    1.0,
+    1.0
+   ],
+   "need": null,
+   "requested_replica_s": null,
+   "ready_replica_s": 300.0
+  },
+  {
+   "stage": 3,
+   "seconds": 300,
+   "rate": 1.4,
+   "mix": "2048:2048",
+   "offered_req_s": 1.29,
+   "lambda_in": 2641.92,
+   "lambda_out": 2641.92,
+   "sent": 387,
+   "errors": {},
+   "A": 0.8630490956072352,
+   "ttft": [
+    0.2682008979973034,
+    3.743628060001356,
+    6.784798822001903
+   ],
+   "tpot": [
+    0.03291508459989903,
+    0.036121050615047216,
+    0.03679320368930284
+   ],
+   "ready": [
+    1.0,
+    1.0
+   ],
+   "need": null,
+   "requested_replica_s": null,
+   "ready_replica_s": 300.0
+  },
+  {
+   "stage": 4,
+   "seconds": 300,
+   "rate": 1.75,
+   "mix": "2048:2048",
+   "offered_req_s": 1.7433333333333334,
+   "lambda_in": 2962.7733333333335,
+   "lambda_out": 2962.7733333333335,
+   "sent": 523,
+   "errors": {
+    "error": 89
+   },
+   "A": 0.13766730401529637,
+   "ttft": [
+    46.41334113100311,
+    86.06985844999872,
+    91.19000496600347
+   ],
+   "tpot": [
+    0.037443708934048935,
+    0.03963421087249587,
+    0.05775348580556808
+   ],
+   "ready": [
+    1.0,
+    1.0
+   ],
+   "need": null,
+   "requested_replica_s": null,
+   "ready_replica_s": 300.0
+  }
+ ],
+ "summary": {
+  "sent": 1498,
+  "A": 0.6635514018691588,
+  "errors": {
+   "error": 89
+  },
+  "requested_replica_s": 0,
+  "gpu_s": 0.0,
+  "placement": {
+   "before_first_stage": 0,
+   "after_last_stage": 0,
+   "stages_off_rate": []
+  },
+  "knee": {
+   "mu_slo": 1.169367924528302,
+   "between_stages": [
+    2,
+    3
+   ],
+   "inside": true
+  }
+ }
+}
