@@ -176,7 +176,7 @@ are `gen_load.py runs` with decode's knees (`--mu 8192:256=3.291,2048:2048=1.169
 | 5 | agentic | done (amended) | as expected: A 1.000 and 0.992 with both pools at 1. Observation: decode computed 74 % of the prompt tokens itself (conditional decode), work its triggers do not see (no harm at this load). Item 8: EPP-predicted uncached work within 1.7 to 2.8 % of vLLM's | 0.993 | 0 | 17,760 (8,880 + 8,880) | [report](coordinator-kv-step5/agentic/report.md) |
 | 8 | bursty | done | problem shown: each 385 s spike at 0.7 × C is served by the pods already running (A 0.190, 0.744, 0.178 with decode at 2, 3, 2 when it starts); the pools react after it and shrink in the quiet phases (A 0.948 to 0.990); 189 HTTP 502, 403 cut streams (Coordinator timeouts) | 0.628 | 189 HTTP 502, 403 ClientPayloadError | 52,020 (18,090 + 33,930) | [report](coordinator-kv-step5/bursty/report.md) |
 | 9 | short spikes | done | problem shown in spike 1 only: it is served at 1 decode and 1 prefill pod (A 0.150, 99 errors) and its backlog carries into gap 1 (A 0.723); from spike 2 on A ≥ 0.989 with decode held at 4 through every gap (300 s stabilization > 150 s gap), no spike chasing, one pod above need in the spikes (KV term 3.8 to 3.9) | 0.895 | 52 HTTP 502, 56 ClientPayloadError | 39,300 (14,130 + 25,170) | [report](coordinator-kv-step5/short-spikes/report.md) |
-| 10 | scale-down | pending | | | | | |
+| 10 | scale-down | done | problem shown, mildly: after the hold's ramp (A 0.155 until decode 4 is Ready at 415 s, then 0.975), every step down holds A ≥ 0.998; decode stays at 4 for the whole 0.6 × C step (need 3; KV term 3.49), reaches the need 690 s and 450 s into the 0.3 and 0.1 × C steps; one long-output request cut 37 s after a decode scale-down (45 s shutdown timeout) | 0.822 | 397 HTTP 502, 823 ClientPayloadError (1 at a scale-down) | 47,040 (18,540 + 28,500) | [report](coordinator-kv-step5/scale-down/report.md) |
 | 6 | static-replica baseline | pending | | | | | |
 | 7 | scale from zero | not run | `minReplicaCount` is 1 for both roles (run-set.md §2: only with `minReplicaCount: 0`) | | | | |
 
@@ -274,3 +274,4 @@ are `gen_load.py runs` with decode's knees (`--mu 8192:256=3.291,2048:2048=1.169
 - 2026-12-01 16:07 to 17:29 UTC: run 9 (short spikes): done, A 0.895.
 - 2026-12-01 17:32 UTC: run 10 first launch failed before any request (profile not staged); relaunched 17:33 UTC.
 - 2026-12-01 17:45 UTC: `stages.json` files: the `aligned_by` field held the absolute local path of the load file; now the file name only (no other change).
+- 2026-12-01 17:36 to 19:13 UTC: run 10 (scale-down): done, A 0.822.
