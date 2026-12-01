@@ -1,0 +1,19 @@
+overload-under: 46,524 sent, A 0.231 (X 0.95), errors {'timeout': 24459}
+Cost 13,110 GPU-s, Cost* 13,200 GPU-s, Cost*/Cost 1.007
+η 0.245, η_capped 0.243 (μ_SLO ±10 %: 0.222 to 0.243)
+waste GPU-s: surplus Ready 1,200 (floor 1,200), starting 75; below the need: cold-start lag 480, not requested 1,365 (above the cap 0); identity residual 0.0
+
+decode (1 GPU per replica, 2 to 6):
+| stage | s | set req/s | mix | μ_SLO | need | Ready | A | Cost* GPU-s | Cost GPU-s | surplus | starting | cold-start lag | not requested |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1200 | 7.753 | blend | 6.461 | 2 | 2–2 | 1.000 | 2,400 | 2,400 | 0 | 0 | 0 | 0 |
+| 2 | 1200 | 31.013 | blend | 6.461 | 5 | 2–5 | 0.039 | 6,000 | 5,625 | 0 | 75 | 360 | 450 |
+note: schedule aligned by blis-run.json
+
+prefill (1 GPU per replica, 2 to 4):
+| stage | s | set req/s | mix | μ_SLO | need | Ready | A | Cost* GPU-s | Cost GPU-s | surplus | starting | cold-start lag | not requested |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1200 | 7.753 | blend | 15.328 | 1 | 2–2 | 1.000 | 1,200 | 2,400 | 1,200 | 0 | 0 | 0 |
+| 2 | 1200 | 31.013 | blend | 15.328 | 3 | 2–3 | 0.039 | 3,600 | 2,685 | 0 | 0 | 120 | 915 |
+note: schedule aligned by blis-run.json
+flag: Cost < Cost*: the run held less than the oracle; η > η_capped, rank by η_capped

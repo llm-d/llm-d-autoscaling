@@ -7,8 +7,8 @@ replica count. Step 5 runs the configuration on the GPU plant it targets and
 records what it does: how the pool follows a fixed set of load shapes, what
 latency clients get, and what it costs against a static fleet. Every number in
 its reports comes from a run on a live cluster. Step 5 measures; it does not
-rank policies against an oracle (efficiency η is a later step, with the
-`autoscaling-efficiency` skill).
+rank policies against an oracle ([step 6](6-efficiency.md) scores its runs
+for efficiency η).
 
 The runs, their loads, the reports and the shared gate are the
 [evaluation run set](run-set.md), which step 3 also runs in blis-signal-lab.
@@ -124,7 +124,7 @@ On top of run-set.md §4:
 ## 5.6 What step 5 does not settle
 
 - Efficiency against a perfect-foresight oracle (η) and its waste breakdown:
-  a later step, from the same runs.
+  [step 6](6-efficiency.md), from the same runs.
 - Run-to-run variance: one run per shape. A claim that two configurations
   differ by less than the variance of repeated runs needs repeated runs.
 - Other plants: μ_SLO, cold start and every latency are for the model, GPU,

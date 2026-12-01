@@ -1,0 +1,219 @@
+{
+ "run": "baseline",
+ "plant": "step3",
+ "objective": 0.95,
+ "sent": 43224,
+ "good": 43224,
+ "errors": {},
+ "A": 1.0,
+ "a_factor": 1.0,
+ "cost": 32400.0,
+ "cost_star": 13200.0,
+ "ratio": 0.4074074074074074,
+ "eta": 0.4074074074074074,
+ "eta_capped": 0.4074074074074074,
+ "eta_capped_mu_range": [
+  0.37037037037037035,
+  0.48148148148148145
+ ],
+ "waste": {
+  "surplus": 19200.0,
+  "floor": 3600.0,
+  "starting": 0.0,
+  "under_cold": 0.0,
+  "under_unrequested": 0.0,
+  "under_cap": 0.0
+ },
+ "identity_residual": 0.0,
+ "flags": [],
+ "pools": [
+  {
+   "role": "decode",
+   "gpus_per_replica": 1.0,
+   "max_replicas": 6,
+   "min_replicas": 2,
+   "index": "benchmark/protocol/verdicts/pd-disaggregation/uncached-concurrency-step3/index.json",
+   "totals": {
+    "cost": 21600.0,
+    "cost_star": 8400.0,
+    "surplus": 13200.0,
+    "floor": 1200.0,
+    "starting": 0.0,
+    "under_cold": 0.0,
+    "under_unrequested": 0.0,
+    "under_cap": 0.0,
+    "requested_s": 21600.0
+   },
+   "cost_star_sensitivity": {
+    "0.9": 9600.0,
+    "1.1": 7200.0
+   },
+   "stages_over_cap": [],
+   "rows": [
+    {
+     "stage": 1,
+     "seconds": 1200,
+     "rate": 12.006,
+     "mix": "8192:256",
+     "mu": 20.267,
+     "need": 1,
+     "ready": [
+      6.0,
+      6.0
+     ],
+     "A": 1.0,
+     "sent": 14408,
+     "cost": 7200.0,
+     "cost_star": 1200.0,
+     "surplus": 6000.0,
+     "floor": 1200.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 2,
+     "seconds": 1200,
+     "rate": 12.006,
+     "mix": "2048:2048",
+     "mu": 5.647,
+     "need": 3,
+     "ready": [
+      6.0,
+      6.0
+     ],
+     "A": 1.0,
+     "sent": 14408,
+     "cost": 7200.0,
+     "cost_star": 3600.0,
+     "surplus": 3600.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 3,
+     "seconds": 1200,
+     "rate": 12.006,
+     "mix": "256:4096",
+     "mu": 4.002,
+     "need": 3,
+     "ready": [
+      6.0,
+      6.0
+     ],
+     "A": 1.0,
+     "sent": 14408,
+     "cost": 7200.0,
+     "cost_star": 3600.0,
+     "surplus": 3600.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    }
+   ],
+   "notes": [
+    "schedule aligned by blis-run.json"
+   ]
+  },
+  {
+   "role": "prefill",
+   "gpus_per_replica": 1.0,
+   "max_replicas": 4,
+   "min_replicas": 2,
+   "index": "benchmark/protocol/verdicts/pd-disaggregation/uncached-concurrency-step3/index-prefill.json",
+   "totals": {
+    "cost": 10800.0,
+    "cost_star": 4800.0,
+    "surplus": 6000.0,
+    "floor": 2400.0,
+    "starting": 0.0,
+    "under_cold": 0.0,
+    "under_unrequested": 0.0,
+    "under_cap": 0.0,
+    "requested_s": 10800.0
+   },
+   "cost_star_sensitivity": {
+    "0.9": 6000.0,
+    "1.1": 4800.0
+   },
+   "stages_over_cap": [],
+   "rows": [
+    {
+     "stage": 1,
+     "seconds": 1200,
+     "rate": 12.006,
+     "mix": "8192:256",
+     "mu": 6.095,
+     "need": 2,
+     "ready": [
+      3.0,
+      3.0
+     ],
+     "A": 1.0,
+     "sent": 14408,
+     "cost": 3600.0,
+     "cost_star": 2400.0,
+     "surplus": 1200.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 2,
+     "seconds": 1200,
+     "rate": 12.006,
+     "mix": "2048:2048",
+     "mu": 1000000000.0,
+     "need": 1,
+     "ready": [
+      3.0,
+      3.0
+     ],
+     "A": 1.0,
+     "sent": 14408,
+     "cost": 3600.0,
+     "cost_star": 1200.0,
+     "surplus": 2400.0,
+     "floor": 1200.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 3,
+     "seconds": 1200,
+     "rate": 12.006,
+     "mix": "256:4096",
+     "mu": 1000000000.0,
+     "need": 1,
+     "ready": [
+      3.0,
+      3.0
+     ],
+     "A": 1.0,
+     "sent": 14408,
+     "cost": 3600.0,
+     "cost_star": 1200.0,
+     "surplus": 2400.0,
+     "floor": 1200.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    }
+   ],
+   "notes": [
+    "schedule aligned by blis-run.json"
+   ]
+  }
+ ]
+}

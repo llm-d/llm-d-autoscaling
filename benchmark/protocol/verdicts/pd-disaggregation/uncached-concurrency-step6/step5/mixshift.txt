@@ -1,0 +1,20 @@
+mixshift: 43,725 sent, A 0.881 (X 0.95), errors {'error': 427}
+Cost 24,357 GPU-s, Cost* 12,600 GPU-s, Cost*/Cost 0.517
+η 0.480, η_capped 0.480 (μ_SLO ±10 %: 0.480 to 0.528)
+waste GPU-s: surplus Ready 10,588 (floor 3,780), starting 1,283; below the need: cold-start lag 155, not requested 114 (above the cap 0); identity residual 0.0
+
+decode (1 GPU per replica, 2 to 6):
+| stage | s | set req/s | mix | μ_SLO | need | Ready | A | Cost* GPU-s | Cost GPU-s | surplus | starting | cold-start lag | not requested |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1260 | 11.478 | 8192:256 | 18.402 | 1 | 2–2 | 0.922 | 1,260 | 2,520 | 1,260 | 0 | 0 | 0 |
+| 2 | 1260 | 11.478 | 2048:2048 | 6.525 | 2 | 2–2 | 0.999 | 2,520 | 2,520 | 0 | 0 | 0 | 0 |
+| 3 | 1260 | 11.478 | 256:4096 | 3.826 | 3 | 2–6 | 0.723 | 3,780 | 6,354 | 1,818 | 870 | 155 | 114 |
+note: schedule aligned by assumed: first request at offset 0 (error under one inter-arrival gap)
+
+prefill (1 GPU per replica, 2 to 4):
+| stage | s | set req/s | mix | μ_SLO | need | Ready | A | Cost* GPU-s | Cost GPU-s | surplus | starting | cold-start lag | not requested |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1260 | 11.478 | 8192:256 | 7.978 | 2 | 2–3 | 0.922 | 2,520 | 2,883 | 82 | 281 | 0 | 0 |
+| 2 | 1260 | 11.478 | 2048:2048 | – | 1 | 3–4 | 0.999 | 1,260 | 5,040 | 3,648 | 132 | 0 | 0 |
+| 3 | 1260 | 11.478 | 256:4096 | – | 1 | 4–4 | 0.723 | 1,260 | 5,040 | 3,780 | 0 | 0 | 0 |
+note: schedule aligned by assumed: first request at offset 0 (error under one inter-arrival gap)

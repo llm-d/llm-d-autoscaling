@@ -134,7 +134,8 @@ def main():
         need = None
         if mu and mu_blend:
             m = mu.get(mix) if "," not in mix else mu_blend
-            need = math.ceil(ph["rate"] / m) if m else None
+            # gen_load.py rounds rates to 4 decimals: 3 x μ must need 3, not 4
+            need = max(1, math.ceil(ph["rate"] / m - 1e-4)) if m else None
         rows.append({
             "stage": k + 1, "seconds": dur, "rate": ph["rate"], "mix": mix,
             "offered_req_s": len(reqs) / dur,
@@ -212,7 +213,8 @@ def main():
         summary["knee"] = knee
     if a.json:
         with open(a.json, "w") as f:
-            json.dump({"run": a.run, "aligned_by": src, "rows": rows, "summary": summary}, f, indent=1)
+            json.dump({"run": a.run, "aligned_by": src, "shift_s": shift, "rows": rows,
+                       "summary": summary}, f, indent=1)
             f.write("\n")
 
 

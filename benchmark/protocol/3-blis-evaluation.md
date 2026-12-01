@@ -283,7 +283,8 @@ On top of run-set.md §4:
 
 - The GPU plant: capacities, cold start, latencies and costs are BLIS's.
   Comparing step 3 with step 5 for the same scenario measures the simulator,
-  not the configuration.
+  not the configuration. [Step 6](6-efficiency.md) makes that comparison on
+  η, which each plant scores against its own oracle.
 - A cluster's metrics-pipeline jitter, flow control's holding of requests at
   0 pods, partial metric failures, and the gaps of §3.2.
 - Approximated triggers: a run that depends on where a translation diverges
