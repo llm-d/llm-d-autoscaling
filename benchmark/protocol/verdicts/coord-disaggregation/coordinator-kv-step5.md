@@ -194,7 +194,48 @@ are `gen_load.py runs` with decode's knees (`--mu 8192:256=3.291,2048:2048=1.169
 
 ## Conclusions
 
-None yet.
+2026-12-01 16:25 UTC, **partial**: covers the knees and runs 2, 3, 4a, 4b, 5 and
+8; runs 9, 10 and 6 are pending.
+
+- **The pools follow the load and settle at the right size.** With the
+  thresholds re-derived from the GPU knees (prefill 5549, decode KV 0.38), the
+  staircase ends each stage at A 0.989 to 1.000 (run 2) and the mix-shift
+  settles at 0.996 to 1.000 in every phase (run 3); both pools follow the mix
+  (prefill 1 → 4 → 1, decode 1 → 4). Decode sits about one pod above need at
+  moderate load, as the KV target's convexity predicts.
+- **The cold start sets the floor.** Every loss below X before overload comes
+  from a phase or step opening while a new pod starts (~370 s from the model
+  cache): run 2 stage 2 (0.935), run 3 openings (0.647, 0.446), run 4a, and
+  run 8's spikes, which last about one reaction and are served only by the pods
+  already running (0.190, 0.744, 0.178). Standing headroom or a faster cold
+  start would change these; a different trigger would not.
+- **Overload surfaces as Coordinator timeouts.** Past the pools' capacity, or
+  while a step outruns the scale-up, queued requests fail at the Coordinator's
+  60 s gateway client timeout (HTTP 502) and 300 s `write_timeout` (cut
+  streams) instead of the client's 311 s timeout (runs 4a, 4b, 8). The pools
+  reach the cap and hold it without oscillating (run 4b).
+- **The prefill signal is accurate.** The EPP's uncached-token count matches
+  the engine (7,927 at prefill's μ_SLO against 0.966 × 8,192 = 7,912), and its
+  predicted uncached work matches vLLM's measured `local_compute` within 1.7 to
+  2.8 % under multi-turn prefix reuse (run 5, #1645 item 8).
+- **Observation for the configuration:** under the Coordinator's
+  conditional-decode step, decode computed 74 % of the prompt tokens in the
+  agentic run, work its triggers do not see. It cost nothing at that load
+  (A 0.993); whether it does at a heavier agentic load is open.
+
+## Against step 1
+
+| Step 1 item ([`coordinator-kv.md`](coordinator-kv.md)) | Shown on the GPU? |
+|---|---|
+| prefill P3: capacity constant 11,117 tokens/s (blis) | **no, lower**: 7,927 tokens/s at one pod's μ_SLO (0.966 req/s, 0.72 × blis); threshold re-derived to 5549 |
+| prefill P8: lag below the cold start (blis 120 s) | the lag holds, but the GPU cold start is ~370 s (model cache) and dominates every prefill scale-up (runs 2, 3, 4a) |
+| decode P1 / P2: KV convex, mild | yes: decode one pod above need at moderate load (run 2 stage 3, run 3 phase 3) |
+| decode P3: KV at the knee mix-robust (blis 0.68 to 0.84) | yes, lower on GPU: 0.60 to 0.91 at μ_SLO, 0.34 to 0.44 at 0.7 × μ_SLO; threshold re-derived to 0.38 |
+| decode P8: lag on long outputs | covered by the cold start in every run so far |
+| alarm P9: waiting counts KV pulls on vLLM < v0.32 (needs measurement 4) | baseline 0 under steady load once RDMA was fixed (pulls ~0.13 s); 100 to 140 "waiting" only with pulls over TCP (discarded attempt) |
+| P10 selectors (needs measurement 7) | prefill: pass. decode: **failed** on the cluster (Deployment-named pods), selector amended and re-checked |
+| needs measurement 1, 2, 3, 6 | measured: μ_prefill (1e), decode KV at the knee (1a to 1d), cold start (811 to 871 s without a cache, ~300 to 370 s with it), EPP digest pinned |
+| needs measurement 5: `indexCompletions` on multi-turn traffic | not isolated; run 5's prefix-reuse predictions held within 3 % |
 
 ## Log
 
