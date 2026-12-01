@@ -50,4 +50,4 @@ Files: `stages.json`, `load-vs-supply-<role>.svg` and `.csv`, `scaledobject-<so>
 
 ## Amendments
 
-None.
+- 2026-12-01: 1 of the 2,930 `ClientPayloadError` is likely a scale-down cut, not a timeout: a request sent at 810 s was cut at 891 s, 55 s after decode went from 3 to 2 at 836 s. Found when matching every run's cut streams to its scale-downs.

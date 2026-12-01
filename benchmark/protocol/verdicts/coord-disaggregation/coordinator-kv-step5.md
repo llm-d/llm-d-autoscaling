@@ -177,7 +177,7 @@ are `gen_load.py runs` with decode's knees (`--mu 8192:256=3.291,2048:2048=1.169
 | 8 | bursty | done | problem shown: each 385 s spike at 0.7 × C is served by the pods already running (A 0.190, 0.744, 0.178 with decode at 2, 3, 2 when it starts); the pools react after it and shrink in the quiet phases (A 0.948 to 0.990); 189 HTTP 502, 403 cut streams (Coordinator timeouts) | 0.628 | 189 HTTP 502, 403 ClientPayloadError | 52,020 (18,090 + 33,930) | [report](coordinator-kv-step5/bursty/report.md) |
 | 9 | short spikes | done | problem shown in spike 1 only: it is served at 1 decode and 1 prefill pod (A 0.150, 99 errors) and its backlog carries into gap 1 (A 0.723); from spike 2 on A ≥ 0.989 with decode held at 4 through every gap (300 s stabilization > 150 s gap), no spike chasing, one pod above need in the spikes (KV term 3.8 to 3.9) | 0.895 | 52 HTTP 502, 56 ClientPayloadError | 39,300 (14,130 + 25,170) | [report](coordinator-kv-step5/short-spikes/report.md) |
 | 10 | scale-down | done | problem shown, mildly: after the hold's ramp (A 0.155 until decode 4 is Ready at 415 s, then 0.975), every step down holds A ≥ 0.998; decode stays at 4 for the whole 0.6 × C step (need 3; KV term 3.49), reaches the need 690 s and 450 s into the 0.3 and 0.1 × C steps; one long-output request cut 37 s after a decode scale-down (45 s shutdown timeout) | 0.822 | 397 HTTP 502, 823 ClientPayloadError (1 at a scale-down) | 47,040 (18,540 + 28,500) | [report](coordinator-kv-step5/scale-down/report.md) |
-| 6 | static-replica baseline | pending | | | | | |
+| 6 | static-replica baseline | done | cost reference: 66,240 GPU-s over the load window at 4 + 4 pods, A 0.995 to 1.000 per phase (the column to the right counts the whole session) | 0.998 | 0 | 90,720 (45,360 + 45,360) | [report](coordinator-kv-step5/baseline/report.md) |
 | 7 | scale from zero | not run | `minReplicaCount` is 1 for both roles (run-set.md §2: only with `minReplicaCount: 0`) | | | | |
 
 ## Discarded attempts
@@ -193,28 +193,67 @@ are `gen_load.py runs` with decode's knees (`--mu 8192:256=3.291,2048:2048=1.169
 | 1a, knee decode 8192:256, estimate 3.078 req/s | `moabdi-20261130-170234-853` | plant fault: KV transfers to the decode pod slowed to 14 to 72 s on average (P90 up to 200 s) with prefill at 4 across racks; 3,303 of 3,372 requests timed out (60 s), A 0.0 in every stage | after the transfer fix |
 | 10, scale-down (first launch) | `moabdi-20261201-123159-994` | operator error: the run's profile was not staged in the load directory, so the harness failed at `render_profiles` 26 s in, before any request | second launch |
 
+## Run 3 against run 6
+
+The same trace (`mixshift.csv`), autoscaled from 1 + 1 pods (run 3) and pinned
+at run 3's peaks of 4 prefill + 4 decode (run 6). GPU-seconds here are
+requested replica-seconds × 2 GPUs over the load window (0 to 4,140 s), both
+pools; the Runs table's GPU-s column counts each whole session (launch to the
+end of result collection), which is not comparable between an autoscaled and
+a pinned run.
+
+| Phase | Mix | A, run 3 | A, run 6 | GPU-s, run 3 (prefill + decode) | GPU-s, run 6 | Run 3 / run 6 |
+|---|---|---|---|---|---|---|
+| 1 | 8192:256 | 0.772 | 0.995 | 13,535 (9,335 + 4,200) | 22,080 | 0.61 |
+| 2 | 2048:2048 | 0.797 | 1.000 | 16,128 (6,505 + 9,623) | 22,080 | 0.73 |
+| 3 | 256:4096 | 0.999 | 0.999 | 13,272 (2,760 + 10,512) | 22,080 | 0.60 |
+| all | | 0.857 | 0.998 | 42,935 (18,600 + 24,335) | 66,240 | 0.65 |
+
+Run 3 used 35 % fewer GPU-seconds (35 % with the 311 s drain included:
+46,045 against 71,216). It lost attainment only at the openings of phases 1
+and 2, while new pods started; settled, each phase held 0.996 to 1.000.
+n = 1 each.
+
 ## Conclusions
 
-2026-12-01 16:25 UTC, **partial**: covers the knees and runs 2, 3, 4a, 4b, 5 and
-8; runs 9, 10 and 6 are pending.
+2026-12-01 21:15 UTC, final: covers the knees and runs 2 to 6 and 8 to 10;
+run 7 not run (`minReplicaCount` is 1).
 
-- **The pools follow the load and settle at the right size.** With the
-  thresholds re-derived from the GPU knees (prefill 5549, decode KV 0.38), the
-  staircase ends each stage at A 0.989 to 1.000 (run 2) and the mix-shift
-  settles at 0.996 to 1.000 in every phase (run 3); both pools follow the mix
-  (prefill 1 → 4 → 1, decode 1 → 4). Decode sits about one pod above need at
-  moderate load, as the KV target's convexity predicts.
-- **The cold start sets the floor.** Every loss below X before overload comes
-  from a phase or step opening while a new pod starts (~370 s from the model
-  cache): run 2 stage 2 (0.935), run 3 openings (0.647, 0.446), run 4a, and
-  run 8's spikes, which last about one reaction and are served only by the pods
-  already running (0.190, 0.744, 0.178). Standing headroom or a faster cold
-  start would change these; a different trigger would not.
+**Verdict.** On Qwen3-VL-32B with two H100s per pod and RDMA KV transfer, with
+the thresholds re-derived from the GPU knees (prefill 5549, decode KV 0.38),
+both ScaledObjects follow the load, settle at or one pod above the need, and
+release capacity one pod at a time (4 streams cut at scale-downs over all runs). Against static capacity at the same trace's peaks
+they use 35 % fewer GPU-seconds (A 0.857 against 0.998). They do not hold the
+SLO while a pod starts: every loss below X before overload is a phase, step or
+spike opening that the pods already running cannot serve.
+
+- **The pools follow the load and settle at the right size.** The staircase
+  ends each stage at A 0.989 to 1.000 (run 2), the mix-shift settles at 0.996 to
+  1.000 in every phase (run 3), and both pools follow the mix (prefill 1 → 4 →
+  1, decode 1 → 4).
+- **Decode sits one pod above the need at 0.6 to 0.7 × C.** The KV term reads
+  3.5 to 3.9 for a need of 3 (runs 9, 10; also run 2 stage 3 and run 3 phase 3),
+  as the KV target's convexity predicts: 2,548 (run 10) and 4,554 (run 9) decode
+  replica-seconds above the need, the cost of the 0.38 threshold.
+- **The cold start sets the floor.** About 300 to 370 s from request to Ready
+  (model cache). Openings cost A: run 2 stage 2 (0.935), run 3's phases 1 and 2,
+  run 4a, run 8's spikes (0.190, 0.744, 0.178), run 9's first spike (0.150) and
+  run 10's hold until decode was Ready (0.155 per bin). Standing headroom or a
+  faster cold start would change these; a different trigger would not.
+- **No spike chasing; scale-down is clean and gradual.** Short spikes (run 9)
+  cause one scale-up, then decode holds through every gap (300 s
+  stabilization). Load leaving the pool (run 10) is released one pod per 300 s,
+  reaching each lower need 450 to 690 s after the step, with A ≥ 0.998.
+- **Scale-downs cut 4 streams in all runs.** Each was a long request cut 37 to
+  55 s after a decode pod was removed (run 4b: 1, run 8: 2, run 10: 1; found by
+  matching each cut stream's end to the scale-downs, 2026-12-01): the plant's
+  `--shutdown-timeout 45` is shorter than the blend's longest requests (about
+  80 s at 4,096 tokens). Runs 2, 3, 4a and 9 had none at a scale-down.
 - **Overload surfaces as Coordinator timeouts.** Past the pools' capacity, or
   while a step outruns the scale-up, queued requests fail at the Coordinator's
   60 s gateway client timeout (HTTP 502) and 300 s `write_timeout` (cut
-  streams) instead of the client's 311 s timeout (runs 4a, 4b, 8). The pools
-  reach the cap and hold it without oscillating (run 4b).
+  streams) instead of the client's 311 s timeout (runs 4a, 4b, 8, 9, 10). The
+  pools reach the cap and hold it without oscillating (run 4b).
 - **The prefill signal is accurate.** The EPP's uncached-token count matches
   the engine (7,927 at prefill's μ_SLO against 0.966 × 8,192 = 7,912), and its
   predicted uncached work matches vLLM's measured `local_compute` within 1.7 to
@@ -224,13 +263,21 @@ are `gen_load.py runs` with decode's knees (`--mu 8192:256=3.291,2048:2048=1.169
   agentic run, work its triggers do not see. It cost nothing at that load
   (A 0.993); whether it does at a heavier agentic load is open.
 
+**Against #1644** (uncached-concurrency, DeepSeek-V2-Lite, one H100 per pod):
+the same saving against static capacity (36 % there, 35 % here) at a similar
+attainment (0.881 and 0.857). The difference is in the failure modes: there,
+prefill's 900 s scale-up window held every prefill scale-up for about 15 min
+and decode scale-downs cut 299 to 1,322 streams per run; here prefill scales up
+one pod per 180 s and scale-downs cut 4 streams over all runs, but decode
+carries one extra pod at moderate load.
+
 ## Against step 1
 
 | Step 1 item ([`coordinator-kv.md`](coordinator-kv.md)) | Shown on the GPU? |
 |---|---|
 | prefill P3: capacity constant 11,117 tokens/s (blis) | **no, lower**: 7,927 tokens/s at one pod's μ_SLO (0.966 req/s, 0.72 × blis); threshold re-derived to 5549 |
 | prefill P8: lag below the cold start (blis 120 s) | the lag holds, but the GPU cold start is ~370 s (model cache) and dominates every prefill scale-up (runs 2, 3, 4a) |
-| decode P1 / P2: KV convex, mild | yes: decode one pod above need at moderate load (run 2 stage 3, run 3 phase 3) |
+| decode P1 / P2: KV convex, mild | yes: decode one pod above need at moderate load (run 2 stage 3, run 3 phase 3; 0.6 to 0.7 × C in runs 9 and 10) |
 | decode P3: KV at the knee mix-robust (blis 0.68 to 0.84) | yes, lower on GPU: 0.60 to 0.91 at μ_SLO, 0.34 to 0.44 at 0.7 × μ_SLO; threshold re-derived to 0.38 |
 | decode P8: lag on long outputs | covered by the cold start in every run so far |
 | alarm P9: waiting counts KV pulls on vLLM < v0.32 (needs measurement 4) | baseline 0 under steady load once RDMA was fixed (pulls ~0.13 s); 100 to 140 "waiting" only with pulls over TCP (discarded attempt) |
@@ -275,3 +322,7 @@ are `gen_load.py runs` with decode's knees (`--mu 8192:256=3.291,2048:2048=1.169
 - 2026-12-01 17:32 UTC: run 10 first launch failed before any request (profile not staged); relaunched 17:33 UTC.
 - 2026-12-01 17:45 UTC: `stages.json` files: the `aligned_by` field held the absolute local path of the load file; now the file name only (no other change).
 - 2026-12-01 17:36 to 19:13 UTC: run 10 (scale-down): done, A 0.822.
+- 2026-12-01 19:13 to 19:19 UTC: both roles pinned at 4 (316 s, 346 s); 19:20 to 20:54 UTC: run 6 (static baseline): done, A 0.998.
+- 2026-12-01 20:00 UTC: KEDA's Thanos bearer token (24 h, minted at standup) expired during run 6; both ScaledObjects were paused, so no effect. No autoscaled run follows.
+- 2026-12-01 20:55 UTC: both roles pinned at 1 (plant kept for a possible rerun; teardown after review).
+- 2026-12-01 21:20 UTC: cut streams matched to scale-downs in every run: 1 in run 4b, 2 in run 8, 1 in run 10 (the rest are Coordinator timeouts); runs 4b and 8 amended.

@@ -63,4 +63,4 @@ Files: `stages.json`, `load-vs-supply-<role>.svg` and `.csv`, `scaledobject-<so>
 
 ## Amendments
 
-None.
+- 2026-12-01: 2 of the 403 `ClientPayloadError` were not Coordinator timeouts: two requests sent at 2,957 and 2,963 s were cut at 3,044 s, 47 s after decode went from 3 to 2 at 2,997 s (inside the 45 s shutdown timeout plus the 15 s sample step). Found when matching every run's cut streams to its scale-downs.
