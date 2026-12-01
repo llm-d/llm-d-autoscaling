@@ -68,6 +68,7 @@ waste columns say which. Three runs of step 5:
 | Cost*/Cost | the cost factor: 1 when the run held exactly the oracle's GPU time; above 1 when it held less |
 | η | min(1, A/X) × Cost*/Cost: the attainment factor times the cost factor. Above η_capped when the run held less than the oracle, because the cost factor then rewards the replicas it did not hold |
 | η_capped | min(1, A/X) × Cost* / max(Cost, Cost*): η with the cost factor capped at 1, so holding less than the oracle earns nothing. It equals η unless the run held less than the oracle. It is the score: the runs are ranked and the plants compared by it, and it is in bold |
+| η_capped if A ≥ 0.95 | for a fleet that was not run: the score it would get if it met the objective, Cost* / its Cost |
 | μ ±10 % | η_capped with every μ_SLO multiplied by 0.9 and by 1.1: the score's range if the knees are off by 10 % |
 | surplus (floor) | Ready replicas above the need, as a share of Cost*. In parentheses, the part `minReplicaCount` holds: Ready replicas up to the floor, above the need |
 | starting | replicas held but not Ready, above the need, as a share of Cost* (pods paid for while they start) |
@@ -209,10 +210,27 @@ except that it puts scale-down last (0.042) instead of third.
 | step 5 | 3, autoscaled | 0.881 | 24,357 | 12,600 | **0.480** |
 | step 5 | 6, static 4 + 6 | 0.997 | 37,800 | 12,600 | **0.333** |
 
-In both plants autoscaling paid on this load. Run 3 used 38 % fewer GPU-seconds
-than run 6 in step 3 (19,995 against 32,400) and 36 % fewer in step 5 (24,357
-against 37,800). Its attainment factor was 0.996 and 0.928. The static fleet's
-surplus is 145 % and 200 % of Cost*.
+In both plants run 3 scored above run 6 on this load. Run 3 used 38 % fewer
+GPU-seconds than run 6 in step 3 (19,995 against 32,400) and 36 % fewer in
+step 5 (24,357 against 37,800). Its attainment factor was 0.996 and 0.928. The
+static fleet's surplus is 145 % and 200 % of Cost*.
+
+**Run 6's fleet is larger than the load needs.** It is run 3's peak, so it
+carries run 3's over-scaling. Prefill peaked at 3 pods in step 3 and 4 in
+step 5, where the largest need of any phase is 2. A static fleet at each
+pool's largest need over the three phases is 3 decode + 2 prefill pods in
+both plants. Neither plant ran it:
+
+| Plant | Static fleet | Cost GPU-s | Cost* GPU-s | **η_capped** if A ≥ 0.95 | Run 3, autoscaled |
+|---|---|---|---|---|---|
+| step 3 | 3 + 2, not run | 18,000 (5 × 3,600 s) | 13,200 | **0.733** | **0.658** |
+| step 5 | 3 + 2, not run | 18,900 (5 × 3,780 s) | 12,600 | **0.667** | **0.480** |
+
+If that fleet met the objective, it would score above run 3 in both plants.
+Whether it would is not measured: each pool would sit at its need in its
+heaviest phase, with no headroom. So these runs show autoscaling beating a
+static fleet sized for its own peak. They do not show it beating the smallest
+static fleet that meets the objective.
 
 ## Conclusions
 

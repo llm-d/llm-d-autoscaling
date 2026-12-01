@@ -187,6 +187,14 @@ says whether the GPU time saved outweighs the attainment lost. Run 6's fleet is
 run 3's peak, so run 6's surplus Ready is what a fleet sized for the peak costs
 on this load.
 
+Run 6 also carries any over-scaling of run 3, so it can be larger than the
+static fleet the load needs. Next to run 6, report the **need-sized static
+fleet**: each pool at its largest need over run 3's phases. Give its Cost (the
+fleet's GPUs × the schedule's length) and the η_capped it would score if it met
+X (Cost* / its Cost). It is not run, so say so. If that η_capped is above
+run 3's, the runs show autoscaling beating a fleet sized for its own peak,
+not the smallest static fleet that meets X.
+
 ## 6.7 Reports
 
 ```text
