@@ -167,7 +167,7 @@ are `gen_load.py runs` with decode's knees (`--mu 8192:256=3.291,2048:2048=1.169
 | 1d | knee decode blend | done | as expected; μ_SLO(B) 1.260 req/s, so C = 4 × 1.260 = 5.04 req/s (decode); decode KV 0.34 at 0.7 × μ_SLO, 0.65 at μ_SLO | 0.615 (whole run) | 0 | 12,000 (9,600 + 2,400) | [report](coordinator-kv-step5/knees/decode-blend/report.md) |
 | 1e | knee prefill 8192:256 | done (second attempt) | as expected; μ_SLO 0.966 req/s (0.72 × blis); the prefill trigger reads 7,927 uncached tokens/s at μ_SLO, within 0.2 % of 0.966 × 8,192 (the EPP counts engine tokens) | 0.972 (whole run) | 1 HTTP 503 | 12,000 (2,400 + 9,600) | [report](coordinator-kv-step5/knees/prefill-8192x256/report.md) |
 | 1f | knee prefill blend | done | μ_SLO 2.551 req/s, a lower bound: decode at 4 adds TPOT misses (p90 37 to 54 ms) | 0.906 (whole run) | 0 | 12,000 (2,400 + 9,600) | [report](coordinator-kv-step5/knees/prefill-blend/report.md) |
-| 2 | SO-active staircase | pending | | | | | |
+| 2 | SO-active staircase | running (second attempt) | | | | | |
 | 3 | mix-shift | pending | | | | | |
 | 4a | overload under the cap | pending | | | | | |
 | 4b | overload over the cap | pending | | | | | |
@@ -185,6 +185,7 @@ are `gen_load.py runs` with decode's knees (`--mu 8192:256=3.291,2048:2048=1.169
 | standup 1 | `moabdi-20261130-140223-086` | failed before any deploy: the namespace did not exist (`-t kustomize` skips it); nothing created | standup 2 |
 | standup 2 | `moabdi-20261130-140838-880` | deployed the plant; failed at the KEDA step (empty `secretName`) | standup 3 |
 | standup 3 | `moabdi-20261130-145003-767` | succeeded; ScaledObjects in fallback until the Thanos ClusterRoleBinding (403) | (kept: the plant) |
+| 2, SO-active staircase (first attempt) | `moabdi-20261201-004303-191` | infrastructure fault: the harness pod's node went NotReady at 06:32 UTC, 48 min into the load, and the pod was evicted at 06:37; no per-request records were written. The serving pods were on other nodes (0 restarts) | second attempt |
 | 1e, knee prefill 8192:256, estimate 1.7 req/s (a closed-loop sweep) | `moabdi-20261130-231953-243` | the crossing is below the stages: A 0.889 at 1.02 req/s in stage 1 | estimate 0.85 req/s (run 1e) |
 | 1b, knee decode 2048:2048, estimate 1.0 req/s (blis) | `moabdi-20261130-211709-286` | the crossing is above the stages: A 1.000 in every stage up to 1.18 req/s | estimate 1.4 req/s (run 1b) |
 | 1a, knee decode 8192:256, estimate 3.078 req/s | `moabdi-20261130-170234-853` | plant fault: KV transfers to the decode pod slowed to 14 to 72 s on average (P90 up to 200 s) with prefill at 4 across racks; 3,303 of 3,372 requests timed out (60 s), A 0.0 in every stage | after the transfer fix |
@@ -215,5 +216,6 @@ None yet.
 - 2026-12-01 04:43 to 05:04 UTC: knee 1e at 0.85 req/s: done.
 - 2026-12-01 05:05 to 05:37 UTC: knee 1f (prefill blend, estimate 2.9 req/s): done.
 - 2026-12-01 05:38 UTC: thresholds patched (prefill 5549, decode KV 0.38).
+- 2026-12-01 05:39 to 07:06 UTC: run 2, first attempt: the harness pod's node failed (NotReady 06:32, evicted 06:37); discarded. 07:11: run 2 rerun.
 - 2026-12-01 02:40 UTC: run 1a amended (server token count): μ_SLO 3.203 to 3.291 req/s.
 - 2026-12-01 01:21 UTC: `UCX_NET_DEVICES` applied (model-server overlay only; revision `8a593e95`, 392 s); 01:33 prefill pinned at 4 (310 s); 01:36 re-gate passes across racks.
