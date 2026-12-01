@@ -175,7 +175,7 @@ are `gen_load.py runs` with decode's knees (`--mu 8192:256=3.291,2048:2048=1.169
 | 4b | overload over the cap | done | problem shown: the pools reach the cap without oscillating (A 0.041 in the 1.5 × C phase, as expected), but the overload surfaces as Coordinator timeouts: 2,197 HTTP 502 at 60 s (gateway client timeout) and 2,930 cut streams at 300 s (`write_timeout`) | 0.199 | 2,197 HTTP 502, 2,930 ClientPayloadError | 44,340 (19,050 + 25,290) | [report](coordinator-kv-step5/overload-over/report.md) |
 | 5 | agentic | done (amended) | as expected: A 1.000 and 0.992 with both pools at 1. Observation: decode computed 74 % of the prompt tokens itself (conditional decode), work its triggers do not see (no harm at this load). Item 8: EPP-predicted uncached work within 1.7 to 2.8 % of vLLM's | 0.993 | 0 | 17,760 (8,880 + 8,880) | [report](coordinator-kv-step5/agentic/report.md) |
 | 8 | bursty | done | problem shown: each 385 s spike at 0.7 × C is served by the pods already running (A 0.190, 0.744, 0.178 with decode at 2, 3, 2 when it starts); the pools react after it and shrink in the quiet phases (A 0.948 to 0.990); 189 HTTP 502, 403 cut streams (Coordinator timeouts) | 0.628 | 189 HTTP 502, 403 ClientPayloadError | 52,020 (18,090 + 33,930) | [report](coordinator-kv-step5/bursty/report.md) |
-| 9 | short spikes | pending | | | | | |
+| 9 | short spikes | done | problem shown in spike 1 only: it is served at 1 decode and 1 prefill pod (A 0.150, 99 errors) and its backlog carries into gap 1 (A 0.723); from spike 2 on A ≥ 0.989 with decode held at 4 through every gap (300 s stabilization > 150 s gap), no spike chasing, one pod above need in the spikes (KV term 3.8 to 3.9) | 0.895 | 52 HTTP 502, 56 ClientPayloadError | 39,300 (14,130 + 25,170) | [report](coordinator-kv-step5/short-spikes/report.md) |
 | 10 | scale-down | pending | | | | | |
 | 6 | static-replica baseline | pending | | | | | |
 | 7 | scale from zero | not run | `minReplicaCount` is 1 for both roles (run-set.md §2: only with `minReplicaCount: 0`) | | | | |
@@ -191,6 +191,7 @@ are `gen_load.py runs` with decode's knees (`--mu 8192:256=3.291,2048:2048=1.169
 | 1e, knee prefill 8192:256, estimate 1.7 req/s (a closed-loop sweep) | `moabdi-20261130-231953-243` | the crossing is below the stages: A 0.889 at 1.02 req/s in stage 1 | estimate 0.85 req/s (run 1e) |
 | 1b, knee decode 2048:2048, estimate 1.0 req/s (blis) | `moabdi-20261130-211709-286` | the crossing is above the stages: A 1.000 in every stage up to 1.18 req/s | estimate 1.4 req/s (run 1b) |
 | 1a, knee decode 8192:256, estimate 3.078 req/s | `moabdi-20261130-170234-853` | plant fault: KV transfers to the decode pod slowed to 14 to 72 s on average (P90 up to 200 s) with prefill at 4 across racks; 3,303 of 3,372 requests timed out (60 s), A 0.0 in every stage | after the transfer fix |
+| 10, scale-down (first launch) | `moabdi-20261201-123159-994` | operator error: the run's profile was not staged in the load directory, so the harness failed at `render_profiles` 26 s in, before any request | second launch |
 
 ## Conclusions
 
@@ -270,3 +271,6 @@ are `gen_load.py runs` with decode's knees (`--mu 8192:256=3.291,2048:2048=1.169
 - 2026-12-01 16:35 UTC: plant record corrected: `--full-infra`'s LWS install is conditional on the CRDs (a dry-run artifact), not a certain reinstall.
 - 2026-12-01 02:40 UTC: run 1a amended (server token count): μ_SLO 3.203 to 3.291 req/s.
 - 2026-12-01 01:21 UTC: `UCX_NET_DEVICES` applied (model-server overlay only; revision `8a593e95`, 392 s); 01:33 prefill pinned at 4 (310 s); 01:36 re-gate passes across racks.
+- 2026-12-01 16:07 to 17:29 UTC: run 9 (short spikes): done, A 0.895.
+- 2026-12-01 17:32 UTC: run 10 first launch failed before any request (profile not staged); relaunched 17:33 UTC.
+- 2026-12-01 17:45 UTC: `stages.json` files: the `aligned_by` field held the absolute local path of the load file; now the file name only (no other change).

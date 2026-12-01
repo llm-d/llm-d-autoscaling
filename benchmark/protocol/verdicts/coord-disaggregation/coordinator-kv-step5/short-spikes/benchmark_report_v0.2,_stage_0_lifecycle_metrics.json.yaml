@@ -1,0 +1,326 @@
+kind: benchmark-report
+results:
+  request_performance:
+    aggregate:
+      latency:
+        inter_token_latency:
+          max: 46.073982815258205
+          mean: 0.022445254675094572
+          min: 0.0
+          p0p1: 0.0
+          p1: 0.0
+          p10: 0.0
+          p25: 0.005306191858835518
+          p5: 0.0
+          p50: 0.01893403846770525
+          p75: 0.031609535100869834
+          p90: 0.04358282852917909
+          p95: 0.05738275425974274
+          p99: 0.10370837195776399
+          p99p9: 0.2525332061522697
+          stddev: 0.053784760682887366
+          units: s/token
+        normalized_time_per_output_token:
+          max: 208.9642314449884
+          mean: 0.09844987082658967
+          min: 0.0006248943026355736
+          p0p1: 0.0007332585589502021
+          p1: 0.016060530304016614
+          p10: 0.017571592629565203
+          p25: 0.020557406608304518
+          p5: 0.016829258206826125
+          p50: 0.02217061724513769
+          p75: 0.02630277620126622
+          p90: 0.05874385574139826
+          p95: 0.1225896007160372
+          p99: 0.9455914907436449
+          p99p9: 3.8460736876624377
+          stddev: 2.8273092077482618
+          units: s/token
+        request_latency:
+          max: 297.81685943715274
+          mean: 54.26680757377512
+          min: 4.867032653652132
+          p0p1: 5.0474886576160785
+          p1: 5.180320033393801
+          p10: 6.072666458692401
+          p25: 6.72943974705413
+          p5: 5.360346749424934
+          p50: 43.14599775103852
+          p75: 81.4375872449018
+          p90: 91.98849366605283
+          p95: 167.91466731140395
+          p99: 278.77161464678136
+          p99p9: 295.0025559500161
+          stddev: 53.669323011709345
+          units: s
+        time_per_output_token:
+          max: 4.494508909061551
+          mean: 0.03886969801115812
+          min: 0.0
+          p0p1: 0.0006060817156913054
+          p1: 0.015918651176583254
+          p10: 0.016893230936918975
+          p25: 0.019523341064065274
+          p5: 0.016632051949311177
+          p50: 0.021112081944035486
+          p75: 0.023337848806731048
+          p90: 0.03730457196305649
+          p95: 0.04942207064093443
+          p99: 0.5921028148370482
+          p99p9: 1.7534057420711897
+          stddev: 0.14087453810459494
+          units: s/token
+        time_to_first_token:
+          max: 284.89385603321716
+          mean: 8.80667795523912
+          min: 0.049153516069054604
+          p0p1: 0.051447552231140434
+          p1: 0.06082654633559287
+          p10: 0.08442373625002801
+          p25: 0.13496256107464433
+          p5: 0.07431405084207654
+          p50: 0.222563608083874
+          p75: 0.989992500282824
+          p90: 1.3638869287911806
+          p95: 81.87402066974893
+          p99: 175.63804203107023
+          p99p9: 240.7249704965763
+          stddev: 33.596951792716446
+          units: s
+      requests:
+        failures: 108
+        input_length:
+          max: 8192.0
+          mean: 3519.374222222222
+          min: 256.0
+          p0p1: 256.0
+          p1: 256.0
+          p10: 256.0
+          p25: 256.0
+          p5: 256.0
+          p50: 2048.0
+          p75: 8192.0
+          p90: 8192.0
+          p95: 8192.0
+          p99: 8192.0
+          p99p9: 8192.0
+          stddev: 3375.297179615789
+          units: count
+        multimodal:
+          audio:
+            count:
+              max: 0.0
+              mean: 0.0
+              min: 0.0
+              p0p1: 0.0
+              p1: 0.0
+              p10: 0.0
+              p25: 0.0
+              p5: 0.0
+              p50: 0.0
+              p75: 0.0
+              p90: 0.0
+              p95: 0.0
+              p99: 0.0
+              p99p9: 0.0
+              units: count
+          image:
+            count:
+              max: 0.0
+              mean: 0.0
+              min: 0.0
+              p0p1: 0.0
+              p1: 0.0
+              p10: 0.0
+              p25: 0.0
+              p5: 0.0
+              p50: 0.0
+              p75: 0.0
+              p90: 0.0
+              p95: 0.0
+              p99: 0.0
+              p99p9: 0.0
+              units: count
+          video:
+            count:
+              max: 0.0
+              mean: 0.0
+              min: 0.0
+              p0p1: 0.0
+              p1: 0.0
+              p10: 0.0
+              p25: 0.0
+              p5: 0.0
+              p50: 0.0
+              p75: 0.0
+              p90: 0.0
+              p95: 0.0
+              p99: 0.0
+              p99p9: 0.0
+              units: count
+        output_length:
+          max: 8448.0
+          mean: 1949.0840888888888
+          min: 0.0
+          p0p1: 4.0
+          p1: 31.0
+          p10: 255.0
+          p25: 256.0
+          p5: 248.0
+          p50: 2048.0
+          p75: 3763.0
+          p90: 4096.0
+          p95: 4096.0
+          p99: 4096.0
+          p99p9: 8448.0
+          stddev: 1515.3682067861685
+          units: count
+        request_size:
+          max: 75243.0
+          mean: 31454.223644444446
+          min: 2090.0
+          p0p1: 2144.496
+          p1: 2224.0
+          p10: 2372.0
+          p25: 2519.0
+          p5: 2312.0
+          p50: 18383.0
+          p75: 72562.0
+          p90: 73348.8
+          p95: 73695.0
+          p99: 74257.36
+          p99p9: 74731.83200000002
+          units: bytes
+        total: 5733
+      throughput:
+        audio_rate:
+          mean: 0.0
+          units: audios/s
+        image_rate:
+          mean: 0.0
+          units: images/s
+        input_token_rate:
+          mean: 6640.363381772632
+          units: tokens/s
+        output_token_rate:
+          mean: 3677.536344424648
+          units: tokens/s
+        request_rate:
+          mean: 1.886802301342009
+          units: queries/s
+        total_token_rate:
+          mean: 10317.89972619728
+          units: tokens/s
+        video_rate:
+          mean: 0.0
+          units: videos/s
+run:
+  cid: c6658d2d-122f-536e-96cd-45402d5d01f7
+  description: inference-perf-1796141249-iozpgw
+  eid: inference-perf-experiment-c46eb0a9
+  pid: 782063bf-382c-4595-adf1-844ef36febc5
+  time:
+    duration: PT2982.956S
+    end: '2026-12-01T16:57:27.188454Z'
+    start: '2026-12-01T16:07:44.232738Z'
+  uid: inference-perf-stage-0-4c620c54
+  user: namespace=step5-coordinator-kv-20261130
+scenario:
+  load:
+    metadata:
+      cfg_id: 3aaceb874d743657df3c74dfaa7c919af5bf3bd3802cb309ade2c496fa31650c
+      schema_version: 0.0.1
+    native:
+      args:
+        workload: short-spikes.yaml
+      config:
+        api:
+          streaming: true
+          type: completion
+        data:
+          trace:
+            file: /requests/datasets/short-spikes.csv
+            format: AzurePublicDataset
+          type: random
+        load:
+          num_workers: 4
+          request_timeout: 311
+          stage_teardown_grace_seconds: 311
+          stages:
+          - duration: 2922
+            rate: 1
+          trace:
+            file: /requests/datasets/short-spikes.csv
+            format: AzurePublicDataset
+          type: trace_replay
+          worker_max_concurrency: 512
+        report:
+          goodput:
+            constraints:
+              tpot: 0.05
+              ttft: 2
+          request_lifecycle:
+            per_request: true
+            per_request_fields:
+              computed_metrics: false
+              info: true
+              request: false
+              response: false
+              response_chunks: false
+            per_stage: true
+            summary: false
+        server:
+          base_url: http://llm-d-inference-gateway-istio.step5-coordinator-kv-20261130.svc.cluster.local:80
+          ignore_eos: true
+          model_name: Qwen/Qwen3-VL-32B-Instruct
+          type: vllm
+        storage:
+          local_storage:
+            path: /requests/inference-perf-1796141249-iozpgw_1
+        tokenizer:
+          pretrained_model_name_or_path: Qwen/Qwen3-VL-32B-Instruct
+    standardized:
+      input_seq_len:
+        distribution: gaussian
+        max: 8192
+        min: 256
+        value: 3519.374222222222
+      output_seq_len:
+        distribution: gaussian
+        max: 8448
+        min: 0
+        value: 1949.0840888888888
+      parallelism: 1
+      rate_qps: 1.0
+      source: random
+      stage: 0
+      tool: inference-perf
+      tool_version: v0.7.0
+  stack:
+  - metadata:
+      cfg_id: 44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a
+      label: ''
+      schema_version: 0.0.1
+    native:
+      args: {}
+      envars: {}
+    standardized:
+      accelerator:
+        count: 0
+        model: NVIDIA-H100-80GB-HBM3
+        parallelism:
+          dp: 1
+          dp_local: 1
+          ep: 1
+          pp: 1
+          tp: 1
+          workers: 1
+      kind: inference_engine
+      model:
+        name: Qwen/Qwen3-VL-32B-Instruct
+      replicas: 1
+      role: replica
+      tool: ''
+      tool_version: ''
+version: 0.2.1
