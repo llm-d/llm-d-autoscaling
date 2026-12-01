@@ -125,6 +125,7 @@ Taken by the owner before the run (#1645 and its review) and during it:
 - The plant overlay adds RDMA, a shared model cache and `UCX_NET_DEVICES`; the decode selector is amended (step 1 verdict).
 - 2026-12-01 ~02:05 UTC, for the rest of the evaluation: thresholds are re-derived from the GPU knees by the scenario's rules (prefill 0.7 × one pod's computed tokens/s at μ_SLO; decode KV at 70 % of the knee load) and applied with `kubectl patch` before run 2, both values recorded; decode keeps the guide's `--shutdown-timeout 45`; where a decision is fair, the evaluation continues with the best option and records it here.
 - `--no-prism` on every run (the persistent in-cluster dashboard is not part of the plant).
+- From run 8 on, the local load-vs-supply adapter is the version proposed in llm-d/llm-d-autoscaling#1649 (also TPOT None with fewer than two distinct token times).
 - TPOT spans each request's first to last token (not its record's `end_time`, which in `conversation_replay` falls up to ~13 s after the last token). Run 5 amended.
 - Latency and A use the server's `usage.completion_tokens` as each request's output length: inference-perf's client-side `output_tokens` undercounts in about a third of streamed records (profiles run with `computed_metrics: false`). Applied with a local copy of the load-vs-supply adapter; run 1a amended.
 
@@ -173,7 +174,7 @@ are `gen_load.py runs` with decode's knees (`--mu 8192:256=3.291,2048:2048=1.169
 | 4a | overload under the cap | done | problem shown: decode reaches 4 and prefill 2 437 s into the 0.8 × C step; one prefill pod at 1.4 × capacity meanwhile; 166 HTTP 502 (Coordinator's 60 s gateway timeout on queued prefills), 211 cut streams (the Coordinator's 300 s `write_timeout`); A 0.874 in the step's last 600 s | 0.640 | 166 HTTP 502, 211 ClientPayloadError | 39,600 (13,440 + 26,160) | [report](coordinator-kv-step5/overload-under/report.md) |
 | 4b | overload over the cap | done | problem shown: the pools reach the cap without oscillating (A 0.041 in the 1.5 × C phase, as expected), but the overload surfaces as Coordinator timeouts: 2,197 HTTP 502 at 60 s (gateway client timeout) and 2,930 cut streams at 300 s (`write_timeout`) | 0.199 | 2,197 HTTP 502, 2,930 ClientPayloadError | 44,340 (19,050 + 25,290) | [report](coordinator-kv-step5/overload-over/report.md) |
 | 5 | agentic | done (amended) | as expected: A 1.000 and 0.992 with both pools at 1. Observation: decode computed 74 % of the prompt tokens itself (conditional decode), work its triggers do not see (no harm at this load). Item 8: EPP-predicted uncached work within 1.7 to 2.8 % of vLLM's | 0.993 | 0 | 17,760 (8,880 + 8,880) | [report](coordinator-kv-step5/agentic/report.md) |
-| 8 | bursty | pending | | | | | |
+| 8 | bursty | done | problem shown: each 385 s spike at 0.7 × C is served by the pods already running (A 0.190, 0.744, 0.178 with decode at 2, 3, 2 when it starts); the pools react after it and shrink in the quiet phases (A 0.948 to 0.990); 189 HTTP 502, 403 cut streams (Coordinator timeouts) | 0.628 | 189 HTTP 502, 403 ClientPayloadError | 52,020 (18,090 + 33,930) | [report](coordinator-kv-step5/bursty/report.md) |
 | 9 | short spikes | pending | | | | | |
 | 10 | scale-down | pending | | | | | |
 | 6 | static-replica baseline | pending | | | | | |
@@ -224,5 +225,6 @@ None yet.
 - 2026-12-01 11:31 to 12:40 UTC: run 4b (overload over the cap): done, A 0.199. Run 4a amended: its cut streams are the Coordinator's 300 s `write_timeout`.
 - 2026-12-01 12:45 to 14:00 UTC: run 5 (agentic): done, A 0.874; item 8 measured.
 - 2026-12-01 15:55 UTC: run 5 amended (TPOT to the last token): A 0.874 to 0.993, outcome as expected. Every other run recomputed: unchanged.
+- 2026-12-01 14:05 to 16:03 UTC: run 8 (bursty): done, A 0.628; the harness started its load 29 min after the run began (14:34 UTC).
 - 2026-12-01 02:40 UTC: run 1a amended (server token count): μ_SLO 3.203 to 3.291 req/s.
 - 2026-12-01 01:21 UTC: `UCX_NET_DEVICES` applied (model-server overlay only; revision `8a593e95`, 392 s); 01:33 prefill pinned at 4 (310 s); 01:36 re-gate passes across racks.
