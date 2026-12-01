@@ -1,0 +1,163 @@
+{
+    "apiVersion": "keda.sh/v1alpha1",
+    "kind": "ScaledObject",
+    "metadata": {
+        "annotations": {
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"keda.sh/v1alpha1\",\"kind\":\"ScaledObject\",\"metadata\":{\"annotations\":{\"llm-d.ai/managed\":\"true\",\"llm-d.ai/model-id\":\"Qwen/Qwen3-VL-32B-Instruct\"},\"name\":\"coord-pd-decode\",\"namespace\":\"step5-coordinator-kv-20261130\"},\"spec\":{\"advanced\":{\"horizontalPodAutoscalerConfig\":{\"behavior\":{\"scaleDown\":{\"policies\":[{\"periodSeconds\":300,\"type\":\"Pods\",\"value\":1}],\"stabilizationWindowSeconds\":300},\"scaleUp\":{\"policies\":[{\"periodSeconds\":60,\"type\":\"Pods\",\"value\":4}],\"stabilizationWindowSeconds\":0}}}},\"fallback\":{\"behavior\":\"currentReplicas\",\"failureThreshold\":3,\"replicas\":1},\"maxReplicaCount\":4,\"minReplicaCount\":1,\"pollingInterval\":15,\"scaleTargetRef\":{\"apiVersion\":\"disaggregatedset.x-k8s.io/v1\",\"kind\":\"DisaggregatedSetRoleScaler\",\"name\":\"pd-disagg-coord-decode\"},\"triggers\":[{\"authenticationRef\":{\"name\":\"keda-prometheus-auth\"},\"metadata\":{\"activationThreshold\":\"0\",\"authModes\":\"bearer\",\"ignoreNullValues\":\"false\",\"query\":\"sum(max by (pod, engine) (avg_over_time(vllm:kv_cache_usage_perc{namespace=\\\"step5-coordinator-kv-20261130\\\",pod=~\\\"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})\\\"}[2m])))\\n\",\"serverAddress\":\"https://thanos-querier.openshift-monitoring.svc.cluster.local:9091\",\"threshold\":\"0.45\",\"unsafeSsl\":\"true\"},\"metricType\":\"AverageValue\",\"name\":\"decode-kv-usage-2m\",\"type\":\"prometheus\"},{\"authenticationRef\":{\"name\":\"keda-prometheus-auth\"},\"metadata\":{\"activationThreshold\":\"0\",\"authModes\":\"bearer\",\"ignoreNullValues\":\"false\",\"query\":\"sum(max by (pod, engine) (vllm:num_requests_waiting{namespace=\\\"step5-coordinator-kv-20261130\\\",pod=~\\\"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})\\\"}))\\n\",\"serverAddress\":\"https://thanos-querier.openshift-monitoring.svc.cluster.local:9091\",\"threshold\":\"5\",\"unsafeSsl\":\"true\"},\"metricType\":\"AverageValue\",\"name\":\"decode-waiting-alarm\",\"type\":\"prometheus\"}]}}\n",
+            "llm-d.ai/managed": "true",
+            "llm-d.ai/model-id": "Qwen/Qwen3-VL-32B-Instruct"
+        },
+        "creationTimestamp": "2026-11-30T20:00:43Z",
+        "finalizers": [
+            "finalizer.keda.sh"
+        ],
+        "generation": 3,
+        "labels": {
+            "scaledobject.keda.sh/name": "coord-pd-decode"
+        },
+        "name": "coord-pd-decode",
+        "namespace": "step5-coordinator-kv-20261130",
+        "resourceVersion": "3213068897",
+        "uid": "a2364b75-80d7-4597-ab0a-438021fb8b5d"
+    },
+    "spec": {
+        "advanced": {
+            "horizontalPodAutoscalerConfig": {
+                "behavior": {
+                    "scaleDown": {
+                        "policies": [
+                            {
+                                "periodSeconds": 300,
+                                "type": "Pods",
+                                "value": 1
+                            }
+                        ],
+                        "stabilizationWindowSeconds": 300
+                    },
+                    "scaleUp": {
+                        "policies": [
+                            {
+                                "periodSeconds": 60,
+                                "type": "Pods",
+                                "value": 4
+                            }
+                        ],
+                        "stabilizationWindowSeconds": 0
+                    }
+                }
+            },
+            "scalingModifiers": {}
+        },
+        "fallback": {
+            "behavior": "currentReplicas",
+            "failureThreshold": 3,
+            "replicas": 1
+        },
+        "maxReplicaCount": 4,
+        "minReplicaCount": 1,
+        "pollingInterval": 15,
+        "scaleTargetRef": {
+            "apiVersion": "disaggregatedset.x-k8s.io/v1",
+            "kind": "DisaggregatedSetRoleScaler",
+            "name": "pd-disagg-coord-decode"
+        },
+        "triggers": [
+            {
+                "authenticationRef": {
+                    "name": "keda-prometheus-auth"
+                },
+                "metadata": {
+                    "activationThreshold": "0",
+                    "authModes": "bearer",
+                    "ignoreNullValues": "false",
+                    "query": "sum(max by (pod, engine) (avg_over_time(vllm:kv_cache_usage_perc{namespace=\"step5-coordinator-kv-20261130\",pod=~\"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})\"}[2m])))\n",
+                    "serverAddress": "https://thanos-querier.openshift-monitoring.svc.cluster.local:9091",
+                    "threshold": "0.38",
+                    "unsafeSsl": "true"
+                },
+                "metricType": "AverageValue",
+                "name": "decode-kv-usage-2m",
+                "type": "prometheus"
+            },
+            {
+                "authenticationRef": {
+                    "name": "keda-prometheus-auth"
+                },
+                "metadata": {
+                    "activationThreshold": "0",
+                    "authModes": "bearer",
+                    "ignoreNullValues": "false",
+                    "query": "sum(max by (pod, engine) (vllm:num_requests_waiting{namespace=\"step5-coordinator-kv-20261130\",pod=~\"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})\"}))\n",
+                    "serverAddress": "https://thanos-querier.openshift-monitoring.svc.cluster.local:9091",
+                    "threshold": "5",
+                    "unsafeSsl": "true"
+                },
+                "metricType": "AverageValue",
+                "name": "decode-waiting-alarm",
+                "type": "prometheus"
+            }
+        ]
+    },
+    "status": {
+        "authenticationsTypes": "keda-prometheus-auth",
+        "conditions": [
+            {
+                "message": "ScaledObject is defined correctly and is ready for scaling",
+                "reason": "ScaledObjectReady",
+                "status": "True",
+                "type": "Ready"
+            },
+            {
+                "message": "Scaling is not performed because triggers are not active",
+                "reason": "ScalerNotActive",
+                "status": "False",
+                "type": "Active"
+            },
+            {
+                "message": "No fallbacks are active on this scaled object",
+                "reason": "NoFallbackFound",
+                "status": "False",
+                "type": "Fallback"
+            },
+            {
+                "message": "pause annotation removed for ScaledObject",
+                "reason": "ScaledObjectUnpaused",
+                "status": "False",
+                "type": "Paused"
+            }
+        ],
+        "externalMetricNames": [
+            "s0-prometheus",
+            "s1-prometheus"
+        ],
+        "health": {
+            "s0-prometheus": {
+                "numberOfFailures": 0,
+                "status": "Happy"
+            },
+            "s1-prometheus": {
+                "numberOfFailures": 0,
+                "status": "Happy"
+            }
+        },
+        "hpaName": "keda-hpa-coord-pd-decode",
+        "lastActiveTime": "2026-12-01T13:59:04Z",
+        "originalReplicaCount": 1,
+        "scaleTargetGVKR": {
+            "group": "disaggregatedset.x-k8s.io",
+            "kind": "DisaggregatedSetRoleScaler",
+            "resource": "disaggregatedsetrolescalers",
+            "version": "v1"
+        },
+        "scaleTargetKind": "disaggregatedset.x-k8s.io/v1.DisaggregatedSetRoleScaler",
+        "triggersActivity": {
+            "s0-prometheus": {
+                "isActive": false
+            },
+            "s1-prometheus": {
+                "isActive": false
+            }
+        },
+        "triggersTypes": "prometheus"
+    }
+}

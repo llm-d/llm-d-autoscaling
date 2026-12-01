@@ -171,7 +171,7 @@ are `gen_load.py runs` with decode's knees (`--mu 8192:256=3.291,2048:2048=1.169
 | 3 | mix-shift | done | as expected: settled A 0.996, 1.000, 0.999 per phase; the openings cost A 0.647 (phase 1) and 0.446 (phase 2) while new pods start | 0.857 | 0 | 54,120 (21,960 + 32,160) | [report](coordinator-kv-step5/mixshift/report.md) |
 | 4a | overload under the cap | done | problem shown: decode reaches 4 and prefill 2 437 s into the 0.8 × C step; one prefill pod at 1.4 × capacity meanwhile; 166 HTTP 502 (Coordinator's 60 s gateway timeout on queued prefills), 211 cut streams (the Coordinator's 300 s `write_timeout`); A 0.874 in the step's last 600 s | 0.640 | 166 HTTP 502, 211 ClientPayloadError | 39,600 (13,440 + 26,160) | [report](coordinator-kv-step5/overload-under/report.md) |
 | 4b | overload over the cap | done | problem shown: the pools reach the cap without oscillating (A 0.041 in the 1.5 × C phase, as expected), but the overload surfaces as Coordinator timeouts: 2,197 HTTP 502 at 60 s (gateway client timeout) and 2,930 cut streams at 300 s (`write_timeout`) | 0.199 | 2,197 HTTP 502, 2,930 ClientPayloadError | 44,340 (19,050 + 25,290) | [report](coordinator-kv-step5/overload-over/report.md) |
-| 5 | agentic | pending | | | | | |
+| 5 | agentic | done | problem shown: A 0.874 with both pools at 1 and every trigger far below threshold; the misses are TPOT; decode computed 74 % of the prompt tokens itself (conditional decode), which its KV and waiting triggers do not see. Item 8: EPP-predicted uncached work within 1.7 to 2.8 % of vLLM's | 0.874 | 0 | 17,760 (8,880 + 8,880) | [report](coordinator-kv-step5/agentic/report.md) |
 | 8 | bursty | pending | | | | | |
 | 9 | short spikes | pending | | | | | |
 | 10 | scale-down | pending | | | | | |
@@ -221,5 +221,6 @@ None yet.
 - 2026-12-01 08:35 to 10:12 UTC: run 3 (mix-shift): done, A 0.857, settled 0.996 to 1.000.
 - 2026-12-01 10:17 to 11:24 UTC: run 4a (overload under the cap): done, A 0.640.
 - 2026-12-01 11:31 to 12:40 UTC: run 4b (overload over the cap): done, A 0.199. Run 4a amended: its cut streams are the Coordinator's 300 s `write_timeout`.
+- 2026-12-01 12:45 to 14:00 UTC: run 5 (agentic): done, A 0.874; item 8 measured.
 - 2026-12-01 02:40 UTC: run 1a amended (server token count): μ_SLO 3.203 to 3.291 req/s.
 - 2026-12-01 01:21 UTC: `UCX_NET_DEVICES` applied (model-server overlay only; revision `8a593e95`, 392 s); 01:33 prefill pinned at 4 (310 s); 01:36 re-gate passes across racks.
