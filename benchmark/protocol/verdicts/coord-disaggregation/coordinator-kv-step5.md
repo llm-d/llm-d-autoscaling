@@ -7,7 +7,7 @@ verdict is [`coordinator-kv.md`](coordinator-kv.md), step 2
 [`coordinator-kv-step2.md`](coordinator-kv-step2.md), step 3 (blis)
 [`coordinator-kv-step3.md`](coordinator-kv-step3.md).
 
-Status: **knees running** (session 1). Done: 1a, 1b. The first attempt of 1a is
+Status: **knees running** (session 1). Done: 1a, 1b, 1c. The first attempt of 1a is
 discarded (KV transfer across racks, fixed).
 
 | | |
@@ -131,6 +131,7 @@ Taken by the owner before the run (#1645 and its review) and during it:
 | Pool | Mix | μ_SLO (req/s) | blis (step 3) | Source |
 |---|---|---|---|---|
 | decode | 2048:2048 | 1.169 | 1.000 | [run 1b](coordinator-kv-step5/knees/decode-2048x2048/report.md): A 1.000 at 1.10 req/s, 0.863 at 1.29 req/s |
+| decode | 256:4096 | 1.034 (upper bound) | 0.678 | [run 1c](coordinator-kv-step5/knees/decode-256x4096/report.md): A 1.000 at 0.94 req/s, 0.949 at 1.04 req/s |
 | decode | 8192:256 | 3.291 | 3.078 | [run 1a](coordinator-kv-step5/knees/decode-8192x256/report.md): A 0.995 at 3.20 req/s, 0.693 at 3.83 req/s |
 
 ## Runs
@@ -139,7 +140,7 @@ Taken by the owner before the run (#1645 and its review) and during it:
 |---|---|---|---|---|---|---|---|
 | 1a | knee decode 8192:256 | done (second attempt) | as expected; μ_SLO 3.291 req/s; decode KV 0.36 at 0.7 × μ_SLO, 0.60 at μ_SLO | 0.894 (whole run) | 0 | 12,000 (9,600 + 2,400) | [report](coordinator-kv-step5/knees/decode-8192x256/report.md) |
 | 1b | knee decode 2048:2048 | done (second attempt) | as expected; μ_SLO 1.169 req/s; decode KV 0.36 at 0.7 × μ_SLO, 0.70 at μ_SLO | 0.664 (whole run) | 89 timeout (stage 4) | 12,000 (9,600 + 2,400) | [report](coordinator-kv-step5/knees/decode-2048x2048/report.md) |
-| 1c | knee decode 256:4096 | pending | | | | | |
+| 1c | knee decode 256:4096 | done | as expected; μ_SLO 1.034 req/s (upper bound); decode KV 0.44 at 0.7 × μ_SLO, 0.91 at μ_SLO | 0.983 (whole run) | 0 | 12,000 (9,600 + 2,400) | [report](coordinator-kv-step5/knees/decode-256x4096/report.md) |
 | 1d | knee decode blend | pending | | | | | |
 | 1e | knee prefill 8192:256 | pending | | | | | |
 | 1f | knee prefill blend | pending | | | | | |
@@ -183,5 +184,6 @@ None yet.
 - 2026-12-01 01:50 to 02:14 UTC: knee 1a, second attempt: done.
 - 2026-12-01 02:16 to 02:41 UTC: knee 1b at the blis estimate: crossing above the stages (discarded).
 - 2026-12-01 02:43 to 03:10 UTC: knee 1b at 1.4 req/s: done.
+- 2026-12-01 03:11 to 03:44 UTC: knee 1c at 0.95 req/s (moved from blis by a KV-capacity bound): done.
 - 2026-12-01 02:40 UTC: run 1a amended (server token count): μ_SLO 3.203 to 3.291 req/s.
 - 2026-12-01 01:21 UTC: `UCX_NET_DEVICES` applied (model-server overlay only; revision `8a593e95`, 392 s); 01:33 prefill pinned at 4 (310 s); 01:36 re-gate passes across racks.
