@@ -7,9 +7,8 @@ verdict is [`coordinator-kv.md`](coordinator-kv.md), step 2
 [`coordinator-kv-step2.md`](coordinator-kv-step2.md), step 3 (blis)
 [`coordinator-kv-step3.md`](coordinator-kv-step3.md).
 
-Status: **stopped before the knees: the KV transfer is slow between some
-prefill and decode pods** (see "The plant's KV transfer"). The first knee
-attempt is discarded; the plant is held at 1 prefill + 1 decode.
+Status: **ready for the knees** after the KV-transfer fix (see "The plant's
+KV transfer"). The first knee attempt is discarded.
 
 | | |
 |---|---|
@@ -99,6 +98,20 @@ fix, and cross-rack pairs measured one at a time.
 The transport gate tested one pod pair. A gate that holds for the evaluation
 must test every pair the run will use, across racks.
 
+**Fix (2026-12-01, owner's decision):** the plant overlay sets `UCX_NET_DEVICES`
+to the 16 adapters (`65960b50`); the pods rolled to revision `8a593e95`. With
+prefill pinned at 4, every pod's node shows the same 16-adapter mapping, and
+the decode pod and 3 of the 4 prefill pods are in different racks. Re-gate,
+same sweep:
+
+| prefill pods | concurrency 1 | 2 | 4 | 8 |
+|---|---|---|---|---|
+| 4 (3 in other racks than decode), `UCX_NET_DEVICES` set | 0.16 s, 8.4 GB/s | 0.14 s, 9.3 GB/s | 0.17 s, 7.8 GB/s | 0.17 s, 7.8 GB/s |
+
+0 failed transfers; aggregate 1.8, 3.8, 7.0 and 13.5 GB/s; end to end 1.33 to
+1.51 s per 9,999-token request at every level. GPU clocks under load on all 10
+GPUs: no slowdown reason active.
+
 ## Before the knees
 
 Decided 2026-11-30 (owner): fix the decode selector (both scenarios and the step 1 verdict), add the prefill PodMonitor, rerun standup with `secretName`, and add a shared model cache to the plant overlay. The cold start without it was about 6 times what step 3 assumed (120 s) and what the #1644 plant measured with the model on a volume (121 to 186 s), and it would depend on download speed. The standup-2 cold start (811 s, 871 s) is kept above as the guide-as-shipped value; the plant's cold start is re-measured with the cache.
@@ -149,3 +162,4 @@ None yet.
 - 2026-11-30 21:19 UTC: knee 1a arming: `arm.sh` waits on `.status.readyReplicas`, which a `DisaggregatedSetRoleScaler` does not have; armed with a RoleScaler-aware variant instead (prefill 1 to 4: 367 to 370 s per pod from the model cache).
 - 2026-11-30 22:02 to 22:24 UTC: knee 1a; every stage failed (timeouts).
 - 2026-11-30 22:28 to 22:39 UTC: transfer sweeps with prefill at 4, then 1; prefill held at 1.
+- 2026-12-01 01:21 UTC: `UCX_NET_DEVICES` applied (model-server overlay only; revision `8a593e95`, 392 s); 01:33 prefill pinned at 4 (310 s); 01:36 re-gate passes across racks.
