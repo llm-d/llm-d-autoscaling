@@ -20,8 +20,8 @@ Part of the [coordinator-kv step 5 evaluation](../../coordinator-kv-step5.md).
 prompts up to 8,192 tokens, about 10 turns, tool-call gaps), Poisson session
 starts at 0.123 then 0.368 req/s, both pools starting at 1. Neither pool
 scaled: decode's KV trigger peaked at 0.123 (threshold 0.38) and prefill's at
-1,361 uncached tokens/s (threshold 5,549). Attainment holds near 0.87 in both
-phases; the misses are TPOT, not TTFT. The schedule is aligned to the run's
+1,361 uncached tokens/s (threshold 5,549). Attainment is 1.000 and 0.992 by
+phase. The schedule is aligned to the run's
 clock origin (no trace); 64 requests after the last stage are the sessions'
 final rounds.
 
@@ -29,8 +29,8 @@ Per stage (Ready is decode's; prefill's replicas are in its figure and `triggers
 
 | stage | s | set req/s | offered req/s | λ_in tok/s | λ_out tok/s | sent | errors | A | TTFT p50/p90/p99 s | TPOT p50/p90/p99 ms | Ready | need | requested replica-s | Ready replica-s |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 1380 | 0.123 | 0.111 | 991 | 38 | 153 | 0 | 87.6 % | 0.35/0.67/1.41 | 20.7/55.1/217.4 | 1.0–1.0 | – | – | 1,380 |
-| 2 | 2760 | 0.368 | 0.350 | 1,768 | 134 | 967 | 0 | 87.4 % | 0.19/0.73/1.71 | 20.7/55.6/165.1 | 1.0–1.0 | – | – | 2,760 |
+| 1 | 1380 | 0.123 | 0.111 | 991 | 38 | 153 | 0 | 100.0 % | 0.35/0.67/1.41 | 14.4/16.1/21.8 | 1.0–1.0 | – | – | 1,380 |
+| 2 | 2760 | 0.368 | 0.350 | 1,768 | 134 | 967 | 0 | 99.2 % | 0.19/0.73/1.71 | 15.0/17.4/21.3 | 1.0–1.0 | – | – | 2,760 |
 
 run: 1,120 sent, A 87.4 %, errors 0, requested 0 replica-s = 0 GPU-s at 2 GPU per replica
 placement: 0 request(s) before the first stage, 64 after the last (session rounds); stages more than 3 sd off their set rate: none: ok
@@ -39,18 +39,19 @@ GPU-seconds (requested replica-seconds × 2 GPUs, from each role's `kube_deploym
 
 Shows a problem when (run-set.md §2): A phase whose settled A stays below X, or a pool sized for the prompt tokens sent rather than the uncached tokens computed (prefix reuse ignored)
 
-**Outcome: problem shown (decode-local prefill unseen by decode's signal).**
-Settled A is 0.876 and 0.874, below X, with both pools at 1 and every trigger
-far below its threshold. The misses are TPOT (p90 55 ms, p99 165 to 217 ms;
-TTFT p99 1.4 to 1.7 s). Under the Coordinator's conditional-decode step,
-every turn with fewer than 8,192 uncached tokens is prefilled on the decode
-pod: over the run the decode pod computed **2,490,073** prompt tokens itself
+**Outcome: as expected.** A 1.000 and 0.992 by phase (0.993 over the run)
+with both pools at 1 and every trigger far below its threshold: one pod per
+role serves this load. TTFT p99 1.4 to 1.7 s, TPOT p99 about 21 ms.
+
+Observation for the configuration (not a failure here): under the
+Coordinator's conditional-decode step, every turn with fewer than 8,192
+uncached tokens is prefilled on the decode pod. Over the run the decode pod
+computed **2,490,073** prompt tokens itself
 (`vllm:prompt_tokens_by_source_total{source="local_compute"}`), against
-867,933 on the prefill pod, so 74 % of the prompt computation ran on decode,
-where it stalls the streams in flight. Decode's triggers read KV usage and
-waiting requests, which this work barely moves (KV mean 0.030), so the pool
-that does most of the prefill work has no signal for it. A decode signal for
-local prefill work (vLLM's decode-pod `local_compute` rate) would see it.
+867,933 on the prefill pod: 74 % of the prompt computation ran on decode.
+Decode's triggers read KV usage and waiting requests, which this work barely
+moves (KV mean 0.030), so at a higher agentic load decode would have no signal
+for most of its prompt work. This run's load did not reach that point.
 
 **#1645 item 8, the prefill trigger's prediction against vLLM's measurement**
 ([`cache-share/summary.txt`](cache-share/summary.txt), per phase after the
@@ -72,4 +73,13 @@ Files: `stages.json`, `load-vs-supply-<role>.svg` and `.csv`, `scaledobject-<so>
 
 ## Amendments
 
-None.
+- 2026-12-01 15:55 UTC: TPOT recomputed from the first to the **last** token.
+  The first version took TPOT up to each record's `end_time`, which for this
+  profile (`conversation_replay`) falls a median 1.0 s (p90 5.0 s, p99 13 s)
+  after the last token; short outputs then read past the TPOT limit (73 % of
+  outputs of 32 tokens or fewer). A changed from 0.876 and 0.874 to 1.000 and
+  0.992 per phase (0.874 to 0.993 over the run), TPOT p99 from 165 to 217 ms
+  to about 21 ms, and the outcome from "problem shown" to "as expected". Found
+  by checking the misses: they were short outputs with smaller inter-token gaps
+  than the requests that met the limit. Every other run was recomputed the same
+  way and did not change (their tails are milliseconds).
