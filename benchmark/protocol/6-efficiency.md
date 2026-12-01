@@ -209,7 +209,8 @@ The summary holds, in this order:
 3. **One table per plant**, one row per run: status (scored, inconclusive with
    the reason, not scored with the reason), A, `min(1, A/X)`, Cost, Cost*,
    Cost*/Cost, η, η_capped with its μ_SLO range, each waste component as a
-   share of Cost*, the flags, and a link to the run's `.txt`.
+   share of Cost*, the flags, and a link to the run's `.txt`. η_capped is in
+   bold, here and in every table that shows it.
 4. **The comparison** (§6.5), when both plants are scored: `compare.txt`'s
    table, then one paragraph per run that differs, with steps 1 to 4. Then the
    ranking (step 5).

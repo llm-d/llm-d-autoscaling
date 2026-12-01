@@ -44,7 +44,7 @@ GPU-seconds are replica-seconds × GPUs per replica, summed over both pools.
 | Cost* GPU-s | the oracle's GPU time: the need, integrated over the schedule |
 | Cost*/Cost | the cost factor: 1 when the run held exactly the oracle's GPU time; above 1 when it held less |
 | η | min(1, A/X) × Cost*/Cost |
-| η_capped | min(1, A/X) × Cost* / max(Cost, Cost*). It equals η unless the run held less than the oracle; the runs are ranked by it |
+| η_capped | min(1, A/X) × Cost* / max(Cost, Cost*). It equals η unless the run held less than the oracle. It is the score: the runs are ranked and the plants compared by it, and it is in bold |
 | μ ±10 % | η_capped with every μ_SLO multiplied by 0.9 and by 1.1: the score's range if the knees are off by 10 % |
 | surplus (floor) | Ready replicas above the need, as a share of Cost*. In parentheses, the part `minReplicaCount` holds: Ready replicas up to the floor, above the need |
 | starting | replicas held but not Ready, above the need, as a share of Cost* (pods paid for while they start) |
@@ -60,18 +60,18 @@ cold-start lag and not requested cost attainment, which A charges for.
 
 ## Step 3 (blis-signal-lab)
 
-| # | Run | Status | A | min(1, A/X) | Cost GPU-s | Cost* GPU-s | Cost*/Cost | η | η_capped (μ ±10 %) | surplus (floor) | starting | cold-start lag | not requested (cap) | Output |
+| # | Run | Status | A | min(1, A/X) | Cost GPU-s | Cost* GPU-s | Cost*/Cost | η | **η_capped** (μ ±10 %) | surplus (floor) | starting | cold-start lag | not requested (cap) | Output |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 2 | stair | scored | 0.929 | 0.978 | 17,445 | 15,600 | 0.894 | 0.874 | 0.874 (0.807–0.908) | 15 % (12 %) | 2 % | 3 % | 5 % (0 %) | [txt](uncached-concurrency-step6/step3/stair.txt) |
-| 3 | mixshift | scored | 0.947 | 0.996 | 19,995 | 13,200 | 0.660 | 0.658 | 0.658 (0.598–0.777) | 58 % (27 %) | 4 % | 1 % | 10 % (0 %) | [txt](uncached-concurrency-step6/step3/mixshift.txt) |
-| 4a | overload-under | scored | 0.231 | 0.243 | 13,110 | 13,200 | 1.007 | 0.245 | 0.243 (0.222–0.243) | 9 % (9 %) | 1 % | 4 % | 10 % (0 %) | [txt](uncached-concurrency-step6/step3/overload-under.txt) |
-| 4b | overload-over | scored, flagged: the cap | 0.120 | 0.127 | 14,580 | 19,200 | 1.317 | 0.167 | 0.127 (0.127–0.127) | 6 % (6 %) | 0 % | 3 % | 30 % (19 %) | [txt](uncached-concurrency-step6/step3/overload-over.txt) |
+| 2 | stair | scored | 0.929 | 0.978 | 17,445 | 15,600 | 0.894 | 0.874 | **0.874** (0.807–0.908) | 15 % (12 %) | 2 % | 3 % | 5 % (0 %) | [txt](uncached-concurrency-step6/step3/stair.txt) |
+| 3 | mixshift | scored | 0.947 | 0.996 | 19,995 | 13,200 | 0.660 | 0.658 | **0.658** (0.598–0.777) | 58 % (27 %) | 4 % | 1 % | 10 % (0 %) | [txt](uncached-concurrency-step6/step3/mixshift.txt) |
+| 4a | overload-under | scored | 0.231 | 0.243 | 13,110 | 13,200 | 1.007 | 0.245 | **0.243** (0.222–0.243) | 9 % (9 %) | 1 % | 4 % | 10 % (0 %) | [txt](uncached-concurrency-step6/step3/overload-under.txt) |
+| 4b | overload-over | scored, flagged: the cap | 0.120 | 0.127 | 14,580 | 19,200 | 1.317 | 0.167 | **0.127** (0.127–0.127) | 6 % (6 %) | 0 % | 3 % | 30 % (19 %) | [txt](uncached-concurrency-step6/step3/overload-over.txt) |
 | 5 | agentic | not scored: no μ_SLO for its load | 1.000 | | 14,400 | | | | | | | | | |
-| 6 | baseline | scored | 1.000 | 1.000 | 32,400 | 13,200 | 0.407 | 0.407 | 0.407 (0.370–0.481) | 145 % (27 %) | 0 % | 0 % | 0 % (0 %) | [txt](uncached-concurrency-step6/step3/baseline.txt) |
+| 6 | baseline | scored | 1.000 | 1.000 | 32,400 | 13,200 | 0.407 | 0.407 | **0.407** (0.370–0.481) | 145 % (27 %) | 0 % | 0 % | 0 % (0 %) | [txt](uncached-concurrency-step6/step3/baseline.txt) |
 | 7 | bootstrap | not run (`minReplicaCount` 2) | | | | | | | | | | | | |
-| 8 | bursty | scored | 0.630 | 0.663 | 111,660 | 73,575 | 0.659 | 0.437 | 0.437 (0.418–0.437) | 52 % (23 %) | 1 % | 1 % | 2 % (0 %) | [txt](uncached-concurrency-step6/step3/bursty.txt) |
-| 9 | short-spikes | scored | 0.553 | 0.582 | 88,158 | 62,574 | 0.710 | 0.413 | 0.413 (0.393–0.413) | 44 % (22 %) | 1 % | 3 % | 4 % (0 %) | [txt](uncached-concurrency-step6/step3/short-spikes.txt) |
-| 10 | scale-down | scored | 0.067 | 0.070 | 106,425 | 63,315 | 0.595 | 0.042 | 0.042 (0.041–0.042) | 71 % (20 %) | 1 % | 1 % | 4 % (0 %) | [txt](uncached-concurrency-step6/step3/scale-down.txt) |
+| 8 | bursty | scored | 0.630 | 0.663 | 111,660 | 73,575 | 0.659 | 0.437 | **0.437** (0.418–0.437) | 52 % (23 %) | 1 % | 1 % | 2 % (0 %) | [txt](uncached-concurrency-step6/step3/bursty.txt) |
+| 9 | short-spikes | scored | 0.553 | 0.582 | 88,158 | 62,574 | 0.710 | 0.413 | **0.413** (0.393–0.413) | 44 % (22 %) | 1 % | 3 % | 4 % (0 %) | [txt](uncached-concurrency-step6/step3/short-spikes.txt) |
+| 10 | scale-down | scored | 0.067 | 0.070 | 106,425 | 63,315 | 0.595 | 0.042 | **0.042** (0.041–0.042) | 71 % (20 %) | 1 % | 1 % | 4 % (0 %) | [txt](uncached-concurrency-step6/step3/scale-down.txt) |
 
 Flags: runs 4a and 4b held less than the oracle (Cost < Cost*). In run 4b the
 decode need of stage 2, 9 replicas, exceeds the cap of 6. Every Cost is within
@@ -79,18 +79,18 @@ decode need of stage 2, 9 replicas, exceeds the cap of 6. Every Cost is within
 
 ## Step 5 (GPU)
 
-| # | Run | Status | A | min(1, A/X) | Cost GPU-s | Cost* GPU-s | Cost*/Cost | η | η_capped (μ ±10 %) | surplus (floor) | starting | cold-start lag | not requested (cap) | Output |
+| # | Run | Status | A | min(1, A/X) | Cost GPU-s | Cost* GPU-s | Cost*/Cost | η | **η_capped** (μ ±10 %) | surplus (floor) | starting | cold-start lag | not requested (cap) | Output |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 2 | stair | scored | 0.813 | 0.856 | 19,764 | 16,380 | 0.829 | 0.709 | 0.709 (0.655–0.764) | 17 % (12 %) | 4 % | 2 % | 1 % (0 %) | [txt](uncached-concurrency-step6/step5/stair.txt) |
-| 3 | mixshift | scored | 0.881 | 0.928 | 24,357 | 12,600 | 0.517 | 0.480 | 0.480 (0.480–0.528) | 84 % (30 %) | 10 % | 1 % | 1 % (0 %) | [txt](uncached-concurrency-step6/step5/mixshift.txt) |
-| 4a | overload-under | inconclusive: gate failed from 1,680 s (generator behind) | 0.218 | 0.230 | 12,492 | 13,860 | 1.110 | 0.255 | 0.230 (0.230–0.230) | 9 % (9 %) | 0 % | 3 % | 19 % (0 %) | [txt](uncached-concurrency-step6/step5/overload-under.txt) |
-| 4b | overload-over | inconclusive: gate failed from about 1,440 s; flagged: the cap | 0.195 | 0.205 | 14,864 | 20,160 | 1.356 | 0.279 | 0.205 (0.205–0.205) | 6 % (6 %) | 0 % | 7 % | 33 % (19 %) | [txt](uncached-concurrency-step6/step5/overload-over.txt) |
+| 2 | stair | scored | 0.813 | 0.856 | 19,764 | 16,380 | 0.829 | 0.709 | **0.709** (0.655–0.764) | 17 % (12 %) | 4 % | 2 % | 1 % (0 %) | [txt](uncached-concurrency-step6/step5/stair.txt) |
+| 3 | mixshift | scored | 0.881 | 0.928 | 24,357 | 12,600 | 0.517 | 0.480 | **0.480** (0.480–0.528) | 84 % (30 %) | 10 % | 1 % | 1 % (0 %) | [txt](uncached-concurrency-step6/step5/mixshift.txt) |
+| 4a | overload-under | inconclusive: gate failed from 1,680 s (generator behind) | 0.218 | 0.230 | 12,492 | 13,860 | 1.110 | 0.255 | **0.230** (0.230–0.230) | 9 % (9 %) | 0 % | 3 % | 19 % (0 %) | [txt](uncached-concurrency-step6/step5/overload-under.txt) |
+| 4b | overload-over | inconclusive: gate failed from about 1,440 s; flagged: the cap | 0.195 | 0.205 | 14,864 | 20,160 | 1.356 | 0.279 | **0.205** (0.205–0.205) | 6 % (6 %) | 0 % | 7 % | 33 % (19 %) | [txt](uncached-concurrency-step6/step5/overload-over.txt) |
 | 5 | agentic | not scored: no μ_SLO for its load | 0.895 | | 7,560 | | | | | | | | | |
-| 6 | baseline | scored | 0.997 | 1.000 | 37,800 | 12,600 | 0.333 | 0.333 | 0.333 (0.333–0.367) | 200 % (30 %) | 0 % | 0 % | 0 % (0 %) | [txt](uncached-concurrency-step6/step5/baseline.txt) |
+| 6 | baseline | scored | 0.997 | 1.000 | 37,800 | 12,600 | 0.333 | 0.333 | **0.333** (0.333–0.367) | 200 % (30 %) | 0 % | 0 % | 0 % (0 %) | [txt](uncached-concurrency-step6/step5/baseline.txt) |
 | 7 | bootstrap | not run (`minReplicaCount` 2) | | | | | | | | | | | | |
-| 8 | bursty | scored | 0.617 | 0.649 | 110,475 | 73,575 | 0.666 | 0.432 | 0.432 (0.414–0.450) | 51 % (23 %) | 1 % | 2 % | 2 % (0 %) | [txt](uncached-concurrency-step6/step5/bursty.txt) |
-| 9 | short-spikes | scored | 0.533 | 0.561 | 92,663 | 62,574 | 0.675 | 0.379 | 0.379 (0.360–0.398) | 51 % (22 %) | 1 % | 4 % | 5 % (0 %) | [txt](uncached-concurrency-step6/step5/short-spikes.txt) |
-| 10 | scale-down | scored | 0.706 | 0.743 | 98,435 | 63,315 | 0.643 | 0.478 | 0.478 (0.465–0.478) | 57 % (20 %) | 1 % | 1 % | 2 % (0 %) | [txt](uncached-concurrency-step6/step5/scale-down.txt) |
+| 8 | bursty | scored | 0.617 | 0.649 | 110,475 | 73,575 | 0.666 | 0.432 | **0.432** (0.414–0.450) | 51 % (23 %) | 1 % | 2 % | 2 % (0 %) | [txt](uncached-concurrency-step6/step5/bursty.txt) |
+| 9 | short-spikes | scored | 0.533 | 0.561 | 92,663 | 62,574 | 0.675 | 0.379 | **0.379** (0.360–0.398) | 51 % (22 %) | 1 % | 4 % | 5 % (0 %) | [txt](uncached-concurrency-step6/step5/short-spikes.txt) |
+| 10 | scale-down | scored | 0.706 | 0.743 | 98,435 | 63,315 | 0.643 | 0.478 | **0.478** (0.465–0.478) | 57 % (20 %) | 1 % | 1 % | 2 % (0 %) | [txt](uncached-concurrency-step6/step5/scale-down.txt) |
 
 Flags as in step 3: runs 4a and 4b held less than the oracle; run 4b's decode
 need of 9 exceeds the cap of 6. Every Cost is within 0.02 % of the step 5
@@ -102,16 +102,16 @@ run 2 (`stages-decode.txt`), well under one second.
 
 [`compare.txt`](uncached-concurrency-step6/compare.txt):
 
-| Run | η_capped step 3 | η_capped step 5 | Δ (step 5 − step 3) | μ ±10 % ranges |
+| Run | **η_capped** step 3 | **η_capped** step 5 | Δ (step 5 − step 3) | μ ±10 % ranges |
 |---|---|---|---|---|
-| stair | 0.874 | 0.709 | −0.165 | apart |
-| mixshift | 0.658 | 0.480 | −0.178 | apart |
-| overload-under | 0.243 | 0.230 | −0.013 | overlap (step 5 inconclusive) |
-| overload-over | 0.127 | 0.205 | +0.079 | apart (both the cap; step 5 inconclusive) |
-| bursty | 0.437 | 0.432 | −0.005 | overlap |
-| short-spikes | 0.413 | 0.379 | −0.034 | overlap |
-| scale-down | 0.042 | 0.478 | +0.436 | apart |
-| baseline | 0.407 | 0.333 | −0.074 | apart |
+| stair | **0.874** | **0.709** | −0.165 | apart |
+| mixshift | **0.658** | **0.480** | −0.178 | apart |
+| overload-under | **0.243** | **0.230** | −0.013 | overlap (step 5 inconclusive) |
+| overload-over | **0.127** | **0.205** | +0.079 | apart (both the cap; step 5 inconclusive) |
+| bursty | **0.437** | **0.432** | −0.005 | overlap |
+| short-spikes | **0.413** | **0.379** | −0.034 | overlap |
+| scale-down | **0.042** | **0.478** | +0.436 | apart |
+| baseline | **0.407** | **0.333** | −0.074 | apart |
 
 **Step 3 predicted runs 8 and 9.** Their η_capped ranges overlap, and so do
 their waste splits: bursty surplus 52 % against 51 % of Cost*, floor 23 % in
@@ -179,12 +179,12 @@ except that it puts scale-down last (0.042) instead of third.
 
 ## Run 3 against run 6
 
-| Plant | Run | A | Cost GPU-s | Cost* GPU-s | η_capped |
+| Plant | Run | A | Cost GPU-s | Cost* GPU-s | **η_capped** |
 |---|---|---|---|---|---|
-| step 3 | 3, autoscaled | 0.947 | 19,995 | 13,200 | 0.658 |
-| step 3 | 6, static 3 + 6 | 1.000 | 32,400 | 13,200 | 0.407 |
-| step 5 | 3, autoscaled | 0.881 | 24,357 | 12,600 | 0.480 |
-| step 5 | 6, static 4 + 6 | 0.997 | 37,800 | 12,600 | 0.333 |
+| step 3 | 3, autoscaled | 0.947 | 19,995 | 13,200 | **0.658** |
+| step 3 | 6, static 3 + 6 | 1.000 | 32,400 | 13,200 | **0.407** |
+| step 5 | 3, autoscaled | 0.881 | 24,357 | 12,600 | **0.480** |
+| step 5 | 6, static 4 + 6 | 0.997 | 37,800 | 12,600 | **0.333** |
 
 In both plants autoscaling paid on this load. Run 3 used 38 % fewer GPU-seconds
 than run 6 in step 3 (19,995 against 32,400) and 36 % fewer in step 5 (24,357
