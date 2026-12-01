@@ -168,7 +168,7 @@ are `gen_load.py runs` with decode's knees (`--mu 8192:256=3.291,2048:2048=1.169
 | 1e | knee prefill 8192:256 | done (second attempt) | as expected; μ_SLO 0.966 req/s (0.72 × blis); the prefill trigger reads 7,927 uncached tokens/s at μ_SLO, within 0.2 % of 0.966 × 8,192 (the EPP counts engine tokens) | 0.972 (whole run) | 1 HTTP 503 | 12,000 (2,400 + 9,600) | [report](coordinator-kv-step5/knees/prefill-8192x256/report.md) |
 | 1f | knee prefill blend | done | μ_SLO 2.551 req/s, a lower bound: decode at 4 adds TPOT misses (p90 37 to 54 ms) | 0.906 (whole run) | 0 | 12,000 (2,400 + 9,600) | [report](coordinator-kv-step5/knees/prefill-blend/report.md) |
 | 2 | SO-active staircase | done (second attempt) | problem shown (cold start): stage 2 A 0.935 while decode's second pod starts (Ready 416 s into the stage); stages 3 to 5 0.989 to 0.998; decode 1 pod above need in stage 3 | 0.988 | 1 HTTP 503 | 42,840 (16,080 + 26,760) | [report](coordinator-kv-step5/stair/report.md) |
-| 3 | mix-shift | pending | | | | | |
+| 3 | mix-shift | done | as expected: settled A 0.996, 1.000, 0.999 per phase; the openings cost A 0.647 (phase 1) and 0.446 (phase 2) while new pods start | 0.857 | 0 | 54,120 (21,960 + 32,160) | [report](coordinator-kv-step5/mixshift/report.md) |
 | 4a | overload under the cap | pending | | | | | |
 | 4b | overload over the cap | pending | | | | | |
 | 5 | agentic | pending | | | | | |
@@ -218,5 +218,6 @@ None yet.
 - 2026-12-01 05:38 UTC: thresholds patched (prefill 5549, decode KV 0.38).
 - 2026-12-01 05:39 to 07:06 UTC: run 2, first attempt: the harness pod's node failed (NotReady 06:32, evicted 06:37); discarded. 07:11: run 2 rerun.
 - 2026-12-01 07:11 to 08:31 UTC: run 2 (second attempt): done, A 0.988.
+- 2026-12-01 08:35 to 10:12 UTC: run 3 (mix-shift): done, A 0.857, settled 0.996 to 1.000.
 - 2026-12-01 02:40 UTC: run 1a amended (server token count): μ_SLO 3.203 to 3.291 req/s.
 - 2026-12-01 01:21 UTC: `UCX_NET_DEVICES` applied (model-server overlay only; revision `8a593e95`, 392 s); 01:33 prefill pinned at 4 (310 s); 01:36 re-gate passes across racks.
