@@ -1,4 +1,4 @@
-# P/D DISAGGREGATION — KEDA experiment: uncached-concurrency (BACKEND-AGNOSTIC)
+# P/D DISAGGREGATION — KEDA experiment: uncached-concurrency
 # The per-role ScaledObjects recommended by llm-d-autoscaling-research task 0545
 # (findings/derived/system/pd/pd-scaledobjects-glm53.md, vLLM >= 0.32, llm-d-router >= v1.0.0):
 #   - prefill: offered uncached prefill work, i.e. the prompt tokens the EPP sends to
@@ -8,201 +8,146 @@
 #   - decode: max(decode concurrency / 4, offered decode demand, KV guard, ITL guard),
 #     KEDA scalingModifiers; default fast scale-up, 1 pod / 2 min down after 5 min.
 # Delta from baseline.yaml (this dir):
-#   - `keda:` replaced by the two ScaledObjects above. Their metrics and formulas are
-#     task 0545's; only the label selectors are adapted to this scenario (`role`, stamped
-#     by the PodMonitors below, instead of `llm_d_ai_role`; `namespace` from the harness;
-#     this stack's pods by `pod=~"${model.idLabel}-<role>-.*"` and its EPP by
-#     `job="${model.idLabel}-router-epp"` and the producer's `plugin_name`, so a second
-#     stack in the namespace is not summed in; ScaledObjects named per stack, trap T17).
+#   - deploy: the guide's DisaggregatedSet (kustomize, pd-disagg-vllm) instead of the
+#     modelservice Deployments. Its router is the guide's (approx-prefix-cache-producer
+#     with the prefix-cache-affinity filter and token-load scorer, not baseline's scorer
+#     chain), so the router differs from baseline's as well as the deploy method.
+#   - `keda:` replaced by the two ScaledObjects above, each on the DisaggregatedSetRoleScaler
+#     LWS creates for an External role. Their metrics and formulas are task 0545's; only
+#     the label selectors are adapted to this scenario (the guide's PodMonitors stamp no
+#     `role`, so this set's pods are matched by name,
+#     `pd-disagg-vllm-<slice>-<revision>-<role>-<lws hash>-<suffix>`; `namespace` from the harness;
+#     the EPP by `job="pd-disaggregation-epp"` and the producer's `plugin_name`).
 #     See benchmark/protocol/verdicts/pd-disaggregation/uncached-concurrency.md.
 #   - model: deepseek-ai/DeepSeek-V2-Lite instead of Qwen3-32B. Task 0545's reference
 #     model is GLM-5.3 (MoE, MLA latent KV); DeepSeek-V2-Lite is a 16B MoE with MLA that
 #     fits one H100 per pod and is in blis-signal-lab's catalog (deepseek-v2-lite);
-#     maxModelLen 32768 and a 40Gi model PVC go with it.
+#     maxModelLen 32768 goes with it.
 #   - min/max replicas sized to a 1-GPU-per-pod plant (task 0545 sized them for TP8 H200).
 # The per-pod constants in the formulas (marked CALIBRATE) are calibrated for this model:
 # DeepSeek-V2-Lite, one H100 per pod, from the blis-signal-lab knees of the step 3
 # evaluation (benchmark/protocol/verdicts/pd-disaggregation/uncached-concurrency-step3.md),
 # with task 0545's rules. Task 0545's GLM-5.3 TP8 H200 values are given next to each one.
 #
-# This scenario deliberately contains NO backend-specific settings (image,
-# accelerator, per-role resources, vLLM command, plugins). Pick a backend by
-# layering one of benchmark/config/cluster-configs/{vllm,vllm-sim-qwen3-32b,inference-sim}.yaml
-# via `--cluster-config`. See benchmark/README.md.
+# The guide picks the image and accelerator (acceleratorBackend gpu/vllm); the
+# modelservice cluster-config backend overlays do not apply to this deploy method.
+# Requires the DisaggregatedSet controller (LWS; standup installs it, `lws.enabled`).
 #
 # Merge note: the harness deep-merges dicts but REPLACES lists wholesale. The
 # scaling strategy (keda) lives here because its scaleTargetRef.kind is a
-# topology concern (Deployment); backend overlays must not set `keda`.
+# topology concern (DisaggregatedSetRoleScaler); backend overlays must not set `keda`.
 
 scenario:
   - name: "pd-disaggregation"
 
+    common:
+      model:
+        name: deepseek-ai/DeepSeek-V2-Lite   # served model id + harness request/tokenizer; must equal huggingfaceId
+        shortName: deepseek-v2-lite
+        path: models/deepseek-ai/DeepSeek-V2-Lite
+        huggingfaceId: deepseek-ai/DeepSeek-V2-Lite
+        maxModelLen: 32768       # the run set's agentic load needs > 8k contexts
+        size: 40Gi               # bf16 weights, about 31 GB
+
+      # The model servers are a DisaggregatedSet, so standup installs the
+      # LeaderWorkerSet controller when it is missing.
+      lws:
+        enabled: true
+
     # =========================================================================
-    # KUSTOMIZE DEPLOY METHOD — disabled; deploying via modelservice below
+    # KUSTOMIZE -- the pd-disaggregation guide, whose model servers are a
+    # DisaggregatedSet (pd-disagg-vllm) with a prefill and a decode role, patched
+    # to DeepSeek-V2-Lite on one GPU per pod.
     # =========================================================================
-    kustomize:
+    modelservice:
       enabled: false
+    decode:
+      enabled: false
+    prefill:
+      enabled: false
+    standalone:
+      enabled: false
+
+    kustomize:
+      enabled: true
       guideName: "pd-disaggregation"
       repoPath: ""
       repoRef: "main"
       gaieVersion: ""
+      routerChartVersion: ""
       acceleratorBackend: "gpu/vllm"
-      monitoring: false
-      overlayPath: ""
+      # `monitoring` applies the guide's decode PodMonitor; the overlay adds the
+      # prefill one (relative to the repo root, where the harness runs).
+      monitoring: true
+      overlayPath: "benchmark/config/scenarios/staging/pd-disaggregation/uncached-concurrency-overlay"
       extraHelmValues: []
       extraHelmSets: {}
-      guideVariableOverrides: {}
-      patches: []
+      guideVariableOverrides:
+        # The prefill trigger reads EPP metrics, so the router needs its ServiceMonitor
+        # (no metrics auth, so Prometheus can scrape it); the README passes
+        # ${MONITORING_VALUES} to the router install.
+        MONITORING_VALUES: "-f ${REPO_ROOT}/guides/recipes/router/features/monitoring.values.yaml"
 
-    # =========================================================================
-    # MODEL — identity only. Backend overlays set gpuMemoryUtilization.
-    # =========================================================================
-    model:
-      name: deepseek-ai/DeepSeek-V2-Lite   # served model id + harness request/tokenizer; must equal huggingfaceId
-      shortName: deepseek-v2-lite
-      path: models/deepseek-ai/DeepSeek-V2-Lite
-      huggingfaceId: deepseek-ai/DeepSeek-V2-Lite
-      maxModelLen: 32768         # the run set's agentic load needs > 8k contexts
-      size: 40Gi                 # bf16 weights, about 31 GB
-
-    # =========================================================================
-    # DEPLOYMENT METHOD
-    # =========================================================================
-    modelservice:
-      enabled: true
-
-      uriProtocol: hf # no model-weight download; backends serve without weights
-
-      # Gateway topology — epponly (no Kubernetes Gateway/HTTPRoute)
-      gateway:
-        className: epponly
-
-      # Routing connector — nixlv2 selects the routing-sidecar wire protocol
-      routing:
-        connector: nixlv2
-
-      # EPP router — PD plugin chain. EPP-side and independent of the backend.
-      router:
-        epp:
-          replicas: 1
-          pluginsConfigFile: "pd-config.yaml"
-          pluginsCustomConfig:
-            pd-config.yaml: |
-              apiVersion: llm-d.ai/v1
-              kind: EndpointPickerConfig
-              plugins:
-              - type: always-disagg-pd-decider
-              - type: disagg-profile-handler
-                parameters:
-                  deciders:
-                    prefill: always-disagg-pd-decider
-              - type: approx-prefix-cache-producer
-              - type: prefill-filter
-              - type: decode-filter
-              - type: prefix-cache-scorer
-              - type: queue-scorer
-              - type: kv-cache-utilization-scorer
-              - type: active-request-scorer
-              schedulingProfiles:
-              - name: prefill
-                plugins:
-                - pluginRef: prefill-filter
-                - pluginRef: prefix-cache-scorer
-                  weight: 3
-                - pluginRef: queue-scorer
-                  weight: 2
-                - pluginRef: kv-cache-utilization-scorer
-                  weight: 2
-              - name: decode
-                plugins:
-                - pluginRef: decode-filter
-                - pluginRef: active-request-scorer
-                  weight: 2
-                - pluginRef: prefix-cache-scorer
-                  weight: 3
-          resources:
-            requests:
-              cpu: "100m"
-              memory: 256Mi
-            limits:
-              cpu: "1"
-              memory: 2Gi
-        proxy:
-          resources:
-            requests:
-              cpu: "50m"
-              memory: 128Mi
-            limits:
-              cpu: "500m"
-              memory: 512Mi
-        monitoring:
-          prometheus:
-            enabled: true
-
-      httpRoute:
-        requestTimeout: "300s"
-        backendRequestTimeout: "0s"
-
-    # =========================================================================
-    # DECODE — backend-agnostic skeleton. Backend overlays add resources,
-    # accelerator, vllm command, initContainers, env and volumes.
-    # =========================================================================
-    decode:
-      replicas: 1
-      accelerator:
-        count: 1                 # per-role accelerator count; backend overlays override (0 for CPU sims)
-      parallelism:
-        tensor: 1
-        data: 1
-        dataLocal: 1
-        workers: 1
-      extraContainerConfig:
-        ports:
-          - containerPort: 8200 # metrics; matches modelservice decode metricsPort
-            name: metrics
-            protocol: TCP
-      monitoring:
-        podmonitor:
-          enabled: true
-          portName: metrics
-          path: /metrics
-          interval: 15s
-          relabelings:
-          - targetLabel: role
-            replacement: decode
-            action: replace
-
-    # =========================================================================
-    # PREFILL — backend-agnostic skeleton (see DECODE).
-    # =========================================================================
-    prefill:
-      enabled: true
-      replicas: 1
-      accelerator:
-        count: 1                 # per-role accelerator count; backend overlays override (0 for CPU sims)
-      parallelism:
-        tensor: 1
-        data: 1
-        dataLocal: 1
-        workers: 1
-      extraContainerConfig:
-        ports:
-          - containerPort: 8000 # metrics; matches modelservice prefill metricsPort
-            name: metrics
-            protocol: TCP
-      monitoring:
-        podmonitor:
-          enabled: true
-          portName: metrics
-          path: /metrics
-          interval: 15s
-          relabelings:
-          - targetLabel: role
-            replacement: prefill
-            action: replace
-
-    standalone:
-      enabled: false
+      # JSON6902 patches on the DisaggregatedSet (no strategic-merge schema, so
+      # roles are addressed by index). From a kustomize build of the guide:
+      # roles/0 prefill, roles/1 decode.
+      #   - scaling External: LWS creates a DisaggregatedSetRoleScaler per role for
+      #     KEDA to target; replicas start at the ScaledObjects' minReplicas.
+      #   - model and args: DeepSeek-V2-Lite instead of gpt-oss-120b, TP 1 on both roles,
+      #     --max-model-len 32768, the guide's gpt-oss-only parser flags dropped.
+      #   - resources: one GPU per decode pod (the guide's decode is TP 4).
+      patches:
+        - target:
+            group: disaggregatedset.x-k8s.io
+            version: v1
+            kind: DisaggregatedSet
+            name: pd-disagg-vllm
+          patch: |-
+            - op: add
+              path: /spec/roles/0/scaling
+              value: {mode: External}
+            - op: add
+              path: /spec/roles/1/scaling
+              value: {mode: External}
+            - op: replace
+              path: /spec/roles/0/spec/replicas
+              value: 2
+            - op: replace
+              path: /spec/roles/1/spec/replicas
+              value: 2
+            - op: replace
+              path: /spec/roles/0/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/args
+              value:
+                - "deepseek-ai/DeepSeek-V2-Lite"
+                - "--disable-access-log-for-endpoints=/health,/metrics,/v1/models"
+                - "--tensor-parallel-size=1"
+                - "--max-model-len=32768"
+                - "--block-size=128"
+                - "--kv-transfer-config"
+                - '{"kv_connector":"NixlConnector","kv_role":"kv_producer","kv_buffer_device":"cuda","kv_connector_extra_config":{"backends":["UCX"]}}'
+                - "--shutdown-timeout=45"
+            - op: replace
+              path: /spec/roles/1/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/args
+              value:
+                - "deepseek-ai/DeepSeek-V2-Lite"
+                - "--disable-access-log-for-endpoints=/health,/metrics,/v1/models"
+                - "--tensor-parallel-size=1"
+                - "--max-model-len=32768"
+                - "--block-size=128"
+                - "--kv-transfer-config"
+                - '{"kv_connector":"NixlConnector","kv_role":"kv_consumer","kv_buffer_device":"cuda","kv_connector_extra_config":{"backends":["UCX"]}}'
+                - "--port=8200"
+                - "--shutdown-timeout=45"
+            - op: replace
+              path: /spec/roles/0/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/resources
+              value:
+                limits: {cpu: "8", memory: 32Gi, nvidia.com/gpu: "1"}
+                requests: {cpu: "8", memory: 32Gi, nvidia.com/gpu: "1"}
+            - op: replace
+              path: /spec/roles/1/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/resources
+              value:
+                limits: {cpu: "8", memory: 32Gi, nvidia.com/gpu: "1"}
+                requests: {cpu: "8", memory: 32Gi, nvidia.com/gpu: "1"}
 
     # =========================================================================
     # SCALING STRATEGY (KEDA) — task 0545's per-role ScaledObjects. Each one is
@@ -225,13 +170,14 @@ scenario:
       # Guards: the computed tokens as a floor inside the formula; minReplicas 2;
       # scale-up after 15 min, scale-down after 60 min (each prefill scale event
       # costs session-prefix recomputes); fallback holds the current size.
-      # Prerequisite: the EPP runs a prefix producer (approx-prefix-cache-producer
-      # above); llm_d_epp_prefix_prompt_tokens exists from llm-d-router v1.0.0.
+      # Prerequisite: the EPP runs a prefix producer (approx-prefix-cache-producer,
+      # in the guide's router config); llm_d_epp_prefix_prompt_tokens exists from llm-d-router v1.0.0.
       # -----------------------------------------------------------------------
-      - name: ${model.idLabel}-prefill
+      - name: pd-disagg-vllm-prefill
         scaleTargetRef:
-          kind: Deployment
-          name: ${model.idLabel}-prefill
+          apiVersion: disaggregatedset.x-k8s.io/v1
+          kind: DisaggregatedSetRoleScaler
+          name: pd-disagg-vllm-prefill
         minReplicas: 2           # never 0 under P/D; CALIBRATE to warm load + cold-session headroom
         maxReplicas: 4
         pollingInterval: 15
@@ -267,7 +213,7 @@ scenario:
             type: prometheus
             metricType: AverageValue
             query: |
-              sum(rate(llm_d_epp_prefix_prompt_tokens_sum{namespace="${namespace.name}",job="${model.idLabel}-router-epp",plugin_name="approx-prefix-cache-producer",endpoint_role="prefill"}[1m]))
+              sum(rate(llm_d_epp_prefix_prompt_tokens_sum{namespace="${namespace.name}",job="pd-disaggregation-epp",plugin_name="approx-prefix-cache-producer",endpoint_role="prefill"}[1m]))
             threshold: "1"
             activationThreshold: "0"
             ignoreNullValues: false   # a lost EPP series is an error (fallback), not zero demand
@@ -275,7 +221,7 @@ scenario:
             type: prometheus
             metricType: AverageValue
             query: |
-              sum(rate(vllm:prompt_tokens_by_source_total{namespace="${namespace.name}",role="prefill",pod=~"${model.idLabel}-prefill-.*",source="local_compute"}[5m]))
+              sum(rate(vllm:prompt_tokens_by_source_total{namespace="${namespace.name}",pod=~"pd-disagg-vllm-[0-9]+-[0-9a-f]{8}-prefill-.+",source="local_compute"}[5m]))
             threshold: "1"
             activationThreshold: "0"
             ignoreNullValues: false
@@ -283,7 +229,7 @@ scenario:
             type: prometheus
             metricType: AverageValue
             query: |
-              sum(rate(vllm:prompt_tokens_total{namespace="${namespace.name}",role="prefill",pod=~"${model.idLabel}-prefill-.*"}[5m]))
+              sum(rate(vllm:prompt_tokens_total{namespace="${namespace.name}",pod=~"pd-disagg-vllm-[0-9]+-[0-9a-f]{8}-prefill-.+"}[5m]))
             threshold: "1"
             activationThreshold: "0"
             ignoreNullValues: false
@@ -295,10 +241,11 @@ scenario:
       # prefill is short), KV (Ready pods x mean KV usage / 0.8) and ITL (Ready
       # pods x ITL p90 / the ITL SLO); minReplicas >= 1; fallback.
       # -----------------------------------------------------------------------
-      - name: ${model.idLabel}-decode
+      - name: pd-disagg-vllm-decode
         scaleTargetRef:
-          kind: Deployment
-          name: ${model.idLabel}-decode
+          apiVersion: disaggregatedset.x-k8s.io/v1
+          kind: DisaggregatedSetRoleScaler
+          name: pd-disagg-vllm-decode
         minReplicas: 2           # never 0 under P/D; CALIBRATE to the base load
         maxReplicas: 6
         pollingInterval: 15
@@ -338,8 +285,8 @@ scenario:
             type: prometheus
             metricType: AverageValue
             query: |
-              sum(vllm:num_requests_running{namespace="${namespace.name}",role="decode",pod=~"${model.idLabel}-decode-.*"})
-              + sum(vllm:num_requests_waiting{namespace="${namespace.name}",role="decode",pod=~"${model.idLabel}-decode-.*"})
+              sum(vllm:num_requests_running{namespace="${namespace.name}",pod=~"pd-disagg-vllm-[0-9]+-[0-9a-f]{8}-decode-.+"})
+              + sum(vllm:num_requests_waiting{namespace="${namespace.name}",pod=~"pd-disagg-vllm-[0-9]+-[0-9a-f]{8}-decode-.+"})
             threshold: "1"
             activationThreshold: "0"
             ignoreNullValues: false
@@ -347,8 +294,8 @@ scenario:
             type: prometheus
             metricType: AverageValue
             query: |
-              sum(rate(llm_d_epp_request_total{namespace="${namespace.name}",job="${model.idLabel}-router-epp"}[1m]))
-              + (sum(rate(llm_d_epp_request_error_total{namespace="${namespace.name}",job="${model.idLabel}-router-epp",error_code="ServiceUnavailable"}[1m])) or vector(0))
+              sum(rate(llm_d_epp_request_total{namespace="${namespace.name}",job="pd-disaggregation-epp"}[1m]))
+              + (sum(rate(llm_d_epp_request_error_total{namespace="${namespace.name}",job="pd-disaggregation-epp",error_code="ServiceUnavailable"}[1m])) or vector(0))
             threshold: "1"
             activationThreshold: "0"
             ignoreNullValues: false
@@ -356,65 +303,38 @@ scenario:
             type: prometheus
             metricType: AverageValue
             query: |
-              sum(rate(vllm:generation_tokens_total{namespace="${namespace.name}",role="decode",pod=~"${model.idLabel}-decode-.*"}[5m])) or vector(0)
+              sum(rate(vllm:generation_tokens_total{namespace="${namespace.name}",pod=~"pd-disagg-vllm-[0-9]+-[0-9a-f]{8}-decode-.+"}[5m])) or vector(0)
             threshold: "1"
             activationThreshold: "0"
           - name: ok             # requests/s decode finished (gen / ok = mean output length)
             type: prometheus
             metricType: AverageValue
             query: |
-              sum(rate(vllm:request_success_total{namespace="${namespace.name}",role="decode",pod=~"${model.idLabel}-decode-.*"}[5m])) or vector(0)
+              sum(rate(vllm:request_success_total{namespace="${namespace.name}",pod=~"pd-disagg-vllm-[0-9]+-[0-9a-f]{8}-decode-.+"}[5m])) or vector(0)
             threshold: "1"
             activationThreshold: "0"
           - name: pods           # decode pods reporting metrics (Ready, in practice)
             type: prometheus
             metricType: AverageValue
             query: |
-              count(count by (pod) (vllm:num_requests_running{namespace="${namespace.name}",role="decode",pod=~"${model.idLabel}-decode-.*"})) or vector(0)
+              count(count by (pod) (vllm:num_requests_running{namespace="${namespace.name}",pod=~"pd-disagg-vllm-[0-9]+-[0-9a-f]{8}-decode-.+"})) or vector(0)
             threshold: "1"
             activationThreshold: "0"
           - name: kv             # guard: mean decode KV usage
             type: prometheus
             metricType: AverageValue
             query: |
-              avg(vllm:kv_cache_usage_perc{namespace="${namespace.name}",role="decode",pod=~"${model.idLabel}-decode-.*"}) or vector(0)
+              avg(vllm:kv_cache_usage_perc{namespace="${namespace.name}",pod=~"pd-disagg-vllm-[0-9]+-[0-9a-f]{8}-decode-.+"}) or vector(0)
             threshold: "1"
             activationThreshold: "0"
           - name: itl            # guard: decode ITL p90 over 2 min; `> 0` drops an idle window's NaN
             type: prometheus
             metricType: AverageValue
             query: |
-              (histogram_quantile(0.9, sum by (le) (rate(vllm:inter_token_latency_seconds_bucket{namespace="${namespace.name}",role="decode",pod=~"${model.idLabel}-decode-.*"}[2m]))) > 0)
+              (histogram_quantile(0.9, sum by (le) (rate(vllm:inter_token_latency_seconds_bucket{namespace="${namespace.name}",pod=~"pd-disagg-vllm-[0-9]+-[0-9a-f]{8}-decode-.+"}[2m]))) > 0)
               or vector(0)
             threshold: "1"
             activationThreshold: "0"
-
-    # =========================================================================
-    # COMMON — shared-memory volume only. Backends that need extra volumes
-    # (plugins, model config) add them under decode/prefill in their overlay.
-    # =========================================================================
-    vllmCommon:
-      shmMemory: 500Mi
-      volumes:
-        - name: dshm
-          type: emptyDir
-          emptyDir:
-            medium: Memory
-            sizeLimit: 500Mi
-      volumeMounts:
-        - name: dshm
-          mountPath: /dev/shm
-
-    storage:
-      workloadPvc:
-        accessModes:
-          - ReadWriteMany
-        storageClassName: auto
-      modelPvc:
-        size: 40Gi
-        accessModes:
-          - ReadWriteMany
-        storageClassName: auto
 
     timeouts:
       controlWait: 300

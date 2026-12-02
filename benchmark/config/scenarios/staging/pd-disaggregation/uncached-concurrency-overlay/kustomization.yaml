@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+# The guide's base leaves the model server image to each provider overlay; this scenario
+# applies the base directly, so set it here (the guide's gpu-vllm/release image, the one
+# the ocp/vllm.yaml backend overlay uses).
+images:
+  - name: REPLACE_MODEL_SERVER_IMAGE
+    newName: docker.io/vllm/vllm-openai
+    newTag: v0.31.0
+
+# The harness's `monitoring: true` applies only the guide's decode PodMonitor.
+# The prefill triggers read vLLM metrics from the prefill pods, so add theirs
+# (the guide's monitoring-pd component does the same).
+resources:
+  - prefill-podmonitor.yaml
