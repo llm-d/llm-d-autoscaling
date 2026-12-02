@@ -187,6 +187,9 @@ verdicts/<guide>/<scenario>-step<N>/<run>/
 The raw results stay under `benchmark/results/` (not committed); `report.md`
 names where. A file over the repository's 1,000 KB limit is committed
 gzip-compressed.
+[Step 6](6-efficiency.md) scores each run from its committed `stages.json` and
+the `ready` and `requested` series of `load-vs-supply.csv`, not from the raw
+results, so every run commits both.
 
 **Each run's `report.md`** holds, in this order:
 

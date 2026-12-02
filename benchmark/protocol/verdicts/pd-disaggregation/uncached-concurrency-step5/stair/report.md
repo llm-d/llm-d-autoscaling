@@ -32,7 +32,7 @@ stage 4 and 0.970 at 0.9 × C. The prefill pool's figure is the second one.
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | 630 | 5.969 | 5.829 | 19,986 | 12,638 | 3,672 | 0 | 99.7 % | 0.27/0.52/1.07 | 16.3/17.0/22.4 | 2–2 | 1 | 1,260 | 1,260 |
 | 2 | 630 | 11.938 | 11.741 | 41,211 | 25,134 | 7,397 | 0 | 99.6 % | 0.31/0.52/1.26 | 24.6/25.4/34.4 | 2–2 | 2 | 1,260 | 1,260 |
-| 3 | 630 | 19.896 | 20.143 | 69,747 | 43,584 | 12,690 | 0 | 36.1 % | 11.45/63.46/91.62 | 35.2/39.1/51.8 | 2–5 | 4 | 2,717 | 2,214 |
+| 3 | 630 | 19.896 | 20.143 | 69,747 | 43,584 | 12,690 | 0 | 36.1 % | 11.45/63.46/91.62 | 35.2/39.1/51.8 | 2–5 | 3 | 2,717 | 2,214 |
 | 4 | 630 | 27.854 | 27.930 | 95,798 | 58,936 | 17,596 | 301 error | 82.0 % | 0.41/10.48/18.02 | 29.7/34.9/44.4 | 4–5 | 5 | 3,124 | 2,917 |
 | 5 | 630 | 35.813 | 36.116 | 125,411 | 77,944 | 22,753 | 0 | 97.0 % | 0.41/0.81/14.71 | 30.7/31.8/44.9 | 5–6 | 6 | 3,780 | 3,703 |
 
@@ -76,7 +76,7 @@ stays below X in stage 4 after decode settled, because decode sheds a pod it
 needs.
 
 - **Decode reacts within about 70 s; each pod is Ready 120 to 300 s later.**
-  Stage 3 (need 4) starts at 1,260 s on 2 decode pods. Requested replicas go
+  Stage 3 (need 3) starts at 1,260 s on 2 decode pods. Requested replicas go
   2 → 3 at 1,331 s, → 4 at 1,451 s, → 5 at 1,511 s; Ready reaches 4 at 1,571 s
   and 5 at 1,811 s ([`scale-events.json`](scale-events.json)). Until then 2 to 3
   pods serve 20.1 req/s (3.0 × μ_SLO(B)); A in stage 3 is 0.361 and TTFT p90
@@ -110,4 +110,9 @@ need for 120 s and 299 streams cut; A 0.361 in stage 3 while decode caught up).
 
 ## Amendments
 
-None.
+- 2026-12-01: decode stage 3's need is 3, not 4 (per-stage table and the first bullet of
+  "What the run shows"). Its set rate, 19.896 req/s, is 3 × μ_SLO(B) = 3 × 6.632, but
+  `stage_table.py` computed `ceil(19.896 / 6.632)` in floating point as `ceil(3.0000000000000004)`.
+  The script now treats a ratio within 10⁻⁴ of an integer as that integer (`gen_load.py` rounds
+  rates to 4 decimals). Corrected by hand in `stages-decode.json` and `stages-decode.txt`, since
+  the raw results are gone. Found by step 6. The outcome does not change.

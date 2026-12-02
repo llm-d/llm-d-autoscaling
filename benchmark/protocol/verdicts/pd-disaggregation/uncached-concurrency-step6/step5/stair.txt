@@ -1,0 +1,33 @@
+stair: 64,108 sent, A 0.813 (X 0.95), errors {'error': 301}
+Cost 19,764 GPU-s, Cost* 16,380 GPU-s, Cost*/Cost 0.829
+η 0.709, η_capped 0.709 (μ_SLO ±10 %: 0.655 to 0.764)
+waste GPU-s: surplus Ready 2,823 (floor 1,890), starting 728; below the need: cold-start lag 326, not requested 167 (above the cap 0); identity residual 0.0
+
+decode (1 GPU per replica, 2 to 6):
+| stage | s | set req/s | mix | μ_SLO | need | Ready | A | Cost* GPU-s | Cost GPU-s | surplus | starting | cold-start lag | not requested |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 630 | 5.969 | blend | 6.632 | 1 | 2–2 | 0.997 | 630 | 1,260 | 630 | 0 | 0 | 0 |
+| 2 | 630 | 11.938 | blend | 6.632 | 2 | 2–2 | 0.996 | 1,260 | 1,260 | 0 | 0 | 0 | 0 |
+| 3 | 630 | 19.896 | blend | 6.632 | 3 | 2–5 | 0.361 | 1,890 | 2,717 | 507 | 370 | 133 | 50 |
+| 4 | 630 | 27.854 | blend | 6.632 | 5 | 4–5 | 0.820 | 3,150 | 3,124 | 0 | 91 | 116 | 117 |
+| 5 | 630 | 35.813 | blend | 6.632 | 6 | 5–6 | 0.970 | 3,780 | 3,780 | 0 | 0 | 77 | 0 |
+note: schedule aligned by assumed: first request at offset 0 (error under one inter-arrival gap)
+
+prefill (1 GPU per replica, 2 to 4):
+| stage | s | set req/s | mix | μ_SLO | need | Ready | A | Cost* GPU-s | Cost GPU-s | surplus | starting | cold-start lag | not requested |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 630 | 5.969 | blend | 15.205 | 1 | 2–2 | 0.997 | 630 | 1,260 | 630 | 0 | 0 | 0 |
+| 2 | 630 | 11.938 | blend | 15.205 | 1 | 2–2 | 0.996 | 630 | 1,260 | 630 | 0 | 0 | 0 |
+| 3 | 630 | 19.896 | blend | 15.205 | 2 | 2–2 | 0.361 | 1,260 | 1,260 | 0 | 0 | 0 | 0 |
+| 4 | 630 | 27.854 | blend | 15.205 | 2 | 2–3 | 0.820 | 1,260 | 1,600 | 190 | 150 | 0 | 0 |
+| 5 | 630 | 35.813 | blend | 15.205 | 3 | 3–4 | 0.970 | 1,890 | 2,243 | 236 | 117 | 0 | 0 |
+note: schedule aligned by assumed: first request at offset 0 (error under one inter-arrival gap)
+
+load change and settled window per stage (settled 60 s after the stage's last scale event; at least 120 s), GPUs summed over the pools:
+| stage | need GPUs | change s | change: GPU-s above need | change: GPU-s Ready below need | change: A | settled s | settled: GPUs held | settled: A | settled: η |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 2 | 0 | 0 | 0 | – | 630 | 4.00 | 0.997 | 0.500 |
+| 2 | 3 | 0 | 0 | 0 | – | 630 | 4.00 | 0.996 | 0.750 |
+| 3 | 5 | 546 | 707 | 183 | 0.212 | 84 | not settled | | |
+| 4 | 7 | 599 | 267 | 233 | 0.791 | 31 | not settled | | |
+| 5 | 9 | 454 | 176 | 77 | 0.959 | 176 | 10.00 | 0.997 | 0.900 |
