@@ -9,12 +9,12 @@ step 5 evaluation ([`uncached-concurrency-step5.md`](uncached-concurrency-step5.
 | | |
 |---|---|
 | Step 3 | [`uncached-concurrency-step3.md`](uncached-concurrency-step3.md) at `34a1259c`: blis-signal-lab `25f2dfb` plus task 0545's patch, DeepSeek-V2-Lite on H100 |
-| Step 5 | [`uncached-concurrency-step5.md`](uncached-concurrency-step5.md) at `34a1259c`, with run 2 amended on 2026-12-01 (decode stage 3 need 3, not 4; see Amendments). Namespace `step5-uncached-concurrency-20261125` |
+| Step 5 | [`uncached-concurrency-step5.md`](uncached-concurrency-step5.md) at `f4e238cc`, which amended run 2 (decode stage 3 needs 3, not 4: a floating-point `ceil` in `stage_table.py`, found by this step). Namespace `step5-uncached-concurrency-20261125` |
 | Configuration | runs 2 to 10 of both steps ran the scenario at `2e607e4a`: prefill divisor 37,540; decode 510, 8.4, 2,133, 0.05. Step 3 ran its knees on the earlier GLM-5.3 constants, which do not act under pinning |
 | Inputs | the same in both: TTFT ≤ 2 s, TPOT ≤ 0.05 s, X = 0.95; mix set 8192:256, 2048:2048, 256:4096 and their blend |
 | Differences | stage length T 600 s (step 3) against 630 s (step 5), and phases 1,200 s against 1,260 s. Runs 8 to 10 have the same lengths in both. Step 5's router ran with 16 CPU for Envoy from run 2 on |
 | Pools | prefill 2 to 4, decode 2 to 6; 1 GPU per replica in both roles |
-| Oracle | §6.2: `R* = max(1, ceil(q / μ_SLO))` per stage and pool, from [`index.json`](uncached-concurrency-step3/index.json) and [`index-prefill.json`](uncached-concurrency-step3/index-prefill.json) of each step. `efficiency.py` was added in the same commit as this summary |
+| Oracle | §6.2: `R* = max(1, ceil(q / μ_SLO))` per stage and pool, from [`index.json`](uncached-concurrency-step3/index.json) and [`index-prefill.json`](uncached-concurrency-step3/index-prefill.json) of each step; settling time 60 s after a stage's last scale event, settled windows of at least 120 s (§6.6). `efficiency.py` at `54e0c559` |
 
 μ_SLO (req/s), from each step's knees:
 
@@ -32,8 +32,9 @@ step 5 evaluation ([`uncached-concurrency-step5.md`](uncached-concurrency-step5.
 
 Each row is one run in one plant, scored over its schedule's stages. "The
 need" of a pool in a stage is `max(1, ceil(q / μ_SLO))`, with q the stage's
-set rate and μ_SLO the plant's for the stage's mix ([`6-efficiency.md`](../../6-efficiency.md) §6.2).
-GPU-seconds are replica-seconds × GPUs per replica, summed over both pools.
+set rate and μ_SLO the plant's for the stage's mix
+([`6-efficiency.md`](../../6-efficiency.md) §6.2). GPU-seconds are
+replica-seconds × GPUs per replica, summed over both pools.
 
 **What η means.** η compares the run with a perfect autoscaler, the oracle.
 The oracle knows the load in advance and, in every stage, holds exactly the
@@ -66,6 +67,7 @@ waste columns say which. Three runs of step 5:
 | Cost GPU-s | GPU time held: `max(requested, Ready)` replicas, integrated over the schedule |
 | Cost* GPU-s | the oracle's GPU time: the need, integrated over the schedule |
 | Cost*/Cost | the cost factor: 1 when the run held exactly the oracle's GPU time; above 1 when it held less |
+| Smaller factor | the factor that costs the run more score: *attainment* (min(1, A/X)) or *cost* (Cost*/Cost, capped at 1), with its value |
 | η | min(1, A/X) × Cost*/Cost: the attainment factor times the cost factor. Above η_capped when the run held less than the oracle, because the cost factor then rewards the replicas it did not hold |
 | η_capped | min(1, A/X) × Cost* / max(Cost, Cost*): η with the cost factor capped at 1, so holding less than the oracle earns nothing. It equals η unless the run held less than the oracle. It is the score: the runs are ranked and the plants compared by it, and it is in bold |
 | η_capped if A ≥ 0.95 | for a fleet that was not run: the score it would get if it met the objective, Cost* / its Cost |
@@ -74,16 +76,16 @@ waste columns say which. Three runs of step 5:
 | starting | replicas held but not Ready, above the need, as a share of Cost* (pods paid for while they start) |
 | cold-start lag | replicas requested but not yet Ready, below the need, as a share of Cost* |
 | not requested (cap) | need the policy did not ask for, as a share of Cost*. In parentheses, the part above `maxReplicaCount` |
-| Output | `efficiency.py score`'s output for the run: the totals and a per-stage, per-pool table of the same quantities in GPU-seconds |
-| Until settled / change s | from the start of a stage to its settling time: 60 s after the last change of requested or Ready replicas in any pool within the stage |
+| Output | `efficiency.py score`'s output for the run: the totals, a per-stage, per-pool table of the same quantities in GPU-seconds, and the load-change and settled-window table |
+| Δ (step 5 − step 3) | η_capped in step 5 minus η_capped in step 3 |
+| μ ±10 % ranges | *overlap*: the two plants' ranges share a value, so the difference is within the knees' error; *apart*: they do not |
+| Until settled | from the start of a stage to its settling time: 60 s after the last change of requested or Ready replicas in any pool within the stage |
 | GPU-s above the need | in the load change: GPUs held (`max(requested, Ready)`) above the need, integrated |
 | GPU-s Ready below the need | in the load change: Ready GPUs below the need, integrated |
 | A in the change, settled A | A in the load change or in the settled window: the mean of the 30 s attainment bins inside it, by send time |
 | held | in the settled window: mean GPUs held |
 | settled η | in the settled window: min(1, A/X) × need / max(held, need). The efficiency at that load level once the pool has settled. In bold |
 | not settled; settled with a backlog | no steady-state number: the settled window is under 120 s; or A < 0.95 in it with the replicas unchanged |
-| Δ (step 5 − step 3) | η_capped in step 5 minus η_capped in step 3 |
-| μ ±10 % ranges | *overlap*: the two plants' ranges share a value, so the difference is within the knees' error; *apart*: they do not |
 
 Every share is of the run's own Cost*. Surplus and starting cost GPU time;
 cold-start lag and not requested cost attainment, which A charges for.
@@ -91,18 +93,18 @@ cold-start lag and not requested cost attainment, which A charges for.
 
 ## Step 3 (blis-signal-lab)
 
-| # | Run | Status | A | min(1, A/X) | Cost GPU-s | Cost* GPU-s | Cost*/Cost | η | **η_capped** (μ ±10 %) | surplus (floor) | starting | cold-start lag | not requested (cap) | Output |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 2 | stair | scored | 0.929 | 0.978 | 17,445 | 15,600 | 0.894 | 0.874 | **0.874** (0.807–0.908) | 15 % (12 %) | 2 % | 3 % | 5 % (0 %) | [txt](uncached-concurrency-step6/step3/stair.txt) |
-| 3 | mixshift | scored | 0.947 | 0.996 | 19,995 | 13,200 | 0.660 | 0.658 | **0.658** (0.598–0.777) | 58 % (27 %) | 4 % | 1 % | 10 % (0 %) | [txt](uncached-concurrency-step6/step3/mixshift.txt) |
-| 4a | overload-under | scored | 0.231 | 0.243 | 13,110 | 13,200 | 1.007 | 0.245 | **0.243** (0.222–0.243) | 9 % (9 %) | 1 % | 4 % | 10 % (0 %) | [txt](uncached-concurrency-step6/step3/overload-under.txt) |
-| 4b | overload-over | scored, flagged: the cap | 0.120 | 0.127 | 14,580 | 19,200 | 1.317 | 0.167 | **0.127** (0.127–0.127) | 6 % (6 %) | 0 % | 3 % | 30 % (19 %) | [txt](uncached-concurrency-step6/step3/overload-over.txt) |
-| 5 | agentic | not scored: no μ_SLO for its load | 1.000 | | 14,400 | | | | | | | | | |
-| 6 | baseline | scored | 1.000 | 1.000 | 32,400 | 13,200 | 0.407 | 0.407 | **0.407** (0.370–0.481) | 145 % (27 %) | 0 % | 0 % | 0 % (0 %) | [txt](uncached-concurrency-step6/step3/baseline.txt) |
-| 7 | bootstrap | not run (`minReplicaCount` 2) | | | | | | | | | | | | |
-| 8 | bursty | scored | 0.630 | 0.663 | 111,660 | 73,575 | 0.659 | 0.437 | **0.437** (0.418–0.437) | 52 % (23 %) | 1 % | 1 % | 2 % (0 %) | [txt](uncached-concurrency-step6/step3/bursty.txt) |
-| 9 | short-spikes | scored | 0.553 | 0.582 | 88,158 | 62,574 | 0.710 | 0.413 | **0.413** (0.393–0.413) | 44 % (22 %) | 1 % | 3 % | 4 % (0 %) | [txt](uncached-concurrency-step6/step3/short-spikes.txt) |
-| 10 | scale-down | scored | 0.067 | 0.070 | 106,425 | 63,315 | 0.595 | 0.042 | **0.042** (0.041–0.042) | 71 % (20 %) | 1 % | 1 % | 4 % (0 %) | [txt](uncached-concurrency-step6/step3/scale-down.txt) |
+| # | Run | Status | A | min(1, A/X) | Cost GPU-s | Cost* GPU-s | Cost*/Cost | Smaller factor | η | **η_capped** (μ ±10 %) | surplus (floor) | starting | cold-start lag | not requested (cap) | Output |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2 | stair | scored | 0.929 | 0.978 | 17,445 | 15,600 | 0.894 | cost, 0.894 | 0.874 | **0.874** (0.807–0.908) | 15 % (12 %) | 2 % | 3 % | 5 % (0 %) | [txt](uncached-concurrency-step6/step3/stair.txt) |
+| 3 | mixshift | scored | 0.947 | 0.996 | 19,995 | 13,200 | 0.660 | cost, 0.660 | 0.658 | **0.658** (0.598–0.777) | 58 % (27 %) | 4 % | 1 % | 10 % (0 %) | [txt](uncached-concurrency-step6/step3/mixshift.txt) |
+| 4a | overload-under | scored | 0.231 | 0.243 | 13,110 | 13,200 | 1.007 | attainment, 0.243 | 0.245 | **0.243** (0.222–0.243) | 9 % (9 %) | 1 % | 4 % | 10 % (0 %) | [txt](uncached-concurrency-step6/step3/overload-under.txt) |
+| 4b | overload-over | scored, flagged: the cap | 0.120 | 0.127 | 14,580 | 19,200 | 1.317 | attainment, 0.127 | 0.167 | **0.127** (0.127–0.127) | 6 % (6 %) | 0 % | 3 % | 30 % (19 %) | [txt](uncached-concurrency-step6/step3/overload-over.txt) |
+| 5 | agentic | not scored: no μ_SLO for its load | 1.000 | | 14,400 | | | | | | | | | | |
+| 6 | baseline | scored | 1.000 | 1.000 | 32,400 | 13,200 | 0.407 | cost, 0.407 | 0.407 | **0.407** (0.370–0.481) | 145 % (27 %) | 0 % | 0 % | 0 % (0 %) | [txt](uncached-concurrency-step6/step3/baseline.txt) |
+| 7 | bootstrap | not run (`minReplicaCount` 2) | | | | | | | | | | | | | |
+| 8 | bursty | scored | 0.630 | 0.663 | 111,660 | 73,575 | 0.659 | cost, 0.659 (attainment 0.663) | 0.437 | **0.437** (0.418–0.437) | 52 % (23 %) | 1 % | 1 % | 2 % (0 %) | [txt](uncached-concurrency-step6/step3/bursty.txt) |
+| 9 | short-spikes | scored | 0.553 | 0.582 | 88,158 | 62,574 | 0.710 | attainment, 0.582 | 0.413 | **0.413** (0.393–0.413) | 44 % (22 %) | 1 % | 3 % | 4 % (0 %) | [txt](uncached-concurrency-step6/step3/short-spikes.txt) |
+| 10 | scale-down | scored | 0.067 | 0.070 | 106,425 | 63,315 | 0.595 | attainment, 0.070 | 0.042 | **0.042** (0.041–0.042) | 71 % (20 %) | 1 % | 1 % | 4 % (0 %) | [txt](uncached-concurrency-step6/step3/scale-down.txt) |
 
 Flags: runs 4a and 4b held less than the oracle (Cost < Cost*). In run 4b the
 decode need of stage 2, 9 replicas, exceeds the cap of 6. Every Cost is within
@@ -110,18 +112,18 @@ decode need of stage 2, 9 replicas, exceeds the cap of 6. Every Cost is within
 
 ## Step 5 (GPU)
 
-| # | Run | Status | A | min(1, A/X) | Cost GPU-s | Cost* GPU-s | Cost*/Cost | η | **η_capped** (μ ±10 %) | surplus (floor) | starting | cold-start lag | not requested (cap) | Output |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 2 | stair | scored | 0.813 | 0.856 | 19,764 | 16,380 | 0.829 | 0.709 | **0.709** (0.655–0.764) | 17 % (12 %) | 4 % | 2 % | 1 % (0 %) | [txt](uncached-concurrency-step6/step5/stair.txt) |
-| 3 | mixshift | scored | 0.881 | 0.928 | 24,357 | 12,600 | 0.517 | 0.480 | **0.480** (0.480–0.528) | 84 % (30 %) | 10 % | 1 % | 1 % (0 %) | [txt](uncached-concurrency-step6/step5/mixshift.txt) |
-| 4a | overload-under | inconclusive: gate failed from 1,680 s (generator behind) | 0.218 | 0.230 | 12,492 | 13,860 | 1.110 | 0.255 | **0.230** (0.230–0.230) | 9 % (9 %) | 0 % | 3 % | 19 % (0 %) | [txt](uncached-concurrency-step6/step5/overload-under.txt) |
-| 4b | overload-over | inconclusive: gate failed from about 1,440 s; flagged: the cap | 0.195 | 0.205 | 14,864 | 20,160 | 1.356 | 0.279 | **0.205** (0.205–0.205) | 6 % (6 %) | 0 % | 7 % | 33 % (19 %) | [txt](uncached-concurrency-step6/step5/overload-over.txt) |
-| 5 | agentic | not scored: no μ_SLO for its load | 0.895 | | 7,560 | | | | | | | | | |
-| 6 | baseline | scored | 0.997 | 1.000 | 37,800 | 12,600 | 0.333 | 0.333 | **0.333** (0.333–0.367) | 200 % (30 %) | 0 % | 0 % | 0 % (0 %) | [txt](uncached-concurrency-step6/step5/baseline.txt) |
-| 7 | bootstrap | not run (`minReplicaCount` 2) | | | | | | | | | | | | |
-| 8 | bursty | scored | 0.617 | 0.649 | 110,475 | 73,575 | 0.666 | 0.432 | **0.432** (0.414–0.450) | 51 % (23 %) | 1 % | 2 % | 2 % (0 %) | [txt](uncached-concurrency-step6/step5/bursty.txt) |
-| 9 | short-spikes | scored | 0.533 | 0.561 | 92,663 | 62,574 | 0.675 | 0.379 | **0.379** (0.360–0.398) | 51 % (22 %) | 1 % | 4 % | 5 % (0 %) | [txt](uncached-concurrency-step6/step5/short-spikes.txt) |
-| 10 | scale-down | scored | 0.706 | 0.743 | 98,435 | 63,315 | 0.643 | 0.478 | **0.478** (0.465–0.478) | 57 % (20 %) | 1 % | 1 % | 2 % (0 %) | [txt](uncached-concurrency-step6/step5/scale-down.txt) |
+| # | Run | Status | A | min(1, A/X) | Cost GPU-s | Cost* GPU-s | Cost*/Cost | Smaller factor | η | **η_capped** (μ ±10 %) | surplus (floor) | starting | cold-start lag | not requested (cap) | Output |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2 | stair | scored | 0.813 | 0.856 | 19,764 | 16,380 | 0.829 | cost, 0.829 (attainment 0.856) | 0.709 | **0.709** (0.655–0.764) | 17 % (12 %) | 4 % | 2 % | 1 % (0 %) | [txt](uncached-concurrency-step6/step5/stair.txt) |
+| 3 | mixshift | scored | 0.881 | 0.928 | 24,357 | 12,600 | 0.517 | cost, 0.517 | 0.480 | **0.480** (0.480–0.528) | 84 % (30 %) | 10 % | 1 % | 1 % (0 %) | [txt](uncached-concurrency-step6/step5/mixshift.txt) |
+| 4a | overload-under | inconclusive: gate failed from 1,680 s (generator behind) | 0.218 | 0.230 | 12,492 | 13,860 | 1.110 | attainment, 0.230 | 0.255 | **0.230** (0.230–0.230) | 9 % (9 %) | 0 % | 3 % | 19 % (0 %) | [txt](uncached-concurrency-step6/step5/overload-under.txt) |
+| 4b | overload-over | inconclusive: gate failed from about 1,440 s; flagged: the cap | 0.195 | 0.205 | 14,864 | 20,160 | 1.356 | attainment, 0.205 | 0.279 | **0.205** (0.205–0.205) | 6 % (6 %) | 0 % | 7 % | 33 % (19 %) | [txt](uncached-concurrency-step6/step5/overload-over.txt) |
+| 5 | agentic | not scored: no μ_SLO for its load | 0.895 | | 7,560 | | | | | | | | | | |
+| 6 | baseline | scored | 0.997 | 1.000 | 37,800 | 12,600 | 0.333 | cost, 0.333 | 0.333 | **0.333** (0.333–0.367) | 200 % (30 %) | 0 % | 0 % | 0 % (0 %) | [txt](uncached-concurrency-step6/step5/baseline.txt) |
+| 7 | bootstrap | not run (`minReplicaCount` 2) | | | | | | | | | | | | | |
+| 8 | bursty | scored | 0.617 | 0.649 | 110,475 | 73,575 | 0.666 | attainment, 0.649 (cost 0.666) | 0.432 | **0.432** (0.414–0.450) | 51 % (23 %) | 1 % | 2 % | 2 % (0 %) | [txt](uncached-concurrency-step6/step5/bursty.txt) |
+| 9 | short-spikes | scored | 0.533 | 0.561 | 92,663 | 62,574 | 0.675 | attainment, 0.561 | 0.379 | **0.379** (0.360–0.398) | 51 % (22 %) | 1 % | 4 % | 5 % (0 %) | [txt](uncached-concurrency-step6/step5/short-spikes.txt) |
+| 10 | scale-down | scored | 0.706 | 0.743 | 98,435 | 63,315 | 0.643 | cost, 0.643 | 0.478 | **0.478** (0.465–0.478) | 57 % (20 %) | 1 % | 1 % | 2 % (0 %) | [txt](uncached-concurrency-step6/step5/scale-down.txt) |
 
 Flags as in step 3: runs 4a and 4b held less than the oracle; run 4b's decode
 need of 9 exceeds the cap of 6. Every Cost is within 0.02 % of the step 5
@@ -133,14 +135,7 @@ run 2 (`stages-decode.txt`), well under one second.
 
 [`compare.txt`](uncached-concurrency-step6/compare.txt):
 
-| Run | **η_capped** step 3 | **η_capped** step 5 | Until settled / change s | from the start of a stage to its settling time: 60 s after the last change of requested or Ready replicas in any pool within the stage |
-| GPU-s above the need | in the load change: GPUs held (`max(requested, Ready)`) above the need, integrated |
-| GPU-s Ready below the need | in the load change: Ready GPUs below the need, integrated |
-| A in the change, settled A | A in the load change or in the settled window: the mean of the 30 s attainment bins inside it, by send time |
-| held | in the settled window: mean GPUs held |
-| settled η | in the settled window: min(1, A/X) × need / max(held, need). The efficiency at that load level once the pool has settled. In bold |
-| not settled; settled with a backlog | no steady-state number: the settled window is under 120 s; or A < 0.95 in it with the replicas unchanged |
-| Δ (step 5 − step 3) | μ ±10 % ranges |
+| Run | **η_capped** step 3 | **η_capped** step 5 | Δ (step 5 − step 3) | μ ±10 % ranges |
 |---|---|---|---|---|
 | stair | **0.874** | **0.709** | −0.165 | apart |
 | mixshift | **0.658** | **0.480** | −0.178 | apart |
@@ -192,15 +187,16 @@ min(1, A/X) (0.996 to 0.928).
   2. Step 3 still had A 1.000 in that phase.
 
 **Scale-down (run 10), +0.436.** min(1, A/X) is 0.070 against 0.743, while
-Cost*/Cost is 0.595 against 0.643. Step 3 has A 0.000 in stages 2 and 3, 8,640 s
-at 0.6 and 0.3 × C, while step 5 has 0.937 and 0.986. Step 3's run 10 report
-counts a prefill backlog of 13,606 requests per pod and 205,000 timeouts, and
-leaves unexplained that prefill served 42 to 47 % of its knee capacity while
-the backlog stood. The difference is unexplained. It goes the way the timeout
-gap predicts: a timed-out blis request keeps its engine capacity, so recovery
-after a backlog is slower than on a cluster. Neither run measured the capacity
-the timed-out requests held. The backlog also raised step 3's cost: decode held
-3 to 6 pods in stage 3 (need 2), against 2 to 5 in step 5.
+Cost*/Cost is 0.595 against 0.643. Step 3 has A 0.000 in stages 2 and 3,
+8,640 s at 0.6 and 0.3 × C, while step 5 has 0.937 and 0.986. Step 3's run 10
+report counts a prefill backlog of 13,606 requests per pod and 205,000
+timeouts, and leaves unexplained that prefill served 42 to 47 % of its knee
+capacity while the backlog stood. The difference is unexplained. It goes the
+way the timeout gap predicts: a timed-out blis request keeps its engine
+capacity, so recovery after a backlog is slower than on a cluster. Neither run
+measured the capacity the timed-out requests held. The backlog also raised
+step 3's cost: decode held 3 to 6 pods in stage 3 (need 2), against 2 to 5 in
+step 5.
 
 **Overload over the cap (run 4b), +0.079.** Both plants are flagged for the
 cap, and step 5's gate failed from about 1,440 s, so the difference is not
@@ -282,9 +278,9 @@ What this says about a longer-running load:
   for its whole length in both runs 8 and 9, and never settled.
 - **Step 3 matches step 5 at the quiet level and the lowest stair stage**
   (0.750 and 0.500 in both), and on the cost of run 8's spike down (10,455 to
-  11,955 GPU-s against 10,210 to 10,801). It
-  settles closer to the need on 2048:2048 (0.800 against 0.500), and it never
-  recovers from run 10's backlog (A 0.000 at 0.6 and 0.3 × C).
+  11,955 GPU-s against 10,210 to 10,801). It settles closer to the need on
+  2048:2048 (0.800 against 0.500), and it never recovers from run 10's backlog
+  (A 0.000 at 0.6 and 0.3 × C).
 
 ## Against a static fleet
 
@@ -327,11 +323,13 @@ which the run set does not send.
 
 ## Conclusions
 
-2026-12-01, covering every scored run of both steps; steady state and load
-changes added 2026-12-02. n = 1 per run and plant.
+2026-12-02, covering every scored run of both steps. n = 1 per run and plant.
 
 **On the GPU plant (step 5):**
 
+- **Cost is the smaller factor in runs 2, 3 and 10, attainment in runs 8
+  and 9.** In run 2 the two are close (0.829 for cost, 0.856 for attainment),
+  and in run 8 too (0.649 for attainment, 0.666 for cost).
 - **Surplus Ready is the largest cost** in every time-varying run: 51 to 57 %
   of Cost* in runs 8 to 10, 84 % in run 3. The prefill pool holds most of it:
   28,652 of 37,180 GPU-s in run 8, 28,245 of 36,205 in run 10, and 7,510 of
@@ -341,20 +339,19 @@ changes added 2026-12-02. n = 1 per run and plant.
   scale-down window), and in runs 2 and 3, the prefill composite over-reads by
   the EPP's 1.6 × token count (PF3). §6.3's usual fixes: a shorter prefill
   scale-down window, and a prefill divisor in the EPP's token units.
-- **Attainment is the larger loss** in runs 8 to 10: min(1, A/X) is 0.649,
-  0.561 and 0.743, against Cost*/Cost of 0.666, 0.675 and 0.643. Below-need
-  replica time (cold-start lag plus not requested) is only 3 to 9 % of Cost*
-  in those runs, but it falls in the spikes and the 0.9 × C hold, where A is
-  0.018 to 0.081 (step 5 reports). Run 9's spikes last R/2, and no reactive
-  policy catches them (§6.4). Runs 8 and 10 lose the backlog built while
-  decode scaled and prefill waited out its 900 s scale-up window (PF6,
+- **Attainment is lost where the load rises faster than the pool reacts.**
+  Below-need replica time (cold-start lag plus not requested) is only 3 to 9 %
+  of Cost* in runs 8 to 10, but it falls in the spikes and the 0.9 × C hold,
+  where A is 0.018 to 0.081 (step 5 reports). Run 9's spikes last R/2, and no
+  reactive policy catches them (§6.4). Runs 8 and 10 lose the backlog built
+  while decode scaled and prefill waited out its 900 s scale-up window (PF6,
   measured in step 5).
 - **Settled, the pool holds 0.500 to 0.900 of the oracle's efficiency**:
   0.750 at the quiet level, 0.500 at the lowest levels and at 0.3 × C after a
   step down. A longer-running load spreads the cost of load changes, but not
   this gap. Each step down costs 8,025 to 13,503 GPU-s above the need before
   the pool settles.
-- **Run 2 is the most efficient run** (0.709). Its loss is attainment in
+- **Run 2 is the most efficient run** (0.709). Its attainment loss is in
   stages 3 and 4: the backlog of the step into stage 3, and the decode
   scale-down in stage 4 that cut 299 streams (PF5, PF9).
 
@@ -370,8 +367,8 @@ phase 3 decode starting time) are unexplained.
 ## Summary and next steps
 
 - **Efficiency on GPU.** Over the run set's autoscaled runs, η_capped is
-  0.379 to 0.709 (leaving out runs 4a and 4b, which are inconclusive). Settled at one load
-  level, the pool reaches 0.500 to 0.900.
+  0.379 to 0.709 (leaving out runs 4a and 4b, which are inconclusive).
+  Settled at one load level, the pool reaches 0.500 to 0.900.
 - **Where the GPU time goes.** Surplus Ready replicas, mostly in the prefill
   pool: its floor of 2 where 1 suffices, its 3,600 s scale-down window
   (8,025 to 13,503 GPU-s per step down), and a composite that over-reads by
