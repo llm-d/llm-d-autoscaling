@@ -326,3 +326,4 @@ carries one extra pod at moderate load.
 - 2026-12-01 20:00 UTC: KEDA's Thanos bearer token (24 h, minted at standup) expired during run 6; both ScaledObjects were paused, so no effect. No autoscaled run follows.
 - 2026-12-01 20:55 UTC: both roles pinned at 1 (plant kept for a possible rerun; teardown after review).
 - 2026-12-01 21:20 UTC: cut streams matched to scale-downs in every run: 1 in run 4b, 2 in run 8, 1 in run 10 (the rest are Coordinator timeouts); runs 4b and 8 amended.
+- 2026-12-01 23:45 UTC: plant torn down (llm-d-benchmark teardown, namespace and its Thanos ClusterRoleBinding deleted).
