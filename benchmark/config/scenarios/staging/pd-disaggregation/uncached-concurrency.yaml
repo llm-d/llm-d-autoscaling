@@ -80,12 +80,13 @@ scenario:
       # prefill one (relative to the repo root, where the harness runs).
       monitoring: true
       overlayPath: "benchmark/config/scenarios/staging/pd-disaggregation/uncached-concurrency-overlay"
-      # The prefill trigger reads EPP metrics, so the router needs its ServiceMonitor;
-      # the guide's router install has no monitoring variable.
-      extraHelmValues:
-        - "${REPO_ROOT}/guides/recipes/router/features/monitoring.values.yaml"
+      extraHelmValues: []
       extraHelmSets: {}
-      guideVariableOverrides: {}
+      guideVariableOverrides:
+        # The prefill trigger reads EPP metrics, so the router needs its ServiceMonitor
+        # (no metrics auth, so Prometheus can scrape it); the README passes
+        # ${MONITORING_VALUES} to the router install.
+        MONITORING_VALUES: "-f ${REPO_ROOT}/guides/recipes/router/features/monitoring.values.yaml"
 
       # JSON6902 patches on the DisaggregatedSet (no strategic-merge schema, so
       # roles are addressed by index). From a kustomize build of the guide:
