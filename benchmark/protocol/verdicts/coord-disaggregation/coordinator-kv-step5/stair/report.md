@@ -48,8 +48,8 @@ carries 1.46 req/s against its blend μ_SLO of 1.26. In stage 3, A dips to 0.89
 to 0.94 at 1,575 to 1,695 s while one prefill pod carries ~0.85 req/s of
 8192-token prompts (its μ_SLO 0.966); the second prefill pod is Ready at 1,886
 s, about 500 s into the stage. Stages 3 to 5 end at 0.989, 0.998 and 0.996.
-Decode settles one pod above the stage's need in stage 3 (3 against 2), as the
-KV target's convexity predicts (step 1, P1). The ScaledObjects follow the load
+Decode settles one pod above the stage's need in stage 3 (3 against 2): the
+spare the threshold's 70 %-of-knee rule builds in (see Amendments). The ScaledObjects follow the load
 and are not the cause; the cold start is (run-set.md §2: R = 385 s).
 
 
@@ -57,4 +57,4 @@ Files: `stages.json`, `load-vs-supply-<role>.svg` and `.csv`, `scaledobject-<so>
 
 ## Amendments
 
-None.
+- 2026-12-01: stage 3's pod above the need was attributed to KV convexity; it is the 70 %-of-knee rule's spare (the KV term reads about q / (0.7 × μ_SLO(B)) below 0.7 × C, run 10).

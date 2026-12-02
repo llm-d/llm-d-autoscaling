@@ -231,10 +231,13 @@ spike opening that the pods already running cannot serve.
   ends each stage at A 0.989 to 1.000 (run 2), the mix-shift settles at 0.996 to
   1.000 in every phase (run 3), and both pools follow the mix (prefill 1 → 4 →
   1, decode 1 → 4).
-- **Decode sits one pod above the need at 0.6 to 0.7 × C.** The KV term reads
-  3.5 to 3.9 for a need of 3 (runs 9, 10; also run 2 stage 3 and run 3 phase 3),
-  as the KV target's convexity predicts: 2,548 (run 10) and 4,554 (run 9) decode
-  replica-seconds above the need, the cost of the 0.38 threshold.
+- **Decode sits one pod above the need at 0.6 to 0.7 × C, by design.** The
+  threshold puts a pod at 70 % of its knee load, so the KV term reads about
+  q / (0.7 × μ_SLO(B)): 3.49 against 3.43 at 0.6 × C and 1.75 against 1.71 at
+  0.3 × C (run 10), 3.8 to 3.9 against 4.0 in run 9's spikes. That is
+  `ceil(q / μ_SLO)` plus the 43 % spare the 70 % rule builds in, not KV
+  convexity: 2,548 (run 10) and 4,554 (run 9) decode replica-seconds above the
+  need (also run 2 stage 3 and run 3 phase 3).
 - **The cold start sets the floor.** About 300 to 370 s from request to Ready
   (model cache). Openings cost A: run 2 stage 2 (0.935), run 3's phases 1 and 2,
   run 4a, run 8's spikes (0.190, 0.744, 0.178), run 9's first spike (0.150) and
@@ -277,7 +280,7 @@ carries one extra pod at moderate load.
 |---|---|
 | prefill P3: capacity constant 11,117 tokens/s (blis) | **no, lower**: 7,927 tokens/s at one pod's μ_SLO (0.966 req/s, 0.72 × blis); threshold re-derived to 5549 |
 | prefill P8: lag below the cold start (blis 120 s) | the lag holds, but the GPU cold start is ~370 s (model cache) and dominates every prefill scale-up (runs 2, 3, 4a) |
-| decode P1 / P2: KV convex, mild | yes: decode one pod above need at moderate load (run 2 stage 3, run 3 phase 3; 0.6 to 0.7 × C in runs 9 and 10) |
+| decode P1 / P2: KV convex, mild | not separable at moderate load: below 0.7 × C the KV term reads q / (0.7 × μ_SLO(B)) within a few % (run 10), so the pod above the need there is the 70 % rule's spare (runs 2, 3, 9, 10), not convexity |
 | decode P3: KV at the knee mix-robust (blis 0.68 to 0.84) | yes, lower on GPU: 0.60 to 0.91 at μ_SLO, 0.34 to 0.44 at 0.7 × μ_SLO; threshold re-derived to 0.38 |
 | decode P8: lag on long outputs | covered by the cold start in every run so far |
 | alarm P9: waiting counts KV pulls on vLLM < v0.32 (needs measurement 4) | baseline 0 under steady load once RDMA was fixed (pulls ~0.13 s); 100 to 140 "waiting" only with pulls over TCP (discarded attempt) |
@@ -327,3 +330,4 @@ carries one extra pod at moderate load.
 - 2026-12-01 20:55 UTC: both roles pinned at 1 (plant kept for a possible rerun; teardown after review).
 - 2026-12-01 21:20 UTC: cut streams matched to scale-downs in every run: 1 in run 4b, 2 in run 8, 1 in run 10 (the rest are Coordinator timeouts); runs 4b and 8 amended.
 - 2026-12-01 23:45 UTC: plant torn down (llm-d-benchmark teardown, namespace and its Thanos ClusterRoleBinding deleted).
+- 2026-12-01 23:55 UTC: decode's pod above the need at 0.6 to 0.7 × C re-attributed to the 70 %-of-knee rule (the KV term reads q / (0.7 × μ_SLO(B)) within a few %), not KV convexity; conclusions, Against step 1 and run 2 amended.
