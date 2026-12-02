@@ -285,6 +285,8 @@ class LlmdBenchmark:
         snaps = json.load(open(ts[0]))["snapshots"]
         pools = sorted({(c["name"], c.get("role", "")) for s in snaps for c in s["controllers"]
                         if not str(c.get("role", "")).endswith("-dryrun")})
+        if not pools:  # e.g. DisaggregatedSet pods, which the harness's inferenceServing filter skips
+            return None
         pick = [p for p in pools if (self.deployment in (None, p[0])) and (self.role in (None, p[1]))]
         if len(pick) > 1 and self.deployment is None and self.role is None:
             raise SystemExit("several serving controllers in replica_status_timeseries.json: "
@@ -345,7 +347,7 @@ class LlmdBenchmark:
             rep, rsrc = ([(t - e0, v) for t, v in ready], None), "Prometheus kube_deployment_status_replicas_ready"
         if rep is None:
             raise SystemExit("no replica source: metrics/processed/replica_status_timeseries.json missing "
-                             "(run with --monitoring) and no --replicas-json given")
+                             "(run with --monitoring) or without serving controllers, and no --replicas-json given")
         ready, spec = rep
         trig, tsrc = None, ""
         if recompute_metric:

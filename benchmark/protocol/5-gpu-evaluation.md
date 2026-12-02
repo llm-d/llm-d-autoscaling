@@ -48,6 +48,10 @@ annotation on the ScaledObject:
   triggers' longest rate window, then remove the annotation.
 - **zero** (run 7): pin at 0, wait, remove the annotation.
 
+"Ready" is the target's `.status.readyReplicas`, or, for a
+`DisaggregatedSetRoleScaler` (one role of a DisaggregatedSet), the Ready pods
+on its `.status.selector`, with its `.status.replicas` at the count too.
+
 The cold start in the §2 lengths of the run set is read off the first
 scale-up (requested to Ready), in run 2.
 
@@ -109,7 +113,8 @@ profile.yaml                              # the inference-perf profile as run
 live object states it. The header table adds the namespace, the cluster
 version, the overlay, the image digests, the KEDA release, the profile and
 trace, the session, and the start and end times (UTC). The per-stage table is
-aligned on the run's trace (`stage_table.py --trace`).
+aligned on the run's trace (`stage_table.py --trace`); a run of sessions with
+no trace (the agentic run) starts at the run's own clock origin.
 
 ## 5.5 Gate after each run, on a cluster
 
