@@ -187,8 +187,7 @@ passed to `standup`/`run`/`teardown`). This:
    files,
 3. renders `<session_dir>/report.html` with a section per experiment: run
    metadata, the lifecycle metrics from `summary_lifecycle_metrics.json`,
-   the pod counts from `metrics/processed/replica_status_timeseries.json`
-   (see [Pod reporting](#pod-reporting)), the workload config, and both
+   the pod counts (see [Pod reporting](#pod-reporting)), the workload config, and both
    Grafana links (permanent snapshot + live time-boxed dashboard).
 
 Each step can also be run on its own — `configure`, `snapshot <experiment_dir>`,
@@ -201,11 +200,15 @@ has the data).
 
 ## Pod reporting
 
-Each experiment's section in `report.html` has a **Pods** table, read from
-the on-disk `metrics/processed/replica_status_timeseries.json` the harness
-writes when the run uses `--monitoring` (the same file
-`lvs_adapters.replicas()` reads). It shows, for the last usable snapshot of
-the run:
+Each experiment's section in `report.html` has a **Pods** table. It prefers
+the harness's structured report (`benchmark_report_v0.2*,_*.yaml`, written by
+the harness's metrics embedding) when one is present, reading the replica
+`desired_replicas` / `ready_replicas` / `pending_replicas` time series
+(and deriving pending from desired − ready when the report predates the
+pending series), and falls back to the on-disk
+`metrics/processed/replica_status_timeseries.json` the harness writes when
+the run uses `--monitoring` (the same file `lvs_adapters.replicas()`
+reads). It shows, for the last usable snapshot of the run:
 
 - **pods.total (desired)** — what the autoscaler asked for;
 - **pods.ready** — pods ready to serve, i.e. the running fleet;
@@ -229,8 +232,8 @@ unready; either way it is a count of the shortfall at that moment, not a
 measurement of its duration or cause. The dashboard's Deployment
 spec-vs-available panels show a similar gap, not the identical one: they
 count available replicas, which can lag ready ones while `minReadySeconds`
-is still running. If the timeseries
-file is missing, the section says so and names the `--monitoring` flag
+is still running. If neither the structured report nor the timeseries
+file is present, the section says so and names the `--monitoring` flag
 instead of showing zeros; if the harness recorded a collection failure, the
 section shows that failure instead of numbers. If the file's final
 snapshot(s) hold no usable controller data, the table keeps the last usable
