@@ -96,6 +96,12 @@ scenario:
       #   - model and args: DeepSeek-V2-Lite instead of gpt-oss-120b, TP 1 on both roles,
       #     --max-model-len 32768, the guide's gpt-oss-only parser flags dropped.
       #   - resources: one GPU per decode pod (the guide's decode is TP 4).
+      #   - RDMA for the NIXL KV transfer (plant settings, as coord step 5's plant overlay):
+      #     the guide's base attaches only the pod network, so UCX would carry the transfer
+      #     over TCP. Attach the cluster's Multus RDMA network (`multi-nic-compute`) and one
+      #     RoCE GPUDirect device to each pod, and pin UCX to the 16 adapters behind the
+      #     pod's net1-* interfaces (the pod sees 90; all of them allowed ran at TCP speed).
+      #     OpenShift GPU plant only; drop these ops on another cluster.
       patches:
         - target:
             group: disaggregatedset.x-k8s.io
@@ -141,13 +147,31 @@ scenario:
             - op: replace
               path: /spec/roles/0/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/resources
               value:
-                limits: {cpu: "8", memory: 32Gi, nvidia.com/gpu: "1"}
-                requests: {cpu: "8", memory: 32Gi, nvidia.com/gpu: "1"}
+                limits: {cpu: "8", memory: 32Gi, nvidia.com/gpu: "1", rdma/roce_gdr: "1"}
+                requests: {cpu: "8", memory: 32Gi, nvidia.com/gpu: "1", rdma/roce_gdr: "1"}
             - op: replace
               path: /spec/roles/1/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/resources
               value:
-                limits: {cpu: "8", memory: 32Gi, nvidia.com/gpu: "1"}
-                requests: {cpu: "8", memory: 32Gi, nvidia.com/gpu: "1"}
+                limits: {cpu: "8", memory: 32Gi, nvidia.com/gpu: "1", rdma/roce_gdr: "1"}
+                requests: {cpu: "8", memory: 32Gi, nvidia.com/gpu: "1", rdma/roce_gdr: "1"}
+            - op: add
+              path: /spec/roles/0/spec/leaderWorkerTemplate/workerTemplate/metadata/annotations
+              value: {k8s.v1.cni.cncf.io/networks: multi-nic-compute}
+            - op: add
+              path: /spec/roles/0/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/env/-
+              value: {name: UCX_MAX_RMA_RAILS, value: "1"}
+            - op: add
+              path: /spec/roles/0/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/env/-
+              value: {name: UCX_NET_DEVICES, value: "mlx5_0:1,mlx5_1:1,mlx5_2:1,mlx5_3:1,mlx5_4:1,mlx5_5:1,mlx5_8:1,mlx5_9:1,mlx5_10:1,mlx5_11:1,mlx5_12:1,mlx5_13:1,mlx5_14:1,mlx5_15:1,mlx5_16:1,mlx5_17:1"}
+            - op: add
+              path: /spec/roles/1/spec/leaderWorkerTemplate/workerTemplate/metadata/annotations
+              value: {k8s.v1.cni.cncf.io/networks: multi-nic-compute}
+            - op: add
+              path: /spec/roles/1/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/env/-
+              value: {name: UCX_MAX_RMA_RAILS, value: "1"}
+            - op: add
+              path: /spec/roles/1/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/env/-
+              value: {name: UCX_NET_DEVICES, value: "mlx5_0:1,mlx5_1:1,mlx5_2:1,mlx5_3:1,mlx5_4:1,mlx5_5:1,mlx5_8:1,mlx5_9:1,mlx5_10:1,mlx5_11:1,mlx5_12:1,mlx5_13:1,mlx5_14:1,mlx5_15:1,mlx5_16:1,mlx5_17:1"}
 
     # =========================================================================
     # SCALING STRATEGY (KEDA) — task 0545's per-role ScaledObjects. Each one is
