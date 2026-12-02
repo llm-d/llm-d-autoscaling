@@ -1,0 +1,39 @@
+bursty: 6,450 sent, A 0.606 (X 0.95), errors {'timeout': 1023}
+Cost 38,280 GPU-s, Cost* 20,760 GPU-s, Cost*/Cost 0.542
+η 0.346, η_capped 0.346 (μ_SLO ±10 %: 0.346 to 0.384)
+waste GPU-s: surplus Ready 13,590 (floor 0), starting 4,130; below the need: cold-start lag 2,110, not requested 200 (above the cap 0); identity residual 0.0
+
+decode (2 GPU per replica, 1 to 4):
+| stage | s | set req/s | mix | μ_SLO | need | Ready | A | Cost* GPU-s | Cost GPU-s | surplus | starting | cold-start lag | not requested |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 720 | 0.930 | blend | 1.162 | 1 | 1–1 | 1.000 | 1,440 | 1,440 | 0 | 0 | 0 | 0 |
+| 2 | 385 | 3.254 | blend | 1.162 | 3 | 1–1 | 0.055 | 2,310 | 2,600 | 0 | 410 | 1,420 | 120 |
+| 3 | 720 | 0.930 | blend | 1.162 | 1 | 1–4 | 0.783 | 1,440 | 5,760 | 3,810 | 510 | 0 | 0 |
+| 4 | 385 | 3.254 | blend | 1.162 | 3 | 4–4 | 0.738 | 2,310 | 3,080 | 770 | 0 | 0 | 0 |
+| 5 | 720 | 0.930 | blend | 1.162 | 1 | 2–4 | 1.000 | 1,440 | 4,960 | 3,520 | 0 | 0 | 0 |
+| 6 | 385 | 3.254 | blend | 1.162 | 3 | 2–2 | 0.329 | 2,310 | 2,620 | 0 | 390 | 690 | 80 |
+| 7 | 720 | 0.930 | blend | 1.162 | 1 | 2–4 | 0.938 | 1,440 | 5,730 | 3,810 | 480 | 0 | 0 |
+note: schedule aligned by blis-run.json
+
+prefill (2 GPU per replica, 1 to 4):
+| stage | s | set req/s | mix | μ_SLO | need | Ready | A | Cost* GPU-s | Cost GPU-s | surplus | starting | cold-start lag | not requested |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 720 | 0.930 | blend | 3.962 | 1 | 1–1 | 1.000 | 1,440 | 1,440 | 0 | 0 | 0 | 0 |
+| 2 | 385 | 3.254 | blend | 3.962 | 1 | 1–1 | 0.055 | 770 | 1,420 | 0 | 650 | 0 | 0 |
+| 3 | 720 | 0.930 | blend | 3.962 | 1 | 1–2 | 0.783 | 1,440 | 2,110 | 540 | 130 | 0 | 0 |
+| 4 | 385 | 3.254 | blend | 3.962 | 1 | 1–1 | 0.738 | 770 | 1,350 | 0 | 580 | 0 | 0 |
+| 5 | 720 | 0.930 | blend | 3.962 | 1 | 1–2 | 1.000 | 1,440 | 2,360 | 720 | 200 | 0 | 0 |
+| 6 | 385 | 3.254 | blend | 3.962 | 1 | 1–1 | 0.329 | 770 | 1,340 | 0 | 570 | 0 | 0 |
+| 7 | 720 | 0.930 | blend | 3.962 | 1 | 1–2 | 0.938 | 1,440 | 2,070 | 420 | 210 | 0 | 0 |
+note: schedule aligned by blis-run.json
+
+load change and settled window per stage (settled 60 s after the stage's last scale event; at least 120 s), GPUs summed over the pools:
+| stage | need GPUs | change s | change: GPU-s above need | change: GPU-s Ready below need | change: A | settled s | settled: GPUs held | settled: A | settled: η |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 4 | 0 | 0 | 0 | – | 720 | 4.00 | 1.000 | 1.000 |
+| 2 | 8 | 240 | 476 | 956 | 0.089 | 145 | 12.00 | 0.000 (A < X: backlog?) | 0.000 |
+| 3 | 4 | 395 | 3,034 | 0 | 0.886 | 325 | 10.00 | 0.648 (A < X: backlog?) | 0.273 |
+| 4 | 8 | 155 | 426 | 0 | 0.646 | 230 | 12.00 | 0.764 (A < X: backlog?) | 0.536 |
+| 5 | 4 | 720 | 4,440 | 0 | 1.000 | 0 | not settled | | |
+| 6 | 8 | 250 | 416 | 498 | 0.530 | 135 | 12.00 | 0.000 (A < X: backlog?) | 0.000 |
+| 7 | 4 | 720 | 4,920 | 0 | 0.959 | 0 | not settled | | |

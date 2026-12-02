@@ -1,0 +1,27 @@
+mixshift: 5,574 sent, A 0.877 (X 0.95), errors 0
+Cost 28,980 GPU-s, Cost* 24,840 GPU-s, Cost*/Cost 0.857
+η 0.791, η_capped 0.791 (μ_SLO ±10 %: 0.703 to 0.879)
+waste GPU-s: surplus Ready 2,820 (floor 0), starting 1,560; below the need: cold-start lag 1,560, not requested 240 (above the cap 0); identity residual 0.0
+
+decode (2 GPU per replica, 1 to 4):
+| stage | s | set req/s | mix | μ_SLO | need | Ready | A | Cost* GPU-s | Cost GPU-s | surplus | starting | cold-start lag | not requested |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1380 | 1.346 | 8192:256 | 3.077 | 1 | 1–1 | 0.991 | 2,760 | 2,760 | 0 | 0 | 0 | 0 |
+| 2 | 1380 | 1.346 | 2048:2048 | 0.930 | 2 | 1–3 | 0.691 | 5,520 | 6,960 | 840 | 780 | 780 | 180 |
+| 3 | 1380 | 1.346 | 256:4096 | 0.673 | 2 | 2–3 | 0.948 | 5,520 | 7,560 | 1,260 | 780 | 0 | 0 |
+note: schedule aligned by blis-run.json
+
+prefill (2 GPU per replica, 1 to 4):
+| stage | s | set req/s | mix | μ_SLO | need | Ready | A | Cost* GPU-s | Cost GPU-s | surplus | starting | cold-start lag | not requested |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1380 | 1.346 | 8192:256 | 1.341 | 2 | 1–2 | 0.991 | 5,520 | 5,460 | 0 | 0 | 780 | 60 |
+| 2 | 1380 | 1.346 | 2048:2048 | – | 1 | 1–2 | 0.691 | 2,760 | 3,480 | 720 | 0 | 0 | 0 |
+| 3 | 1380 | 1.346 | 256:4096 | – | 1 | 1–1 | 0.948 | 2,760 | 2,760 | 0 | 0 | 0 | 0 |
+note: schedule aligned by blis-run.json
+
+load change and settled window per stage (settled 60 s after the stage's last scale event; at least 120 s), GPUs summed over the pools:
+| stage | need GPUs | change s | change: GPU-s above need | change: GPU-s Ready below need | change: A | settled s | settled: GPUs held | settled: A | settled: η |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 6 | 480 | 0 | 840 | 0.973 | 900 | 6.00 | 1.000 | 1.000 |
+| 2 | 6 | 1320 | 2,160 | 960 | 0.675 | 60 | not settled | | |
+| 3 | 6 | 810 | 898 | 0 | 0.922 | 570 | 8.00 | 1.000 | 0.750 |

@@ -173,6 +173,48 @@ Against K, per run (Δ attainment, Δ GPU-seconds), with the Coordinator lam:
   0.13 in attainment (mix-shift, bursty, short spikes), as much as U' differs
   from K: the settings matter as much as the signals here.
 
+### Efficiency against the oracle (η, step 6)
+
+η as in step 6 ([`6-efficiency.md`](https://github.com/lionelvillard/llm-d-autoscaling/blob/f110460b82efb3fe7c2de1feeaf51013d9035f1c/benchmark/protocol/6-efficiency.md), not yet on main): the oracle holds
+max(1, ceil(q / μ_SLO)) replicas per pool in each stage, μ_SLO per mix from the
+knees above (decode from `index.json`; prefill from
+[`index-prefill.json`](coord-signal-comparison-step3/loads/index-prefill.json):
+8192:256 at 1.341 req/s, the blend at 3.962 = 3 × 1.321, the rate of 8,192-token
+requests where their A crosses 0.95 in the prefill blend knee, the others no
+prefill load); Cost = max(requested, Ready) GPU-seconds, both pools;
+η_capped = min(1, A / 0.95) × Cost* / max(Cost, Cost*). Computed with
+[`efficiency.py score`](https://github.com/lionelvillard/llm-d-autoscaling/blob/f110460b82efb3fe7c2de1feeaf51013d9035f1c/benchmark/protocol/scripts/efficiency.py) (step 6's script, at that commit) for each run
+([`efficiency/`](coord-signal-comparison-step3/efficiency/)); the agentic run
+is closed loop and not scored.
+
+| Run | K | U' 1.3 × | U' knee (Coordinator lam) | U' 0.7 × (arrivals lam) | U' 0.7 × (Coordinator lam) | U as shipped |
+|---|---|---|---|---|---|---|
+| staircase | 0.790 | 0.870 | 0.815 | 0.790 | 0.758 | 0.728 |
+| mix-shift | 0.689 | 0.805 | 0.791 | 0.716 | 0.716 | 0.716 |
+| overload under the cap | 0.424 | 0.492 | 0.494 | 0.526 | 0.780 | 0.477 |
+| bursty | 0.407 | 0.353 | 0.415 | 0.484 | 0.480 | 0.388 |
+| short spikes | 0.463 | 0.484 | 0.469 | 0.469 | 0.482 | 0.519 |
+| scale-down | 0.442 | 0.329 | 0.366 | 0.370 | 0.357 | 0.387 |
+| mean | 0.536 | 0.556 | 0.558 | 0.559 | 0.595 | 0.536 |
+| mean at μ_SLO ± 10 % | 0.502 to 0.590 | 0.519 to 0.615 | 0.522 to 0.617 | 0.523 to 0.618 | 0.555 to 0.659 | 0.502 to 0.592 |
+
+Static baseline (mix-shift at prefill 2 + decode 4): 0.500.
+
+- **By η every U' calibration scores at least K's 0.536**, and U as shipped
+  equals it. The spread (0.536 to 0.595) is about the size of the ±10 %
+  sensitivity, so η does not separate the arms firmly; the 0.7 × arm with the
+  Coordinator count is highest everywhere in its range.
+- **η and the attainment-first rule disagree on U' 1.3 ×.** η caps the
+  attainment factor at the objective, so meeting 0.95 for fewer GPU-seconds
+  scores higher than holding 0.999 for more: U' 1.3 × wins the staircase
+  (0.951 for 9 % fewer GPU-seconds) and the mix-shift on η, and loses bursty
+  and scale-down, where its attainment falls well below the objective. The
+  #1653 rule weighs attainment first and calls K better on the same runs.
+- Waste: K's Cost exceeds the oracle's mostly by surplus Ready pods (48,060
+  GPU-s over the six runs) and starting pods (15,676); U as shipped carries the
+  most surplus (66,210) and the least cold-start lag (5,000 GPU-s Ready below
+  the need, against K's 9,284).
+
 ### Why
 
 From the per-stage tables ([`runs/`](coord-signal-comparison-step3/runs/)):
@@ -191,12 +233,32 @@ From the per-stage tables ([`runs/`](coord-signal-comparison-step3/runs/)):
   coordinator-kv's v2 already proposes a decode floor of 2 for this reason
   ([`coordinator-kv-step5.md`](coordinator-kv-step5.md): every loss below X
   before overload is an opening while a pod starts).
-- **With headroom, U holds pods across a spike.** U' 0.7 × keeps 3 decode pods
-  through bursty's last quiet phase (K drops to 2) and holds A 1.00 in the
-  third spike against K's 0.34: its offered-demand and completion terms use
-  5 m rate windows, which decay more slowly than K's 2 m KV mean. The same
-  slowness costs it in the scale-down's opening ramp (A 0.19 against 0.24,
-  then 0.53 against 0.63).
+- **With headroom, U holds pods across a spike.** U' 0.7 × keeps 3 to 4 decode
+  pods through bursty's last quiet phase, where K drops to 3 and then 2, and holds
+  A 1.00 in the third spike against K's 0.34. The term that holds them is the
+  ITL guard, `pods × ITL p90 / 0.05`, the largest term there (1.9 to 2.5) while
+  K's KV term falls to about 1.0: the guard keeps the current size while ITL
+  stays near half its SLO. It serves the next spike here; in general it is
+  capacity held after load leaves.
+- **Where K wins, the scale-down run's opening.** Both pools start at one pod
+  under 0.9 × C. U''s decode terms grow with the backlog (`conc / 72` reads
+  1.3, 2.6, 3.9 at 30, 60, 90 s), so decode reaches 4 pods at 90 s; K's
+  waiting alarm (42 waiting / 5 = 9, capped at 4) reaches 4 at 60 s. With a
+  370 s cold start the 30 s cost A 0.19 against 0.24 in the hold and 0.53
+  against 0.63 in the first step. U' also adds a third prefill pod at 1,590 s,
+  after the load has dropped: during the opening, decode is saturated (KV about
+  1.0, up to 637 waiting) and does not pull the KV the prefill pods hold for it
+  (blis models this hold, as NIXL keeps prefill blocks until decode reads them),
+  so the prefill pods sit at KV 0.98 with nothing running and 250 to 380 waiting,
+  computing 0.3k to 7k tok/s while 7k to 14k are sent. When decode catches up
+  (about 1,400 s) they drain that queue at 18k to 32k tok/s, and U's prefill
+  term, which reads computed tokens (`max(offered × comp / done, comp)`), takes
+  the drain for demand. K's prefill trigger reads offered tokens and does not.
+  Decode's own signals in both arms do not see the requests queued on prefill
+  (650 to 740 there at 1,080 to 1,380 s against 130 to 490 on decode); adding
+  prefill's running and waiting requests to U''s `conc` changed no replica
+  decision in any run (decode was already at its cap of 4 whenever that queue
+  was large).
 - **The Coordinator's double count props U up.** With arrivals lam, U' holds
   0.634 on the staircase and U 0.697: sized at 1.3 × the knee, decode
   under-provisions. The Coordinator's 1.28 to 1.38 × over-count of
@@ -238,3 +300,9 @@ table above), and the ported BLIS scenario. Raw blis output is not committed.
   miscalibrated constants (above) and are not reported.
 - 2026-12-02: exploratory arms U' knee and U' 0.7 × (both lam translations of
   the knee arm, both of the 0.7 × arm), 28 runs, all clean.
+- 2026-12-02: η (step 6) for every arm and run except agentic; the scale-down and
+  bursty mechanisms re-read from the HPA logs and pod series (the earlier
+  attribution to the 5 m rate windows was wrong: the ramp is the proportional
+  `conc` term, the held pods the ITL guard, the late prefill pod the `comp` term
+  reading a backlog drain); a prefill + decode `conc` variant (14 runs) changed
+  no decision.
