@@ -1,0 +1,17 @@
+Run 5 (agentic), decode-side prompt work, whole run (16:04:46 to 17:18:50 UTC window of the session),
+Thanos range queries at a 30 s step, rate over [2m], integrated as sum(rate x 30 s). Exported 2026-12-02.
+
+series                          | tokens over the run
+vLLM decode local_compute       | 2.47M  (prompt tokens the decode pods computed themselves)
+vLLM decode prompt (all sources)| 6.94M
+vLLM prefill local_compute      | 0.863M
+EPP decode-role prompt          | 8.66M
+EPP decode-role predicted uncached (prompt - predicted cached) | 3.65M
+EPP prefill-role prompt         | 1.78M
+
+decode share of computed prompt work: 2.47 / (2.47 + 0.863) = 0.741
+EPP decode-role uncached / vLLM decode local_compute = 1.48 (the decode-role series also counts the
+conditional-decode probe and the post-prefill decode leg of every prefill-routed request)
+
+Pods: decode regex pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5}),
+prefill pd-disagg-coord-[0-9]+-[0-9a-f]{8}-prefill-.*; EPP job coord-disaggregation-epp, plugin_name decode-prefix-producer.
