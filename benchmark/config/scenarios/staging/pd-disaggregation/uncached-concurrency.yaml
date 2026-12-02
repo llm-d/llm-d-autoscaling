@@ -76,10 +76,10 @@ scenario:
       gaieVersion: ""
       routerChartVersion: ""
       acceleratorBackend: "gpu/vllm"
-      # Runs the README's monitoring commands: the model-server PodMonitors
-      # (decode and prefill), which the triggers read.
+      # `monitoring` applies the guide's decode PodMonitor; the overlay adds the
+      # prefill one (relative to the repo root, where the harness runs).
       monitoring: true
-      overlayPath: ""
+      overlayPath: "benchmark/config/scenarios/staging/pd-disaggregation/uncached-concurrency-overlay"
       # The prefill trigger reads EPP metrics, so the router needs its ServiceMonitor;
       # the guide's router install has no monitoring variable.
       extraHelmValues:
