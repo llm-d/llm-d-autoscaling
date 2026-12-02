@@ -1,0 +1,3 @@
+phase | EPP prompt tok/s | EPP predicted uncached | vLLM prefill prompt | vLLM local_compute | EPP uncached / vLLM local_compute | predicted uncached share | measured uncached share
+1 | 72 | 37 | 73 | 37 | 1.017 | 0.517 | 0.505
+2 | 503 | 234 | 509 | 241 | 0.972 | 0.465 | 0.473

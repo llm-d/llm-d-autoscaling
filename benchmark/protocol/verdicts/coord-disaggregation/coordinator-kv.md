@@ -168,7 +168,7 @@ tokens/s against a 6,648 tokens/s capacity at the SLO (117 %).
 ### Trigger `decode-kv-usage-2m`
 
 ```promql
-sum(max by (pod, engine) (avg_over_time(vllm:kv_cache_usage_perc{namespace="${NAMESPACE}",pod=~"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-[0-9]+(-[0-9]+)?"}[2m])))
+sum(max by (pod, engine) (avg_over_time(vllm:kv_cache_usage_perc{namespace="${NAMESPACE}",pod=~"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})"}[2m])))
 ```
 
 `metricType: AverageValue`, `threshold: "0.45"`, `activationThreshold: "0"`,
@@ -192,8 +192,11 @@ turns into 76 to 87 % of knee load.
   `pkg/utils/disaggregatedset/utils.go:96-98`, LWS pod suffix `-<groupIndex>`),
   and the revision is the first 8 hex digits of a sha256 (W
   `utils.go:118`, `computeRevision`), so
-  `pod=~"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-[0-9]+(-[0-9]+)?"` selects
+  `pod=~"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})"` selects
   decode, worker pods included, and no other set named `pd-disagg-coord-*`.
+  On the step 5 plant the size-1 role runs as a Deployment, whose pods end in
+  `<pod-template-hash>-<5 chars>`; the regex's second branch accepts that form
+  (amended 2026-11-30).
   `max by (pod, engine)` removes a second scrape of the same engine (two jobs or endpoints on
   one pod give series that differ only in `job`, `endpoint` or `instance`, T14)
   and keeps each data-parallel engine of a pod, which has its own `engine`
@@ -222,7 +225,7 @@ turns into 76 to 87 % of knee load.
 | P7 fails visibly | pass | No `or vector(0)`, `ignoreNullValues: "false"`, fallback holds. Without the decode PodMonitor the query is empty from the start (visible, but the pool never scales); with it, a scrape outage errors and holds | config |
 | P8 lag and noise | fail on long outputs | **Lag:** `30 + 60 + 15 = 105 s`, plus the time the load takes to appear in KV: a request's context grows as it decodes, so a shift to 4,096-token outputs reaches steady occupancy after about one decode duration (2 to 3 minutes). That exceeds the 120 s cold start. **Noise:** instant, one pod: CV 21 to 38 % on 8192:256 (each request is about 2.8 % of the pool); with `[2m]`, 8 to 10 % (`sim`) | config / sim |
 | P9 measures what it claims | pass | Reads the KV decode's requests hold, its binding resource here. **Conditions:** (1) the model-server PodMonitors are applied (llm-d/llm-d#3114, port `modelserver`; the scenario's monitoring step does it); (2) pod names follow the DisaggregatedSet pattern above; (3) vLLM v0.34 sizes the KV pool after warm-up by default (`vllm-extensible-kv-cache`), which changes what 1.0 means; the guide runs v0.31.0. No listed trap applies beyond T14, handled by `max by (pod, engine)` and the name selector | source |
-| P10 selects its own pool | pass (needs measurement on a cluster) | `namespace` and `pod=~"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-[0-9]+(-[0-9]+)?"`. **N1:** a set of another name fails the prefix, and a set named `pd-disagg-coord-<x>` fails `-[0-9]+-[0-9a-f]{8}-` (the earlier `pd-disagg-coord-.+-decode-.+` matched it). **N2:** `namespace`. **N3:** the role is in the name. **N4:** `max by (pod, engine)`. Every decode pod of this set matches: each slice, group and worker index. Step 2 checked the earlier regex on the cluster (S1); the pod names were not recorded, so the tighter one is *needs measurement*: `count by (pod) (...)` should give the decode pods | source / measure |
+| P10 selects its own pool | pass (needs measurement on a cluster) | `namespace` and `pod=~"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})"`. **N1:** a set of another name fails the prefix, and a set named `pd-disagg-coord-<x>` fails `-[0-9]+-[0-9a-f]{8}-` (the earlier `pd-disagg-coord-.+-decode-.+` matched it). **N2:** `namespace`. **N3:** the role is in the name. **N4:** `max by (pod, engine)`. Every decode pod of this set matches: each slice, group and worker index. Step 2 checked the earlier regex on the cluster (S1); the pod names were not recorded, so the tighter one is *needs measurement*: `count by (pod) (...)` should give the decode pods. **Amended 2026-11-30 (step 5):** on the GPU plant the decode pod is a Deployment pod, `pd-disagg-coord-0-<revision>-decode-<pod-template-hash>-<5 chars>` (LWS runs the size-1 External role as a Deployment), and the earlier regex `...-decode-[0-9]+(-[0-9]+)?` matched 0 series; the regex now also accepts that form, checked against the live series (exactly the decode pod) and against every name above it must reject ([`coordinator-kv-step5.md`](coordinator-kv-step5.md)) | source / measure |
 
 **Failure case (P8):** decode right-sized at 1 pod for 8192:256 at 1.6 req/s;
 traffic switches to 256:4096 at the same rate. KV fills over about two minutes
@@ -233,7 +236,7 @@ then 100 % at 4 pods.
 ### Trigger `decode-waiting-alarm`
 
 ```promql
-sum(max by (pod, engine) (vllm:num_requests_waiting{namespace="${NAMESPACE}",pod=~"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-[0-9]+(-[0-9]+)?"}))
+sum(max by (pod, engine) (vllm:num_requests_waiting{namespace="${NAMESPACE}",pod=~"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})"}))
 ```
 
 `metricType: AverageValue`, `threshold: "5"`, `activationThreshold: "0"`,

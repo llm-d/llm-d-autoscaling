@@ -1,0 +1,802 @@
+series,t_s,value,source
+offered_in,15.0,741.3,"client records, sent per 30 s"
+offered_in,45.0,490.9333,"client records, sent per 30 s"
+offered_in,75.0,1279.1333,"client records, sent per 30 s"
+offered_in,105.0,931.1,"client records, sent per 30 s"
+offered_in,135.0,889.3333,"client records, sent per 30 s"
+offered_in,165.0,1093.6667,"client records, sent per 30 s"
+offered_in,195.0,663.5667,"client records, sent per 30 s"
+offered_in,225.0,1213.9,"client records, sent per 30 s"
+offered_in,255.0,1198.0,"client records, sent per 30 s"
+offered_in,285.0,229.8333,"client records, sent per 30 s"
+offered_in,315.0,463.3,"client records, sent per 30 s"
+offered_in,345.0,1037.6,"client records, sent per 30 s"
+offered_in,375.0,1032.1,"client records, sent per 30 s"
+offered_in,405.0,1088.4,"client records, sent per 30 s"
+offered_in,435.0,443.8667,"client records, sent per 30 s"
+offered_in,465.0,1650.7333,"client records, sent per 30 s"
+offered_in,495.0,761.8667,"client records, sent per 30 s"
+offered_in,525.0,571.3,"client records, sent per 30 s"
+offered_in,555.0,1557.7333,"client records, sent per 30 s"
+offered_in,585.0,277.9333,"client records, sent per 30 s"
+offered_in,615.0,881.6333,"client records, sent per 30 s"
+offered_in,645.0,554.6667,"client records, sent per 30 s"
+offered_in,675.0,388.0,"client records, sent per 30 s"
+offered_in,705.0,2436.4667,"client records, sent per 30 s"
+offered_in,735.0,751.3667,"client records, sent per 30 s"
+offered_in,765.0,1077.3333,"client records, sent per 30 s"
+offered_in,795.0,951.4667,"client records, sent per 30 s"
+offered_in,825.0,941.1333,"client records, sent per 30 s"
+offered_in,855.0,519.1,"client records, sent per 30 s"
+offered_in,885.0,617.7667,"client records, sent per 30 s"
+offered_in,915.0,1059.1333,"client records, sent per 30 s"
+offered_in,945.0,926.1667,"client records, sent per 30 s"
+offered_in,975.0,1869.0,"client records, sent per 30 s"
+offered_in,1005.0,265.1667,"client records, sent per 30 s"
+offered_in,1035.0,1186.1333,"client records, sent per 30 s"
+offered_in,1065.0,644.5,"client records, sent per 30 s"
+offered_in,1095.0,1369.6667,"client records, sent per 30 s"
+offered_in,1125.0,852.3,"client records, sent per 30 s"
+offered_in,1155.0,1523.4333,"client records, sent per 30 s"
+offered_in,1185.0,872.1333,"client records, sent per 30 s"
+offered_in,1215.0,2315.8,"client records, sent per 30 s"
+offered_in,1245.0,330.0667,"client records, sent per 30 s"
+offered_in,1275.0,999.1667,"client records, sent per 30 s"
+offered_in,1305.0,2375.0333,"client records, sent per 30 s"
+offered_in,1335.0,1222.5,"client records, sent per 30 s"
+offered_in,1365.0,1050.4333,"client records, sent per 30 s"
+offered_in,1395.0,1080.1333,"client records, sent per 30 s"
+offered_in,1425.0,0.0,"client records, sent per 30 s"
+offered_in,1455.0,1677.3667,"client records, sent per 30 s"
+offered_in,1485.0,1510.6,"client records, sent per 30 s"
+offered_in,1515.0,925.5667,"client records, sent per 30 s"
+offered_in,1545.0,617.8667,"client records, sent per 30 s"
+offered_out,15.0,29.5,"client records, sent per 30 s"
+offered_out,45.0,33.9,"client records, sent per 30 s"
+offered_out,75.0,57.8667,"client records, sent per 30 s"
+offered_out,105.0,33.7667,"client records, sent per 30 s"
+offered_out,135.0,15.2333,"client records, sent per 30 s"
+offered_out,165.0,91.6,"client records, sent per 30 s"
+offered_out,195.0,34.0667,"client records, sent per 30 s"
+offered_out,225.0,33.0,"client records, sent per 30 s"
+offered_out,255.0,61.6333,"client records, sent per 30 s"
+offered_out,285.0,7.6,"client records, sent per 30 s"
+offered_out,315.0,37.8333,"client records, sent per 30 s"
+offered_out,345.0,24.7,"client records, sent per 30 s"
+offered_out,375.0,37.8,"client records, sent per 30 s"
+offered_out,405.0,39.6667,"client records, sent per 30 s"
+offered_out,435.0,59.6333,"client records, sent per 30 s"
+offered_out,465.0,139.7,"client records, sent per 30 s"
+offered_out,495.0,19.2667,"client records, sent per 30 s"
+offered_out,525.0,28.4333,"client records, sent per 30 s"
+offered_out,555.0,25.8333,"client records, sent per 30 s"
+offered_out,585.0,3.1,"client records, sent per 30 s"
+offered_out,615.0,19.8333,"client records, sent per 30 s"
+offered_out,645.0,14.2333,"client records, sent per 30 s"
+offered_out,675.0,3.1,"client records, sent per 30 s"
+offered_out,705.0,123.2333,"client records, sent per 30 s"
+offered_out,735.0,24.6667,"client records, sent per 30 s"
+offered_out,765.0,24.0667,"client records, sent per 30 s"
+offered_out,795.0,7.9667,"client records, sent per 30 s"
+offered_out,825.0,27.3333,"client records, sent per 30 s"
+offered_out,855.0,11.9333,"client records, sent per 30 s"
+offered_out,885.0,11.7,"client records, sent per 30 s"
+offered_out,915.0,12.7333,"client records, sent per 30 s"
+offered_out,945.0,128.8667,"client records, sent per 30 s"
+offered_out,975.0,33.5667,"client records, sent per 30 s"
+offered_out,1005.0,10.2,"client records, sent per 30 s"
+offered_out,1035.0,41.5667,"client records, sent per 30 s"
+offered_out,1065.0,25.2333,"client records, sent per 30 s"
+offered_out,1095.0,31.3333,"client records, sent per 30 s"
+offered_out,1125.0,41.1667,"client records, sent per 30 s"
+offered_out,1155.0,29.1667,"client records, sent per 30 s"
+offered_out,1185.0,14.3,"client records, sent per 30 s"
+offered_out,1215.0,42.3,"client records, sent per 30 s"
+offered_out,1245.0,17.8333,"client records, sent per 30 s"
+offered_out,1275.0,77.2333,"client records, sent per 30 s"
+offered_out,1305.0,58.3333,"client records, sent per 30 s"
+offered_out,1335.0,53.2333,"client records, sent per 30 s"
+offered_out,1365.0,28.0667,"client records, sent per 30 s"
+offered_out,1395.0,42.9,"client records, sent per 30 s"
+offered_out,1425.0,0.0,"client records, sent per 30 s"
+offered_out,1455.0,49.8,"client records, sent per 30 s"
+offered_out,1485.0,116.4,"client records, sent per 30 s"
+offered_out,1515.0,7.0333,"client records, sent per 30 s"
+offered_out,1545.0,79.5,"client records, sent per 30 s"
+offered_req,15.0,0.1,"client records, sent per 30 s"
+offered_req,45.0,0.0667,"client records, sent per 30 s"
+offered_req,75.0,0.1333,"client records, sent per 30 s"
+offered_req,105.0,0.1333,"client records, sent per 30 s"
+offered_req,135.0,0.1,"client records, sent per 30 s"
+offered_req,165.0,0.1333,"client records, sent per 30 s"
+offered_req,195.0,0.1,"client records, sent per 30 s"
+offered_req,225.0,0.1333,"client records, sent per 30 s"
+offered_req,255.0,0.1667,"client records, sent per 30 s"
+offered_req,285.0,0.0333,"client records, sent per 30 s"
+offered_req,315.0,0.0667,"client records, sent per 30 s"
+offered_req,345.0,0.1333,"client records, sent per 30 s"
+offered_req,375.0,0.1333,"client records, sent per 30 s"
+offered_req,405.0,0.1333,"client records, sent per 30 s"
+offered_req,435.0,0.0667,"client records, sent per 30 s"
+offered_req,465.0,0.2,"client records, sent per 30 s"
+offered_req,495.0,0.1,"client records, sent per 30 s"
+offered_req,525.0,0.0667,"client records, sent per 30 s"
+offered_req,555.0,0.1667,"client records, sent per 30 s"
+offered_req,585.0,0.0333,"client records, sent per 30 s"
+offered_req,615.0,0.1,"client records, sent per 30 s"
+offered_req,645.0,0.0667,"client records, sent per 30 s"
+offered_req,675.0,0.0333,"client records, sent per 30 s"
+offered_req,705.0,0.2667,"client records, sent per 30 s"
+offered_req,735.0,0.0667,"client records, sent per 30 s"
+offered_req,765.0,0.1333,"client records, sent per 30 s"
+offered_req,795.0,0.1,"client records, sent per 30 s"
+offered_req,825.0,0.1,"client records, sent per 30 s"
+offered_req,855.0,0.0667,"client records, sent per 30 s"
+offered_req,885.0,0.0667,"client records, sent per 30 s"
+offered_req,915.0,0.1333,"client records, sent per 30 s"
+offered_req,945.0,0.1,"client records, sent per 30 s"
+offered_req,975.0,0.1667,"client records, sent per 30 s"
+offered_req,1005.0,0.0333,"client records, sent per 30 s"
+offered_req,1035.0,0.1333,"client records, sent per 30 s"
+offered_req,1065.0,0.0667,"client records, sent per 30 s"
+offered_req,1095.0,0.1333,"client records, sent per 30 s"
+offered_req,1125.0,0.1,"client records, sent per 30 s"
+offered_req,1155.0,0.1333,"client records, sent per 30 s"
+offered_req,1185.0,0.1,"client records, sent per 30 s"
+offered_req,1215.0,0.2333,"client records, sent per 30 s"
+offered_req,1245.0,0.0333,"client records, sent per 30 s"
+offered_req,1275.0,0.1,"client records, sent per 30 s"
+offered_req,1305.0,0.2,"client records, sent per 30 s"
+offered_req,1335.0,0.1333,"client records, sent per 30 s"
+offered_req,1365.0,0.1,"client records, sent per 30 s"
+offered_req,1395.0,0.1,"client records, sent per 30 s"
+offered_req,1425.0,0.0,"client records, sent per 30 s"
+offered_req,1455.0,0.1667,"client records, sent per 30 s"
+offered_req,1485.0,0.1667,"client records, sent per 30 s"
+offered_req,1515.0,0.0667,"client records, sent per 30 s"
+offered_req,1545.0,0.2333,"client records, sent per 30 s"
+trigger_prefill-uncached-prompt-tokens,-82.46,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,-67.46,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,-52.46,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,-37.46,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,-22.46,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,-7.46,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,7.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,22.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,37.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,52.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,67.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,82.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,97.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,112.54,129.6909,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,127.54,129.6909,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,142.54,216.3038,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,157.54,214.7038,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,172.54,216.3038,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,187.54,214.7038,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,202.54,216.3038,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,217.54,85.0129,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,232.54,86.6129,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,247.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,262.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,277.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,292.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,307.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,322.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,337.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,352.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,367.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,382.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,397.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,412.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,427.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,442.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,457.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,472.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,487.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,502.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,517.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,532.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,547.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,562.54,93.2182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,577.54,93.2182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,592.54,93.2182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,607.54,93.2182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,622.54,93.2182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,637.54,93.2182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,652.54,93.2182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,667.54,93.2182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,682.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,697.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,712.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,727.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,742.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,757.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,772.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,787.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,802.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,817.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,832.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,847.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,862.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,877.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,892.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,907.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,922.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,937.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,952.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,967.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,982.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,997.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1012.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1027.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1042.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1057.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1072.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1087.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1102.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1117.54,87.9818,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1132.54,87.9818,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1147.54,87.9818,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1162.54,87.9818,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1177.54,87.9818,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1192.54,91.7091,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1207.54,91.7091,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1222.54,3.7273,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1237.54,3.7273,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1252.54,3.7273,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1267.54,3.7273,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1282.54,3.7273,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1297.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1312.54,29.6182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1327.54,124.9636,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1342.54,124.9636,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1357.54,124.9636,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1372.54,207.8455,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1387.54,207.8455,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1402.54,207.8455,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1417.54,207.8455,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1432.54,82.8818,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1447.54,82.8818,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1462.54,82.8818,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1477.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1492.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1507.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1522.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1537.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1552.54,105.8182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1567.54,105.8182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1582.54,105.8182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1597.54,105.8182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1612.54,105.8182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1627.54,105.8182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1642.54,105.8182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1657.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1672.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1687.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1702.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1717.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1732.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1747.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1762.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1777.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1792.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1807.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1822.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1837.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1852.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1867.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1882.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1897.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1912.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1927.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1942.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1957.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1972.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,1987.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2002.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2017.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2032.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2047.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2062.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2077.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2092.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2107.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2122.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2137.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2152.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2167.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2182.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2197.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2212.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2227.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2242.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2257.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2272.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2287.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2302.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2317.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2332.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2347.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2362.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2377.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2392.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2407.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2422.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2437.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2452.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2467.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2482.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2497.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2512.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2527.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2542.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2557.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2572.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2587.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2602.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2617.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2632.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2647.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2662.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2677.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2692.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2707.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2722.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2737.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2752.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2767.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2782.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2797.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2812.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2827.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2842.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2857.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2872.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2887.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2902.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2917.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2932.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2947.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2962.54,132.0182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2977.54,132.0182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,2992.54,223.7091,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3007.54,223.7091,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3022.54,223.7091,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3037.54,223.7091,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3052.54,223.7091,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3067.54,91.6909,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3082.54,91.6909,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3097.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3112.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3127.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3142.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3157.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3172.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3187.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3202.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3217.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3232.54,95.6091,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3247.54,95.6091,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3262.54,95.6091,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3277.54,95.6091,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3292.54,192.0273,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3307.54,192.0273,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3322.54,192.0273,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3337.54,96.4182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3352.54,96.4182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3367.54,96.4182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3382.54,181.3364,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3397.54,84.9182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3412.54,84.9182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3427.54,84.9182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3442.54,84.9182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3457.54,84.9182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3472.54,84.9182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3487.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3502.54,0.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3517.54,79.4818,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3532.54,93.4636,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3547.54,252.1364,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3562.54,434.0091,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3577.54,521.9091,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3592.54,521.9091,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3607.54,600.4455,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3622.54,797.0273,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3637.54,885.5455,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3652.54,811.9182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3667.54,721.0091,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3682.54,820.3091,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3697.54,903.6909,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3712.54,1101.5182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3727.54,867.5091,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3742.54,852.6636,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3757.54,949.8091,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3772.54,897.7091,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3787.54,798.7636,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3802.54,710.0818,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3817.54,646.1182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3832.54,654.3455,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3847.54,626.2091,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3862.54,563.6909,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3877.54,730.3455,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3892.54,640.8182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3907.54,695.6545,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3922.54,683.3455,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3937.54,535.7455,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3952.54,632.0182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3967.54,859.0182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3982.54,733.2727,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,3997.54,1020.7182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,4012.54,1138.6182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,4027.54,1074.8545,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,4042.54,1057.9273,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,4057.54,996.2091,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,4072.54,888.6091,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,4087.54,1035.8182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,4102.54,921.0,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,4117.54,905.4091,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,4132.54,987.6,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,4147.54,1098.3,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,4162.54,1031.4273,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,4177.54,1151.5182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,4192.54,1017.4455,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,4207.54,935.5909,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,4222.54,925.3909,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,4237.54,984.1636,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,4252.54,1016.0909,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,4267.54,1240.4455,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,4282.54,1361.2909,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,4297.54,1272.7364,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,4312.54,1184.2909,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,4327.54,1024.6545,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,4342.54,847.3182,Prometheus range query
+trigger_prefill-uncached-prompt-tokens,4357.54,743.3273,Prometheus range query
+ready,-82.46,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,-67.46,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,-52.46,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,-37.46,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,-22.46,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,-7.46,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,7.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,22.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,37.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,52.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,67.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,82.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,97.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,112.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,127.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,142.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,157.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,172.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,187.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,202.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,217.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,232.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,247.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,262.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,277.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,292.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,307.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,322.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,337.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,352.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,367.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,382.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,397.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,412.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,427.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,442.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,457.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,472.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,487.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,502.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,517.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,532.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,547.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,562.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,577.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,592.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,607.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,622.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,637.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,652.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,667.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,682.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,697.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,712.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,727.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,742.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,757.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,772.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,787.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,802.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,817.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,832.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,847.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,862.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,877.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,892.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,907.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,922.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,937.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,952.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,967.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,982.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,997.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1012.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1027.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1042.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1057.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1072.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1087.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1102.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1117.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1132.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1147.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1162.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1177.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1192.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1207.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1222.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1237.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1252.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1267.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1282.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1297.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1312.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1327.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1342.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1357.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1372.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1387.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1402.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1417.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1432.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1447.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1462.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1477.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1492.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1507.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1522.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1537.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1552.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1567.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1582.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1597.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1612.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1627.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1642.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1657.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1672.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1687.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1702.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1717.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1732.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1747.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1762.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1777.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1792.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1807.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1822.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1837.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1852.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1867.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1882.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1897.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1912.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1927.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1942.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1957.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1972.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,1987.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2002.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2017.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2032.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2047.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2062.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2077.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2092.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2107.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2122.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2137.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2152.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2167.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2182.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2197.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2212.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2227.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2242.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2257.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2272.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2287.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2302.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2317.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2332.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2347.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2362.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2377.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2392.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2407.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2422.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2437.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2452.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2467.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2482.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2497.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2512.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2527.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2542.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2557.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2572.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2587.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2602.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2617.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2632.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2647.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2662.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2677.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2692.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2707.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2722.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2737.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2752.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2767.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2782.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2797.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2812.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2827.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2842.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2857.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2872.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2887.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2902.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2917.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2932.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2947.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2962.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2977.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,2992.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3007.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3022.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3037.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3052.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3067.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3082.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3097.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3112.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3127.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3142.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3157.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3172.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3187.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3202.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3217.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3232.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3247.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3262.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3277.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3292.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3307.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3322.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3337.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3352.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3367.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3382.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3397.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3412.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3427.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3442.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3457.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3472.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3487.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3502.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3517.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3532.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3547.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3562.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3577.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3592.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3607.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3622.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3637.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3652.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3667.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3682.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3697.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3712.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3727.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3742.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3757.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3772.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3787.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3802.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3817.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3832.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3847.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3862.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3877.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3892.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3907.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3922.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3937.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3952.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3967.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3982.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,3997.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,4012.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,4027.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,4042.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,4057.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,4072.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,4087.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,4102.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,4117.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,4132.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,4147.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,4162.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,4177.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,4192.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,4207.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,4222.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,4237.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,4252.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,4267.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,4282.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,4297.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,4312.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,4327.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,4342.54,1.0,Prometheus kube_deployment_status_replicas_ready
+ready,4357.54,1.0,Prometheus kube_deployment_status_replicas_ready
+attainment,15.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,45.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,75.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,105.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,135.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,165.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,195.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,225.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,255.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,285.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,315.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,345.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,375.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,405.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,435.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,465.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,495.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,525.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,555.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,585.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,615.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,645.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,675.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,705.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,735.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,765.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,795.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,825.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,855.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,885.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,915.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,945.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,975.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1005.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1035.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1065.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1095.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1125.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1155.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1185.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1215.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1245.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1275.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1305.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1335.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1365.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1395.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1455.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1485.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1515.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1545.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"

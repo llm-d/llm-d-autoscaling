@@ -1,0 +1,83 @@
+# Step 5 only: the plant settings the guide's base overlay does not carry, on the
+# OpenShift GPU plant. Used as the scenario's kustomize.overlayPath (a run-only
+# change, recorded in the step 5 plant record); the scenario itself stays portable.
+#
+# 1. RDMA for the NIXL KV transfer between prefill and decode. The guide's base
+#    overlay attaches only the pod network, so UCX would carry the KV transfer over
+#    TCP. This attaches the cluster's Multus RDMA network (`multi-nic-compute`,
+#    created in every namespace by the cluster's multi-NIC operator) and one RoCE
+#    GPUDirect device to each prefill and decode pod, the same three settings other
+#    vLLM v0.31.0 P/D stacks with NixlConnector use on this cluster. UCX_TLS is left
+#    at UCX's default, which includes `rc`. UCX_NET_DEVICES pins UCX to the 16 adapters that
+#    back the pod's net1-* interfaces (each with a RoCE v2 IPv4 GID): the pod sees 90 RDMA
+#    adapters, and with all of them allowed, transfers between racks ran at about TCP speed
+#    (knee 1a, step 5 summary). The numbering was read on the plant's nodes. Checked before
+#    run 1 with prefill and decode pods in different racks (transport gate).
+#
+# 2. A shared model cache, as the guide recipes' `components/model-cache` does:
+#    HF_HOME on the RWX PVC `model-pvc` (created in the namespace before standup from
+#    that component's model-cache-pvc.yaml), so the weights download once instead of
+#    on every pod start (the guide's emptyDir cache made the cold start ~14 min).
+#    Written as JSON6902 ops by index: the recipe's strategic-merge patch relies on
+#    the guide's disaggregatedset-schema component, which does not apply in the
+#    harness's overlay wrapper, where a strategic merge would replace the roles list.
+#
+# Roles by index, as in the scenario's patches: roles/1 prefill, roles/2 decode;
+# containers/0 is the modelserver container (the only one).
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target:
+      group: disaggregatedset.x-k8s.io
+      version: v1
+      kind: DisaggregatedSet
+      name: pd-disagg-coord
+    patch: |-
+      - op: add
+        path: /spec/roles/1/spec/leaderWorkerTemplate/workerTemplate/metadata/annotations
+        value: {k8s.v1.cni.cncf.io/networks: multi-nic-compute}
+      - op: add
+        path: /spec/roles/1/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/resources/limits/rdma~1roce_gdr
+        value: "1"
+      - op: add
+        path: /spec/roles/1/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/resources/requests/rdma~1roce_gdr
+        value: "1"
+      - op: add
+        path: /spec/roles/1/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/env/-
+        value: {name: UCX_MAX_RMA_RAILS, value: "1"}
+      - op: add
+        path: /spec/roles/1/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/env/-
+        value: {name: UCX_NET_DEVICES, value: "mlx5_0:1,mlx5_1:1,mlx5_2:1,mlx5_3:1,mlx5_4:1,mlx5_5:1,mlx5_8:1,mlx5_9:1,mlx5_10:1,mlx5_11:1,mlx5_12:1,mlx5_13:1,mlx5_14:1,mlx5_15:1,mlx5_16:1,mlx5_17:1"}
+      - op: add
+        path: /spec/roles/2/spec/leaderWorkerTemplate/workerTemplate/metadata/annotations
+        value: {k8s.v1.cni.cncf.io/networks: multi-nic-compute}
+      - op: add
+        path: /spec/roles/2/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/resources/limits/rdma~1roce_gdr
+        value: "1"
+      - op: add
+        path: /spec/roles/2/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/resources/requests/rdma~1roce_gdr
+        value: "1"
+      - op: add
+        path: /spec/roles/2/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/env/-
+        value: {name: UCX_MAX_RMA_RAILS, value: "1"}
+      - op: add
+        path: /spec/roles/2/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/env/-
+        value: {name: UCX_NET_DEVICES, value: "mlx5_0:1,mlx5_1:1,mlx5_2:1,mlx5_3:1,mlx5_4:1,mlx5_5:1,mlx5_8:1,mlx5_9:1,mlx5_10:1,mlx5_11:1,mlx5_12:1,mlx5_13:1,mlx5_14:1,mlx5_15:1,mlx5_16:1,mlx5_17:1"}
+      - op: add
+        path: /spec/roles/1/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/env/-
+        value: {name: HF_HOME, value: /model-cache}
+      - op: add
+        path: /spec/roles/1/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/volumeMounts/-
+        value: {mountPath: /model-cache, name: model-cache}
+      - op: add
+        path: /spec/roles/1/spec/leaderWorkerTemplate/workerTemplate/spec/volumes/-
+        value: {name: model-cache, persistentVolumeClaim: {claimName: model-pvc}}
+      - op: add
+        path: /spec/roles/2/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/env/-
+        value: {name: HF_HOME, value: /model-cache}
+      - op: add
+        path: /spec/roles/2/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/volumeMounts/-
+        value: {mountPath: /model-cache, name: model-cache}
+      - op: add
+        path: /spec/roles/2/spec/leaderWorkerTemplate/workerTemplate/spec/volumes/-
+        value: {name: model-cache, persistentVolumeClaim: {claimName: model-pvc}}
