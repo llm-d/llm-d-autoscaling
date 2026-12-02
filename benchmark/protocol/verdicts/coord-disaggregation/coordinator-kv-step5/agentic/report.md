@@ -48,7 +48,7 @@ Coordinator's conditional-decode step, every turn with fewer than 8,192
 uncached tokens is prefilled on the decode pod. Over the run the decode pod
 computed **2,490,073** prompt tokens itself
 (`vllm:prompt_tokens_by_source_total{source="local_compute"}`), against
-867,933 on the prefill pod: 74 % of the prompt computation ran on decode.
+867,933 on the prefill pod: 74 % of the prompt computation ran on decode. (live queries; re-exported from Thanos on 2026-12-02 at a 30 s step in [`decode-share/`](decode-share/summary.txt): 2.47M on decode, 0.863M on prefill, 0.741; the EPP's decode-role uncached series reads 1.48 × decode's own work)
 Decode's triggers read KV usage and waiting requests, which this work barely
 moves (KV mean 0.030), so at a higher agentic load decode would have no signal
 for most of its prompt work. This run's load did not reach that point.
@@ -69,7 +69,7 @@ reached: prefill's load stayed far below its knee, because most turns are
 prefilled on decode.
 
 
-Files: `stages.json`, `load-vs-supply-<role>.svg` and `.csv`, `scaledobject-<so>.json` (the live objects), `triggers/` (each trigger, and each role's Ready and requested replicas summed over revisions), the llm-d-benchmark report.
+Files: `stages.json`, `load-vs-supply-<role>.svg` and `.csv`, `scaledobject-<so>.json` (the live objects), `triggers/` (each trigger, and each role's Ready and requested replicas summed over revisions), `cache-share/` (prefill side, #1645 item 8), `decode-share/` (decode side), the llm-d-benchmark report.
 
 ## Amendments
 

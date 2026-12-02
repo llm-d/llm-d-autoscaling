@@ -325,6 +325,7 @@ gate.
 
 | Item | Option | Effect |
 |---|---|---|
+| thresholds on the GPU | applied 2026-12-01: prefill 5549, decode KV 0.38, re-derived from step 5's GPU knees by the same rules ([`coordinator-kv-step5.md`](coordinator-kv-step5.md#thresholds-from-the-gpu-knees)) | the values step 5 ran with (patched live from run 2 on); blis gave 7782 and 0.45 |
 | decode P1 / P2 convexity | applied: threshold 0.45 (70 % of knee load) instead of 0.55 | +5 to 11 % decode pod-s in `sim`; the at-cap mix shift passes (97.6 % against 74 %) |
 | decode P8 lag on long outputs | `minReplicaCount: 2` | one spare decode pod absorbs the first minutes of a long-output step |
 | decode scale-up policy | keep 4 pods / 60 s, or return to 1 pod / 180 s | decision with the keda-epp direction; 1 pod / 180 s fails the at-cap mix shift in `sim` |
