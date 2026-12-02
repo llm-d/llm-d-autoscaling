@@ -2,7 +2,8 @@
 """The per-stage table of one run of the evaluation run set (steps 3 and 5).
 
     stage_table.py <results dir> --index INDEX.json --run NAME --slo ttft=S,tpot=S \\
-        [--trace RUN.csv] [--deployment NAME] [--knee X] [--gpus-per-replica G] [--json OUT]
+        [--trace RUN.csv] [--deployment NAME] [--replicas-json READY.json [--spec-json SPEC.json]] \\
+        [--knee X] [--gpus-per-replica G] [--json OUT]
 
 One row per stage or phase of the run's schedule (gen_load.py's index.json, or
 knee-<mix>.json): offered req/s, λ_in and λ_out, requests sent, errors by type,
@@ -14,7 +15,15 @@ It reads the run through the load-vs-supply adapter, so the table and the
 figure place every request and replica on the same clock. That clock puts the
 first request at t = 1 s; the schedule is aligned to it by the first request's
 scheduled offset, read from the run's trace (--trace, step 5) or from
-blis-run.json (step 3).
+blis-run.json (step 3). A run of sessions with no trace (step 5's agentic run,
+conversation_replay) has no scheduled offsets: its stages start at the run's
+own clock origin.
+
+The replicas come from the harness (metrics/processed/replica_status_timeseries.json,
+with --deployment to pick a pool), or, when --replicas-json is given, from
+trigger_series.py's Ready series instead (a DisaggregatedSetRoleScaler target,
+whose pods the harness does not record), with --spec-json for the requested
+replica-seconds. An empty Ready series stops the table rather than report 0.
 
 --knee X adds μ_SLO: the rate where A crosses X, interpolated linearly between
 the two stages around it, and says when the crossing is outside the stages:
@@ -32,7 +41,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "..", ".claude", "skills", "load-vs-supply", "scripts"))
-from lvs_adapters import LlmdBenchmark  # noqa: E402
+from lvs_adapters import LlmdBenchmark, prom_series  # noqa: E402
 
 EPOCH = dt.datetime(2026, 1, 1, tzinfo=dt.timezone.utc)  # gen_load.py's trace epoch
 
@@ -45,15 +54,20 @@ def slo(spec):
     return out
 
 
-def first_offset(root, trace):
+def first_offset(root, trace, sessions):
     if trace:
         with open(trace) as f:
             next(f)
             ts = dt.datetime.strptime(next(f).split(",")[0], "%Y-%m-%d %H:%M:%S.%f")
-        return (ts.replace(tzinfo=dt.timezone.utc) - EPOCH).total_seconds(), f"first row of {trace}"
+        return ((ts.replace(tzinfo=dt.timezone.utc) - EPOCH).total_seconds(),
+                f"first row of {os.path.basename(trace)}")
     meta = glob.glob(os.path.join(root, "**", "blis-run.json"), recursive=True)
     if meta:
         return json.load(open(meta[0]))["first_arrival_s"], "blis-run.json"
+    if sessions:
+        # no schedule to read: take the first request at offset 0, where the adapter's
+        # clock bridge already puts it (the generator's start, 1 s after run.time.start)
+        return 0.0, "the run's clock origin (no trace: conversation_replay)"
     sys.exit("give --trace <run>.csv (step 5) to align the schedule with the records")
 
 
@@ -104,6 +118,8 @@ def main():
     ap.add_argument("--slo", required=True, type=slo, help="ttft=S,tpot=S")
     ap.add_argument("--trace", help="the run's trace (step 5)")
     ap.add_argument("--deployment")
+    ap.add_argument("--replicas-json", help="Prometheus body of Ready replicas, used instead of the harness's")
+    ap.add_argument("--spec-json", help="Prometheus body of requested replicas (with --replicas-json)")
     ap.add_argument("--knee", type=float, metavar="X", help="attainment objective: report μ_SLO")
     ap.add_argument("--gpus-per-replica", type=float, default=1)
     ap.add_argument("--json")
@@ -113,8 +129,21 @@ def main():
     entry = index.get(a.run) or sys.exit(f"no run {a.run} in {a.index}")
     mu = (index.get("inputs") or {}).get("mu")
     mu_blend = (index.get("inputs") or {}).get("mu_blend")
-    run = LlmdBenchmark(a.results, deployment=a.deployment).build()
-    o_first, src = first_offset(a.results, a.trace)
+    adapter = LlmdBenchmark(a.results, deployment=a.deployment)
+    if a.replicas_json:
+        adapter.replicas = lambda e0: None  # the given series, not the harness's
+    elif a.spec_json:
+        print("WARN --spec-json ignored: it goes with --replicas-json", file=sys.stderr)
+    run = adapter.build(replicas_json=a.replicas_json)
+    if a.replicas_json:
+        if not run.ready:
+            sys.exit(f"{a.replicas_json}: empty Ready series (see trigger_series.py's warning); "
+                     "no replica-seconds to report")
+        if a.spec_json:
+            run.spec = [(t - run.e0, v) for t, v in prom_series(json.load(open(a.spec_json)))]
+    # the agentic run's phases carry no mix: their rounds follow a session past the last phase
+    sessions = not any(ph.get("mix") for ph in entry["phases"])
+    o_first, src = first_offset(a.results, a.trace, sessions)
     shift = 1.0 - o_first          # schedule offset b is t = b + shift on the run's clock
 
     rows, b = [], 0.0
@@ -151,8 +180,6 @@ def main():
     t_lo, t_hi = shift, b + shift
     before = sum(1 for r in run.requests if r["t"] < t_lo)
     after = sum(1 for r in run.requests if r["t"] >= t_hi)
-    # the agentic run's phases carry no mix: their rounds follow a session past the last phase
-    sessions = not any(ph.get("mix") for ph in entry["phases"])
     outside = before + (0 if sessions else after)
     off = [r["stage"] for r in rows
            if abs(r["sent"] - r["rate"] * r["seconds"]) > 3 * math.sqrt(r["rate"] * r["seconds"])]

@@ -29,7 +29,16 @@ Scripts in this directory (standard library Python, bash):
 - `scripts/stage.sh` copies the traces onto the namespace's workload PVC;
 - `scripts/arm.sh` sets a run's starting state;
 - `scripts/trigger_series.py` exports the trigger and replica series from
-  Prometheus.
+  Prometheus;
+- `scripts/selftest.py` checks `arm.sh` and `trigger_series.py` against a stub
+  kubectl and a stub Prometheus (`python3 -I scripts/selftest.py`).
+
+Both take the ScaledObject's `scaleTargetRef` as it is: a Deployment, a
+StatefulSet, or a `DisaggregatedSetRoleScaler` (one role of a DisaggregatedSet).
+A RoleScaler has no `.status.readyReplicas` and no kube-state-metrics series of
+its own: `arm.sh` counts the Ready pods on its `.status.selector`, and
+`trigger_series.py` needs the RoleScaler's JSON (`--target`) to sum the role's
+revision-named Deployments.
 
 The loads (`gen_load.py`) and the per-stage table (`stage_table.py`) are
 shared with step 3, in `benchmark/protocol/scripts/`. The shell scripts take
@@ -98,11 +107,25 @@ llmdbenchmark ... run -l inference-perf --monitoring \
   --workload-file-path $LOAD/<run>.yaml --dataset /requests/datasets/<run>.csv \
   --wait-timeout 4800                   # agentic: no --dataset
 date +%s > $RUN/end
-kubectl -n $NS get scaledobject <so> -o json > $RUN/scaledobject.json
-python3 -I $S/trigger_series.py --scaledobject $RUN/scaledobject.json \
-  --prom <url> [--insecure] --start $(cat $RUN/start) --end $(cat $RUN/end) --out $RUN/triggers
+for so in <so>...; do                    # every ScaledObject, e.g. one per DisaggregatedSet role
+  kubectl -n $NS get scaledobject $so -o json > $RUN/scaledobject-$so.json
+  ref=$(kubectl -n $NS get scaledobject $so \
+    -o jsonpath='{.spec.scaleTargetRef.kind}/{.spec.scaleTargetRef.name}')
+  tgt=()                                # a RoleScaler target also needs its own JSON
+  if [ "${ref%%/*}" = DisaggregatedSetRoleScaler ]; then
+    kubectl -n $NS get disaggregatedsetrolescaler "${ref#*/}" -o json > $RUN/target-$so.json
+    tgt=(--target $RUN/target-$so.json)
+  fi
+  python3 -I $S/trigger_series.py --scaledobject $RUN/scaledobject-$so.json "${tgt[@]}" \
+    --prom <url> [--insecure] --start $(cat $RUN/start) --end $(cat $RUN/end) --out $RUN/triggers
+done
 kubectl -n $NS get events --sort-by=.lastTimestamp > $RUN/events.txt
 ```
+
+A Deployment target's replica series are `triggers/replicas-ready.json` and
+`replicas-spec.json`; a RoleScaler target's carry its role,
+`replicas-ready-<role>.json`, so a DisaggregatedSet's roles share
+`triggers/`. Their trigger names must differ too.
 
 With several pools, pin the other pools large enough for the knees
 (run-set.md §1). With bearer-auth Prometheus (OpenShift Thanos Querier),
@@ -131,14 +154,20 @@ with the session and the reason.
 Follow run-set.md §5, "Reporting each run", with the results directory of
 the run's session, `stage_table.py --trace $LOAD/<run>.csv`, and, in item 1,
 these files: the results directory's `benchmark_report_v0.2,_*.yaml`
-unchanged (gzip it if over 1,000 KB), the profile, and `scaledobject.json`.
+unchanged (gzip it if over 1,000 KB), the profile, and each
+`scaledobject-<so>.json`.
 
 The figure's `--scaledobject` is the rendered manifest in `plan/<stack>/`,
-not the captured JSON; read a patched threshold from `scaledobject.json`. The
-session's replica series is read from the run; pass `--replicas-json
-triggers/replicas-ready.json` only when it is empty, and say so. A measured
-cold start that differs from the one R used changes no report: regenerate
-runs 8 to 10's loads before run 8.
+not the captured JSON; read a patched threshold from `scaledobject-<so>.json`.
+The session's replica series is read from the run; pass `--replicas-json
+triggers/replicas-ready.json` only when it is empty, and say so. A RoleScaler
+target has none in the run: pass `--replicas-json
+triggers/replicas-ready-<role>.json` to the figure and to `stage_table.py`,
+with `--spec-json triggers/replicas-spec-<role>.json` for the requested
+replica-seconds; `stage_table.py` stops on an empty series rather than report
+0. The agentic run has no trace: run `stage_table.py` without `--trace`. A
+measured cold start that differs from the one R used changes no report:
+regenerate runs 8 to 10's loads before run 8.
 
 The reread against the writing rules also checks that no cluster, context or
 node name is in the text.
