@@ -142,7 +142,7 @@ scenario:
                 sum(rate(llm_d_epp_prefix_prompt_tokens_sum{namespace="${namespace.name}",job="coord-disaggregation-epp",endpoint_role="prefill",plugin_name="decode-prefix-producer"}[2m]))
                 -
                 sum(rate(llm_d_epp_prefix_predicted_cached_tokens_sum{namespace="${namespace.name}",job="coord-disaggregation-epp",endpoint_role="prefill",plugin_name="decode-prefix-producer"}[2m]))
-              threshold: "7782"   # 0.7 x 11,117 computed prompt tokens/s, the 8192:256 prefill knee (blis; re-measure on the plant)
+              threshold: "5549"   # 0.7 x 7,927 uncached prompt tokens/s, the 8192:256 prefill knee on the GPU (step 5 run 1e; blis gave 7782)
               activationThreshold: "0"
               ignoreNullValues: false
 
@@ -184,7 +184,7 @@ scenario:
               # so another set named pd-disagg-coord-* in the namespace does not match.
               query: |
                 sum(max by (pod, engine) (avg_over_time(vllm:kv_cache_usage_perc{namespace="${namespace.name}",pod=~"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})"}[2m])))
-              threshold: "0.45"   # KV usage at 70 % of the decode knee load across the run set's mixes (blis; re-measure on the plant)
+              threshold: "0.38"   # KV usage at 70 % of the decode knee load across the run set's mixes, on the GPU (step 5 runs 1a to 1d; blis gave 0.45)
               activationThreshold: "0"
               ignoreNullValues: false
             - name: decode-waiting-alarm

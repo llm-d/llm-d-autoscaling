@@ -7,9 +7,9 @@ verdict is [`coordinator-kv.md`](coordinator-kv.md), step 2
 [`coordinator-kv-step2.md`](coordinator-kv-step2.md), step 3 (blis)
 [`coordinator-kv-step3.md`](coordinator-kv-step3.md).
 
-Status: **session 2 running**. The knees (1a to 1f) are done; the thresholds
-are re-derived from them. The first attempt of 1a is
-discarded (KV transfer across racks, fixed).
+Status: **done** (2026-12-01): the knees (1a to 1f) and runs 2 to 6 and 8 to
+10; run 7 not run. The thresholds are re-derived from the knees. The plant is
+torn down. See [Conclusions](#conclusions).
 
 | | |
 |---|---|
@@ -167,7 +167,7 @@ are `gen_load.py runs` with decode's knees (`--mu 8192:256=3.291,2048:2048=1.169
 | 1b | knee decode 2048:2048 | done (second attempt) | as expected; μ_SLO 1.169 req/s; decode KV 0.36 at 0.7 × μ_SLO, 0.70 at μ_SLO | 0.664 (whole run) | 89 timeout (stage 4) | 12,000 (9,600 + 2,400) | [report](coordinator-kv-step5/knees/decode-2048x2048/report.md) |
 | 1c | knee decode 256:4096 | done | as expected; μ_SLO 1.034 req/s (upper bound); decode KV 0.44 at 0.7 × μ_SLO, 0.91 at μ_SLO | 0.983 (whole run) | 0 | 12,000 (9,600 + 2,400) | [report](coordinator-kv-step5/knees/decode-256x4096/report.md) |
 | 1d | knee decode blend | done | as expected; μ_SLO(B) 1.260 req/s, so C = 4 × 1.260 = 5.04 req/s (decode); decode KV 0.34 at 0.7 × μ_SLO, 0.65 at μ_SLO | 0.615 (whole run) | 0 | 12,000 (9,600 + 2,400) | [report](coordinator-kv-step5/knees/decode-blend/report.md) |
-| 1e | knee prefill 8192:256 | done (second attempt) | as expected; μ_SLO 0.966 req/s (0.72 × blis); the prefill trigger reads 7,927 uncached tokens/s at μ_SLO, within 0.2 % of 0.966 × 8,192 (the EPP counts engine tokens) | 0.972 (whole run) | 1 HTTP 503 | 12,000 (2,400 + 9,600) | [report](coordinator-kv-step5/knees/prefill-8192x256/report.md) |
+| 1e | knee prefill 8192:256 | done (second attempt) | as expected; μ_SLO 0.966 req/s (0.72 × blis); the prefill trigger reads 7,927 uncached tokens/s interpolated at μ_SLO (0.966 × 8,192 = 7,912); per stage 0.95 to 1.03 of the offered prompt tokens | 0.972 (whole run) | 1 HTTP 503 | 12,000 (2,400 + 9,600) | [report](coordinator-kv-step5/knees/prefill-8192x256/report.md) |
 | 1f | knee prefill blend | done | μ_SLO 2.551 req/s, a lower bound: decode at 4 adds TPOT misses (p90 37 to 54 ms) | 0.906 (whole run) | 0 | 12,000 (2,400 + 9,600) | [report](coordinator-kv-step5/knees/prefill-blend/report.md) |
 | 2 | SO-active staircase | done (second attempt) | problem shown (cold start): stage 2 A 0.935 while decode's second pod starts (Ready 416 s into the stage); stages 3 to 5 0.989 to 0.998; decode 1 pod above need in stage 3 | 0.988 | 1 HTTP 503 | 42,840 (16,080 + 26,760) | [report](coordinator-kv-step5/stair/report.md) |
 | 3 | mix-shift | done | as expected: settled A 0.996, 1.000, 0.999 per phase; the openings cost A 0.647 (phase 1) and 0.446 (phase 2) while new pods start | 0.857 | 0 | 54,120 (21,960 + 32,160) | [report](coordinator-kv-step5/mixshift/report.md) |
@@ -232,12 +232,15 @@ spike opening that the pods already running cannot serve.
   1.000 in every phase (run 3), and both pools follow the mix (prefill 1 → 4 →
   1, decode 1 → 4).
 - **Decode sits one pod above the need at 0.6 to 0.7 × C, by design.** The
-  threshold puts a pod at 70 % of its knee load, so the KV term reads about
-  q / (0.7 × μ_SLO(B)): 3.49 against 3.43 at 0.6 × C and 1.75 against 1.71 at
-  0.3 × C (run 10), 3.8 to 3.9 against 4.0 in run 9's spikes. That is
-  `ceil(q / μ_SLO)` plus the 43 % spare the 70 % rule builds in, not KV
-  convexity: 2,548 (run 10) and 4,554 (run 9) decode replica-seconds above the
-  need (also run 2 stage 3 and run 3 phase 3).
+  threshold puts a pod at 70 % of its knee load, so below 0.7 × C the KV term
+  reads about q / (0.7 × μ_SLO(B)) at the offered rate q: averaged once each
+  step has settled (after its first 300 s, or its last 300 s), 3.36 to 3.49
+  against 3.39 at 0.6 × C, 1.67 to 1.75 against 1.74 at 0.3 × C, 0.50 to 0.52
+  against 0.57 at 0.1 × C (run 10), and 3.8 to 3.9 against 4.0 at the peaks of
+  run 9's spikes. That is `ceil(q / μ_SLO)` plus the 43 % spare the 70 % rule
+  builds in: 2,548 (run 10) and 4,554 (run 9) decode replica-seconds above the
+  need (also run 2 stage 3 and run 3 phase 3). Above 0.7 × C the term reads
+  high, the KV convexity: 6.7 against 5.2 in run 10's hold at 0.9 × C.
 - **The cold start sets the floor.** About 300 to 370 s from request to Ready
   (model cache). Openings cost A: run 2 stage 2 (0.935), run 3's phases 1 and 2,
   run 4a, run 8's spikes (0.190, 0.744, 0.178), run 9's first spike (0.150) and
@@ -257,8 +260,10 @@ spike opening that the pods already running cannot serve.
   60 s gateway client timeout (HTTP 502) and 300 s `write_timeout` (cut
   streams) instead of the client's 311 s timeout (runs 4a, 4b, 8, 9, 10). The
   pools reach the cap and hold it without oscillating (run 4b).
-- **The prefill signal is accurate.** The EPP's uncached-token count matches
-  the engine (7,927 at prefill's μ_SLO against 0.966 × 8,192 = 7,912), and its
+- **The prefill signal is accurate.** The EPP's uncached-token count reads
+  0.95 to 1.03 of the offered prompt tokens per stage in run 1e once its 2 m
+  window has filled (7,927 interpolated at prefill's μ_SLO against
+  0.966 × 8,192 = 7,912), and its
   predicted uncached work matches vLLM's measured `local_compute` within 1.7 to
   2.8 % under multi-turn prefix reuse (run 5, #1645 item 8).
 - **Observation for the configuration:** under the Coordinator's
@@ -316,7 +321,7 @@ carries one extra pod at moderate load.
 - 2026-12-01 10:17 to 11:24 UTC: run 4a (overload under the cap): done, A 0.640.
 - 2026-12-01 11:31 to 12:40 UTC: run 4b (overload over the cap): done, A 0.199. Run 4a amended: its cut streams are the Coordinator's 300 s `write_timeout`.
 - 2026-12-01 12:45 to 14:00 UTC: run 5 (agentic): done, A 0.874; item 8 measured.
-- 2026-12-01 15:55 UTC: run 5 amended (TPOT to the last token): A 0.874 to 0.993, outcome as expected. Every other run recomputed: unchanged.
+- 2026-12-01 15:55 UTC: run 5 amended (TPOT to the last token): A 0.874 to 0.993, outcome as expected. Every other run recomputed: A unchanged to the third decimal (the fourth moves in runs 4a and 1f), TPOT percentiles within 0.8 %; the committed tables of runs 1a to 1f, 2, 3, 4a and 4b predate this fix by those amounts (found by an independent re-run, 2026-12-02).
 - 2026-12-01 14:05 to 16:03 UTC: run 8 (bursty): done, A 0.628; the harness started its load 29 min after the run began (14:34 UTC).
 - 2026-12-01 16:35 UTC: plant record corrected: `--full-infra`'s LWS install is conditional on the CRDs (a dry-run artifact), not a certain reinstall.
 - 2026-12-01 02:40 UTC: run 1a amended (server token count): μ_SLO 3.203 to 3.291 req/s.
@@ -331,3 +336,5 @@ carries one extra pod at moderate load.
 - 2026-12-01 21:20 UTC: cut streams matched to scale-downs in every run: 1 in run 4b, 2 in run 8, 1 in run 10 (the rest are Coordinator timeouts); runs 4b and 8 amended.
 - 2026-12-01 23:45 UTC: plant torn down (llm-d-benchmark teardown, namespace and its Thanos ClusterRoleBinding deleted).
 - 2026-12-01 23:55 UTC: decode's pod above the need at 0.6 to 0.7 × C re-attributed to the 70 %-of-knee rule (the KV term reads q / (0.7 × μ_SLO(B)) within a few %), not KV convexity; conclusions, Against step 1 and run 2 amended.
+- 2026-12-02 00:40 UTC: review corrections: the KV-term comparison states its window and the offered rate, and the convexity above 0.7 × C; the prefill trigger's agreement is per stage (0.95 to 1.03), not the 0.2 % of one interpolated point.
+- 2026-12-02 00:55 UTC: run 5 decode-side series re-exported from Thanos into `agentic/decode-share/` (74.1 % on decode; EPP decode-role 1.48 x), so the agentic numbers rest on committed data.
