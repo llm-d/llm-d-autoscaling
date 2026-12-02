@@ -26,6 +26,45 @@
  },
  "identity_residual": 0.0,
  "flags": [],
+ "settle": {
+  "margin_s": 60.0,
+  "min_settled_s": 120.0,
+  "stages": [
+   {
+    "stage": 1,
+    "need_gpus": 3.0,
+    "change_s": 1080.000366,
+    "change_over": 1260.0,
+    "change_under": 0.0,
+    "change_A": 1.0,
+    "settled_s": 119.99963400000001,
+    "settled": false
+   },
+   {
+    "stage": 2,
+    "need_gpus": 4.0,
+    "change_s": 0.0,
+    "change_over": 0.0,
+    "change_under": 0.0,
+    "change_A": null,
+    "settled_s": 1200.0,
+    "settled": true,
+    "held_gpus": 5.0,
+    "A": 0.9998538461538462,
+    "eta": 0.8
+   },
+   {
+    "stage": 3,
+    "need_gpus": 4.0,
+    "change_s": 1110.0003659999998,
+    "change_over": 3915.0,
+    "change_under": 225.0,
+    "change_A": 0.815475,
+    "settled_s": 89.99963400000024,
+    "settled": false
+   }
+  ]
+ },
  "pools": [
   {
    "role": "decode",

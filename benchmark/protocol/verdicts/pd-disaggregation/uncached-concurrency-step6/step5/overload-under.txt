@@ -16,4 +16,10 @@ prefill (1 GPU per replica, 2 to 4):
 | 1 | 1260 | 7.958 | blend | 15.205 | 1 | 2–2 | 0.997 | 1,260 | 2,520 | 1,260 | 0 | 0 | 0 |
 | 2 | 1260 | 31.834 | blend | 15.205 | 3 | 2–2 | 0.022 | 3,780 | 2,520 | 0 | 0 | 0 | 1,260 |
 note: schedule aligned by assumed: first request at offset 0 (error under one inter-arrival gap)
+
+load change and settled window per stage (settled 60 s after the stage's last scale event; at least 120 s), GPUs summed over the pools:
+| stage | need GPUs | change s | change: GPU-s above need | change: GPU-s Ready below need | change: A | settled s | settled: GPUs held | settled: A | settled: η |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 3 | 0 | 0 | 0 | – | 1260 | 4.00 | 0.997 | 0.750 |
+| 2 | 8 | 330 | 0 | 1,134 | 0.008 | 930 | 6.00 | 0.000 (A < X: backlog?) | 0.000 |
 flag: Cost < Cost*: the run held less than the oracle; η > η_capped, rank by η_capped

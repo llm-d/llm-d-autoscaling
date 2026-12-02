@@ -178,22 +178,54 @@ For each run scored in both plants:
 5. **The ranking.** List the runs in order of η_capped in each plant, and say
    whether step 3 put the same runs at the bottom.
 
-## 6.6 Autoscaling against the static fleet
+## 6.6 Steady state, load changes and the static fleet
 
-Runs 3 and 6 send the same load. In each plant, compare η_capped of run 3 with
-run 6, and their two factors. Autoscaling paid on this load when run 3's
-η_capped is higher. Run 6 usually has the higher A, so the comparison
-says whether the GPU time saved outweighs the attainment lost. Run 6's fleet is
-run 3's peak, so run 6's surplus Ready is what a fleet sized for the peak costs
-on this load.
+**Why a run's η is not the long-run efficiency.** A stage lasts just long
+enough to outlast one reaction of the pool (run-set.md §2), so much of it is
+the pool reacting to the load change at its start. A service whose load changes
+less often spends more of its time settled, so a run's η weighs load changes
+more than such a service would. Step 6 therefore splits each stage at its
+**settling time**: the last change of requested or Ready replicas in any pool
+within the stage, plus 60 s (one trigger window).
 
-Run 6 also carries any over-scaling of run 3, so it can be larger than the
-static fleet the load needs. Next to run 6, report the **need-sized static
-fleet**: each pool at its largest need over run 3's phases. Give its Cost (the
-fleet's GPUs × the schedule's length) and the η_capped it would score if it met
-X (Cost* / its Cost). It is not run, so say so. If that η_capped is above
-run 3's, the runs show autoscaling beating a fleet sized for its own peak,
-not the smallest static fleet that meets X.
+- **The load change**, from the stage's start to the settling time: its
+  length, the GPU-seconds held above the need, the GPU-seconds of Ready
+  replicas below the need, and A. These are what one change of load costs.
+- **The settled window**, from the settling time to the stage's end: the GPUs
+  held against the need, A, and
+  `settled η = min(1, A/X) × need / max(held, need)`, in GPUs summed over the
+  pools. At one load level held long, this is the configuration's efficiency
+  at that level: how close it settles to the need.
+
+A settled window shorter than 120 s is **not settled**: the stage was too short
+to show the steady state. A settled window with A < X kept its replicas but
+not its service: the backlog of the load change may still be draining, and
+only a longer stage would show whether it clears. Neither gives a steady-state
+number. A per window is the mean of the figure's 30 s attainment bins inside
+it, by send time. The stage's rate is constant, so each bin holds about the
+same number of requests.
+
+The settled η per load level and the cost per load change are measurements.
+Combining them for a load profile the run set did not send (hours at each
+level, changes per day) is a projection. Do it only for a profile the
+evaluation's owner states, and label it as a projection.
+
+**Against a static fleet.** At one load level, the oracle holds the need, and so
+does a static fleet sized to it. Over a profile, a static fleet that meets X
+scores the profile's mean need over its peak need. That depends only on the
+profile, not on stage lengths.
+
+- **Run 6** is the one measured static fleet. Runs 3 and 6 send the same load;
+  in each plant, compare their η_capped and their two factors. Run 6 usually
+  has the higher A, so the comparison says whether the GPU time saved
+  outweighs the attainment lost.
+- **The peak-need static fleet.** Run 6 is pinned at run 3's peak Ready count,
+  so it carries any over-scaling of run 3. Next to run 6, report the static
+  fleet at each pool's largest need over run 3's phases: its Cost (the fleet's
+  GPUs × the schedule's length) and the η_capped it would score if it met X
+  (Cost* / its Cost). It is not run, so say so. If that η_capped is above
+  run 3's, the runs show autoscaling beating a fleet sized for its own peak,
+  not the smallest static fleet that meets X.
 
 ## 6.7 Reports
 
@@ -201,7 +233,8 @@ not the smallest static fleet that meets X.
 verdicts/<guide>/<scenario>-step6.md            # the summary
 verdicts/<guide>/<scenario>-step6/
     step3/<run>.json, step3/<run>.txt           # efficiency.py's output per run (step 3's plant)
-    step5/<run>.json, step5/<run>.txt           # the same for step 5's plant
+    step5/<run>.json, step5/<run>.txt           # the same for step 5's plant (with the
+                                                #   load-change and settled-window table)
     compare.txt                                 # efficiency.py compare
 ```
 
@@ -222,11 +255,19 @@ The summary holds, in this order:
 4. **The comparison** (§6.5), when both plants are scored: `compare.txt`'s
    table, then one paragraph per run that differs, with steps 1 to 4. Then the
    ranking (step 5).
-5. **Run 3 against run 6** (§6.6), per plant.
-6. **Conclusions**: per plant, the runs with the lowest η_capped and, for each,
+5. **Steady state and load changes** (§6.6), per plant: the settled η by load
+   level, from the settled windows with A ≥ X; the settled windows with A < X
+   and the stages that did not settle; and the cost of each kind of load
+   change.
+6. **Against a static fleet** (§6.6), per plant: run 3 against run 6, and the
+   peak-need static fleet.
+7. **Conclusions**: per plant, the runs with the lowest η_capped and, for each,
    the factor and the component that cost the most, with the usual fix from
    §6.3 when the run's report measured the cause. Then whether step 3
    predicted step 5, run by run.
+8. **Summary and next steps**: the findings in a few bullets, then the ten most
+   important next steps, most important first. Each names what to change or
+   run, and the finding and numbers that call for it.
 
 The writing rules of run-set.md §3 apply. Each run is one sample (n = 1), so
 η_capped carries the μ_SLO range, not a confidence interval. Every number
@@ -278,6 +319,12 @@ runs these steps in this order, with the commands.
   target utilization U < 1) shows that headroom as surplus Ready. The run set's
   mix-shift check already allows for it.
 - **The termination tail and unschedulable Pending pods** (§6.2).
+- **The long-run steady state.** The settled windows come from stages a few
+  minutes long. A stage that never settled, or settled with a backlog, has no
+  steady-state number, and a KV-bound mix can still tip after several minutes
+  (run-set.md §2). Only a longer hold measures it.
+- **Any load profile but the run set's**, except as a labeled projection
+  (§6.6).
 - **The agentic run**, which has no oracle.
 - **Cost beyond the GPU**: the router, the EPP and the KEDA stack are not
   priced.

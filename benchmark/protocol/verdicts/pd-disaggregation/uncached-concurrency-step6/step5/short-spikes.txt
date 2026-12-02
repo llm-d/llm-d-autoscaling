@@ -38,3 +38,20 @@ prefill (1 GPU per replica, 2 to 4):
 | 12 | 517 | 27.854 | blend | 15.205 | 2 | 2–2 | 0.081 | 1,034 | 1,034 | 0 | 0 | 0 | 0 |
 | 13 | 4320 | 7.958 | blend | 15.205 | 1 | 2–2 | 0.943 | 4,320 | 8,640 | 4,320 | 0 | 0 | 0 |
 note: schedule aligned by assumed: first request at offset 0 (error under one inter-arrival gap)
+
+load change and settled window per stage (settled 60 s after the stage's last scale event; at least 120 s), GPUs summed over the pools:
+| stage | need GPUs | change s | change: GPU-s above need | change: GPU-s Ready below need | change: A | settled s | settled: GPUs held | settled: A | settled: η |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 3 | 0 | 0 | 0 | – | 300 | 4.00 | 0.997 | 0.750 |
+| 2 | 7 | 492 | 0 | 922 | 0.025 | 25 | not settled | | |
+| 3 | 3 | 1120 | 4,300 | 0 | 0.801 | 680 | 4.00 | 0.997 | 0.750 |
+| 4 | 7 | 517 | 134 | 884 | 0.042 | 0 | not settled | | |
+| 5 | 3 | 1095 | 4,350 | 0 | 0.824 | 705 | 4.00 | 0.997 | 0.750 |
+| 6 | 7 | 517 | 0 | 879 | 0.041 | 0 | not settled | | |
+| 7 | 3 | 1121 | 4,336 | 0 | 0.803 | 679 | 4.00 | 0.998 | 0.750 |
+| 8 | 7 | 454 | 0 | 871 | 0.081 | 63 | not settled | | |
+| 9 | 3 | 1144 | 4,394 | 0 | 0.791 | 656 | 4.00 | 0.997 | 0.750 |
+| 10 | 7 | 517 | 0 | 847 | 0.064 | 0 | not settled | | |
+| 11 | 3 | 1116 | 4,281 | 0 | 0.843 | 684 | 4.00 | 0.997 | 0.750 |
+| 12 | 7 | 517 | 0 | 862 | 0.041 | 0 | not settled | | |
+| 13 | 3 | 1113 | 4,272 | 0 | 0.796 | 3207 | 4.00 | 0.997 | 0.750 |

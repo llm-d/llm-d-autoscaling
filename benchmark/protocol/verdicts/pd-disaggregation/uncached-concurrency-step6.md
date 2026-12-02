@@ -75,6 +75,13 @@ waste columns say which. Three runs of step 5:
 | cold-start lag | replicas requested but not yet Ready, below the need, as a share of Cost* |
 | not requested (cap) | need the policy did not ask for, as a share of Cost*. In parentheses, the part above `maxReplicaCount` |
 | Output | `efficiency.py score`'s output for the run: the totals and a per-stage, per-pool table of the same quantities in GPU-seconds |
+| Until settled / change s | from the start of a stage to its settling time: 60 s after the last change of requested or Ready replicas in any pool within the stage |
+| GPU-s above the need | in the load change: GPUs held (`max(requested, Ready)`) above the need, integrated |
+| GPU-s Ready below the need | in the load change: Ready GPUs below the need, integrated |
+| A in the change, settled A | A in the load change or in the settled window: the mean of the 30 s attainment bins inside it, by send time |
+| held | in the settled window: mean GPUs held |
+| settled η | in the settled window: min(1, A/X) × need / max(held, need). The efficiency at that load level once the pool has settled. In bold |
+| not settled; settled with a backlog | no steady-state number: the settled window is under 120 s; or A < 0.95 in it with the replicas unchanged |
 | Δ (step 5 − step 3) | η_capped in step 5 minus η_capped in step 3 |
 | μ ±10 % ranges | *overlap*: the two plants' ranges share a value, so the difference is within the knees' error; *apart*: they do not |
 
@@ -126,7 +133,14 @@ run 2 (`stages-decode.txt`), well under one second.
 
 [`compare.txt`](uncached-concurrency-step6/compare.txt):
 
-| Run | **η_capped** step 3 | **η_capped** step 5 | Δ (step 5 − step 3) | μ ±10 % ranges |
+| Run | **η_capped** step 3 | **η_capped** step 5 | Until settled / change s | from the start of a stage to its settling time: 60 s after the last change of requested or Ready replicas in any pool within the stage |
+| GPU-s above the need | in the load change: GPUs held (`max(requested, Ready)`) above the need, integrated |
+| GPU-s Ready below the need | in the load change: Ready GPUs below the need, integrated |
+| A in the change, settled A | A in the load change or in the settled window: the mean of the 30 s attainment bins inside it, by send time |
+| held | in the settled window: mean GPUs held |
+| settled η | in the settled window: min(1, A/X) × need / max(held, need). The efficiency at that load level once the pool has settled. In bold |
+| not settled; settled with a backlog | no steady-state number: the settled window is under 120 s; or A < 0.95 in it with the replicas unchanged |
+| Δ (step 5 − step 3) | μ ±10 % ranges |
 |---|---|---|---|---|
 | stair | **0.874** | **0.709** | −0.165 | apart |
 | mixshift | **0.658** | **0.480** | −0.178 | apart |
@@ -201,7 +215,80 @@ prefill difference above, carried into the static fleet.
 bursty 0.432, short-spikes 0.379, baseline 0.333. Step 3 gives the same order,
 except that it puts scale-down last (0.042) instead of third.
 
-## Run 3 against run 6
+## Steady state and load changes
+
+A stage of the run set lasts just long enough for the pool to react once, so
+much of each stage is the reaction ([`6-efficiency.md`](../../6-efficiency.md)
+§6.6). Each `.txt` ends with a table that splits every stage at its settling
+time, 60 s after the stage's last scale event. The tables below group those
+windows. Need and held are in GPUs (decode + prefill, 1 GPU per replica).
+
+**Settled η by load level, windows with A ≥ 0.95:**
+
+| Need, GPUs (d + p) | Where | Step 5: held | Step 5: A | Step 5: **settled η** | Step 3: held | Step 3: A | Step 3: **settled η** |
+|---|---|---|---|---|---|---|---|
+| 2 (1 + 1) | stair stage 1 (0.15 × C) | 4.00 | 0.997 | **0.500** | 4.00 | 1.000 | **0.500** |
+| 2 (1 + 1) | scale-down at 0.1 × C | 4.00 | 0.997 | **0.500** | 5.00 | 1.000 | **0.400** |
+| 3 (2 + 1) | on the way up: stair stage 2 (0.3 × C), and the 0.2 × C quiet phases and gaps of runs 8 and 9 and the first phase of runs 4a and 4b (1.2 × μ_SLO(B), the same rate); 14 windows | 4.00 | 0.996 to 0.998 | **0.750** | 4.00 | 1.000 | **0.750** |
+| 3 (2 + 1) | after a step down: scale-down at 0.3 × C (step 5 only) | 6.00 | 0.995 | **0.500** | | | |
+| 3 (2 + 1) in step 5, 4 (3 + 1) in step 3 | mix-shift phase 2, 2048:2048 | 6.00 | 0.999 | **0.500** | 5.00 | 1.000 | **0.800** |
+| 6 (4 + 2) | scale-down at 0.6 × C (step 5 only) | 9.00 | 0.997 | **0.667** | | | |
+| 7 (5 + 2) | stair stage 4 (0.7 × C, step 3 only) | | | | 7.00 | 1.000 | **1.000** |
+| 9 (6 + 3) | stair stage 5 (0.9 × C, step 5 only) | 10.00 | 0.997 | **0.900** | | | |
+| 3 or 4 | run 6, static 4 + 6 (step 5) and 3 + 6 (step 3) | 10.00 | 0.994 to 0.999 | **0.300 to 0.400** | 9.00 | 1.000 | **0.333 to 0.444** |
+
+**No steady-state number:**
+
+- *Settled with a backlog* (A < 0.95 with the replicas unchanged): step 5's
+  0.9 × C hold of run 10 (10 GPUs held against 9, A 0.000) and run 4a's
+  0.8 × C phase (6 against 8, A 0.000; inconclusive); step 3's 0.9, 0.6 and
+  0.3 × C stages of run 10 (A 0.000).
+- *Not settled* (a settled window under 120 s): every spike of runs 8 and 9 in
+  both plants; stair stages 3 and 4 in step 5, 3 and 5 in step 3; mix-shift
+  phases 1 and 3 in both; run 4b's phase over the cap in both; run 4a's
+  0.8 × C phase in step 3.
+
+**Cost of a load change, step 5.** Step 3's values are in parentheses where
+this verdict uses them; the rest are in step 3's `.txt` files.
+
+| Change | Stages | Until settled, s | GPU-s above the need | GPU-s Ready below the need | A in the change |
+|---|---|---|---|---|---|
+| spike up, 0.2 → 0.7 × C (run 8) | 3 | 982 to 1,035, the whole spike | 76 to 519 | 797 to 1,297 | 0.012 to 0.032 |
+| short spike up, 0.2 → 0.7 × C (run 9) | 6 | 454 to 517, the whole spike | 0 to 134 | 847 to 922 | 0.025 to 0.081 |
+| stair step up (run 2, stages 3 to 5) | 3 | 454 to 599 | 176 to 707 | 77 to 233 | 0.212 to 0.959 (step 3: 0.593 to 1.000) |
+| spike down, 0.7 → 0.2 × C (run 8) | 3 | 3,815 to 3,993 (step 3: 3,975 to 4,170) | 10,210 to 10,801 (step 3: 10,455 to 11,955) | 0 | 0.950 to 0.990 |
+| short spike down, into a gap (run 9) | 6 | 1,095 to 1,144 (step 3: 878 to 962) | 4,272 to 4,394 (step 3: 3,067 to 3,678) | 0 | 0.791 to 0.843 |
+| step down, 0.9 → 0.6 → 0.3 → 0.1 × C (run 10) | 3 | 2,670 to 4,181 | 8,025 to 13,503 | 0 | 0.937 to 0.994 (step 3: 0.000 to 0.545) |
+
+What this says about a longer-running load:
+
+- **Settled, the configuration holds 0.500 to 0.900 of the oracle's
+  efficiency on GPU**: 0.500 at 0.1 and 0.15 × C and on 2048:2048, 0.750 at
+  0.2 and 0.3 × C on the way up, 0.667 at 0.6 × C, 0.900 at 0.9 × C. Longer
+  stages make the settled windows weigh more, but they do not raise these
+  numbers.
+- **The same load settles higher after a step down.** At 0.3 × C (need 3
+  GPUs) the pool settles at 4 GPUs on the way up (stair stage 2) and at 6 after
+  run 10's steps down: 0.750 against 0.500.
+- **The low-load gap is the floors and the prefill pool.** At need 2 + 1 the
+  pool settles at 2 + 2, the prefill floor; at need 1 + 1 (0.15 × C) at
+  2 + 2, both floors.
+- **Each step down costs 8,025 to 13,503 GPU-s above the need** (runs 8 and
+  10) before the pool settles. All but run 10's last step take longer than
+  the prefill pool's 3,600 s scale-down window to settle: 3,815 to 4,181 s,
+  against 2,670 s for the step to 0.1 × C. A short spike's gap costs 4,272 to
+  4,394 GPU-s.
+- **Each step up costs attainment**: a spike to 0.7 × C ran at A 0.012 to 0.081
+  for its whole length in both runs 8 and 9, and never settled.
+- **Step 3 matches step 5 at the quiet level and the lowest stair stage**
+  (0.750 and 0.500 in both), and on the cost of run 8's spike down (10,455 to
+  11,955 GPU-s against 10,210 to 10,801). It
+  settles closer to the need on 2048:2048 (0.800 against 0.500), and it never
+  recovers from run 10's backlog (A 0.000 at 0.6 and 0.3 × C).
+
+## Against a static fleet
+
+Run 3 against run 6, the one measured static fleet:
 
 | Plant | Run | A | Cost GPU-s | Cost* GPU-s | **η_capped** |
 |---|---|---|---|---|---|
@@ -217,9 +304,9 @@ static fleet's surplus is 145 % and 200 % of Cost*.
 
 **Run 6's fleet is larger than the load needs.** It is run 3's peak, so it
 carries run 3's over-scaling. Prefill peaked at 3 pods in step 3 and 4 in
-step 5, where the largest need of any phase is 2. A static fleet at each
-pool's largest need over the three phases is 3 decode + 2 prefill pods in
-both plants. Neither plant ran it:
+step 5, where the largest need of any phase is 2. The **peak-need static
+fleet**, each pool at its largest need over the three phases, is 3 decode + 2
+prefill pods in both plants. Neither plant ran it:
 
 | Plant | Static fleet | Cost GPU-s | Cost* GPU-s | **η_capped** if A ≥ 0.95 | Run 3, autoscaled |
 |---|---|---|---|---|---|
@@ -232,9 +319,16 @@ heaviest phase, with no headroom. So these runs show autoscaling beating a
 static fleet sized for its own peak. They do not show it beating the smallest
 static fleet that meets the objective.
 
+At one load level held long, the peak-need static fleet is the oracle. Over a
+longer profile, it scores the profile's mean need over its peak need, and the
+autoscaled pool scores about its settled η per level, less the cost of each
+load change (the previous section). Which one wins depends on that profile,
+which the run set does not send.
+
 ## Conclusions
 
-2026-12-01, covering every scored run of both steps. n = 1 per run and plant.
+2026-12-01, covering every scored run of both steps; steady state and load
+changes added 2026-12-02. n = 1 per run and plant.
 
 **On the GPU plant (step 5):**
 
@@ -255,6 +349,11 @@ static fleet that meets the objective.
   policy catches them (§6.4). Runs 8 and 10 lose the backlog built while
   decode scaled and prefill waited out its 900 s scale-up window (PF6,
   measured in step 5).
+- **Settled, the pool holds 0.500 to 0.900 of the oracle's efficiency**:
+  0.750 at the quiet level, 0.500 at the lowest levels and at 0.3 × C after a
+  step down. A longer-running load spreads the cost of load changes, but not
+  this gap. Each step down costs 8,025 to 13,503 GPU-s above the need before
+  the pool settles.
 - **Run 2 is the most efficient run** (0.709). Its loss is attainment in
   stages 3 and 4: the backlog of the step into stage 3, and the decode
   scale-down in stage 4 that cut 299 streams (PF5, PF9).
@@ -267,6 +366,71 @@ EPP token count its translation does not reproduce. It underestimated run 10
 by 0.436, in the direction of the timeout gap, but the mechanism was not
 measured. The remaining differences in runs 2 and 3 (stage 3 attainment,
 phase 3 decode starting time) are unexplained.
+
+## Summary and next steps
+
+- **Efficiency on GPU.** Over the run set's autoscaled runs, η_capped is
+  0.379 to 0.709 (leaving out runs 4a and 4b, which are inconclusive). Settled at one load
+  level, the pool reaches 0.500 to 0.900.
+- **Where the GPU time goes.** Surplus Ready replicas, mostly in the prefill
+  pool: its floor of 2 where 1 suffices, its 3,600 s scale-down window
+  (8,025 to 13,503 GPU-s per step down), and a composite that over-reads by
+  the EPP's 1.6 × token count.
+- **Where attainment goes.** Load that rises faster than the pool reacts:
+  spikes to 0.7 × C ran at A 0.012 to 0.081 for their whole length, and run
+  10's 0.9 × C hold at A 0.018. Decode scale-downs cut 299 to 1,322 streams
+  per run.
+- **Against a static fleet.** Autoscaling scored above run 6's static fleet in
+  both plants. Run 6 is sized at run 3's peak; the peak-need fleet (not run)
+  would score above run 3 if it met the objective.
+- **Step 3 as a rehearsal.** It predicted runs 8 and 9 and the settled η at
+  the quiet level, overestimated runs 2 and 3 by 0.165 and 0.178, and missed
+  run 10 by 0.436.
+
+The ten most important next steps, most important first:
+
+1. **Shorten the prefill pool's scale-down** (3,600 s window, 1 pod per
+   600 s). Each step down costs 8,025 to 13,503 GPU-s above the need, the same
+   load settles at 6 GPUs after a step down against 4 on the way up, and in
+   run 10 prefill held 4 pods for 7,962 s after the load left.
+2. **Re-derive the prefill divisor in the EPP's token units.** The EPP counts
+   1.6 × the engine's tokens, so the composite over-reads (4.06 in run 3's
+   phase 1, 5.45 in run 2's stage 5) and prefill held 3 to 4 pods where 1 to 2
+   suffice: 7,510 GPU-s of surplus in run 3. Step 5's knees give about 59,600
+   in the numerator's units, against 37,540 now.
+3. **Shorten the prefill pool's scale-up window** (900 s, PF6). Run 8's spikes
+   (A 0.012 to 0.032) and run 10's 0.9 × C hold (A 0.018) were lost to the
+   backlog built while decode scaled and prefill waited it out.
+4. **Make decode scale-downs drain before making them faster.** They cut 299
+   (run 2), 361 (run 3), 689 (run 8), 1,322 (run 9) and 923 (run 10) requests
+   (PF9). §6.3's fix: a preStop hook or EPP de-registration,
+   `--shutdown-timeout`, and a grace period of at least the longest request.
+5. **Lower the prefill `minReplicaCount` from 2 to 1, if a prefill cold start
+   at a ramp is acceptable.** The prefill floor is 8,640 to 17,280 GPU-s per run
+   in runs 8 to 10. It holds the settled η at 0.750 at the quiet level (need
+   2 + 1, held 2 + 2) and, with the decode floor, at 0.500 at 0.15 × C. The
+   floor buys the start of a ramp without a cold start: a prefill pod took 120
+   to 183 s to become Ready in step 5.
+6. **Run the peak-need static fleet** (3 + 2) on the mix-shift load, in blis
+   and on GPU. If it meets the objective it scores 0.733 and 0.667, against
+   run 3's 0.658 and 0.480: it decides whether autoscaling beats a right-sized
+   static fleet on this load.
+7. **Add a long-hold run to the run set**: an hour or more at each of a few
+   levels (for example 0.3, 0.6 and 0.9 × C). Stages 3 and 4 of run 2, every
+   spike, and mix-shift phases 1 and 3 never settled on GPU, and several
+   settled windows carried a backlog. A long hold measures the settled η, and
+   whether a backlog clears, directly.
+8. **Rerun runs 4a and 4b on GPU with a load generator that keeps up.** Their
+   gate failed from 1,680 s and about 1,440 s, so their η is inconclusive.
+9. **Close the step 3 gaps that moved η**: reproduce the EPP's token count in
+   the translation of the prefill `offered` term, and model stream cuts at
+   scale-down and timed-out requests freeing capacity. These cover part of
+   the 0.165 and 0.178 overestimates of runs 2 and 3. Run 10 differs by 0.436
+   in the direction of the timeout gap.
+10. **Project a production profile, once its owner gives one** (hours at each
+    load level, changes per day). Combine the settled η by level with the cost
+    per load change, and compare with the peak-need static fleet's mean need
+    over peak need. Label the result as a projection (§6.6).
 
 ## Amendments
 

@@ -15,8 +15,8 @@ commands. Read first:
 
 - [`benchmark/protocol/6-efficiency.md`](../../../benchmark/protocol/6-efficiency.md):
   the inputs (§6.1), the oracle and η (§6.2), the waste split (§6.3), which
-  runs are scored (§6.4), the comparison between plants (§6.5) and with the
-  static fleet (§6.6), the report (§6.7);
+  runs are scored (§6.4), the comparison between plants (§6.5), steady state,
+  load changes and the static fleet (§6.6), the report (§6.7);
 - [`benchmark/protocol/run-set.md`](../../../benchmark/protocol/run-set.md):
   the runs (§2) and the writing rules (§3);
 - the step 3 and step 5 summaries of the scenario, and §3.2 of
@@ -95,11 +95,23 @@ gap predicts is *unexplained*: give the numbers and name the gap.
 
 `benchmark/protocol/verdicts/<guide>/<scenario>-step6.md`, per §6.7: the
 header, the definitions of the table labels, one table per plant, the
-comparison and ranking, run 3 against run 6 (with §6.6's need-sized static
-fleet, read off run 3's per-stage needs), the conclusions, and an empty
-**Amendments** section. Link each row to its
-`.txt`. Shares are of the run's own Cost*. Name the factor (`min(1, A/X)`
-or `Cost*/Cost`) that is smaller in each run, before the waste split.
+comparison and ranking, steady state and load changes, the static fleet (run 3
+against run 6, and §6.6's peak-need static fleet, read off run 3's per-stage
+needs), the conclusions, the summary with the ten most important next steps,
+and an empty **Amendments** section. Link each row to its `.txt`. Shares are of
+the run's own Cost*. Name the factor (`min(1, A/X)` or `Cost*/Cost`) that is
+smaller in each run, before the waste split.
+
+For steady state, read the load-change and settled-window table at the end of
+each `.txt`. Group the settled windows with A ≥ X by load level (the stage's
+need in GPUs, and its mix). List the windows with A < X (backlog) and the
+stages that did not settle apart, without a steady-state number. For load
+changes, group the stages by kind (a spike up, a spike down, a step down) and
+give the range of their length, GPU-seconds above and below the need, and A.
+
+Each next step names what to change or run, and the finding that calls for it,
+with its numbers. Order them by what they would recover: GPU-seconds of
+surplus, attainment lost, or a result that is missing or inconclusive.
 
 Conclusions follow the writing rules: arithmetic between measured numbers,
 n = 1, a cause only where a run measured it. A fix from the §6.3 table is a

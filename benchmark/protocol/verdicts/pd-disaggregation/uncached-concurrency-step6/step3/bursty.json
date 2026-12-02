@@ -28,6 +28,94 @@
  },
  "identity_residual": 0.0,
  "flags": [],
+ "settle": {
+  "margin_s": 60.0,
+  "min_settled_s": 120.0,
+  "stages": [
+   {
+    "stage": 1,
+    "need_gpus": 3.0,
+    "change_s": 0.0,
+    "change_over": 0.0,
+    "change_under": 0.0,
+    "change_A": null,
+    "settled_s": 4320.0,
+    "settled": true,
+    "held_gpus": 4.0,
+    "A": 1.0,
+    "eta": 0.75
+   },
+   {
+    "stage": 2,
+    "need_gpus": 7.0,
+    "change_s": 1035.0,
+    "change_over": 480.0,
+    "change_under": 720.0,
+    "change_A": 0.01972727272727273,
+    "settled_s": 0.0,
+    "settled": false
+   },
+   {
+    "stage": 3,
+    "need_gpus": 3.0,
+    "change_s": 3975.0018739999996,
+    "change_over": 10455.0,
+    "change_under": 0.0,
+    "change_A": 0.9996704545454546,
+    "settled_s": 344.9981260000004,
+    "settled": true,
+    "held_gpus": 4.0,
+    "A": 1.0,
+    "eta": 0.75
+   },
+   {
+    "stage": 4,
+    "need_gpus": 7.0,
+    "change_s": 990.0018739999996,
+    "change_over": 435.0,
+    "change_under": 735.0,
+    "change_A": 0.0328,
+    "settled_s": 44.99812600000041,
+    "settled": false
+   },
+   {
+    "stage": 5,
+    "need_gpus": 3.0,
+    "change_s": 3975.0018739999996,
+    "change_over": 10650.0,
+    "change_under": 0.0,
+    "change_A": 1.0,
+    "settled_s": 344.9981260000004,
+    "settled": true,
+    "held_gpus": 4.0,
+    "A": 1.0,
+    "eta": 0.75
+   },
+   {
+    "stage": 6,
+    "need_gpus": 7.0,
+    "change_s": 990.0018739999996,
+    "change_over": 60.0,
+    "change_under": 870.0,
+    "change_A": 0.01460625,
+    "settled_s": 44.99812600000041,
+    "settled": false
+   },
+   {
+    "stage": 7,
+    "need_gpus": 3.0,
+    "change_s": 4170.001874000001,
+    "change_over": 11955.0,
+    "change_under": 0.0,
+    "change_A": 0.9996579710144927,
+    "settled_s": 149.9981259999986,
+    "settled": true,
+    "held_gpus": 4.0,
+    "A": 1.0,
+    "eta": 0.75
+   }
+  ]
+ },
  "pools": [
   {
    "role": "decode",

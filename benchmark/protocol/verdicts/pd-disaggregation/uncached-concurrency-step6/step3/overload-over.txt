@@ -16,5 +16,11 @@ prefill (1 GPU per replica, 2 to 4):
 | 1 | 1200 | 7.753 | blend | 15.328 | 1 | 2–2 | 1.000 | 1,200 | 2,400 | 1,200 | 0 | 0 | 0 |
 | 2 | 1200 | 58.149 | blend | 15.328 | 4 | 2–3 | 0.003 | 4,800 | 2,700 | 0 | 0 | 120 | 2,100 |
 note: schedule aligned by blis-run.json
+
+load change and settled window per stage (settled 60 s after the stage's last scale event; at least 120 s), GPUs summed over the pools:
+| stage | need GPUs | change s | change: GPU-s above need | change: GPU-s Ready below need | change: A | settled s | settled: GPUs held | settled: A | settled: η |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 3 | 0 | 0 | 0 | – | 1200 | 4.00 | 1.000 | 0.750 |
+| 2 | 13 | 1080 | 0 | 5,940 | 0.001 | 120 | not settled | | |
 flag: Cost < Cost*: the run held less than the oracle; η > η_capped, rank by η_capped
 flag: decode: the need exceeds maxReplicaCount in stage(s) [2]: η there measures the cap

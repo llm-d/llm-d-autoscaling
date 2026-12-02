@@ -31,6 +31,35 @@
   "Cost < Cost*: the run held less than the oracle; \u03b7 > \u03b7_capped, rank by \u03b7_capped",
   "decode: the need exceeds maxReplicaCount in stage(s) [2]: \u03b7 there measures the cap"
  ],
+ "settle": {
+  "margin_s": 60.0,
+  "min_settled_s": 120.0,
+  "stages": [
+   {
+    "stage": 1,
+    "need_gpus": 3.0,
+    "change_s": 0.0,
+    "change_over": 0.0,
+    "change_under": 0.0,
+    "change_A": null,
+    "settled_s": 1200.0,
+    "settled": true,
+    "held_gpus": 4.0,
+    "A": 1.0,
+    "eta": 0.75
+   },
+   {
+    "stage": 2,
+    "need_gpus": 13.0,
+    "change_s": 1080.0021570000001,
+    "change_over": 0.0,
+    "change_under": 5940.0,
+    "change_A": 0.0009142857142857143,
+    "settled_s": 119.9978430000001,
+    "settled": false
+   }
+  ]
+ },
  "pools": [
   {
    "role": "decode",

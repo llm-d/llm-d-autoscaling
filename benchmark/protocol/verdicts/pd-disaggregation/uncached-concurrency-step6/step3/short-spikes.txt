@@ -38,3 +38,20 @@ prefill (1 GPU per replica, 2 to 4):
 | 12 | 517 | 27.136 | blend | 15.328 | 2 | 2–2 | 0.088 | 1,034 | 1,034 | 0 | 0 | 0 | 0 |
 | 13 | 4320 | 7.753 | blend | 15.328 | 1 | 2–2 | 0.959 | 4,320 | 8,640 | 4,320 | 0 | 0 | 0 |
 note: schedule aligned by blis-run.json
+
+load change and settled window per stage (settled 60 s after the stage's last scale event; at least 120 s), GPUs summed over the pools:
+| stage | need GPUs | change s | change: GPU-s above need | change: GPU-s Ready below need | change: A | settled s | settled: GPUs held | settled: A | settled: η |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 3 | 0 | 0 | 0 | – | 300 | 4.00 | 1.000 | 0.750 |
+| 2 | 7 | 435 | 0 | 735 | 0.051 | 82 | not settled | | |
+| 3 | 3 | 878 | 3,331 | 0 | 0.876 | 922 | 4.00 | 1.000 | 0.750 |
+| 4 | 7 | 428 | 0 | 744 | 0.068 | 89 | not settled | | |
+| 5 | 3 | 961 | 3,678 | 0 | 0.808 | 839 | 4.00 | 1.000 | 0.750 |
+| 6 | 7 | 421 | 0 | 723 | 0.090 | 96 | not settled | | |
+| 7 | 3 | 879 | 3,350 | 0 | 0.842 | 921 | 4.00 | 1.000 | 0.750 |
+| 8 | 7 | 504 | 0 | 881 | 0.080 | 13 | not settled | | |
+| 9 | 3 | 962 | 3,067 | 0 | 0.714 | 838 | 4.00 | 1.000 | 0.750 |
+| 10 | 7 | 407 | 0 | 711 | 0.118 | 110 | not settled | | |
+| 11 | 3 | 910 | 3,519 | 0 | 0.831 | 890 | 4.00 | 1.000 | 0.750 |
+| 12 | 7 | 517 | 0 | 840 | 0.047 | 0 | not settled | | |
+| 13 | 3 | 933 | 3,071 | 0 | 0.814 | 3387 | 4.00 | 1.000 | 0.750 |

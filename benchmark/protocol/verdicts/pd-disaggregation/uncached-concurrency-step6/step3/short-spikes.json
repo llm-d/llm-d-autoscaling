@@ -28,6 +28,163 @@
  },
  "identity_residual": 0.0,
  "flags": [],
+ "settle": {
+  "margin_s": 60.0,
+  "min_settled_s": 120.0,
+  "stages": [
+   {
+    "stage": 1,
+    "need_gpus": 3.0,
+    "change_s": 0.0,
+    "change_over": 0.0,
+    "change_under": 0.0,
+    "change_A": null,
+    "settled_s": 300.0,
+    "settled": true,
+    "held_gpus": 4.0,
+    "A": 1.0,
+    "eta": 0.75
+   },
+   {
+    "stage": 2,
+    "need_gpus": 7.0,
+    "change_s": 434.995178,
+    "change_over": 0.0,
+    "change_under": 735.0,
+    "change_A": 0.050600000000000006,
+    "settled_s": 82.00482199999999,
+    "settled": false
+   },
+   {
+    "stage": 3,
+    "need_gpus": 3.0,
+    "change_s": 877.995178,
+    "change_over": 3331.0,
+    "change_under": 0.0,
+    "change_A": 0.8758571428571429,
+    "settled_s": 922.0048219999999,
+    "settled": true,
+    "held_gpus": 4.0,
+    "A": 1.0,
+    "eta": 0.75
+   },
+   {
+    "stage": 4,
+    "need_gpus": 7.0,
+    "change_s": 427.9951780000001,
+    "change_over": 0.0,
+    "change_under": 744.0,
+    "change_A": 0.06837692307692309,
+    "settled_s": 89.00482199999988,
+    "settled": false
+   },
+   {
+    "stage": 5,
+    "need_gpus": 3.0,
+    "change_s": 960.9951780000001,
+    "change_over": 3678.0,
+    "change_under": 0.0,
+    "change_A": 0.8075193548387097,
+    "settled_s": 839.0048219999999,
+    "settled": true,
+    "held_gpus": 4.0,
+    "A": 1.0,
+    "eta": 0.75
+   },
+   {
+    "stage": 6,
+    "need_gpus": 7.0,
+    "change_s": 420.9951780000001,
+    "change_over": 0.0,
+    "change_under": 723.0,
+    "change_A": 0.08976153846153846,
+    "settled_s": 96.00482199999988,
+    "settled": false
+   },
+   {
+    "stage": 7,
+    "need_gpus": 3.0,
+    "change_s": 878.9951780000001,
+    "change_over": 3350.0,
+    "change_under": 0.0,
+    "change_A": 0.8419206896551724,
+    "settled_s": 921.0048219999999,
+    "settled": true,
+    "held_gpus": 4.0,
+    "A": 1.0,
+    "eta": 0.75
+   },
+   {
+    "stage": 8,
+    "need_gpus": 7.0,
+    "change_s": 503.9951780000001,
+    "change_over": 0.0,
+    "change_under": 881.0,
+    "change_A": 0.0804125,
+    "settled_s": 13.004821999999876,
+    "settled": false
+   },
+   {
+    "stage": 9,
+    "need_gpus": 3.0,
+    "change_s": 961.9951780000001,
+    "change_over": 3067.0,
+    "change_under": 0.0,
+    "change_A": 0.713884375,
+    "settled_s": 838.0048220000008,
+    "settled": true,
+    "held_gpus": 4.0,
+    "A": 1.0,
+    "eta": 0.75
+   },
+   {
+    "stage": 10,
+    "need_gpus": 7.0,
+    "change_s": 406.9951779999992,
+    "change_over": 0.0,
+    "change_under": 711.0,
+    "change_A": 0.11848461538461538,
+    "settled_s": 110.00482200000079,
+    "settled": false
+   },
+   {
+    "stage": 11,
+    "need_gpus": 3.0,
+    "change_s": 909.9951779999992,
+    "change_over": 3519.0,
+    "change_under": 0.0,
+    "change_A": 0.8311206896551724,
+    "settled_s": 890.0048220000008,
+    "settled": true,
+    "held_gpus": 4.0,
+    "A": 1.0,
+    "eta": 0.75
+   },
+   {
+    "stage": 12,
+    "need_gpus": 7.0,
+    "change_s": 517.0,
+    "change_over": 0.0,
+    "change_under": 840.0,
+    "change_A": 0.04658125,
+    "settled_s": 0.0,
+    "settled": false
+   },
+   {
+    "stage": 13,
+    "need_gpus": 3.0,
+    "change_s": 932.9951779999992,
+    "change_over": 3071.0,
+    "change_under": 0.0,
+    "change_A": 0.8142666666666667,
+    "settled_s": 3387.004821999999,
+    "settled": true,
+    "held_gpus": 4.0,
+    "A": 1.0,
+    "eta": 0.75
+   }
+  ]
+ },
  "pools": [
   {
    "role": "decode",

@@ -24,6 +24,17 @@ above the need), and below the need: cold-start lag (requested, not Ready), not
 requested, and above maxReplicaCount. The identity
 Cost − Cost* = surplus + starting − not requested holds to rounding.
 
+Each stage is also split at its settling time (§6.6): the last change of
+requested or Ready replicas in any pool within the stage, plus --settle seconds.
+Before it is the stage's load change: its length, GPU-s held above the need,
+GPU-s Ready below the need, and A. After it is the settled window: held against
+the need, A, and η there. A settled window shorter than --min-settled seconds,
+or holding no whole attainment bin, is not settled. A per window is the mean of
+the figure's attainment bins (by send time) inside it; the rate is constant
+within a stage, so each bin holds about the same number of requests.
+A settled window with A < X kept its replicas but not its service: the
+backlog of the load change may still be draining.
+
 `compare` prints the step 3 and step 5 scores of the same runs side by side.
 Standard library only.
 """
@@ -57,7 +68,7 @@ def series(path):
     out = {}
     with open(path) as f:
         for r in csv.DictReader(f):
-            if r["series"] in ("ready", "requested"):
+            if r["series"] in ("ready", "requested", "attainment"):
                 out.setdefault(r["series"], []).append((float(r["t_s"]), float(r["value"])))
     return {k: tuple(map(list, zip(*sorted(v)))) for k, v in out.items()}
 
@@ -151,9 +162,64 @@ def score_pool(run_dir, run, pool, trace):
         notes.append(f"requested GPU-s {tot['requested_s']:,.0f} here against {reported:,.0f} in "
                      f"stages{sfx}.json: the alignment differs, check --trace")
     over = [r["stage"] for r in rows if cap and r["need"] > cap]
+    bounds, b = [], 0.0
+    for ph in phases:
+        bounds.append((b + shift, b + ph["seconds"] + shift))
+        b += ph["seconds"]
     return {"role": pool["role"], "gpus_per_replica": g, "max_replicas": cap, "min_replicas": floor,
             "index": pool["index"], "totals": tot, "cost_star_sensitivity": sens,
-            "stages_over_cap": over, "rows": rows, "stages": stages, "notes": notes}
+            "stages_over_cap": over, "rows": rows, "stages": stages, "notes": notes,
+            "_ready": ready, "_spec": spec, "_attainment": ser.get("attainment"), "_bounds": bounds}
+
+
+def last_change(ser, lo, hi):
+    """Time of the last change of a step series within (lo, hi), or None."""
+    ts, vs = ser
+    t = None
+    for i in range(bisect.bisect_right(ts, lo), bisect.bisect_left(ts, hi)):
+        if i and vs[i] != vs[i - 1]:
+            t = ts[i]
+    return t
+
+
+def mean_attainment(att, lo, hi):
+    """Mean of the attainment bins wholly inside [lo, hi), or None."""
+    ts, vs = att
+    half = (ts[1] - ts[0]) / 2 if len(ts) > 1 else 15.0
+    v = [x for t, x in zip(ts, vs) if t - half >= lo and t + half <= hi]
+    return sum(v) / len(v) if v else None
+
+
+def settle(pools, X, margin, min_len):
+    """Per stage: the load change before the settling time and the settled window after it."""
+    att = pools[0]["_attainment"]
+    out = []
+    for k, (lo, hi) in enumerate(pools[0]["_bounds"]):
+        tc = [t for p in pools for ser in (p["_ready"], p["_spec"]) if ser
+              for t in [last_change(ser, lo, hi)] if t is not None]
+        start = min(hi, max(tc) + margin) if tc else lo
+        need_g = sum(p["gpus_per_replica"] * p["rows"][k]["need"] for p in pools)
+
+        def held(t):
+            return sum(p["gpus_per_replica"] * max(at(p["_spec"], t) if p["_spec"] else 0, at(p["_ready"], t))
+                       for p in pools)
+
+        over = under = 0.0
+        for i in range(int(start - lo)):
+            t = lo + i + 0.5
+            over += max(0.0, held(t) - need_g)
+            under += sum(p["gpus_per_replica"] * max(0, p["rows"][k]["need"] - at(p["_ready"], t)) for p in pools)
+        row = {"stage": k + 1, "need_gpus": need_g, "change_s": start - lo, "change_over": over,
+               "change_under": under, "change_A": mean_attainment(att, lo, start) if att else None,
+               "settled_s": hi - start, "settled": False}
+        A = mean_attainment(att, start, hi) if att else None
+        if hi - start >= min_len and A is not None:
+            n = int(hi - start)
+            h = sum(held(start + i + 0.5) for i in range(n)) / n
+            row.update(settled=True, held_gpus=h, A=A,
+                       eta=min(1.0, A / X) * need_g / max(h, need_g))
+        out.append(row)
+    return out
 
 
 def score(a):
@@ -187,11 +253,15 @@ def score(a):
         if p["stages_over_cap"]:
             flags.append(f"{p['role'] or 'pool'}: the need exceeds maxReplicaCount in stage(s) "
                          f"{p['stages_over_cap']}: η there measures the cap")
+    steady = settle(pools, X, a.settle, a.min_settled) if pools[0]["_attainment"] else []
+    if not steady:
+        flags.append("no attainment series in load-vs-supply.csv: no settled windows")
     out = {"run": a.run, "plant": a.plant, "objective": X, "sent": sent, "good": good, "errors": errors, "A": A,
            "a_factor": af, "cost": cost, "cost_star": cost_star, "ratio": cost_star / cost if cost else None,
            "eta": eta, "eta_capped": eta_c, "eta_capped_mu_range": rng, "waste": waste,
            "identity_residual": residual, "flags": flags,
-           "pools": [{k: v for k, v in p.items() if k != "stages"} for p in pools]}
+           "settle": {"margin_s": a.settle, "min_settled_s": a.min_settled, "stages": steady},
+           "pools": [{k: v for k, v in p.items() if k != "stages" and not k.startswith("_")} for p in pools]}
     show(out)
     if a.json:
         with open(a.json, "w") as f:
@@ -231,6 +301,22 @@ def show(s):
                   f"| {gs(r['under_unrequested'])} |")
         for n in p["notes"]:
             print(f"note: {n}")
+    st = s["settle"]["stages"]
+    if st:
+        print(f"\nload change and settled window per stage (settled {s['settle']['margin_s']:g} s after "
+              f"the stage's last scale event; at least {s['settle']['min_settled_s']:g} s), GPUs summed "
+              f"over the pools:")
+        head = ("| stage | need GPUs | change s | change: GPU-s above need | change: GPU-s Ready below need "
+                "| change: A | settled s | settled: GPUs held | settled: A | settled: η |")
+        print(head)
+        print("|" + "---|" * (head.count("|") - 1))
+        for r in st:
+            f3 = (lambda x: "–" if x is None else f"{x:.3f}")
+            mark = " (A < X: backlog?)" if r["settled"] and r["A"] < s["objective"] else ""
+            tail = (f"| {r['held_gpus']:.2f} | {r['A']:.3f}{mark} | {r['eta']:.3f} |" if r["settled"]
+                    else "| not settled | | |")
+            print(f"| {r['stage']} | {r['need_gpus']:g} | {r['change_s']:.0f} | {gs(r['change_over'])} "
+                  f"| {gs(r['change_under'])} | {f3(r['change_A'])} | {r['settled_s']:.0f} " + tail)
     for f in s["flags"]:
         print(f"flag: {f}")
 
@@ -275,6 +361,10 @@ def main():
     s.add_argument("--pool", required=True, action="append", type=pool_spec,
                    help="index=PATH,gpus=G[,role=ROLE]; one per scaled pool")
     s.add_argument("--trace", help="the run's trace (step 5), when stages.json has no shift_s")
+    s.add_argument("--settle", type=float, default=60.0, metavar="S",
+                   help="seconds after a stage's last scale event before its settled window (default 60)")
+    s.add_argument("--min-settled", type=float, default=120.0, metavar="S",
+                   help="shortest settled window that is reported (default 120)")
     s.add_argument("--json")
     c = sub.add_parser("compare")
     c.add_argument("scores", nargs="+")

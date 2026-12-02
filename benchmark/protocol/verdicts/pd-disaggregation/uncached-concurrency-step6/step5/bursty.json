@@ -28,6 +28,94 @@
  },
  "identity_residual": 0.0,
  "flags": [],
+ "settle": {
+  "margin_s": 60.0,
+  "min_settled_s": 120.0,
+  "stages": [
+   {
+    "stage": 1,
+    "need_gpus": 3.0,
+    "change_s": 0.0,
+    "change_over": 0.0,
+    "change_under": 0.0,
+    "change_A": null,
+    "settled_s": 4320.0,
+    "settled": true,
+    "held_gpus": 4.0,
+    "A": 0.9970755244755248,
+    "eta": 0.75
+   },
+   {
+    "stage": 2,
+    "need_gpus": 7.0,
+    "change_s": 1035.0,
+    "change_over": 519.0,
+    "change_under": 873.0,
+    "change_A": 0.01253030303030303,
+    "settled_s": 0.0,
+    "settled": false
+   },
+   {
+    "stage": 3,
+    "need_gpus": 3.0,
+    "change_s": 3862.6800000000003,
+    "change_over": 10467.0,
+    "change_under": 0.0,
+    "change_A": 0.9784148437500002,
+    "settled_s": 457.3199999999997,
+    "settled": true,
+    "held_gpus": 4.0,
+    "A": 0.9982142857142857,
+    "eta": 0.75
+   },
+   {
+    "stage": 4,
+    "need_gpus": 7.0,
+    "change_s": 981.6800000000003,
+    "change_over": 455.0,
+    "change_under": 797.0,
+    "change_A": 0.03173125,
+    "settled_s": 53.31999999999971,
+    "settled": false
+   },
+   {
+    "stage": 5,
+    "need_gpus": 3.0,
+    "change_s": 3814.6800000000003,
+    "change_over": 10210.0,
+    "change_under": 0.0,
+    "change_A": 0.9896198412698413,
+    "settled_s": 505.3199999999997,
+    "settled": true,
+    "held_gpus": 4.0,
+    "A": 0.998175,
+    "eta": 0.75
+   },
+   {
+    "stage": 6,
+    "need_gpus": 7.0,
+    "change_s": 1002.6800000000003,
+    "change_over": 76.0,
+    "change_under": 1297.0,
+    "change_A": 0.012303125,
+    "settled_s": 32.31999999999971,
+    "settled": false
+   },
+   {
+    "stage": 7,
+    "need_gpus": 3.0,
+    "change_s": 3992.6800000000003,
+    "change_over": 10801.0,
+    "change_under": 0.0,
+    "change_A": 0.9502242424242425,
+    "settled_s": 327.3199999999997,
+    "settled": true,
+    "held_gpus": 4.0,
+    "A": 0.99749,
+    "eta": 0.75
+   }
+  ]
+ },
  "pools": [
   {
    "role": "decode",

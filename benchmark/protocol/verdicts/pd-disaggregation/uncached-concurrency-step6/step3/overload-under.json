@@ -30,6 +30,35 @@
  "flags": [
   "Cost < Cost*: the run held less than the oracle; \u03b7 > \u03b7_capped, rank by \u03b7_capped"
  ],
+ "settle": {
+  "margin_s": 60.0,
+  "min_settled_s": 120.0,
+  "stages": [
+   {
+    "stage": 1,
+    "need_gpus": 3.0,
+    "change_s": 0.0,
+    "change_over": 0.0,
+    "change_under": 0.0,
+    "change_A": null,
+    "settled_s": 1200.0,
+    "settled": true,
+    "held_gpus": 4.0,
+    "A": 1.0,
+    "eta": 0.75
+   },
+   {
+    "stage": 2,
+    "need_gpus": 8.0,
+    "change_s": 1185.00089,
+    "change_over": 60.0,
+    "change_under": 1845.0,
+    "change_A": 0.013905263157894737,
+    "settled_s": 14.999109999999746,
+    "settled": false
+   }
+  ]
+ },
  "pools": [
   {
    "role": "decode",
