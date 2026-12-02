@@ -1,0 +1,68 @@
+{
+ "run": "mixshift",
+ "epoch0": 1767225600.0,
+ "first_arrival_s": 0.278517,
+ "horizon_s": 4451.0,
+ "lead_in_s": 0.0,
+ "ready_at_load_start": {
+  "prefill": 2,
+  "decode": 2
+ },
+ "arm": {
+  "pin": null,
+  "static": null,
+  "start": {
+   "prefill": 2,
+   "decode": 2
+  }
+ },
+ "lab": "<lab>",
+ "lab_commit": "febc025f69d7a65c982398ac9d309b852fdf7879",
+ "scenario": "coord-pd-qwen3-vl-32b-h100-bf16-tp2.yaml",
+ "seed": null,
+ "memory": {
+  "available_at_start_gib": 13.31,
+  "reserve_gib": 6.4,
+  "max_rss_gib": 8.0,
+  "peak_rss_gib": 3.4,
+  "killed": null
+ },
+ "fates": {
+  "generated": 5574,
+  "completed": 5574,
+  "timed_out": 0,
+  "in_flight_at_horizon": 0,
+  "queued_at_horizon": 0,
+  "not_started": 0,
+  "length_capped": 0
+ },
+ "hpa_log_sha256": {
+  "signals-hpa-decode.csv": "fbcc96631e9cfd44ccb903e681382bd982a568d67784237ef3ae3ef8ece6dedb",
+  "signals-hpa-prefill.csv": "1fadb91387034004fc86431d0885c7cc3553324677212f6ae101155b6e756f79"
+ },
+ "schedule": {
+  "what": "mix-shift at 1.346 req/s, one phase per mix: 8192:256 needs 1, 2048:2048 needs 2, 256:4096 needs 2 replicas",
+  "seed": 103,
+  "duration_s": 4140,
+  "expected_requests": 5572,
+  "timeout_s": 311,
+  "drain_s": 311,
+  "phases": [
+   {
+    "seconds": 1380,
+    "rate": 1.346,
+    "mix": "8192:256"
+   },
+   {
+    "seconds": 1380,
+    "rate": 1.346,
+    "mix": "2048:2048"
+   },
+   {
+    "seconds": 1380,
+    "rate": 1.346,
+    "mix": "256:4096"
+   }
+  ]
+ }
+}

@@ -1,0 +1,80 @@
+{
+ "run": "overload-under",
+ "aligned_by": "blis-run.json",
+ "rows": [
+  {
+   "stage": 1,
+   "seconds": 1380,
+   "rate": 1.3944,
+   "mix": "8192:256,2048:2048,256:4096",
+   "offered_req_s": 1.3956521739130434,
+   "lambda_in": 4882.921739130435,
+   "lambda_out": 2977.391304347826,
+   "sent": 1926,
+   "errors": {},
+   "A": 1.0,
+   "ttft": [
+    0.213321,
+    0.625483,
+    0.985922
+   ],
+   "tpot": [
+    0.0309721568627451,
+    0.03252147843137255,
+    0.03827779482169028
+   ],
+   "ready": [
+    2,
+    2
+   ],
+   "need": 2,
+   "requested_replica_s": 2760.0,
+   "ready_replica_s": 2760.0
+  },
+  {
+   "stage": 2,
+   "seconds": 1380,
+   "rate": 3.7184,
+   "mix": "8192:256,2048:2048,256:4096",
+   "offered_req_s": 3.7195652173913043,
+   "lambda_in": 13013.51884057971,
+   "lambda_out": 7935.072463768116,
+   "sent": 5133,
+   "errors": {
+    "timeout": 1039
+   },
+   "A": 0.255406195207481,
+   "ttft": [
+    8.164318,
+    172.58695,
+    289.977174
+   ],
+   "tpot": [
+    0.04811517782120176,
+    0.05849560392156863,
+    0.08067015290669272
+   ],
+   "ready": [
+    2,
+    2
+   ],
+   "need": 4,
+   "requested_replica_s": 2760.0000000000005,
+   "ready_replica_s": 2760.0000000000005
+  }
+ ],
+ "summary": {
+  "sent": 7059,
+  "A": 0.4585635359116022,
+  "errors": {
+   "timeout": 1039
+  },
+  "requested_replica_s": 5520.0,
+  "gpu_s": 11040.0,
+  "placement": {
+   "before_first_stage": 0,
+   "after_last_stage": 0,
+   "stages_off_rate": []
+  }
+ }
+}
