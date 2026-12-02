@@ -9,19 +9,31 @@ guide. Every number here is a simulator number (step 3 of the
 [protocol](../../README.md), [`3-blis-evaluation.md`](../../3-blis-evaluation.md));
 none is a GPU measurement.
 
-**Result.** By the decision rule fixed in #1653 before the runs,
-**coordinator-kv's signals are better on this stack**: with the same scaling
-settings, uncached-concurrency's signals hold attainment 0.05 to 0.12 lower
-on three runs (staircase, bursty, scale-down) while saving at most 9 % of the
-GPU-seconds (and using 12 % more on scale-down), and 0.035 higher on one
-(overload under the cap). As
-shipped (its floor of 2 + 2 pods and its own behavior blocks),
-uncached-concurrency does better on three runs, but from its standing floor,
-not its signals: the two uncached-concurrency arms (same signals, different
-settings) differ by up to 0.13 in attainment, as much as either differs from
-coordinator-kv. So the guide question
-goes to a separate coordinator-kv guide, and the floor finding goes to both
-guides.
+**Result.** The calibration rule matters more than the choice of signals.
+
+- **Pre-registered arms (#1653):** at uncached-concurrency's own calibration
+  rule (decode constants at 1.3 × the knee), its signals with coordinator-kv's
+  settings (arm U') hold attainment 0.05 to 0.12 lower than coordinator-kv
+  (arm K) on three runs, saving at most 9 % of the GPU-seconds (12 % more on
+  scale-down), and 0.035 higher on one. By the rule: **coordinator-kv better**.
+  Fewer GPU-seconds there are bought with SLO misses: the 1.3 × constants add
+  decode pods later and fewer of them.
+- **Exploratory arms (added after review of the first result, not
+  pre-registered):** the same signals calibrated with headroom, 0.7 × the knee
+  (K's own rule family), on the arrival rate blis counts, hold mean attainment
+  0.807 against K's 0.784 for 0.3 % fewer GPU-seconds: equivalent on four runs,
+  better on overload under the cap (+0.084) and bursty (+0.147), worse on
+  scale-down (−0.054). Calibrated at the knee itself they read 0.781 for
+  2.3 % fewer, but only with the Coordinator's over-count of the EPP's request
+  counter (below); on the true arrival rate they fall to 0.664 on the staircase.
+- **As shipped** (its floor of 2 + 2 pods, its behavior blocks),
+  uncached-concurrency wins three runs from the standing floor, not the
+  signals, and doubles the GPU-seconds of the light agentic load.
+
+So uncached-concurrency's signals are not worse on this stack; its 1.3 ×
+calibration is. A `coord-disaggregation/` variant of the uncached-concurrency
+guide is viable if its constants carry explicit headroom (0.7 × the knee) rather
+than relying on the Coordinator's counting. The floor finding goes to both guides.
 
 ## Plant
 
@@ -79,6 +91,8 @@ U and U' run was rerun with the values above.
 | K | coordinator-kv: prefill EPP uncached prompt tokens; decode summed KV usage and the waiting alarm ([`k.yaml`](coord-signal-comparison-step3/policies/k.yaml), from the guide's rendered `ScaledObject`s) | 1 to 4 each; prefill 1 pod / 180 s up; decode 4 pods / 60 s up; both 1 pod / 300 s down after 300 s |
 | U | uncached-concurrency's, with the constants above ([`u.yaml`](coord-signal-comparison-step3/policies/u.yaml), #1644's step 3 objects) | as shipped: 2 to 4 each (decode's max 6 capped at the plant's 4), its own behavior blocks (prefill 900 s up window) |
 | U' | U's triggers and formulas ([`u-prime.yaml`](coord-signal-comparison-step3/policies/u-prime.yaml)) | K's |
+| U' knee (exploratory) | U' with its decode constants at the knee: concurrency 104 (1.0 × 103.5), completions 1.162 ([`u-prime-knee.yaml`](coord-signal-comparison-step3/policies/u-prime-knee.yaml)) | K's |
+| U' 0.7 × (exploratory) | U' with its decode constants at 0.7 × the knee: concurrency 72, completions 0.813 ([`u-prime-07.yaml`](coord-signal-comparison-step3/policies/u-prime-07.yaml)); prefill divisor unchanged (already 0.7 ×) | K's |
 
 U and U' each run with two translations of `lam` (`llm_d_epp_request_total`).
 On the GPU, under the Coordinator, that counter reads 1.28 to 1.38 × the
@@ -114,6 +128,19 @@ Static baseline (run 6): the mix-shift pinned at K's peaks (prefill 2, decode 4)
 A 1.000 / 49,680. Against it: K 31 % fewer GPU-seconds at A 0.900, U' 43 % at
 0.874, U 30 % at 0.974. Runs 4b and 7 were not run (#1653).
 
+Exploratory calibrations of U' (same loads, same plant):
+
+| Run | K | U' 1.3 × (Coordinator lam) | U' knee (Coordinator lam) | U' knee (arrivals lam) | U' 0.7 × (arrivals lam) | U' 0.7 × (Coordinator lam) |
+|---|---|---|---|---|---|---|
+| 2 staircase | 0.999 / 31,440 | 0.951 / 28,560 | 0.997 / 30,480 | 0.664 / 27,960 | 0.991 / 31,440 | 0.999 / 32,760 |
+| 3 mix-shift | 0.900 / 34,140 | 0.874 / 28,320 | 0.877 / 28,980 | 0.877 / 28,980 | 0.897 / 32,760 | 0.897 / 32,760 |
+| 4a overload under the cap | 0.508 / 27,900 | 0.543 / 25,680 | 0.548 / 25,800 | 0.548 / 25,800 | 0.593 / 26,220 | 0.891 / 26,580 |
+| 5 agentic | 0.998 / 16,560 | 0.998 / 16,560 | 0.998 / 16,560 | 0.998 / 16,560 | 0.998 / 16,560 | 0.998 / 16,560 |
+| 8 bursty | 0.725 / 38,940 | 0.610 / 37,710 | 0.736 / 38,580 | 0.606 / 38,100 | 0.872 / 39,240 | 0.873 / 39,600 |
+| 9 short spikes | 0.837 / 31,032 | 0.832 / 29,472 | 0.832 / 30,432 | 0.832 / 29,112 | 0.832 / 30,432 | 0.868 / 30,912 |
+| 10 scale-down | 0.521 / 38,380 | 0.435 / 42,940 | 0.480 / 42,520 | 0.480 / 42,520 | 0.467 / 41,140 | 0.467 / 42,570 |
+| mean A / total GPU-s | 0.784 / 218,392 | 0.749 / −4.2 % | 0.781 / −2.3 % | 0.715 / −4.3 % | 0.807 / −0.3 % | 0.856 / +1.5 % |
+
 ### The decision rule
 
 Against K, per run (Δ attainment, Δ GPU-seconds), with the Coordinator lam:
@@ -137,6 +164,11 @@ Against K, per run (Δ attainment, Δ GPU-seconds), with the Coordinator lam:
 - **As shipped (U against K):** U is better on mix-shift, overload under the cap
   and short spikes, K on agentic (same attainment for half the GPU-seconds) and
   scale-down. Mixed.
+- **U' 0.7 × (arrivals lam) against K** (exploratory): equivalent on staircase,
+  mix-shift, agentic and short spikes; U' better on overload under the cap
+  (+0.084 for 6.0 % fewer GPU-seconds) and bursty (+0.147 for 0.8 % more);
+  K better on scale-down (+0.054 for 7.2 % fewer). By the rule's terms:
+  **uncached-concurrency better**, with this calibration.
 - **U against U':** the same signals with different settings differ by 0.10 to
   0.13 in attainment (mix-shift, bursty, short spikes), as much as U' differs
   from K: the settings matter as much as the signals here.
@@ -159,6 +191,12 @@ From the per-stage tables ([`runs/`](coord-signal-comparison-step3/runs/)):
   coordinator-kv's v2 already proposes a decode floor of 2 for this reason
   ([`coordinator-kv-step5.md`](coordinator-kv-step5.md): every loss below X
   before overload is an opening while a pod starts).
+- **With headroom, U holds pods across a spike.** U' 0.7 × keeps 3 decode pods
+  through bursty's last quiet phase (K drops to 2) and holds A 1.00 in the
+  third spike against K's 0.34: its offered-demand and completion terms use
+  5 m rate windows, which decay more slowly than K's 2 m KV mean. The same
+  slowness costs it in the scale-down's opening ramp (A 0.19 against 0.24,
+  then 0.53 against 0.63).
 - **The Coordinator's double count props U up.** With arrivals lam, U' holds
   0.634 on the staircase and U 0.697: sized at 1.3 × the knee, decode
   under-provisions. The Coordinator's 1.28 to 1.38 × over-count of
@@ -176,6 +214,11 @@ From the per-stage tables ([`runs/`](coord-signal-comparison-step3/runs/)):
   the `prefill_dispatches` counter; the results are reproducible from public
   commits only once those land in blis-signal-lab.
 - U's prefill divisor follows the rule's intent, not its literal formula (above).
+- The knee and 0.7 × arms were added after reading the first result (prompted by
+  review); they are exploratory, not part of the decision rule fixed in #1653.
+  A 0.7 × rule for uncached-concurrency would need its own step 1 and a test on
+  the pd-disaggregation stack, where #1644's step 1 already lists the 1.3 ×
+  target as past the knee (P3).
 - The loads use K's lengths (T, R, Q, G, H, D), so U's slower prefill scale-up
   (900 s window) gets no longer stages than K's.
 
@@ -193,3 +236,5 @@ table above), and the ported BLIS scenario. Raw blis output is not committed.
   staircase first exceeded the memory guard's default budget (2.6 GiB) and was
   rerun with `--max-rss 8` (4.67 GiB). The first U and U' runs used two
   miscalibrated constants (above) and are not reported.
+- 2026-12-02: exploratory arms U' knee and U' 0.7 × (both lam translations of
+  the knee arm, both of the 0.7 × arm), 28 runs, all clean.
