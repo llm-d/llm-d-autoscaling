@@ -1,0 +1,294 @@
+# COORD-DISAGGREGATION, PD-only (encode role off) -- KEDA experiment: uncached-concurrency
+#
+# uncached-concurrency's signals (staging/pd-disaggregation/uncached-concurrency.yaml, guide
+# llm-d/llm-d#3169) on the coord-disaggregation guide's DisaggregatedSet, with the PD-only
+# Coordinator pipeline (conditional-decode -> prefill -> decode) and the single combined EPP.
+# Deployment and kustomize patches are coordinator-kv.yaml's (this directory).
+# Step 1 verdict: benchmark/protocol/verdicts/coord-disaggregation/uncached-concurrency.md.
+# Simulator evidence: benchmark/protocol/verdicts/coord-disaggregation/coord-signal-comparison-step3.md
+# (llm-d/llm-d-autoscaling#1656).
+#
+# Delta from uncached-concurrency.yaml, each justified in the step 1 verdict:
+#   - selectors: the coord set (pd-disagg-coord), pod names, the guide's EPP job and the
+#     decode-prefix-producer, max by (pod, engine) against duplicate scrapes;
+#   - decode constants at 0.7 x the knee, not 1.3 x (#1656: at 1.3 x the formula
+#     under-provisions; at 0.7 x it matches or beats coordinator-kv);
+#   - lam = EPP scheduling calls minus prefill calls: under the Coordinator the EPP counts
+#     each prefill-routed request twice (1.28 to 1.38 x the client rate, GPU step 5 run 10);
+#   - prefill: no `comp` floor in the formula (#1656: it reads a backlog drain as demand);
+#   - behavior blocks: coordinator-kv's (no 900 s / 3600 s windows);
+#   - floors: decode 2, prefill 1.
+# Constants marked CALIBRATE are not measured on the GPU yet (step 5).
+#
+# Requires llm-d/llm-d#3111 (PD-only router values and Coordinator overlay) and
+# llm-d/llm-d#3114 (model-server PodMonitors). For an RDMA plant, set
+# kustomize.overlayPath to a component like coordinator-kv step 5's plant overlay
+# (verdicts/coord-disaggregation/coordinator-kv-step5/plant-overlay/: multi-NIC network,
+# rdma/roce_gdr, UCX_NET_DEVICES, model cache). The guide pins Qwen/Qwen3-VL-32B-Instruct,
+# TP2 per role, vLLM v0.31.0.
+
+scenario:
+  - name: "coord-disaggregation"
+
+    common:
+      model:
+        name: Qwen/Qwen3-VL-32B-Instruct
+        shortName: qwen-qwen3-vl-32b-instruct
+        path: models/Qwen/Qwen3-VL-32B-Instruct
+        huggingfaceId: Qwen/Qwen3-VL-32B-Instruct
+
+      # The model servers are a DisaggregatedSet, so standup installs the
+      # LeaderWorkerSet controller when it is missing.
+      lws:
+        enabled: true
+
+    # =========================================================================
+    # KUSTOMIZE -- the coord-disaggregation guide, PD-only variant, patched
+    # =========================================================================
+    modelservice:
+      enabled: false
+    decode:
+      enabled: false
+    prefill:
+      enabled: false
+
+    kustomize:
+      enabled: true
+      guideName: "coord-disaggregation"
+      repoPath: ""
+      repoRef: "main"
+      gaieVersion: ""
+      routerChartVersion: ""
+      acceleratorBackend: "gpu/vllm"
+      # Runs the README's monitoring commands: the Coordinator PodMonitor and the
+      # model-server PodMonitors (llm-d#3114), which the decode triggers read.
+      monitoring: true
+      overlayPath: ""
+      # The prefill trigger reads EPP metrics, so the router needs its
+      # ServiceMonitor; the guide's router install has no monitoring variable.
+      # PD-only (no encode role): the router's rollout screener must not require an encode
+      # pod, so layer the guide's PD-only plugin config after its values file (llm-d#3111).
+      extraHelmValues:
+        - "${REPO_ROOT}/guides/recipes/router/features/monitoring.values.yaml"
+        - "${REPO_ROOT}/guides/coord-disaggregation/router/coord-disaggregation-pd-only.values.yaml"
+      extraHelmSets: {}
+      # The Coordinator's PD-only pipeline (conditional-decode -> prefill -> decode), llm-d#3111.
+      guideVariableOverrides:
+        COORDINATOR_OVERLAY: pd-only
+
+      # JSON6902 patches on the DisaggregatedSet (no strategic-merge schema, so
+      # roles are addressed by index). From a kustomize build of the guide:
+      # roles/0 encode, roles/1 prefill, roles/2 decode.
+      # Encode 0 and External prefill/decode go together: LWS requires Static
+      # roles to be all zero or all non-zero, and External roles are exempt.
+      patches:
+        - target:
+            group: disaggregatedset.x-k8s.io
+            version: v1
+            kind: DisaggregatedSet
+            name: pd-disagg-coord
+          patch: |-
+            - op: replace
+              path: /spec/roles/0/spec/replicas
+              value: 0
+            - op: replace
+              path: /spec/roles/1/spec/replicas
+              value: 1
+            - op: replace
+              path: /spec/roles/2/spec/replicas
+              value: 2              # decode starts at its floor (minReplicas 2 below)
+            - op: add
+              path: /spec/roles/1/scaling
+              value: {mode: External}
+            - op: add
+              path: /spec/roles/2/scaling
+              value: {mode: External}
+
+    # =========================================================================
+    # KEDA -- one ScaledObject per role, on the DisaggregatedSetRoleScaler LWS
+    # creates for each External role, with uncached-concurrency's formulas.
+    # Pods: <set>-<slice>-<revision>-<role>- then a LeaderWorkerSet group suffix
+    # <group>[-<worker>] or, when LWS runs a size-1 role as a Deployment (as on
+    # coordinator-kv's step 5 plant), <pod-template-hash>-<5 chars>; the revision is
+    # 8 hex digits, so another set named pd-disagg-coord-* does not match.
+    # vLLM series: max by (pod, engine) drops a duplicate scrape of the same engine
+    # and keeps every data-parallel engine of a pod (as coordinator-kv).
+    # =========================================================================
+    keda:
+      enabled: true
+      namespace: ""              # defaults to deploy namespace (first slot of `-p`)
+      prometheus:
+        baseUrl: http://prometheus-operated.monitoring.svc.cluster.local
+        port: 9090
+      scaledObjects:
+        # -----------------------------------------------------------------------
+        # PREFILL. Offered uncached prefill work: the prompt tokens the EPP sends to
+        # prefill pods (counted at scheduling, so it keeps rising when prefill
+        # saturates) x the uncached share the prefill pods measure (local_compute /
+        # prompt_tokens, two counters of the same prefills), / (0.7 x one pod's knee).
+        # Unlike uncached-concurrency.yaml there is no `comp` floor: under the
+        # Coordinator a saturated decode stops pulling KV, the prefill pods stall, and
+        # when decode recovers they drain the queue at several times the arrival rate;
+        # `max(..., comp)` reads that drain as demand (#1656, scale-down run).
+        # -----------------------------------------------------------------------
+        - name: coord-pd-prefill
+          scaleTargetRef:
+            apiVersion: disaggregatedset.x-k8s.io/v1
+            kind: DisaggregatedSetRoleScaler
+            name: pd-disagg-coord-prefill
+          minReplicas: 1           # one prefill pod; short-uncached prompts never reach prefill (conditional decode)
+          maxReplicas: 4
+          pollingInterval: 15
+          fallback:
+            failureThreshold: 3
+            replicas: 1
+            behavior: currentReplicasIfHigher   # a Prometheus outage holds the current size
+          behavior:                # coordinator-kv's: 1 pod / 180 s up, 1 pod / 300 s down after 300 s
+            scaleUp:
+              stabilizationWindowSeconds: 0
+              policies:
+                - type: Pods
+                  value: 1
+                  periodSeconds: 180
+            scaleDown:
+              stabilizationWindowSeconds: 300
+              policies:
+                - type: Pods
+                  value: 1
+                  periodSeconds: 300
+          scalingModifiers:
+            target: "1"
+            metricType: AverageValue
+            # CALIBRATE: 5549 = 0.7 x 7,927 uncached prompt tokens/s, one prefill pod at its
+            # 8192:256 knee on the GPU (coordinator-kv step 5 run 1e). Under the prefix decider
+            # only 8,192-token prompts reach prefill, so the blend's prefill knee per pod is the
+            # same work (blis: 0.7 x 11,996 = 8,397 at its blend knee, #1656).
+            formula: "(done > 0 ? offered * comp / done : offered) / 5549"
+          triggers:
+            - name: offered        # prompt tokens/s the EPP sends to prefill pods
+              type: prometheus
+              metricType: AverageValue
+              query: |
+                sum(rate(llm_d_epp_prefix_prompt_tokens_sum{namespace="${namespace.name}",job="coord-disaggregation-epp",endpoint_role="prefill",plugin_name="decode-prefix-producer"}[1m]))
+              threshold: "1"
+              activationThreshold: "0"
+              ignoreNullValues: false   # a lost EPP series is an error (fallback), not zero demand
+            - name: comp           # prompt tokens/s the prefill pods computed (not cached, not transferred)
+              type: prometheus
+              metricType: AverageValue
+              query: |
+                sum(max by (pod, engine) (rate(vllm:prompt_tokens_by_source_total{namespace="${namespace.name}",pod=~"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-prefill-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})",source="local_compute"}[5m])))
+              threshold: "1"
+              activationThreshold: "0"
+              ignoreNullValues: false
+            - name: done           # all prompt tokens/s of the prefills the prefill pods finished
+              type: prometheus
+              metricType: AverageValue
+              query: |
+                sum(max by (pod, engine) (rate(vllm:prompt_tokens_total{namespace="${namespace.name}",pod=~"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-prefill-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})"}[5m])))
+              threshold: "1"
+              activationThreshold: "0"
+              ignoreNullValues: false
+        # -----------------------------------------------------------------------
+        # DECODE. max of: decode concurrency (running + waiting on the decode pods)
+        # over 0.7 x what one pod holds at the blend knee; offered decode demand
+        # (client requests/s x mean output tokens) over 0.7 x one pod's knee; the KV
+        # guard (pods x mean KV / 0.8) and the ITL guard (pods x ITL p90 / the ITL SLO).
+        # The 0.7 x constants follow coordinator-kv's 70 %-of-knee rule; at
+        # uncached-concurrency's 1.3 x the formula under-provisions (#1656).
+        # -----------------------------------------------------------------------
+        - name: coord-pd-decode
+          scaleTargetRef:
+            apiVersion: disaggregatedset.x-k8s.io/v1
+            kind: DisaggregatedSetRoleScaler
+            name: pd-disagg-coord-decode
+          minReplicas: 2           # every loss below the objective before overload was an opening on one pod (coordinator-kv step 5; #1656)
+          maxReplicas: 4
+          pollingInterval: 15
+          fallback:
+            failureThreshold: 3
+            replicas: 2
+            behavior: currentReplicasIfHigher
+          behavior:                # coordinator-kv's: up to 4 pods / 60 s up, 1 pod / 300 s down after 300 s
+            scaleUp:
+              stabilizationWindowSeconds: 0
+              policies:
+                - type: Pods
+                  value: 4
+                  periodSeconds: 60
+            scaleDown:
+              stabilizationWindowSeconds: 300
+              policies:
+                - type: Pods
+                  value: 1
+                  periodSeconds: 300
+          scalingModifiers:
+            target: "1"
+            metricType: AverageValue
+            # 0.882 = 0.7 x 1.260 req/s, the decode blend knee on the GPU (coordinator-kv step 5
+            # run 1d). CALIBRATE 72 = 0.7 x the running + waiting one decode pod holds at the blend
+            # knee: the blis value (0.7 x 103.5, #1656); step 5 did not export decode running.
+            # 2133 = the blend's mean output length, used before the first completion.
+            # 0.05 = the ITL SLO (s), the run set's TPOT limit.
+            formula: "max(conc / 72, (ok > 0 ? lam * gen / ok : lam * 2133) / (0.882 * 2133), pods * kv / 0.8, pods * itl / 0.05)"
+          triggers:
+            - name: conc           # requests in progress on decode
+              type: prometheus
+              metricType: AverageValue
+              query: |
+                sum(max by (pod, engine) (vllm:num_requests_running{namespace="${namespace.name}",pod=~"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})"}))
+                + sum(max by (pod, engine) (vllm:num_requests_waiting{namespace="${namespace.name}",pod=~"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})"}))
+              threshold: "1"
+              activationThreshold: "0"
+              ignoreNullValues: false
+            - name: lam            # client requests/s, counted at scheduling (flow control off: admitted + 503-shed)
+              type: prometheus
+              metricType: AverageValue
+              # The EPP schedules each prefill-routed request twice under the Coordinator
+              # (prefill, then the decode leg), so llm_d_epp_request_total reads (1 + prefill
+              # share) x the client rate (1.28 to 1.38 x on GPU step 5 run 10). Subtracting the
+              # prefill-role scheduling calls (the prefix producer records one per call) gives
+              # the client rate: 0.98 to 1.04 x on that run (prefill completions as the stand-in).
+              query: |
+                sum(rate(llm_d_epp_request_total{namespace="${namespace.name}",job="coord-disaggregation-epp"}[1m]))
+                - (sum(rate(llm_d_epp_prefix_prompt_tokens_count{namespace="${namespace.name}",job="coord-disaggregation-epp",endpoint_role="prefill",plugin_name="decode-prefix-producer"}[1m])) or vector(0))
+                + (sum(rate(llm_d_epp_request_error_total{namespace="${namespace.name}",job="coord-disaggregation-epp",error_code="ServiceUnavailable"}[1m])) or vector(0))
+              threshold: "1"
+              activationThreshold: "0"
+              ignoreNullValues: false
+            - name: gen            # output tokens/s decode produced
+              type: prometheus
+              metricType: AverageValue
+              query: |
+                sum(max by (pod, engine) (rate(vllm:generation_tokens_total{namespace="${namespace.name}",pod=~"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})"}[5m]))) or vector(0)
+              threshold: "1"
+              activationThreshold: "0"
+            - name: ok             # requests/s decode finished (gen / ok = mean output length)
+              type: prometheus
+              metricType: AverageValue
+              query: |
+                sum(max by (pod, engine) (rate(vllm:request_success_total{namespace="${namespace.name}",pod=~"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})"}[5m]))) or vector(0)
+              threshold: "1"
+              activationThreshold: "0"
+            - name: pods           # decode pods reporting metrics (Ready, in practice)
+              type: prometheus
+              metricType: AverageValue
+              query: |
+                count(count by (pod) (vllm:num_requests_running{namespace="${namespace.name}",pod=~"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})"})) or vector(0)
+              threshold: "1"
+              activationThreshold: "0"
+            - name: kv             # guard: mean decode KV usage
+              type: prometheus
+              metricType: AverageValue
+              query: |
+                avg(max by (pod, engine) (vllm:kv_cache_usage_perc{namespace="${namespace.name}",pod=~"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})"})) or vector(0)
+              threshold: "1"
+              activationThreshold: "0"
+            - name: itl            # guard: decode ITL p90 over 2 min; `> 0` drops an idle window's NaN
+              type: prometheus
+              metricType: AverageValue
+              query: |
+                (histogram_quantile(0.9, sum by (le) (rate(vllm:inter_token_latency_seconds_bucket{namespace="${namespace.name}",pod=~"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})"}[2m]))) > 0)
+                or vector(0)
+              threshold: "1"
+              activationThreshold: "0"
