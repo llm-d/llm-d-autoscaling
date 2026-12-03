@@ -239,8 +239,64 @@ and a generator fix not yet in the lab; no Coordinator in blis; n = 1 per arm):
 | uncached-concurrency as shipped (1.3 ×, its behavior, 2 + 2) | 0.815 | +11.3 % | 0.536 |
 
 This scenario is closest to the 0.7 × arm with the arrivals lam (its corrected
-`lam` reads the client rate), plus a decode floor of 2, minus the `comp` floor,
-with GPU instead of blis constants. That exact combination has not run.
+`lam` reads the client rate), plus a decode floor of 2, minus the `comp` floor.
+That combination is run below (step 3).
+
+## Step 3: this scenario in blis
+
+The scenario's rules on the same blis plant as the comparison, rebuilt at
+blis-signal-lab `signals-hpa` `ce063ffc` (blis-signal-lab#9: the counters) plus
+the generator fix, which reproduces the comparison's runs byte for byte (both
+HPA decision logs of the 0.7 × arm's staircase are identical); blis-signal-lab
+is not public. Constants calibrated on that plant by the scenario's rules:
+decode concurrency 72 (0.7 × 103.5 at the blend knee), completions
+0.813 (0.7 × μ_SLO(B) 1.162), prefill divisor 7,690 (0.7 × the 8192:256 knee,
+1.341 × 8,192 uncached tok/s); `lam` as arrivals, which is what the corrected
+query reads; decode floor 2, prefill 1; coordinator-kv's behavior blocks;
+370 s cold start; the comparison's loads and knees
+([`uncached-concurrency-step3/`](uncached-concurrency-step3/): policy, loads,
+per-run stage tables, HPA series and η).
+
+| Run | coordinator-kv | 0.7 × arm (no floor change, `comp` floor) | this scenario |
+|---|---|---|---|
+| staircase | 0.999 / 31,440 / 0.790 | 0.991 / 31,440 / 0.790 | 1.000 / 33,240 / 0.747 |
+| mix-shift | 0.900 / 34,140 / 0.689 | 0.897 / 32,760 / 0.716 | 0.996 / 32,760 / 0.758 |
+| overload under the cap | 0.508 / 27,900 / 0.424 | 0.593 / 26,220 / 0.526 | 0.603 / 24,660 / 0.568 |
+| agentic | 0.998 / 16,560 / – | 0.998 / 16,560 / – | 0.998 / 24,840 / – |
+| bursty | 0.725 / 38,940 / 0.407 | 0.872 / 39,240 / 0.484 | 0.874 / 39,780 / 0.479 |
+| short spikes | 0.837 / 31,032 / 0.463 | 0.832 / 30,432 / 0.469 | 0.936 / 31,092 / 0.517 |
+| scale-down | 0.521 / 38,380 / 0.442 | 0.467 / 41,140 / 0.370 | 0.505 / 40,050 / 0.410 |
+| mean | 0.784 / 218,392 / 0.536 | 0.807 / −0.3 % / 0.559 | **0.845 / +3.7 % / 0.580** |
+
+Each cell: A over the run / GPU-seconds over the load window (both pools) /
+η_capped (step 6; agentic is closed loop and not scored). Every run completed
+all its requests.
+
+Against coordinator-kv by the #1653 rule: better on mix-shift (+0.096 for 4.0 %
+fewer GPU-seconds), overload under the cap (+0.095 for 11.6 % fewer), bursty
+(+0.149 for 2.2 % more) and short spikes (+0.099 for 0.2 % more); equivalent on
+the staircase (+0.001 for 5.7 % more) and scale-down (−0.016 for 4.4 % more);
+coordinator-kv better on agentic (the same A for a third fewer GPU-seconds: the
+decode floor of 2 on a light load).
+
+The predictions above, in blis:
+
+1. **Prefill does not scale on a drained backlog: holds.** Prefill stays at 2
+   pods through the scale-down's 0.6 × C step (the arm with the `comp` floor added
+   a third at 1,590 s).
+2. **Decode floor removes the second-phase opening: holds.** Mix-shift phase 2
+   holds A 1.00 (0.70 at a floor of 1).
+3. **Decode sizing at moderate load: holds.** In the last 300 s of the
+   scale-down's 0.6 × C step the HPA asks for 4 decode pods at 18 of 20 syncs and
+   3 at 2, `ceil(2.79 / (0.7 × 1.162)) = 4` against `ceil(q / μ_SLO) = 3`.
+4. **`lam` reads the client rate:** not testable in blis (no Coordinator; the
+   translation reads arrivals); step 5.
+5. **Overall: holds.** Mean A 0.845 against coordinator-kv's 0.784 for 3.7 % more
+   GPU-seconds (the bound is 10 %).
+
+Limits: as the comparison's (simulator only, n = 1, no Coordinator), and the
+constants are this plant's, not the GPU's (the scenario's 0.882, 72 and 5549 are
+GPU or placeholder values; needs measurement 1 and 2).
 
 ## Predictions for step 3 and step 5 (falsifiable)
 
