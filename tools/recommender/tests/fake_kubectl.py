@@ -23,12 +23,11 @@ def out(obj):
     sys.exit(0)
 
 
-def pod(role, i):
-    rs = f"{STACK}-{role}-7d9f"
-    return {"metadata": {"name": f"{rs}-{i}abcd", "namespace": NS,
-                         "labels": {"llm-d.ai/inference-serving": "true", "llm-d.ai/role": role,
-                                    "pod-template-hash": "7d9f"},
-                         "ownerReferences": [{"kind": "ReplicaSet", "name": rs}]}}
+def deployment(role):
+    return {"metadata": {"name": f"{STACK}-{role}", "namespace": NS},
+            "spec": {"replicas": replicas[role], "template": {"metadata": {"labels": {
+                "llm-d.ai/inference-serving": "true", "llm-d.ai/role": role}}}},
+            "status": {"readyReplicas": replicas[role]}}
 
 
 def trigger(expr):
@@ -100,12 +99,13 @@ def main(argv):
             sys.exit(1)
         if what == "prometheuses.monitoring.coreos.com":
             out({"items": [{"metadata": {"name": "k8s", "namespace": "monitoring"}}]})
-        if what == "pods":
-            out({"items": [pod(r, i) for r in ("prefill", "decode") for i in range(replicas[r])]})
+        if what == "deployments":
+            out({"items": [deployment(r) for r in ("prefill", "decode")] + [
+                {"metadata": {"name": "unrelated"}, "spec": {"replicas": 1, "template": {
+                    "metadata": {"labels": {"app": "other"}}}}}]})
         if what == "deployment":
             role = "prefill" if "prefill" in argv[2] else "decode"
-            out({"metadata": {"name": argv[2]}, "spec": {"replicas": replicas[role]},
-                 "status": {"readyReplicas": replicas[role]}})
+            out(deployment(role))
         if what in ("services", "routes.route.openshift.io"):
             out({"items": []})
     sys.stderr.write(f"fake kubectl: unsupported: {' '.join(argv)}")

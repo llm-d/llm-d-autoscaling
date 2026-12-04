@@ -67,8 +67,9 @@ plain URL works too, with the kubeconfig bearer token behind an auth proxy.
 From the InferencePool, discovery finds:
 
 - `namespace`, `pool` and `epp.service`, the pool's `endpointPickerRef`.
-- One Deployment per role: the owner of the pool's pods, grouped by the `llm-d.ai/role` pod
-  label, or by a `-<role>` name suffix when pods have no label.
+- One Deployment per role: a Deployment whose pod template carries the pool's selector
+  labels, by its `llm-d.ai/role` template label, or by a `-<role>` name suffix when it has
+  none. A role scaled to zero is found too.
 - `epp.job`, the Prometheus `job` of the EPP's metrics. It is the Service name when
   Prometheus has that job, otherwise the only EPP job in the namespace.
 - `<role>.selector`, the matchers for one role's vLLM series:

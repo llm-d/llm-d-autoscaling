@@ -1,5 +1,5 @@
-"""Find the llm-d stack a template scales: one InferencePool, its EPP and the Deployments of
-its pods by role, then the label selectors its metrics carry in Prometheus.
+"""Find the llm-d stack a template scales: one InferencePool, its EPP and its Deployments by
+role, then the label selectors its metrics carry in Prometheus.
 
 The values it fills, for templates to use:
   namespace, pool, epp.service, epp.job, epp.selector,
@@ -41,7 +41,6 @@ class Role:
     deployment: str
     replicas: int
     ready: int
-    pods: List[str]
     selector: str = ""
 
 
@@ -105,18 +104,7 @@ def pick_pool(kube: Kube, namespace: Optional[str], name: Optional[str]) -> dict
     return found[0]
 
 
-def _deployment_of(pod: dict) -> Optional[str]:
-    md = pod.get("metadata", {})
-    for ref in md.get("ownerReferences") or []:
-        if ref.get("kind") == "ReplicaSet":
-            h = (md.get("labels") or {}).get("pod-template-hash")
-            rs = ref.get("name", "")
-            return rs[: -len(h) - 1] if h and rs.endswith("-" + h) else rs.rsplit("-", 1)[0]
-    return None
-
-
-def _role_of(pod: dict, deployment: str, wanted: List[str]) -> Optional[str]:
-    labels = pod.get("metadata", {}).get("labels") or {}
+def _role_of(labels: Dict[str, str], deployment: str, wanted: List[str]) -> Optional[str]:
     for k in ROLE_LABELS:
         if labels.get(k):
             return labels[k]
@@ -129,45 +117,46 @@ def _role_of(pod: dict, deployment: str, wanted: List[str]) -> Optional[str]:
 def stack(kube: Kube, prom: Optional[Prom], pool: dict, roles: List[str],
           given: Optional[Dict[str, str]] = None) -> Stack:
     """Resolve the pool's roles to Deployments and their metrics' selectors. `given` holds
-    --set values: a `<role>.deployment` there skips the search for that role."""
+    --set values: a `<role>.deployment` there skips the search for that role.
+
+    A Deployment belongs to the pool when its pod template carries the pool's selector
+    labels, so a role scaled to zero is found too."""
     given = given or {}
     ns = pool["namespace"]
     st = Stack(namespace=ns, pool=pool["name"], epp_service=pool["epp"])
-    sel = ",".join(f"{k}={v}" for k, v in sorted(pool["selector"].items()))
+    want = pool["selector"] or {}
     try:
-        pods = kube.json(["get", "pods", "-n", ns] + (["-l", sel] if sel else []),
-                         timeout=30).get("items", [])
+        items = kube.json(["get", "deployments", "-n", ns], timeout=30).get("items", [])
     except KubectlError as e:
-        raise DiscoveryError(f"cannot list the pool's pods: {e.stderr or e}") from None
-    by_role: Dict[str, Dict[str, List[str]]] = {}
-    for p in pods:
-        dep = _deployment_of(p)
-        if not dep:
+        raise DiscoveryError(f"cannot list Deployments in {ns}: {e.stderr or e}") from None
+    by_role: Dict[str, List[dict]] = {}
+    for d in items:
+        labels = ((d.get("spec", {}).get("template") or {}).get("metadata") or {}) \
+            .get("labels") or {}
+        if not want or any(labels.get(k) != v for k, v in want.items()):
             continue
-        role = _role_of(p, dep, roles)
+        name = d["metadata"]["name"]
+        role = _role_of(labels, name, roles)
         if role:
-            by_role.setdefault(role, {}).setdefault(dep, []).append(p["metadata"]["name"])
+            by_role.setdefault(role, []).append(d)
     for r in roles:
-        deps = by_role.get(r, {})
+        deps = by_role.get(r, [])
         if given.get(f"{r}.deployment"):
-            deps = {given[f"{r}.deployment"]: deps.get(given[f"{r}.deployment"], [])}
+            deps = [d for d in items if d["metadata"]["name"] == given[f"{r}.deployment"]]
+            if not deps:
+                raise DiscoveryError(f"no Deployment {ns}/{given[f'{r}.deployment']}")
         if not deps:
             have = ", ".join(sorted(by_role)) or "none"
-            raise DiscoveryError(f"pool {ns}/{pool['name']} has no {r} pods owned by a "
-                                 f"Deployment (roles found: {have}); pass --set "
-                                 f"{r}.deployment=NAME and {r}.selector=...")
+            raise DiscoveryError(f"pool {ns}/{pool['name']} has no {r} Deployment (roles "
+                                 f"found: {have}); pass --set {r}.deployment=NAME")
         if len(deps) > 1:
-            st.notes.append(f"{r}: pods of {len(deps)} Deployments ({', '.join(sorted(deps))}); "
-                            f"using the largest")
-        dep = max(deps, key=lambda d: len(deps[d]))
-        try:
-            d = kube.json(["get", "deployment", dep, "-n", ns], timeout=30)
-        except KubectlError as e:
-            raise DiscoveryError(f"cannot read Deployment {ns}/{dep}: {e.stderr or e}") from None
-        st.roles[r] = Role(name=r, deployment=dep,
+            names = ", ".join(sorted(d["metadata"]["name"] for d in deps))
+            raise DiscoveryError(f"pool {ns}/{pool['name']} has {len(deps)} {r} Deployments "
+                                 f"({names}); pick one with --set {r}.deployment=NAME")
+        d = deps[0]
+        st.roles[r] = Role(name=r, deployment=d["metadata"]["name"],
                            replicas=int(d.get("spec", {}).get("replicas", 1)),
-                           ready=int(d.get("status", {}).get("readyReplicas", 0) or 0),
-                           pods=sorted(deps[dep]))
+                           ready=int(d.get("status", {}).get("readyReplicas", 0) or 0))
     _metric_labels(prom, st)
     return st
 
