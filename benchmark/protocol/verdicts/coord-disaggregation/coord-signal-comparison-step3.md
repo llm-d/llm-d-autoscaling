@@ -39,7 +39,7 @@ than relying on the Coordinator's counting. The floor finding goes to both guide
 
 | | |
 |---|---|
-| Lab | blis-signal-lab `signals-hpa` at `febc025f` (inference-sim v0.19.0), Go 1.27.2, with three local changes not in that commit, applied as #1644's step 3 did: (1) the prefill recorder counters that step used (`prefill_computed_tokens`, `prefill_done_prompt_tokens`, `decode_computed_tokens`, `prefill_cache_query_tokens`, `prefill_cache_hit_tokens`); (2) a `prefill_dispatches` counter, counted where blis already counts `prefill_prompt_tokens`; (3) the time-varying workload generator prepending a client group's shared prefix to each prompt, as the non-time-varying path does (it affects loads with a shared prefix: the agentic run's system prompt). (1) and (2) are now in blis-signal-lab (`signals-hpa` at `ce063ffc`, blis-signal-lab#9); (3) is to follow as its own lab pull request. `lab_commit` in each `blis-run.json` is the base commit only |
+| Lab | blis-signal-lab `signals-hpa` at `febc025f` (inference-sim v0.19.0), Go 1.27.2, with three local changes not in that commit, applied as #1644's step 3 did: (1) the prefill recorder counters that step used (`prefill_computed_tokens`, `prefill_done_prompt_tokens`, `decode_computed_tokens`, `prefill_cache_query_tokens`, `prefill_cache_hit_tokens`); (2) a `prefill_dispatches` counter, counted where blis already counts `prefill_prompt_tokens`; (3) the time-varying workload generator prepending a client group's shared prefix to each prompt, as the non-time-varying path does (blis-signal-lab#10). (3) changes none of these runs: only a windowed client with a prefix group uses it, and no load here has one (the agentic run's sessions take another path; rerun without it, its HPA logs and counters are byte-identical). (1) and (2) are in blis-signal-lab `signals-hpa` at `ce063ffc` (blis-signal-lab#9), so the runs reproduce from that commit. `lab_commit` in each `blis-run.json` is the base commit only |
 | Catalog | the lab's embedded catalog does not have `Qwen/Qwen3-VL-32B-Instruct` (added in inference-sim v0.20.0, inference-sim/inference-sim#2744); the runs set `BLIS_CATALOG` to a copy of the lab's catalog plus that entry from inference-sim `394af620` |
 | BLIS scenario | coordinator-kv step 3's [`coord-pd-qwen3-vl-32b-h100-bf16-tp2.yaml`](coord-signal-comparison-step3/coord-pd-qwen3-vl-32b-h100-bf16-tp2.yaml), ported to the lab's current schema (`engine: {kind: vllm}` instead of `engine_version: "0.32.0"`, the only change); router: step 3's prefix decider at 8,192 uncached tokens. 4 prefill and 4 decode H100 replicas, bf16, TP2 per role |
 | Coordinator | not modelled (inference-sim/inference-sim#1959): the EPP's P/D flow with the prefix decider stands in, as in [`coordinator-kv-step3.md`](coordinator-kv-step3.md) |
@@ -272,9 +272,9 @@ From the per-stage tables ([`runs/`](coord-signal-comparison-step3/runs/)):
   Coordinator behavior is modelled from one GPU measurement.
 - Cold start is a constant 370 s; n = 1 per arm (blis is deterministic per seed);
   one model and one plant.
-- The lab carried three local changes (above). Two are in blis-signal-lab since
-  `ce063ffc` (blis-signal-lab#9); the results are reproducible from lab commits
-  once the generator change lands too. blis-signal-lab is not a public
+- The runs reproduce from blis-signal-lab `signals-hpa` at `ce063ffc` (the
+  counters, blis-signal-lab#9); the third local change, the generator fix
+  (blis-signal-lab#10), affects none of them. blis-signal-lab is not a public
   repository.
 - U's prefill divisor follows the rule's intent, not its literal formula (above).
 - The knee and 0.7 × arms were added after reading the first result (prompted by
@@ -307,3 +307,4 @@ table above), and the ported BLIS scenario. Raw blis output is not committed.
   `conc` term, the held pods the ITL guard, the late prefill pod the `comp` term
   reading a backlog drain); a prefill + decode `conc` variant (14 runs) changed
   no decision.
+- 2026-12-04: the generator fix checked: the agentic run is byte-identical without it, and no other load has a prefix group; the runs reproduce from `ce063ffc`.
