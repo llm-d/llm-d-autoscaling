@@ -1,0 +1,29 @@
+{
+ "pods": [
+  {
+   "pod": "pd-disagg-coord-0-7493b25c-decode-5f859bbf8f-pv7mh",
+   "transfers": 1200,
+   "GBps": 7.64,
+   "mean_s": 0.141
+  },
+  {
+   "pod": "pd-disagg-coord-0-7493b25c-decode-5f859bbf8f-xtzj7",
+   "transfers": 1723,
+   "GBps": 8.51,
+   "mean_s": 0.126
+  },
+  {
+   "pod": "pd-disagg-coord-0-7493b25c-decode-5f859bbf8f-vt4v8",
+   "transfers": 1492,
+   "GBps": 8.15,
+   "mean_s": 0.132
+  },
+  {
+   "pod": "pd-disagg-coord-0-7493b25c-decode-5f859bbf8f-qb8rg",
+   "transfers": 1407,
+   "GBps": 7.52,
+   "mean_s": 0.143
+  }
+ ],
+ "fail": []
+}
