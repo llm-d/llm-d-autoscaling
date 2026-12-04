@@ -158,6 +158,13 @@ class Engine(unittest.TestCase):
         self.assertEqual(e.headline, "keep 2 replicas")
         self.assertIn("keeps at least 2 replicas", " ".join(e.reasons))
 
+    def test_min_overrules_the_scale_down_window(self):
+        d, e = run(self.prefill, lambda n, i, N: PREFILL[n] if i > N - 16 else 80000.0,
+                   lambda i, n: 2)
+        self.assertEqual((d.final, d.limited_by), (2, ""))
+        self.assertNotIn("lower demand", " ".join(e.reasons))
+        self.assertIn("keeps at least 2 replicas", " ".join(e.reasons))
+
     def test_tolerance_holds_a_small_change(self):
         d, e = run(self.decode, flat(dict(DECODE, conc=1050)), lambda i, n: 2)
         self.assertEqual(d.final, 2)

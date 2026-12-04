@@ -291,7 +291,11 @@ def decide(s: Scaler, h: History) -> Decision:
     down_rec = max([r for (ts, r) in recs if ts > down_cut] + [desired])
     stab = min(max(current, up_rec), down_rec)
     stage["stabilized"] = stab
-    if stab != desired:
+    def bounded(n: int) -> int:
+        return min(max(n, floor_), s.max_replicas)
+
+    # A window that the bounds overrule anyway is not what held the change back.
+    if stab != desired and bounded(stab) != bounded(desired):
         dec.limited_by = "stabilization-up" if desired > current else "stabilization-down"
 
     final = stab

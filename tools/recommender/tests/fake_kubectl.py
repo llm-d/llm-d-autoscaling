@@ -51,8 +51,9 @@ def prom(api, qs):
             res = [{"metric": {"job": f"{STACK}-router-epp"}, "value": [0, "1"]}]
         elif expr.startswith("vllm:num_requests_running{"):
             role = "prefill" if "prefill" in expr else "decode"
-            res = [{"metric": {"pod": f"{STACK}-{role}-7d9f-{i}abcd", "role": role},
-                    "value": [0, "1"]} for i in range(2)]
+            # Two scrapes per pod: the role-relabelled PodMonitor and a second one (T14).
+            res = [{"metric": {"pod": f"{STACK}-{role}-7d9f-{i}abcd", **extra},
+                    "value": [0, "1"]} for i in range(2) for extra in ({"role": role}, {})]
         elif expr.startswith("count(llm_d_epp_request_total)"):
             res = [{"metric": {}, "value": [0, "1"]}]
         else:

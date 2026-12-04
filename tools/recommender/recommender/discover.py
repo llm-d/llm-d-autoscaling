@@ -96,7 +96,9 @@ def pick_pool(kube: Kube, namespace: Optional[str], name: Optional[str]) -> dict
     if name:
         found = [p for p in found if p["name"] == name]
     if not found:
-        raise DiscoveryError(f"no InferencePool{' ' + name if name else ''} in {where}")
+        raise DiscoveryError(f"no InferencePool{' ' + name if name else ''} in {where}. The "
+                             f"router chart creates it: is the stack deployed? "
+                             f"`recommender discover` lists the pools it can see")
     if len(found) > 1:
         names = ", ".join(f"{p['namespace']}/{p['name']}" for p in found)
         raise DiscoveryError(f"{len(found)} InferencePools in {where} ({names}); "
@@ -203,13 +205,14 @@ def _metric_labels(prom: Optional[Prom], st: Stack) -> None:
         if not rows:
             st.notes.append(f"{r.name}: no vllm:num_requests_running series for "
                             f"{r.deployment} yet")
+        # A role label that some series carry picks those series: a second scrape that
+        # does not stamp it (trap T14) would otherwise count each pod twice.
         for lbl in METRIC_ROLE_LABELS:
-            if rows and all(x["metric"].get(lbl) for x in rows):
-                with_role = [x for x in rows if x["metric"].get(lbl) == r.name]
-                if with_role:
-                    base += f",{lbl}={q(r.name)}"
-                    rows = with_role
-                    break
+            with_role = [x for x in rows if x["metric"].get(lbl) == r.name]
+            if with_role:
+                base += f",{lbl}={q(r.name)}"
+                rows = with_role
+                break
         per_pod: Dict[str, int] = {}
         for x in rows:
             p = x["metric"].get("pod", "")
