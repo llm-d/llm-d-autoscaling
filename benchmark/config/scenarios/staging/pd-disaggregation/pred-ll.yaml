@@ -1,0 +1,322 @@
+# PD-DISAGGREGATION -- KEDA experiment: pred-ll
+# (BACKEND-AGNOSTIC)
+#
+# Pure Predictive Little's Law + Prefill Anti-Windup comparator (without the
+# reactive backstop or staleness fallback of hybrid-pred-keda.yaml) for
+# disaggregated Prefill/Decode deployments behind llm-d-router EPP.
+#
+# Use alongside pd-disaggregation/hybrid-pred-keda.yaml to evaluate gates G4
+# (non-regression) and G5 (hybrid outage rescue) in disaggregated P/D topology.
+
+scenario:
+  - name: "pd-disaggregation"
+
+    predLL:
+      minPrefillReplicas: 1
+      maxPrefillReplicas: 8
+      minDecodeReplicas: 1
+      maxDecodeReplicas: 8
+      demandScope: "all"
+      demandWindow: "20s"
+      workloadWindow: "120s"
+      persistenceDuration: "65s"
+      targetTTFTSeconds: 2.0
+      targetTPOTSeconds: 0.08
+      initialEta: 0.80
+      peakPrefillThroughput: 12000
+      prefillBaseSeconds: 0.015
+      maxNumSeqs: 64
+      kvCacheTokenBudget: 65536
+      kvReserveFraction: 0.10
+      tpotBaseSeconds: 0.015
+      tpotStepSlope: 0.001
+      tpotMemSlope: 0.000001
+      defaultPromptTokens: 1024
+      defaultOutputTokens: 128
+      scaleDownStabilizationSeconds: 300
+
+    kustomize:
+      enabled: false
+      guideName: "pd-disaggregation"
+      repoPath: ""
+      repoRef: "main"
+      gaieVersion: ""
+      acceleratorBackend: "gpu/vllm"
+      monitoring: false
+      overlayPath: ""
+      extraHelmValues: []
+      extraHelmSets: {}
+      guideVariableOverrides: {}
+      patches: []
+
+    model:
+      name: Qwen/Qwen3-8B
+      shortName: qwen3-8b
+      path: models/Qwen/Qwen3-8B
+      huggingfaceId: Qwen/Qwen3-8B
+      maxModelLen: 32768
+      size: 20Gi
+
+    modelservice:
+      enabled: true
+      uriProtocol: hf
+      gateway:
+        className: epponly
+      routing:
+        connector: nixlv2
+      router:
+        epp:
+          replicas: 1
+          pluginsConfigFile: "pd-pred-ll-config.yaml"
+          pluginsCustomConfig:
+            pd-pred-ll-config.yaml: |
+              apiVersion: llm-d.ai/v1alpha1
+              kind: EndpointPickerConfig
+              featureGates:
+              - flowControl
+              plugins:
+              - type: always-disagg-pd-decider
+              - type: disagg-profile-handler
+                parameters:
+                  deciders:
+                    prefill: always-disagg-pd-decider
+              - type: approx-prefix-cache-producer
+              - type: inflight-load-producer
+              - type: predictive-autoscaler-producer
+                parameters:
+                  poolName: "${namespace.name}"
+                  mode: pd
+                  evaluationInterval: "5s"
+                  demandWindow: "${predLL.demandWindow}"
+                  workloadWindow: "${predLL.workloadWindow}"
+                  persistenceDuration: "${predLL.persistenceDuration}"
+                  minReplicas: 1
+                  maxReplicas: 8
+                  targetTTFTSeconds: ${predLL.targetTTFTSeconds}
+                  targetTPOTSeconds: ${predLL.targetTPOTSeconds}
+                  initialEta: ${predLL.initialEta}
+                  peakPrefillThroughput: ${predLL.peakPrefillThroughput}
+                  prefillBaseSeconds: ${predLL.prefillBaseSeconds}
+                  maxNumSeqs: ${predLL.maxNumSeqs}
+                  kvCacheTokenBudget: ${predLL.kvCacheTokenBudget}
+                  kvReserveFraction: ${predLL.kvReserveFraction}
+                  tpotBaseSeconds: ${predLL.tpotBaseSeconds}
+                  tpotStepSlope: ${predLL.tpotStepSlope}
+                  tpotMemSlope: ${predLL.tpotMemSlope}
+                  defaultPromptTokens: ${predLL.defaultPromptTokens}
+                  defaultOutputTokens: ${predLL.defaultOutputTokens}
+                  uncensoredResidency: true
+                  enablePrefillAntiWindup: true
+                  decodeKVBackpressureThreshold: 0.85
+                  decodeQueueBackpressureThreshold: 4.0
+                  antiWindupHeadroom: 1.15
+              - type: prefill-filter
+              - type: decode-filter
+              - type: prefix-cache-scorer
+              - type: queue-scorer
+              - type: kv-cache-utilization-scorer
+              - type: active-request-scorer
+              schedulingProfiles:
+              - name: prefill
+                plugins:
+                - pluginRef: prefill-filter
+                - pluginRef: prefix-cache-scorer
+                  weight: 3
+                - pluginRef: queue-scorer
+                  weight: 2
+                - pluginRef: kv-cache-utilization-scorer
+                  weight: 2
+              - name: decode
+                plugins:
+                - pluginRef: decode-filter
+                - pluginRef: active-request-scorer
+                  weight: 2
+                - pluginRef: prefix-cache-scorer
+                  weight: 3
+          resources:
+            requests:
+              cpu: "100m"
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 2Gi
+        proxy:
+          resources:
+            requests:
+              cpu: "50m"
+              memory: 128Mi
+            limits:
+              cpu: "500m"
+              memory: 512Mi
+        monitoring:
+          prometheus:
+            enabled: true
+      httpRoute:
+        requestTimeout: "300s"
+        backendRequestTimeout: "0s"
+
+    decode:
+      replicas: 1
+      accelerator:
+        count: 1
+      parallelism:
+        tensor: 1
+        data: 1
+        dataLocal: 1
+        workers: 1
+      extraContainerConfig:
+        ports:
+          - containerPort: 8200
+            name: metrics
+            protocol: TCP
+      monitoring:
+        podmonitor:
+          enabled: true
+          portName: metrics
+          path: /metrics
+          interval: 15s
+
+    prefill:
+      enabled: true
+      replicas: 1
+      accelerator:
+        count: 1
+      parallelism:
+        tensor: 1
+        data: 1
+        dataLocal: 1
+        workers: 1
+      extraContainerConfig:
+        ports:
+          - containerPort: 8000
+            name: metrics
+            protocol: TCP
+      monitoring:
+        podmonitor:
+          enabled: true
+          portName: metrics
+          path: /metrics
+          interval: 15s
+
+    standalone:
+      enabled: false
+
+    keda:
+      enabled: true
+      namespace: ""
+      prometheus:
+        baseUrl: http://prometheus-operated.monitoring.svc.cluster.local
+        port: 9090
+      scaledObjects:
+      - name: pd-disaggregation-prefill-pred-ll
+        scaleTargetRef:
+          kind: Deployment
+          name: ${model.idLabel}-prefill
+        minReplicas: ${predLL.minPrefillReplicas}
+        maxReplicas: ${predLL.maxPrefillReplicas}
+        pollingInterval: 15
+        unsafeSsl: true
+        triggers:
+          - name: prefill-pred-required-replicas
+            type: prometheus
+            metricType: Value
+            query: |
+              clamp_min(
+                max(llm_d_epp_autoscaling_required_replicas{namespace="${namespace.name}",role="prefill",scope="${predLL.demandScope}"})
+                or vector(${predLL.minPrefillReplicas}),
+                ${predLL.minPrefillReplicas}
+              )
+            threshold: "1"
+            activationThreshold: "0"
+        behavior:
+          scaleUp:
+            stabilizationWindowSeconds: 0
+            selectPolicy: Max
+            policies:
+              - type: Percent
+                value: 200
+                periodSeconds: 30
+              - type: Pods
+                value: 4
+                periodSeconds: 30
+          scaleDown:
+            stabilizationWindowSeconds: ${predLL.scaleDownStabilizationSeconds}
+            policies:
+              - type: Percent
+                value: 50
+                periodSeconds: 60
+
+      - name: pd-disaggregation-decode-pred-ll
+        scaleTargetRef:
+          kind: Deployment
+          name: ${model.idLabel}-decode
+        minReplicas: ${predLL.minDecodeReplicas}
+        maxReplicas: ${predLL.maxDecodeReplicas}
+        pollingInterval: 15
+        unsafeSsl: true
+        triggers:
+          - name: decode-pred-required-replicas
+            type: prometheus
+            metricType: Value
+            query: |
+              clamp_min(
+                max(llm_d_epp_autoscaling_required_replicas{namespace="${namespace.name}",role="decode",scope="${predLL.demandScope}"})
+                or vector(${predLL.minDecodeReplicas}),
+                ${predLL.minDecodeReplicas}
+              )
+            threshold: "1"
+            activationThreshold: "0"
+        behavior:
+          scaleUp:
+            stabilizationWindowSeconds: 0
+            selectPolicy: Max
+            policies:
+              - type: Percent
+                value: 200
+                periodSeconds: 30
+              - type: Pods
+                value: 4
+                periodSeconds: 30
+          scaleDown:
+            stabilizationWindowSeconds: ${predLL.scaleDownStabilizationSeconds}
+            policies:
+              - type: Percent
+                value: 50
+                periodSeconds: 60
+
+    vllmCommon:
+      shmMemory: 500Mi
+      volumes:
+        - name: dshm
+          type: emptyDir
+          emptyDir:
+            medium: Memory
+            sizeLimit: 500Mi
+      volumeMounts:
+        - name: dshm
+          mountPath: /dev/shm
+
+    storage:
+      workloadPvc:
+        accessModes:
+          - ReadWriteMany
+        storageClassName: auto
+      modelPvc:
+        size: 20Gi
+        accessModes:
+          - ReadWriteMany
+        storageClassName: auto
+
+    timeouts:
+      controlWait: 300
+      harnessWait: 900000
+
+    workDir: "~/data/pd-disaggregation-pred-ll"
+
+    harness:
+      name: inference-perf
+      experimentProfile: sanity_random.yaml
+      pvcSize: 3Gi
+      resources:
+        cpu: "2"
+        memory: 4Gi
