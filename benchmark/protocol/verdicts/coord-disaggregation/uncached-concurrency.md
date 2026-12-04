@@ -227,8 +227,8 @@ is open for both configurations.
 ## Simulator evidence (`sim`)
 
 From [`coord-signal-comparison-step3.md`](coord-signal-comparison-step3.md)
-(blis-signal-lab `signals-hpa` `febc025f` with the counters of blis-signal-lab#9
-and a generator fix not yet in the lab; no Coordinator in blis; n = 1 per arm):
+(blis-signal-lab `signals-hpa` `febc025f` with the counters of blis-signal-lab#9,
+reproducible from `ce063ffc`; no Coordinator in blis; n = 1 per arm):
 
 | Arm | mean A over 7 runs | GPU-seconds vs coordinator-kv | mean η_capped (6 runs) |
 |---|---|---|---|
@@ -246,9 +246,10 @@ That combination is run below (step 3).
 
 The scenario's rules on the same blis plant as the comparison, rebuilt at
 blis-signal-lab `signals-hpa` `ce063ffc` (blis-signal-lab#9: the counters) plus
-the generator fix, which reproduces the comparison's runs byte for byte (both
-HPA decision logs of the 0.7 × arm's staircase are identical); blis-signal-lab
-is not public. Constants calibrated on that plant by the scenario's rules:
+a generator fix (blis-signal-lab#10) that changes none of these loads (no load
+here has a windowed client with a prefix group); it reproduces the comparison's
+runs byte for byte (both HPA decision logs of the 0.7 × arm's staircase are
+identical). blis-signal-lab is not public. Constants calibrated on that plant by the scenario's rules:
 decode concurrency 72 (0.7 × 103.5 at the blend knee), completions
 0.813 (0.7 × μ_SLO(B) 1.162), prefill divisor 7,690 (0.7 × the 8192:256 knee,
 1.341 × 8,192 uncached tok/s); `lam` as arrivals, which is what the corrected
