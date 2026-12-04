@@ -1,0 +1,223 @@
+# Recommender template: uncached-concurrency (prefill/decode disaggregation).
+#
+# The two ScaledObjects of
+# benchmark/config/scenarios/staging/pd-disaggregation/uncached-concurrency.yaml, with every
+# stack name and constant turned into a parameter. The defaults are the scenario's values:
+# DeepSeek-V2-Lite, one H100 per pod, calibrated in
+# benchmark/protocol/verdicts/pd-disaggregation/uncached-concurrency-step3.md.
+#
+# `${name}` is replaced before anything is parsed. Discovery fills the stack's names
+# (namespace, pool, epp.job, epp.selector, <role>.deployment, <role>.selector); `parameters`
+# below holds the rest. `--set name=value` overrides either.
+#
+# The keys under `scalers` follow a KEDA ScaledObject: minReplicaCount, maxReplicaCount,
+# fallback, advanced.horizontalPodAutoscalerConfig.behavior, advanced.scalingModifiers and
+# triggers. Two additions feed the explanations: `says` on each trigger, and `terms` under
+# scalingModifiers, one phrase per argument of the formula's outer max(), read as
+# "<role> needs N replicas for <term>".
+
+name: uncached-concurrency
+description: Prefill scales on the uncached prompt work the router sends it. Decode scales on requests in progress, guarded by the offered output, KV cache use and inter-token latency.
+source: benchmark/config/scenarios/staging/pd-disaggregation/uncached-concurrency.yaml
+
+parameters:
+  # EPP plugin that records llm_d_epp_prefix_prompt_tokens (llm-d-router >= v1.0.0).
+  epp.prefixProducer: approx-prefix-cache-producer
+
+  prefill.minReplicas: 2
+  prefill.maxReplicas: 4
+  # Computed prompt tokens/s one prefill pod serves at its knee.
+  prefill.knee: 53628
+  # Share of the knee each pod is sized to.
+  prefill.target: 0.7
+  prefill.scaleUpWindow: 900
+  prefill.scaleUpPods: 1
+  prefill.scaleUpPeriod: 300
+  prefill.scaleDownWindow: 3600
+  prefill.scaleDownPods: 1
+  prefill.scaleDownPeriod: 600
+  prefill.fallbackReplicas: 2
+
+  decode.minReplicas: 2
+  decode.maxReplicas: 6
+  # Requests (running + waiting) one decode pod holds at its target.
+  decode.concurrency: 510
+  # Completions/s one decode pod serves at the same operating point.
+  decode.completions: 8.4
+  # Mean output tokens per request, used before the first completion.
+  decode.outputLength: 2133
+  # Mean KV cache use a decode pod is sized to.
+  decode.kvLimit: 0.8
+  # Inter-token latency SLO, seconds (p90).
+  slo.itl: 0.05
+  decode.scaleUpWindow: 0
+  decode.scaleUpPods: 4
+  decode.scaleUpPercent: 100
+  decode.scaleUpPeriod: 15
+  decode.scaleDownWindow: 300
+  decode.scaleDownPods: 1
+  decode.scaleDownPeriod: 120
+  decode.fallbackReplicas: 2
+
+  pollingInterval: 15
+
+scalers:
+  - name: prefill
+    role: prefill
+    minReplicaCount: ${prefill.minReplicas}
+    maxReplicaCount: ${prefill.maxReplicas}
+    pollingInterval: ${pollingInterval}
+    fallback:
+      failureThreshold: 3
+      replicas: ${prefill.fallbackReplicas}
+      behavior: currentReplicasIfHigher
+    advanced:
+      horizontalPodAutoscalerConfig:
+        behavior:
+          scaleUp:
+            stabilizationWindowSeconds: ${prefill.scaleUpWindow}
+            selectPolicy: Max
+            policies:
+              - type: Pods
+                value: ${prefill.scaleUpPods}
+                periodSeconds: ${prefill.scaleUpPeriod}
+          scaleDown:
+            stabilizationWindowSeconds: ${prefill.scaleDownWindow}
+            selectPolicy: Max
+            policies:
+              - type: Pods
+                value: ${prefill.scaleDownPods}
+                periodSeconds: ${prefill.scaleDownPeriod}
+      scalingModifiers:
+        target: "1"
+        metricType: AverageValue
+        formula: "max(done > 0 ? offered * comp / done : offered, comp) / (${prefill.target} * ${prefill.knee})"
+        terms:
+          - the uncached prompt work the router sends it
+          - the prompt work its pods already compute
+    triggers:
+      - name: offered
+        type: prometheus
+        says: the prompt tokens the router sends to prefill
+        metadata:
+          query: |
+            sum(rate(llm_d_epp_prefix_prompt_tokens_sum{${epp.selector},plugin_name="${epp.prefixProducer}",endpoint_role="prefill"}[1m]))
+          threshold: "1"
+          activationThreshold: "0"
+          ignoreNullValues: "false"
+      - name: comp
+        type: prometheus
+        says: the prompt tokens prefill pods compute
+        metadata:
+          query: |
+            sum(rate(vllm:prompt_tokens_by_source_total{${prefill.selector},source="local_compute"}[5m]))
+          threshold: "1"
+          activationThreshold: "0"
+          ignoreNullValues: "false"
+      - name: done
+        type: prometheus
+        says: the prompt tokens prefill pods finish
+        metadata:
+          query: |
+            sum(rate(vllm:prompt_tokens_total{${prefill.selector}}[5m]))
+          threshold: "1"
+          activationThreshold: "0"
+          ignoreNullValues: "false"
+
+  - name: decode
+    role: decode
+    minReplicaCount: ${decode.minReplicas}
+    maxReplicaCount: ${decode.maxReplicas}
+    pollingInterval: ${pollingInterval}
+    fallback:
+      failureThreshold: 3
+      replicas: ${decode.fallbackReplicas}
+      behavior: currentReplicasIfHigher
+    advanced:
+      horizontalPodAutoscalerConfig:
+        behavior:
+          scaleUp:
+            stabilizationWindowSeconds: ${decode.scaleUpWindow}
+            selectPolicy: Max
+            policies:
+              - type: Pods
+                value: ${decode.scaleUpPods}
+                periodSeconds: ${decode.scaleUpPeriod}
+              - type: Percent
+                value: ${decode.scaleUpPercent}
+                periodSeconds: ${decode.scaleUpPeriod}
+          scaleDown:
+            stabilizationWindowSeconds: ${decode.scaleDownWindow}
+            selectPolicy: Max
+            policies:
+              - type: Pods
+                value: ${decode.scaleDownPods}
+                periodSeconds: ${decode.scaleDownPeriod}
+      scalingModifiers:
+        target: "1"
+        metricType: AverageValue
+        formula: "max(conc / ${decode.concurrency}, (ok > 0 ? lam * gen / ok : lam * ${decode.outputLength}) / (${decode.completions} * ${decode.outputLength}), pods * kv / ${decode.kvLimit}, pods * itl / ${slo.itl})"
+        terms:
+          - the requests in progress
+          - the output that incoming requests will need
+          - its KV cache use to stay under the limit
+          - inter-token latency to stay under the SLO
+    triggers:
+      - name: conc
+        type: prometheus
+        says: the requests running and waiting on decode
+        metadata:
+          query: |
+            sum(vllm:num_requests_running{${decode.selector}}) + sum(vllm:num_requests_waiting{${decode.selector}})
+          threshold: "1"
+          activationThreshold: "0"
+          ignoreNullValues: "false"
+      - name: lam
+        type: prometheus
+        says: the requests per second reaching the router
+        metadata:
+          query: |
+            sum(rate(llm_d_epp_request_total{${epp.selector}}[1m])) + (sum(rate(llm_d_epp_request_error_total{${epp.selector},error_code="ServiceUnavailable"}[1m])) or vector(0))
+          threshold: "1"
+          activationThreshold: "0"
+          ignoreNullValues: "false"
+      - name: gen
+        type: prometheus
+        says: the output tokens decode produces
+        metadata:
+          query: |
+            sum(rate(vllm:generation_tokens_total{${decode.selector}}[5m])) or vector(0)
+          threshold: "1"
+          activationThreshold: "0"
+      - name: ok
+        type: prometheus
+        says: the requests decode finishes
+        metadata:
+          query: |
+            sum(rate(vllm:request_success_total{${decode.selector}}[5m])) or vector(0)
+          threshold: "1"
+          activationThreshold: "0"
+      - name: pods
+        type: prometheus
+        says: the decode pods reporting metrics
+        metadata:
+          query: |
+            count(count by (pod) (vllm:num_requests_running{${decode.selector}})) or vector(0)
+          threshold: "1"
+          activationThreshold: "0"
+      - name: kv
+        type: prometheus
+        says: the mean KV cache use on decode
+        metadata:
+          query: |
+            avg(vllm:kv_cache_usage_perc{${decode.selector}}) or vector(0)
+          threshold: "1"
+          activationThreshold: "0"
+      - name: itl
+        type: prometheus
+        says: the decode inter-token latency
+        metadata:
+          query: |
+            (histogram_quantile(0.9, sum by (le) (rate(vllm:inter_token_latency_seconds_bucket{${decode.selector}}[2m]))) > 0) or vector(0)
+          threshold: "1"
+          activationThreshold: "0"

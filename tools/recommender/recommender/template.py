@@ -1,0 +1,245 @@
+"""Templates: KEDA ScaledObject-like scalers with `${name}` placeholders.
+
+A template's `parameters` give defaults. Discovery fills the stack's names, and `--set`
+overrides either. Placeholders are replaced in the text before it is parsed, so a value
+can sit anywhere: in a query, a formula or a replica bound.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Dict, List, Optional
+
+from . import formula, yamlsub
+
+PLACEHOLDER = re.compile(r"\$\{([\w.\-]+)\}")
+BUILTIN = Path(__file__).parent / "templates"
+
+
+class TemplateError(ValueError):
+    pass
+
+
+@dataclass
+class Policy:
+    type: str          # Pods | Percent
+    value: int
+    period: int        # seconds
+
+
+@dataclass
+class Rules:
+    window: int                    # stabilizationWindowSeconds
+    select: str = "Max"            # Max | Min | Disabled
+    policies: List[Policy] = field(default_factory=list)
+    tolerance: float = 0.1         # the HPA's default (--horizontal-pod-autoscaler-tolerance)
+
+
+@dataclass
+class Trigger:
+    name: str
+    query: str
+    says: str
+    threshold: float = 1.0
+    activation: float = 0.0
+    metric_type: str = "AverageValue"
+    ignore_null: bool = True
+
+
+@dataclass
+class Scaler:
+    name: str
+    role: str
+    min_replicas: int
+    max_replicas: int
+    triggers: List[Trigger]
+    scale_up: Rules
+    scale_down: Rules
+    polling: int = 30
+    cooldown: int = 300
+    formula: Optional[str] = None
+    target: float = 1.0
+    activation_target: float = 0.0
+    metric_type: str = "AverageValue"
+    terms: List[str] = field(default_factory=list)   # what each term of the formula measures
+    fallback: bool = False
+    fallback_failures: int = 3
+    fallback_replicas: int = 0
+    fallback_behavior: str = "static"
+
+    @property
+    def tolerance_up(self) -> float:
+        return self.scale_up.tolerance
+
+    @property
+    def tolerance_down(self) -> float:
+        return self.scale_down.tolerance
+
+    def compiled(self):
+        return formula.compile_formula(self.formula) if self.formula else None
+
+
+@dataclass
+class Template:
+    name: str
+    description: str
+    source: str
+    path: Path
+    text: str
+    parameters: Dict[str, str]
+
+    @property
+    def body(self) -> str:
+        """The text without comment lines, which may mention placeholders."""
+        return "\n".join(ln for ln in self.text.splitlines() if not ln.lstrip().startswith("#"))
+
+    def placeholders(self) -> List[str]:
+        return sorted(set(PLACEHOLDER.findall(self.body)))
+
+    def roles(self) -> List[str]:
+        doc = yamlsub.load(self.body)
+        return [str(x.get("role") or x.get("name")) for x in doc.get("scalers") or []]
+
+    def needs(self) -> List[str]:
+        """Placeholders with no default: the values discovery or --set must give."""
+        return [p for p in self.placeholders() if p not in self.parameters]
+
+
+def builtin_names() -> List[str]:
+    return sorted(p.stem for p in BUILTIN.glob("*.yaml"))
+
+
+def load(ref: str) -> Template:
+    p = Path(ref)
+    if not p.exists():
+        p = BUILTIN / f"{ref}.yaml"
+        if not p.exists():
+            raise TemplateError(f"no template {ref!r}: not a file, and not one of "
+                                f"{', '.join(builtin_names())}")
+    text = p.read_text()
+    doc = yamlsub.load(text)
+    params = {str(k): _text(v) for k, v in (doc.get("parameters") or {}).items()}
+    return Template(name=str(doc.get("name") or p.stem), description=str(doc.get("description") or ""),
+                    source=str(doc.get("source") or ""), path=p, text=text, parameters=params)
+
+
+def _text(v) -> str:
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    return "" if v is None else str(v)
+
+
+def instantiate(t: Template, values: Dict[str, str]) -> List[Scaler]:
+    """Fill the placeholders and build the scalers. `values` holds the discovered names and
+    the --set overrides, the latter last."""
+    env = {**t.parameters, **values}
+    missing = [m for m in t.placeholders() if m not in env]
+    if missing:
+        raise TemplateError("no value for " + ", ".join(missing) +
+                            "; discovery did not find them, so pass --set name=value")
+    text = PLACEHOLDER.sub(lambda m: env[m.group(1)], t.body)
+    doc = yamlsub.load(text)
+    scalers = [_scaler(s) for s in doc.get("scalers") or []]
+    if not scalers:
+        raise TemplateError(f"{t.path}: no scalers")
+    return scalers
+
+
+def _num(v, what: str) -> float:
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        raise TemplateError(f"{what}: {v!r} is not a number") from None
+
+
+def _rules(d: Optional[dict], default: Rules) -> Rules:
+    if not d:
+        return default
+    pols = [Policy(type=str(p["type"]), value=int(_num(p["value"], "policy value")),
+                   period=int(_num(p["periodSeconds"], "periodSeconds")))
+            for p in d.get("policies") or []]
+    return Rules(window=int(_num(d.get("stabilizationWindowSeconds", default.window),
+                                 "stabilizationWindowSeconds")),
+                 select=str(d.get("selectPolicy") or "Max"),
+                 policies=pols or default.policies,
+                 tolerance=_num(d.get("tolerance", default.tolerance), "tolerance"))
+
+
+FALLBACK_BEHAVIORS = ("static", "currentReplicas", "currentReplicasIfHigher",
+                      "currentReplicasIfLower")
+
+# The HPA's defaults (autoscaling/v2), used when a template sets no behavior.
+DEFAULT_UP = Rules(window=0, policies=[Policy("Pods", 4, 15), Policy("Percent", 100, 15)])
+DEFAULT_DOWN = Rules(window=300, policies=[Policy("Percent", 100, 15)])
+
+
+def _scaler(s: dict) -> Scaler:
+    name = str(s.get("name") or "")
+    adv = s.get("advanced") or {}
+    beh = (adv.get("horizontalPodAutoscalerConfig") or {}).get("behavior") or {}
+    sm = adv.get("scalingModifiers") or {}
+    triggers = []
+    for tr in s.get("triggers") or []:
+        if tr.get("type") != "prometheus":
+            raise TemplateError(f"{name}: trigger {tr.get('name')}: only prometheus triggers "
+                                f"are supported, not {tr.get('type')}")
+        md = tr.get("metadata") or {}
+        if not md.get("query"):
+            raise TemplateError(f"{name}: trigger {tr.get('name')} has no query")
+        triggers.append(Trigger(
+            name=str(tr.get("name") or f"trigger{len(triggers)}"),
+            query=" ".join(str(md["query"]).split()),
+            says=str(tr.get("says") or tr.get("name") or "a signal"),
+            threshold=_num(md.get("threshold", 1), "threshold"),
+            activation=_num(md.get("activationThreshold", 0), "activationThreshold"),
+            metric_type=str(tr.get("metricType") or "AverageValue"),
+            ignore_null=str(md.get("ignoreNullValues", "true")).lower() != "false"))
+    if not triggers:
+        raise TemplateError(f"{name}: no triggers")
+    for tr in triggers:
+        if tr.metric_type != "AverageValue" and not sm:
+            raise TemplateError(f"{name}: trigger {tr.name}: only AverageValue is supported")
+    fb = s.get("fallback") or {}
+    sc = Scaler(
+        name=name, role=str(s.get("role") or name),
+        min_replicas=int(_num(s.get("minReplicaCount", 0), "minReplicaCount")),
+        max_replicas=int(_num(s.get("maxReplicaCount", 100), "maxReplicaCount")),
+        triggers=triggers,
+        scale_up=_rules(beh.get("scaleUp"), DEFAULT_UP),
+        scale_down=_rules(beh.get("scaleDown"), DEFAULT_DOWN),
+        polling=int(_num(s.get("pollingInterval", 30), "pollingInterval")),
+        cooldown=int(_num(s.get("cooldownPeriod", 300), "cooldownPeriod")),
+        fallback=bool(fb),
+        fallback_failures=int(_num(fb.get("failureThreshold", 3), "failureThreshold")),
+        fallback_replicas=int(_num(fb.get("replicas", 0), "fallback replicas")),
+        fallback_behavior=str(fb.get("behavior") or "static"))
+    if sc.fallback_behavior not in FALLBACK_BEHAVIORS:
+        raise TemplateError(f"{name}: fallback behavior {sc.fallback_behavior} is not supported "
+                            f"(use one of {', '.join(FALLBACK_BEHAVIORS)})")
+    if sm:
+        sc.formula = " ".join(str(sm.get("formula") or "").split())
+        if not sc.formula:
+            raise TemplateError(f"{name}: scalingModifiers has no formula")
+        if str(sm.get("metricType") or "AverageValue") != "AverageValue":
+            raise TemplateError(f"{name}: scalingModifiers: only AverageValue is supported")
+        sc.target = _num(sm.get("target", 1), "scalingModifiers target")
+        sc.activation_target = _num(sm.get("activationTarget", 0), "activationTarget")
+        try:
+            node, terms = formula.compile_formula(sc.formula)
+        except formula.FormulaError as e:
+            raise TemplateError(f"{name}: formula: {e}") from None
+        known = {t.name for t in triggers}
+        unknown = sorted(set(formula.names(node)) - known)
+        if unknown:
+            raise TemplateError(f"{name}: formula uses {', '.join(unknown)}, which no trigger defines")
+        sc.terms = [str(x) for x in sm.get("terms") or []]
+        if sc.terms and len(sc.terms) != len(terms):
+            raise TemplateError(f"{name}: {len(sc.terms)} terms described, the formula has "
+                                f"{len(terms)}")
+        if not sc.terms:
+            sc.terms = [f"term {i + 1} of the formula" for i in range(len(terms))]
+    if sc.min_replicas > sc.max_replicas:
+        raise TemplateError(f"{name}: minReplicaCount {sc.min_replicas} > maxReplicaCount "
+                            f"{sc.max_replicas}")
+    return sc

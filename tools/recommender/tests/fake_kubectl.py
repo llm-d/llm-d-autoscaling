@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""A stand-in for kubectl: one P/D stack and a Prometheus behind the API server's service proxy.
+
+FAKE_PROM_VALUES (JSON) sets the value each trigger reads, by name (offered, comp, done, conc,
+lam, gen, ok, pods, kv, itl); a value of null makes that query return nothing. FAKE_REPLICAS
+(JSON) sets each Deployment's replicas, by role. FAKE_KUBECTL_LOG records each call.
+"""
+import json
+import os
+import sys
+import urllib.parse
+
+NS = "llm-d"
+STACK = "ds-lite"
+DEFAULT = {"offered": 30000, "comp": 30000, "done": 30000, "conc": 600, "lam": 3,
+           "gen": 6000, "ok": 3, "pods": 2, "kv": 0.3, "itl": 0.02}
+values = {**DEFAULT, **json.loads(os.environ.get("FAKE_PROM_VALUES") or "{}")}
+replicas = {"prefill": 2, "decode": 2, **json.loads(os.environ.get("FAKE_REPLICAS") or "{}")}
+
+
+def out(obj):
+    sys.stdout.write(json.dumps(obj))
+    sys.exit(0)
+
+
+def pod(role, i):
+    rs = f"{STACK}-{role}-7d9f"
+    return {"metadata": {"name": f"{rs}-{i}abcd", "namespace": NS,
+                         "labels": {"llm-d.ai/inference-serving": "true", "llm-d.ai/role": role,
+                                    "pod-template-hash": "7d9f"},
+                         "ownerReferences": [{"kind": "ReplicaSet", "name": rs}]}}
+
+
+def trigger(expr):
+    order = [("kube_deployment_spec_replicas", "replicas"), ("count(count by (pod)", "pods"),
+             ("prefix_prompt_tokens_sum", "offered"), ("local_compute", "comp"),
+             ("prompt_tokens_total", "done"), ("num_requests_waiting", "conc"),
+             ("llm_d_epp_request_total", "lam"), ("generation_tokens_total", "gen"),
+             ("request_success_total", "ok"), ("kv_cache_usage_perc", "kv"),
+             ("inter_token_latency", "itl")]
+    for needle, name in order:
+        if needle in expr:
+            return name
+    return None
+
+
+def prom(api, qs):
+    p = urllib.parse.parse_qs(qs)
+    expr = p["query"][0]
+    if api == "query":
+        if "__name__" in expr and "llm_d_epp_" in expr:
+            res = [{"metric": {"job": f"{STACK}-router-epp"}, "value": [0, "1"]}]
+        elif expr.startswith("vllm:num_requests_running{"):
+            role = "prefill" if "prefill" in expr else "decode"
+            res = [{"metric": {"pod": f"{STACK}-{role}-7d9f-{i}abcd", "role": role},
+                    "value": [0, "1"]} for i in range(2)]
+        elif expr.startswith("count(llm_d_epp_request_total)"):
+            res = [{"metric": {}, "value": [0, "1"]}]
+        else:
+            res = []
+        out({"status": "success", "data": {"resultType": "vector", "result": res}})
+    start, end, step = (float(p[k][0]) for k in ("start", "end", "step"))
+    name = trigger(expr)
+    if name == "replicas":
+        v = replicas["prefill" if "prefill" in expr else "decode"]
+    else:
+        v = values.get(name)
+    res = []
+    if v is not None:
+        n = int(round((end - start) / step)) + 1
+        res = [{"metric": {}, "values": [[start + i * step, str(v)] for i in range(n)]}]
+    out({"status": "success", "data": {"resultType": "matrix", "result": res}})
+
+
+def main(argv):
+    if os.environ.get("FAKE_KUBECTL_LOG"):
+        with open(os.environ["FAKE_KUBECTL_LOG"], "a") as f:
+            f.write(" ".join(argv) + "\n")
+    while argv and argv[0] in ("--context", "--kubeconfig"):
+        argv = argv[2:]
+    if argv[:2] == ["config", "current-context"]:
+        print("fake")
+        return
+    if argv[:1] in (["config"], ["api-resources"]):
+        return
+    if argv[:2] == ["get", "--raw"]:
+        path, _, qs = argv[2].partition("?")
+        if "/proxy/api/v1/" not in path:
+            sys.exit("not found")
+        prom(path.rsplit("/", 1)[1], qs)
+    if argv[:1] == ["get"]:
+        what = argv[1]
+        if what.startswith("inferencepools.inference.networking.k8s.io"):
+            out({"items": [{"metadata": {"name": STACK, "namespace": NS},
+                            "spec": {"selector": {"matchLabels":
+                                                  {"llm-d.ai/inference-serving": "true"}},
+                                     "endpointPickerRef": {"name": f"{STACK}-router-epp"}}}]})
+        if what.startswith("inferencepools"):
+            sys.stderr.write('error: the server doesn\'t have a resource type "inferencepools"')
+            sys.exit(1)
+        if what == "prometheuses.monitoring.coreos.com":
+            out({"items": [{"metadata": {"name": "k8s", "namespace": "monitoring"}}]})
+        if what == "pods":
+            out({"items": [pod(r, i) for r in ("prefill", "decode") for i in range(replicas[r])]})
+        if what == "deployment":
+            role = "prefill" if "prefill" in argv[2] else "decode"
+            out({"metadata": {"name": argv[2]}, "spec": {"replicas": replicas[role]},
+                 "status": {"readyReplicas": replicas[role]}})
+        if what in ("services", "routes.route.openshift.io"):
+            out({"items": []})
+    sys.stderr.write(f"fake kubectl: unsupported: {' '.join(argv)}")
+    sys.exit(1)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

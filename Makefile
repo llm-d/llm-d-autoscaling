@@ -44,3 +44,9 @@ lint-scripts: ## Syntax-check the shell scripts in this repository (excluding le
 		echo "bash -n $$script"; \
 		bash -n "$$script"; \
 	done
+
+##@ Tools
+
+.PHONY: test-recommender
+test-recommender: ## Run the capacity recommender's tests (tools/recommender)
+	cd tools/recommender && python3 -m unittest discover -s tests

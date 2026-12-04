@@ -1,0 +1,166 @@
+# recommender
+
+`recommender` watches one llm-d stack and says how many replicas each role needs, and why.
+The stack is an InferencePool, its EPP and its model-server Deployments. The tool reads a
+KEDA scaling template and replays what KEDA and the HPA would do with it over Prometheus
+history. It prints a short explanation in plain English for each role. It changes nothing
+on the cluster.
+
+```text
+2026-12-04 11:22:22  llm-d/ds-lite  template uncached-concurrency
+
+  prefill   keep 2 replicas  (ds-lite-prefill, 2 ready)
+    Prefill needs 4 replicas for the uncached prompt work the router sends it, more than the
+    current 2.
+    The other signals ask for 2 or fewer.
+    The signals have asked for more than 2 for only 6 minutes, and this configuration adds
+    replicas only after 15 minutes of sustained demand.
+
+  decode    add 4 replicas: 2 → 6  (ds-lite-decode, 2 ready)
+    Decode needs 8 replicas for the requests in progress but is capped at 6.
+    The other signals ask for 1 or fewer.
+```
+
+It needs only Python 3.9 or later and `kubectl`. It has no other dependencies.
+
+## Install
+
+```bash
+tools/recommender/bin/recommender --help        # from a checkout
+uv tool install ./tools/recommender             # or put `recommender` on PATH
+```
+
+## Use
+
+```bash
+recommender templates                           # the built-in templates
+recommender discover -n llm-d                   # pools, Deployments by role, the values found
+recommender show uncached-concurrency -n llm-d  # the template filled in: bounds, formulas, queries
+recommender run uncached-concurrency -n llm-d   # a recommendation every pollingInterval
+recommender run uncached-concurrency -n llm-d --interval 1m --set decode.concurrency=274
+recommender run uncached-concurrency -n llm-d --once --show-signals
+```
+
+| Flag | Meaning |
+|---|---|
+| `TEMPLATE` | A built-in template name or a template file |
+| `-n`, `--namespace` / `--pool` | The InferencePool. You can omit them when only one pool is visible |
+| `--set NAME=VALUE` | Override a template parameter or a discovered value. Repeatable |
+| `-i`, `--interval` | Time between recommendations. Defaults to the template's `pollingInterval` |
+| `--once`, `--count N` | Stop after one, or after N, recommendations |
+| `--show-signals` | Also print each trigger's latest value |
+| `--context`, `--kubeconfig` | Passed to kubectl |
+| `--prom URL`, `--prom-token`, `--insecure` | Use this Prometheus instead of the saved or discovered one |
+
+### Prometheus
+
+Prometheus access comes from `tools/cv` in llm-d-autoscaling-research. On first use the
+tool looks for a query endpoint: Prometheus Operator CRs, Prometheus, Thanos or
+VictoriaMetrics Services, and OpenShift Routes. If it finds more than one, it asks which to
+use, then saves the choice per kube context in `~/.config/llm-d-recommender/config.json`.
+It queries through the API server's service proxy, so it uses kubectl's credentials. A
+plain URL works too, with the kubeconfig bearer token behind an auth proxy.
+`recommender prom list|select|show|set|forget` manages the choice.
+
+### Discovery
+
+From the InferencePool, discovery finds:
+
+- `namespace`, `pool` and `epp.service`, the pool's `endpointPickerRef`.
+- One Deployment per role: the owner of the pool's pods, grouped by the `llm-d.ai/role` pod
+  label, or by a `-<role>` name suffix when pods have no label.
+- `epp.job`, the Prometheus `job` of the EPP's metrics. It is the Service name when
+  Prometheus has that job, otherwise the only EPP job in the namespace.
+- `<role>.selector`, the matchers for one role's vLLM series:
+  `namespace`, `pod=~"<deployment>-[0-9a-z]+-[0-9a-z]{5}"` (anchored on the ReplicaSet hash,
+  so `x-decode` does not match `x-decode-canary`) and, when the series carry one, the role
+  label (`role`, as the benchmark PodMonitors stamp it, or `llm_d_ai_role`).
+- `epp.selector`, which is `namespace` and `job`.
+
+`recommender discover` prints these values. `--set` replaces any of them, for example
+`--set decode.deployment=my-decode`.
+
+## Templates
+
+A template is a KEDA ScaledObject written once for any stack. Each entry under `scalers`
+uses ScaledObject field names: `minReplicaCount`, `maxReplicaCount`, `pollingInterval`,
+`cooldownPeriod`, `fallback`, `advanced.horizontalPodAutoscalerConfig.behavior`,
+`advanced.scalingModifiers` and `triggers` with `metadata.query`, `threshold`,
+`activationThreshold` and `ignoreNullValues`. Each entry also has a `role`, which names the
+Deployment it scales. Two fields feed the explanations:
+
+- `says` on a trigger: what the trigger measures, for example "the prompt tokens the
+  router sends to prefill".
+- `terms` under `scalingModifiers`: one phrase per argument of the formula's outer `max()`.
+  Each reads as "\<role\> needs N replicas for \<term\>", for example "the requests in
+  progress".
+
+`${name}` placeholders can appear anywhere, such as a query, a formula or a replica bound.
+The `parameters` section gives defaults. Discovery fills the stack's names, and `--set`
+overrides both. A placeholder with no value is an error that names it.
+
+[`uncached-concurrency`](recommender/templates/uncached-concurrency.yaml) is the
+ScaledObject pair of
+[`benchmark/config/scenarios/staging/pd-disaggregation/uncached-concurrency.yaml`](../../benchmark/config/scenarios/staging/pd-disaggregation/uncached-concurrency.yaml).
+Its defaults are the scenario's DeepSeek-V2-Lite H100 constants. Its parameters are:
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `prefill.minReplicas`, `prefill.maxReplicas` | 2, 4 | Prefill bounds |
+| `prefill.knee` | 53628 | Computed prompt tokens/s one prefill pod serves at its knee |
+| `prefill.target` | 0.7 | Share of the knee each prefill pod is sized to |
+| `prefill.scaleUpWindow`, `prefill.scaleDownWindow` | 900, 3600 | Stabilization windows, seconds |
+| `prefill.scaleUpPods`/`Period`, `prefill.scaleDownPods`/`Period` | 1/300, 1/600 | Rate policies |
+| `decode.minReplicas`, `decode.maxReplicas` | 2, 6 | Decode bounds |
+| `decode.concurrency` | 510 | Requests (running + waiting) one decode pod holds at its target |
+| `decode.completions` | 8.4 | Completions/s one decode pod serves at that point |
+| `decode.outputLength` | 2133 | Mean output tokens, used before the first completion |
+| `decode.kvLimit` | 0.8 | Mean KV cache use a decode pod is sized to |
+| `slo.itl` | 0.05 | Inter-token latency SLO, seconds (p90) |
+| `decode.scaleUp*`, `decode.scaleDown*` | 0, 4 pods or 100 % / 15 s; 300, 1 / 120 s | Decode behavior |
+| `prefill.fallbackReplicas`, `decode.fallbackReplicas` | 2, 2 | Fallback size |
+| `epp.prefixProducer` | approx-prefix-cache-producer | EPP plugin that records `llm_d_epp_prefix_prompt_tokens` |
+| `pollingInterval` | 15 | KEDA polling interval, seconds |
+
+## What it replays
+
+Each recommendation starts from scratch. The tool reads enough history to cover the longest
+stabilization window, policy period and cooldown, with one point per HPA sync (15 s).
+Range queries return every trigger and `kube_deployment_spec_replicas` at those points. The
+tool then steps through the history the way the controllers do:
+
+| Feature | Behavior |
+|---|---|
+| `prometheus` triggers | Read one value per point. An empty, NaN or ±Inf result is 0 when `ignoreNullValues` is true (the default) and an error when false. A query returning several series is an error |
+| Several triggers without `scalingModifiers` | One HPA metric each, `ceil(value / threshold)`, and the largest wins. While a trigger fails, the HPA still scales up on the others but does not scale down |
+| `scalingModifiers` | `formula` with expr-lang's arithmetic, comparisons, `&& \|\| !`, `?:`, `max min abs ceil floor round`. Then `target`, `AverageValue` and `activationTarget`. A failed trigger, or a formula without a finite value, holds the size |
+| `fallback` | Applies once one trigger has failed more than `failureThreshold` reads in a row (each trigger counts its own), with `behavior` `static`, `currentReplicas`, `currentReplicasIfHigher` or `currentReplicasIfLower`. The fallback size goes through the HPA's tolerance |
+| Activation, `cooldownPeriod` | When `minReplicaCount` is 0, the HPA's floor is 1 and the role goes to zero only after `cooldownPeriod` without activity |
+| HPA tolerance | A change within the tolerance is skipped. It is set per direction, `behavior.scaleUp.tolerance` and `behavior.scaleDown.tolerance`, and defaults to 10 % |
+| Stabilization windows | Scaling up uses the lowest recommendation in its window, scaling down the highest |
+| Rate policies | `Pods` and `Percent` per `periodSeconds`, with `selectPolicy` `Max`, `Min` or `Disabled`. Changes the Deployment really made in the period count against the limit |
+| Bounds | The result stays between `minReplicaCount` and `maxReplicaCount`. A count outside the bounds is brought back first. A need above the maximum reads "needs X but is capped at Y" |
+| HPA defaults | Without `behavior`, scaling up waits 0 s and allows 4 pods or 100 % per 15 s. Scaling down waits 300 s and allows 100 % per 15 s |
+
+These are not replayed: other trigger types, `Value` and `Utilization` metric types,
+`useCachedMetrics`, `idleReplicaCount`, `initialCooldownPeriod`, paused ScaledObjects,
+fallback `behavior: scalingModifiers`, and the HPA's handling of unready pods.
+
+The replay differs from the controllers in three places:
+
+- Scale events come from the Deployment's replica history, not from an HPA's own records.
+  Without `kube_deployment_spec_replicas`, the tool assumes today's size for the whole window
+  and says so.
+- The HPA measures tolerance against the Deployment's status replicas. The tool uses spec
+  replicas, which differ while pods are being added or removed.
+- Formulas: `%` is refused, as expr-lang refuses it on KEDA's float variables. expr-lang wants
+  booleans around `&& || !` and in a condition; the tool takes any number there (0 is false).
+
+## Tests
+
+```bash
+make test-recommender     # or: cd tools/recommender && python3 -m unittest discover -s tests
+```
+
+`tests/fake_kubectl.py` stands in for kubectl. It serves one prefill/decode stack and a
+Prometheus behind the service proxy, which lets the CLI run end to end without a cluster.

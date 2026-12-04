@@ -1,0 +1,423 @@
+import contextlib
+import io
+import json
+import math
+import os
+import stat
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+
+from recommender import cli, discover, engine, explain, formula, template, yamlsub  # noqa: E402
+
+UNCACHED = template.load("uncached-concurrency")
+
+
+def scalers(**values):
+    v = {k: "X" for k in UNCACHED.needs()}
+    v.update(values)
+    return {s.name: s for s in template.instantiate(UNCACHED, v)}
+
+
+def history(sc, reads, replicas, span=None):
+    """reads(name, i, n) and replicas(i, n) give each point, oldest first."""
+    n = (span or engine.lookback(sc)) // engine.HPA_SYNC + 1
+    times = [1_000_000.0 + i * engine.HPA_SYNC for i in range(n)]
+    return engine.History(times, {t.name: [reads(t.name, i, n) for i in range(n)]
+                                  for t in sc.triggers},
+                          [replicas(i, n) for i in range(n)])
+
+
+def flat(values):
+    return lambda name, i, n: values[name]
+
+
+def run(sc, reads, replicas):
+    d = engine.decide(sc, history(sc, reads, replicas))
+    return d, explain.explain(d)
+
+
+DECODE = {"conc": 600, "lam": 3, "gen": 6000, "ok": 3, "pods": 2, "kv": 0.3, "itl": 0.02}
+PREFILL = {"offered": 30000, "comp": 30000, "done": 30000}
+
+
+class Formula(unittest.TestCase):
+    def ev(self, text, **env):
+        return formula.evaluate(formula.parse(text), env)
+
+    def test_arithmetic_and_precedence(self):
+        self.assertEqual(self.ev("1 + 2 * 3 - 4 / 2"), 5)
+        self.assertEqual(self.ev("2 ** 3 ** 2"), 512)
+        self.assertEqual(self.ev("-a + 1", a=3), -2)
+
+    def test_ternary_and_comparisons(self):
+        f = "done > 0 ? offered * comp / done : offered"
+        self.assertEqual(self.ev(f, done=0, offered=5, comp=1), 5)
+        self.assertEqual(self.ev(f, done=10, offered=5, comp=2), 1)
+        self.assertEqual(self.ev("a > 1 && b < 1 ? 1 : 0", a=2, b=0), 1)
+        self.assertEqual(self.ev("a > 1 and not (b < 1) ? 1 : 0", a=2, b=0), 0)
+
+    def test_functions(self):
+        self.assertEqual(self.ev("max(1, 4, 2) + min(3, 2) + abs(-1) + ceil(0.2) + floor(1.8)"), 9)
+
+    def test_division_by_zero_is_infinite(self):
+        self.assertTrue(math.isinf(self.ev("1 / 0")))
+        self.assertTrue(math.isnan(self.ev("0 / 0")))
+
+    def test_errors(self):
+        for bad in ("1 +", "max(1, 2", "foo(1)", "1 $ 2"):
+            with self.assertRaises(formula.FormulaError):
+                formula.parse(bad)
+
+    def test_terms_split_the_outer_max(self):
+        node, terms = formula.compile_formula("max(a, b * 2) / 4")
+        self.assertEqual([formula.evaluate(t, {"a": 8, "b": 1}) for t in terms], [2, 0.5])
+        self.assertEqual(len(formula.compile_formula("a / 4")[1]), 1)
+        self.assertEqual(len(formula.compile_formula("max(a, max(b, c))")[1]), 3)
+
+
+class Yaml(unittest.TestCase):
+    def test_subset(self):
+        doc = yamlsub.load("a: 1  # c\nb: 'x # y'\nc:\n  - k: v\n    n: 2.5\n  - plain\n"
+                           "d: |\n  line1\n  line2\n")
+        self.assertEqual(doc, {"a": 1, "b": "x # y", "c": [{"k": "v", "n": 2.5}, "plain"],
+                               "d": "line1\nline2\n"})
+
+
+class Template(unittest.TestCase):
+    def test_needs_only_discovered_values(self):
+        self.assertEqual(UNCACHED.needs(), ["decode.selector", "epp.selector", "prefill.selector"])
+        self.assertEqual(UNCACHED.roles(), ["prefill", "decode"])
+
+    def test_instantiate_matches_the_scenario(self):
+        s = scalers(**{"epp.selector": 'namespace="n",job="j"'})
+        p, d = s["prefill"], s["decode"]
+        self.assertEqual((p.min_replicas, p.max_replicas, d.min_replicas, d.max_replicas),
+                         (2, 4, 2, 6))
+        self.assertEqual(p.scale_up.window, 900)
+        self.assertEqual(p.scale_down.policies[0].period, 600)
+        self.assertEqual([x.type for x in d.scale_up.policies], ["Pods", "Percent"])
+        self.assertIn('job="j",plugin_name="approx-prefix-cache-producer"', p.triggers[0].query)
+        self.assertFalse(p.triggers[0].ignore_null)
+        self.assertTrue(d.triggers[2].ignore_null)
+        self.assertEqual(len(d.terms), 4)
+        self.assertEqual(p.fallback_failures, 3)
+
+    def test_set_overrides_a_default(self):
+        d = scalers(**{"decode.maxReplicas": "9", "decode.concurrency": "274"})["decode"]
+        self.assertEqual(d.max_replicas, 9)
+        self.assertIn("conc / 274", d.formula)
+
+    def test_missing_value_is_named(self):
+        with self.assertRaisesRegex(template.TemplateError, "decode.selector"):
+            template.instantiate(UNCACHED, {"prefill.selector": "x", "epp.selector": "y"})
+
+    def test_formula_must_use_trigger_names(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False) as f:
+            f.write("scalers:\n  - name: a\n    advanced:\n      scalingModifiers:\n"
+                    "        formula: x + y\n    triggers:\n      - name: x\n"
+                    "        type: prometheus\n        metadata:\n          query: up\n")
+        try:
+            with self.assertRaisesRegex(template.TemplateError, "uses y"):
+                template.instantiate(template.load(f.name), {})
+        finally:
+            os.unlink(f.name)
+
+
+class Engine(unittest.TestCase):
+    def setUp(self):
+        s = scalers()
+        self.prefill, self.decode = s["prefill"], s["decode"]
+
+    def test_scale_up_names_the_deciding_signal(self):
+        d, e = run(self.decode, flat(dict(DECODE, conc=1500)), lambda i, n: 2)
+        self.assertEqual(d.final, 3)
+        self.assertEqual(e.headline, "add 1 replica: 2 → 3")
+        self.assertIn("Decode needs 3 replicas for the requests in progress", e.reasons[0])
+
+    def test_capped_at_max(self):
+        d, e = run(self.decode, flat(dict(DECODE, conc=4000)), lambda i, n: 6)
+        self.assertEqual(d.final, 6)
+        self.assertIn("needs 8 replicas for the requests in progress but is capped at 6",
+                      e.reasons[0])
+
+    def test_scale_up_policy_limits_the_step(self):
+        d, e = run(self.decode, flat(dict(DECODE, conc=4000)), lambda i, n: 2)
+        self.assertEqual(d.final, 6)      # max(+4 pods, +100 %) from 2
+        d, e = run(self.prefill, flat({k: 120000 for k in PREFILL}), lambda i, n: 2)
+        self.assertEqual(d.final, 3)
+        self.assertIn("adds at most 1 replica every 5 minutes", " ".join(e.reasons))
+
+    def test_floor_at_min(self):
+        d, e = run(self.decode, flat(dict(DECODE, conc=10, lam=0.1)), lambda i, n: 2)
+        self.assertEqual(d.final, 2)
+        self.assertEqual(e.headline, "keep 2 replicas")
+        self.assertIn("keeps at least 2 replicas", " ".join(e.reasons))
+
+    def test_tolerance_holds_a_small_change(self):
+        d, e = run(self.decode, flat(dict(DECODE, conc=1050)), lambda i, n: 2)
+        self.assertEqual(d.final, 2)
+        self.assertIn("too small to act on", e.reasons[0])
+
+    def test_scale_up_stabilization_waits(self):
+        hi = {k: 120000 for k in PREFILL}
+        reads = lambda name, i, n: hi[name] if i > n - 25 else 30000  # noqa: E731
+        d, e = run(self.prefill, reads, lambda i, n: 2)
+        self.assertEqual(d.final, 2)
+        self.assertEqual(d.limited_by, "stabilization-up")
+        self.assertIn("for only 6 minutes", " ".join(e.reasons))
+        self.assertIn("after 15 minutes of sustained demand", " ".join(e.reasons))
+
+    def test_scale_down_stabilization_keeps_the_recent_peak(self):
+        low = dict(DECODE, conc=100, lam=0.5, gen=1000, ok=0.5)
+        reads = lambda name, i, n: low[name] if i > n - 8 else dict(DECODE, conc=1500)[name]  # noqa
+        d, e = run(self.decode, reads, lambda i, n: 4)
+        self.assertEqual(d.final, 3)
+        self.assertIn("removes replicas only after 5 minutes of lower demand",
+                      " ".join(e.reasons))
+
+    def test_scale_down_waits_after_a_recent_removal(self):
+        low = dict(DECODE, conc=100, lam=0.5, gen=1000, ok=0.5)
+        d, e = run(self.decode, flat(low), lambda i, n: 4 if i < n - 4 else 3)
+        self.assertEqual(d.final, 3)
+        self.assertIn("used that allowance, so it waits", " ".join(e.reasons))
+
+    def test_missing_signal_holds_then_falls_back(self):
+        gone = lambda k: (lambda name, i, n: None if name == k and i > n - k_n[0] else  # noqa
+                          DECODE[name])
+        k_n = [3]
+        d, e = run(self.decode, gone("conc"), lambda i, n: 3)
+        self.assertEqual((d.final, d.limited_by), (3, "error"))
+        self.assertIn("After 2 more failed reads, KEDA falls back", " ".join(e.reasons))
+        k_n[0] = 5
+        d, e = run(self.decode, gone("conc"), lambda i, n: 3)
+        self.assertTrue(d.now.fallback)
+        self.assertEqual(d.final, 3)      # currentReplicasIfHigher
+        self.assertIn("fallback applies", e.reasons[0])
+
+    def test_or_vector_zero_trigger_tolerates_no_data(self):
+        d, _ = run(self.decode, lambda name, i, n: None if name == "itl" else DECODE[name],
+                   lambda i, n: 2)
+        self.assertNotEqual(d.limited_by, "error")
+
+    def test_idle(self):
+        d, e = run(self.prefill, flat({k: 0.0 for k in PREFILL}), lambda i, n: 2)
+        self.assertEqual(d.final, 2)
+        self.assertIn("no load reaches this role", e.reasons[0])
+
+    def test_current_above_max(self):
+        d, e = run(self.prefill, flat(PREFILL), lambda i, n: 7)
+        self.assertEqual(d.final, 4)
+        self.assertIn("more replicas than the maximum of 4", e.reasons[0])
+
+    def test_scale_to_zero_after_cooldown(self):
+        sc = scalers(**{"decode.minReplicas": "0"})["decode"]
+        zero = {k: 0.0 for k in DECODE}
+        d, e = run(sc, flat(zero), lambda i, n: 2)
+        self.assertEqual(d.final, 0)
+        self.assertIn("scales this role to zero", e.reasons[0])
+
+    def test_no_reason_uses_math(self):
+        cases = [(self.decode, dict(DECODE, conc=c)) for c in (10, 600, 1050, 1500, 4000)]
+        for sc, vals in cases:
+            for r in run(sc, flat(vals), lambda i, n: 2)[1].reasons:
+                self.assertNotRegex(r, r"[*/=<>]|\d\.\d")
+
+
+TWO_TRIGGERS = """
+scalers:
+  - name: decode
+    minReplicaCount: ${min}
+    maxReplicaCount: 10
+    cooldownPeriod: 600
+    fallback:
+      failureThreshold: ${threshold}
+      replicas: 2
+      behavior: ${behavior}
+    advanced:
+      horizontalPodAutoscalerConfig:
+        behavior:
+          scaleDown:
+            stabilizationWindowSeconds: 60
+            tolerance: 0.3
+    triggers:
+      - name: queue
+        type: prometheus
+        says: the queued requests
+        metadata:
+          query: q
+          threshold: "20"
+          ignoreNullValues: "false"
+      - name: kv
+        type: prometheus
+        says: the KV cache use
+        metadata:
+          query: k
+          threshold: "0.9"
+"""
+
+
+def two_triggers(min_="1", threshold="3", behavior="static"):
+    with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False) as f:
+        f.write(TWO_TRIGGERS)
+    try:
+        return template.instantiate(template.load(f.name), {
+            "min": min_, "threshold": threshold, "behavior": behavior})[0]
+    finally:
+        os.unlink(f.name)
+
+
+class Review(unittest.TestCase):
+    """KEDA and HPA details checked against their sources."""
+
+    def test_nan_reads_zero_with_ignore_null(self):
+        sc = two_triggers()
+        d, _ = run(sc, lambda n, i, N: math.nan if n == "kv" else 40.0, lambda i, n: 2)
+        self.assertEqual((d.final, d.limited_by), (2, ""))
+
+    def test_failures_count_per_trigger(self):
+        sc = scalers(**{"decode.fallbackReplicas": "5"})["decode"]
+        # conc and lam fail on alternate syncs: neither fails twice in a row.
+        reads = lambda n, i, N: None if (n == "conc" and i % 2) or (n == "lam" and not i % 2) \
+            else DECODE[n]  # noqa: E731
+        sc.fallback_failures = 1
+        dec, _ = run(sc, reads, lambda i, n: 2)
+        self.assertFalse(dec.now.fallback)
+
+    def test_threshold_zero_falls_back_on_the_first_failure(self):
+        sc = two_triggers(threshold="0", behavior="static")
+        d, e = run(sc, lambda n, i, N: None if n == "queue" and i == N - 1 else 1.0,
+                   lambda i, n: 6)
+        self.assertTrue(d.now.fallback)
+        self.assertIn("fallback applies: 2 replicas", " ".join(e.reasons))
+
+    def test_lookback_covers_the_fallback_threshold(self):
+        sc = two_triggers(threshold="400")
+        self.assertGreaterEqual(engine.lookback(sc), 401 * engine.HPA_SYNC)
+
+    def test_invalid_metric_blocks_only_scale_down(self):
+        sc = two_triggers()
+        gone = lambda v: lambda n, i, N: None if n == "queue" and i == N - 1 else v  # noqa: E731
+        d, e = run(sc, gone(0.1), lambda i, n: 4)
+        self.assertEqual((d.final, d.limited_by), (4, "error"))
+        self.assertIn("does not remove replicas while a signal is missing", " ".join(e.reasons))
+        d, e = run(sc, gone(4.5), lambda i, n: 4)
+        self.assertEqual(d.final, 5)
+        self.assertIn("goes on with the other signals", e.reasons[0])
+
+    def test_min_zero_keeps_one_until_cooldown(self):
+        sc = two_triggers(min_="0")
+        reads = lambda n, i, N: 0.0 if i > N - 10 else 40.0  # noqa: E731
+        d, _ = run(sc, reads, lambda i, n: 2)
+        self.assertEqual(d.final, 1)       # HPA floor is 1; idle for 2 minutes, cooldown 10
+        d, e = run(sc, flat({"queue": 0.0, "kv": 0.0}), lambda i, n: 1)
+        self.assertEqual(d.final, 0)
+        self.assertIn("scales this role to zero", e.reasons[0])
+
+    def test_fallback_goes_through_the_tolerance(self):
+        sc = scalers(**{"decode.fallbackReplicas": "11", "decode.maxReplicas": "20"})["decode"]
+        d, _ = run(sc, lambda n, i, N: None if n == "conc" else DECODE[n], lambda i, n: 10)
+        self.assertTrue(d.now.fallback)
+        self.assertEqual(d.final, 10)
+
+    def test_tolerance_is_per_direction(self):
+        sc = two_triggers()             # scale down tolerance 0.3, scale up 0.1
+        d, e = run(sc, flat({"queue": 60.0, "kv": 0.1}), lambda i, n: 4)
+        self.assertEqual(d.final, 4)    # asks 3 of 4: within 30 percent
+        self.assertIn("within 30 percent", e.reasons[0])
+        d, _ = run(sc, flat({"queue": 90.0, "kv": 0.1}), lambda i, n: 4)
+        self.assertEqual(d.final, 5)    # asks 5 of 4: beyond 10 percent
+
+    def test_fallback_behavior_is_described(self):
+        for behavior, words in (("currentReplicas", "the current size"),
+                                ("currentReplicasIfLower", "or the current size if smaller")):
+            sc = two_triggers(threshold="0", behavior=behavior)
+            _, e = run(sc, lambda n, i, N: None if n == "queue" else 1.0, lambda i, n: 6)
+            self.assertIn(words, " ".join(e.reasons))
+
+    def test_formula_dialect(self):
+        self.assertEqual(formula.evaluate(formula.parse("-a ** 2"), {"a": 2}), -4)
+        self.assertEqual(formula.evaluate(formula.parse("round(-2.5)"), {}), -3)
+        with self.assertRaises(formula.FormulaError):
+            formula.parse("a % 2")
+
+    def test_pod_regex_is_anchored(self):
+        import re as _re
+        rx = _re.compile(discover.pod_regex("x-decode"))
+        self.assertTrue(rx.fullmatch("x-decode-7d9f6c5b4-abcde"))
+        self.assertFalse(rx.fullmatch("x-decode-canary-7d9f6c5b4-abcde"))
+
+
+class CLI(unittest.TestCase):
+    """End to end: discovery, Prometheus through the service proxy, and the report."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        fake = HERE / "fake_kubectl.py"
+        fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+        self.env = {"RECOMMENDER_KUBECTL": str(fake),
+                    "RECOMMENDER_CONFIG": os.path.join(self.tmp.name, "config.json"),
+                    "NO_COLOR": "1"}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def cli(self, *argv, **fake):
+        env = dict(self.env)
+        env.update({f"FAKE_{k.upper()}": json.dumps(v) for k, v in fake.items()})
+        old = {k: os.environ.get(k) for k in env}
+        os.environ.update(env)
+        out, err = io.StringIO(), io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = cli.main(list(argv))
+        finally:
+            for k, v in old.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+        return code, out.getvalue(), err.getvalue()
+
+    def test_discover(self):
+        code, out, _ = self.cli("discover")
+        self.assertEqual(code, 0, out)
+        self.assertIn("decode   Deployment ds-lite-decode: 2 replicas", out)
+        self.assertIn('epp.selector = namespace="llm-d",job="ds-lite-router-epp"', out)
+        self.assertIn('decode.selector = namespace="llm-d",pod=~"ds-lite-decode-[0-9a-z]+-'
+                      '[0-9a-z]{5}",role="decode"', out)
+
+    def test_show_fills_the_queries(self):
+        code, out, _ = self.cli("show", "uncached-concurrency", "--set", "decode.maxReplicas=8")
+        self.assertEqual(code, 0, out)
+        self.assertIn("decode.maxReplicas = 8  set", out)
+        self.assertIn("replicas 2 to 8", out)
+        self.assertIn('vllm:prompt_tokens_total{namespace="llm-d",pod=~"ds-lite-prefill-'
+                      '[0-9a-z]+-[0-9a-z]{5}",role="prefill"}', out)
+
+    def test_run_once(self):
+        code, out, err = self.cli("run", "uncached-concurrency", "--once",
+                                  prom_values={"conc": 1500}, replicas={"decode": 2})
+        self.assertEqual(code, 0, err)
+        self.assertIn("decode    add 1 replica: 2 → 3", out)
+        self.assertIn("Decode needs 3 replicas for the requests in progress", out)
+        self.assertIn("prefill   keep 2 replicas", out)
+
+    def test_run_reports_a_missing_signal(self):
+        code, out, _ = self.cli("run", "uncached-concurrency", "--once",
+                                prom_values={"offered": None})
+        self.assertEqual(code, 0)
+        self.assertIn("Prometheus has returned no value for the prompt tokens the router sends "
+                      "to prefill for at least 1 hour, so KEDA's fallback applies", " ".join(out.split()))
+
+    def test_unknown_set_is_refused(self):
+        with self.assertRaises(SystemExit):
+            self.cli("show", "uncached-concurrency", "--set", "nope=1")
+
+
+if __name__ == "__main__":
+    unittest.main()
