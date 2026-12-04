@@ -1,0 +1,59 @@
+# A1 STAGED RAMP -- Diurnal staircase ramp-up and ramp-down.
+# Tests SLO-safe scale-up tracking and bounded scale-down cost efficiency (G1).
+load:
+  type: constant
+  stages:
+    - rate: 2
+      duration: 180
+    - rate: 6
+      duration: 240
+    - rate: 12
+      duration: 300
+    - rate: 6
+      duration: 240
+    - rate: 2
+      duration: 240
+  request_timeout: 60
+  stage_teardown_grace_seconds: 120
+  num_workers: 4
+  worker_max_concurrency: 512
+api:
+  type: completion
+  streaming: true
+server:
+  type: vllm
+  model_name: REPLACE_ENV_LLMDBENCH_DEPLOY_CURRENT_MODEL
+  base_url: REPLACE_ENV_LLMDBENCH_HARNESS_STACK_ENDPOINT_URL
+  ignore_eos: true
+tokenizer:
+  pretrained_model_name_or_path: REPLACE_ENV_LLMDBENCH_DEPLOY_CURRENT_TOKENIZER
+data:
+  type: random
+  input_distribution:
+    min: 512
+    max: 1536
+    mean: 1024
+    std_dev: 256
+  output_distribution:
+    min: 64
+    max: 192
+    mean: 128
+    std_dev: 32
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true
+    per_request: true
+    per_request_fields:
+      request: false
+      response: false
+      info: true
+      response_chunks: false
+      computed_metrics: true
+  goodput:
+    constraints:
+      ttft: 2.0
+      tpot: 0.08
+storage:
+  local_storage:
+    path: /workspace
