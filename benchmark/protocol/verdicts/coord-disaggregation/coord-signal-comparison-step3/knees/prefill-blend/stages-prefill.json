@@ -1,0 +1,142 @@
+{
+ "run": "prefill-blend",
+ "aligned_by": "blis-run.json",
+ "rows": [
+  {
+   "stage": 1,
+   "seconds": 300,
+   "rate": 2.4,
+   "mix": "8192:256,2048:2048,256:4096",
+   "offered_req_s": 2.4,
+   "lambda_in": 8396.8,
+   "lambda_out": 5120.0,
+   "sent": 720,
+   "errors": {},
+   "A": 1.0,
+   "ttft": [
+    0.207048,
+    0.73722,
+    1.333953
+   ],
+   "tpot": [
+    0.0285713568627451,
+    0.03075599658119658,
+    0.03210540784313726
+   ],
+   "ready": [
+    1,
+    1
+   ],
+   "need": null,
+   "requested_replica_s": 300.0,
+   "ready_replica_s": 300.0
+  },
+  {
+   "stage": 2,
+   "seconds": 300,
+   "rate": 3.2,
+   "mix": "8192:256,2048:2048,256:4096",
+   "offered_req_s": 3.21,
+   "lambda_in": 11230.72,
+   "lambda_out": 6848.0,
+   "sent": 963,
+   "errors": {},
+   "A": 0.9989615784008308,
+   "ttft": [
+    0.218261,
+    0.939729,
+    1.59677
+   ],
+   "tpot": [
+    0.032273191208791206,
+    0.035675718437118434,
+    0.03756020784313726
+   ],
+   "ready": [
+    1,
+    1
+   ],
+   "need": null,
+   "requested_replica_s": 300.0,
+   "ready_replica_s": 300.0
+  },
+  {
+   "stage": 3,
+   "seconds": 300,
+   "rate": 4.0,
+   "mix": "8192:256,2048:2048,256:4096",
+   "offered_req_s": 4.0,
+   "lambda_in": 13994.666666666666,
+   "lambda_out": 8533.333333333334,
+   "sent": 1200,
+   "errors": {},
+   "A": 0.9825,
+   "ttft": [
+    0.23075,
+    1.123023,
+    2.499233
+   ],
+   "tpot": [
+    0.038450090864680014,
+    0.040084924786324784,
+    0.041064111871030776
+   ],
+   "ready": [
+    1,
+    1
+   ],
+   "need": null,
+   "requested_replica_s": 300.0,
+   "ready_replica_s": 300.0
+  },
+  {
+   "stage": 4,
+   "seconds": 300,
+   "rate": 5.0,
+   "mix": "8192:256,2048:2048,256:4096",
+   "offered_req_s": 5.01,
+   "lambda_in": 17528.32,
+   "lambda_out": 10688.0,
+   "sent": 1503,
+   "errors": {},
+   "A": 0.8669328010645376,
+   "ttft": [
+    0.251629,
+    2.488218,
+    11.570705
+   ],
+   "tpot": [
+    0.04224162383976551,
+    0.045928823644357596,
+    0.05440997254901961
+   ],
+   "ready": [
+    1,
+    1
+   ],
+   "need": null,
+   "requested_replica_s": 299.9999999999999,
+   "ready_replica_s": 299.9999999999999
+  }
+ ],
+ "summary": {
+  "sent": 4386,
+  "A": 0.9493844049247606,
+  "errors": {},
+  "requested_replica_s": 1200.0,
+  "gpu_s": 2400.0,
+  "placement": {
+   "before_first_stage": 0,
+   "after_last_stage": 0,
+   "stages_off_rate": []
+  },
+  "knee": {
+   "mu_slo": 4.284033880740944,
+   "between_stages": [
+    3,
+    4
+   ],
+   "inside": true
+  }
+ }
+}
