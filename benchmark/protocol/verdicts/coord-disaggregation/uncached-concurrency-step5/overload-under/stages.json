@@ -1,0 +1,80 @@
+{
+ "run": "overload-under",
+ "aligned_by": "first row of overload-under.csv",
+ "rows": [
+  {
+   "stage": 1,
+   "seconds": 1380,
+   "rate": 1.512,
+   "mix": "8192:256,2048:2048,256:4096",
+   "offered_req_s": 1.51231884057971,
+   "lambda_in": 5217.76231884058,
+   "lambda_out": 3299.988405797101,
+   "sent": 2087,
+   "errors": {},
+   "A": 0.9985625299472928,
+   "ttft": [
+    0.20469728999887593,
+    1.0616576619795524,
+    1.5948044029937591
+   ],
+   "tpot": [
+    0.02073219930972066,
+    0.02117202952552487,
+    0.022987048423565998
+   ],
+   "ready": [
+    2.0,
+    2.0
+   ],
+   "need": 2,
+   "requested_replica_s": null,
+   "ready_replica_s": 2760.0
+  },
+  {
+   "stage": 2,
+   "seconds": 1380,
+   "rate": 4.032,
+   "mix": "8192:256,2048:2048,256:4096",
+   "offered_req_s": 4.073913043478261,
+   "lambda_in": 13605.286956521739,
+   "lambda_out": 8822.539130434783,
+   "sent": 5622,
+   "errors": {
+    "error": 64
+   },
+   "A": 0.8050515830665244,
+   "ttft": [
+    0.26370681799016893,
+    41.999725543981185,
+    105.0549378739961
+   ],
+   "tpot": [
+    0.02428850212698161,
+    0.03550563999560321,
+    0.0424705387960535
+   ],
+   "ready": [
+    2.0,
+    4.0
+   ],
+   "need": 4,
+   "requested_replica_s": null,
+   "ready_replica_s": 4775.41593191864
+  }
+ ],
+ "summary": {
+  "sent": 7709,
+  "A": 0.8574393565961863,
+  "errors": {
+   "error": 64
+  },
+  "requested_replica_s": 0,
+  "gpu_s": 0.0,
+  "placement": {
+   "before_first_stage": 0,
+   "after_last_stage": 0,
+   "stages_off_rate": []
+  }
+ }
+}

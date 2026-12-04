@@ -1,0 +1,76 @@
+{
+ "run": "agentic",
+ "aligned_by": "the run's clock origin (no trace: conversation_replay)",
+ "rows": [
+  {
+   "stage": 1,
+   "seconds": 1380,
+   "rate": 0.123,
+   "mix": "",
+   "offered_req_s": 0.14565217391304347,
+   "lambda_in": 1144.0927536231884,
+   "lambda_out": 50.81521739130435,
+   "sent": 201,
+   "errors": {},
+   "A": 1.0,
+   "ttft": [
+    0.325754892983241,
+    0.8060112799867056,
+    1.6426534870115574
+   ],
+   "tpot": [
+    0.014530957518870293,
+    0.02972821399298459,
+    0.0320028576137721
+   ],
+   "ready": [
+    2.0,
+    2.0
+   ],
+   "need": null,
+   "requested_replica_s": null,
+   "ready_replica_s": 2760.0
+  },
+  {
+   "stage": 2,
+   "seconds": 2760,
+   "rate": 0.368,
+   "mix": "",
+   "offered_req_s": 0.3561594202898551,
+   "lambda_in": 1940.1286231884058,
+   "lambda_out": 136.05072463768116,
+   "sent": 983,
+   "errors": {},
+   "A": 0.9979654120040692,
+   "ttft": [
+    0.24442833199282177,
+    0.8074985199782532,
+    1.6011902090103831
+   ],
+   "tpot": [
+    0.015099768493828193,
+    0.03032613203150073,
+    0.03507582715942788
+   ],
+   "ready": [
+    2.0,
+    2.0
+   ],
+   "need": null,
+   "requested_replica_s": null,
+   "ready_replica_s": 5520.0
+  }
+ ],
+ "summary": {
+  "sent": 1184,
+  "A": 0.9983108108108109,
+  "errors": {},
+  "requested_replica_s": 0,
+  "gpu_s": 0.0,
+  "placement": {
+   "before_first_stage": 0,
+   "after_last_stage": 0,
+   "stages_off_rate": []
+  }
+ }
+}
