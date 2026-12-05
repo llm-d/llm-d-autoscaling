@@ -84,8 +84,8 @@ and [`benchmark/docs/interactive-dashboard.md`](benchmark/docs/interactive-dashb
 
 - [Repository docs index](docs/README.md)
 - [Benchmark test bed](benchmark/README.md)
-- [llm-d autoscaling architecture](https://llm-d.ai/docs/architecture/advanced/autoscaling)
-- [llm-d KEDA autoscaling guide](https://llm-d.ai/docs/guides/workload-autoscaling)
+- [llm-d autoscaling architecture](https://llm-d.ai/docs/architecture/autoscaling)
+- [llm-d KEDA autoscaling guide](https://llm-d.ai/docs/operations/autoscaling)
 
 ## Contributing
 

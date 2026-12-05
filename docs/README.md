@@ -21,8 +21,8 @@ the KEDA manifest blueprints and the test bed that evaluates them; see the
 
 ## Upstream references
 
-- **[Autoscaling architecture](https://llm-d.ai/docs/architecture/advanced/autoscaling)**
-- **[Workload autoscaling guide](https://llm-d.ai/docs/guides/workload-autoscaling)**
+- **[Autoscaling architecture](https://llm-d.ai/docs/architecture/autoscaling)**
+- **[Workload autoscaling guide](https://llm-d.ai/docs/operations/autoscaling)**
 
 ## Contributing
 
