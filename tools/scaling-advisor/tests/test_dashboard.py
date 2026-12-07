@@ -243,10 +243,11 @@ class Diagnose(unittest.TestCase):
     def setUp(self):
         self.decode = scalers()["decode"]
 
-    def run_(self, decisions, asked, actual, ready, att, live=True):
+    def run_(self, decisions, asked, actual, ready, att, live=True, idle=False):
+        times = [1_800_000_000 + 15 * i for i in range(len(att))]
         return diagnose.diagnose(self.decode, "inter-token latency", att, 0.9, decisions,
                                  asked, actual, ready, 15, template.params(UNCACHED, "decode"),
-                                 None, live, len(att) * 15)
+                                 None, live, len(att) * 15, times, idle)
 
     def test_met_target_has_no_diagnosis(self):
         self.assertIsNone(self.run_([D(2, 2)] * 40, [2] * 40, [2] * 40, [2] * 40, [0.95] * 40))
@@ -284,6 +285,18 @@ class Diagnose(unittest.TestCase):
         dg = self.run_([D(2, 2)] * 40, [2] * 40, [2] * 40, [2] * 40, [0.8] * 40)
         self.assertEqual(dg["causes"][0]["cause"], "capacity")
         self.assertIn("found decode's replicas enough", dg["causes"][0]["text"])
+
+    def test_past_misses_say_when_and_that_nothing_arrives_now(self):
+        # Capped at the end of a load, then the load stops and attainment recovers.
+        att = [0.95] * 20 + [0.7] * 5 + [0.99] * 15
+        dg = self.run_([D(6, 6, bound="max")] * 25 + [D(6, 6)] * 15, [8] * 25 + [6] * 15,
+                       [6] * 40, [6] * 40, att, idle=True)
+        self.assertFalse(dg["now"])
+        self.assertRegex(dg["summary"], r"for 75 seconds of the last 10 minutes, last at "
+                                        r"\d\d:\d\d\. Mostly, decode was held at its "
+                                        r"maximum\. No work arrives at decode now: the misses "
+                                        r"came while the load was running\.")
+        self.assertRegex(dg["causes"][0]["text"], r"^For 75 seconds, last at \d\d:\d\d, ")
 
     def test_startup_times(self):
         self.assertEqual(diagnose.startup([2, 4, 4, 4, 5, 5], [2, 2, 2, 4, 4, 5], 15),

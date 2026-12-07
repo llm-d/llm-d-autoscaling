@@ -26,6 +26,14 @@ def _num(v) -> Optional[float]:
     return v if isinstance(v, float) and math.isfinite(v) else None
 
 
+def _idle(sc, h) -> bool:
+    """No work arrives at the role now, by its flow's incoming trigger."""
+    if not sc.flow:
+        return False
+    v = _num(h.reads[sc.flow.incoming][-1])
+    return v is not None and v <= 0
+
+
 def _advice(setup, sc, h, decisions, asked, slo_out, gpus, live):
     """Tuning advice for one scaler from its decision now, against the SLO its capacity
     protects or, without one, the first SLO measured on its role. None in a historical
@@ -152,7 +160,8 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
             cap = next((a for a in adv if a["kind"] == "capacity"), None)
             m["diagnosis"] = diagnose.diagnose(
                 sc, m["says"], m["values"], slo_out["target"], decs, asked, actual, ready,
-                step, template.params(setup.tpl, sc.name), cap, live, end_t - start_t)
+                step, template.params(setup.tpl, sc.name), cap, live, end_t - start_t,
+                times, idle=live and _idle(sc, hists[setup.scalers.index(sc)]))
 
     t = setup.tpl
     return {

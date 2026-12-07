@@ -16,6 +16,7 @@ what should change, which for a cold start is nothing in the KEDA configuration.
 """
 from __future__ import annotations
 
+import time
 from typing import Dict, List, Optional
 
 from .engine import Decision, duration
@@ -58,11 +59,17 @@ def startup(actual: List[int], ready: List[Optional[int]], step: int) -> List[fl
     return out
 
 
+def _clock(t: float) -> str:
+    return time.strftime("%H:%M", time.localtime(t))
+
+
 def diagnose(s: Scaler, says: str, attainment: List[Optional[float]], target: float,
              decisions: List[Decision], asked: List[Optional[int]], actual: List[int],
              ready: List[Optional[int]], step: int, params: Dict[str, str],
-             capacity: Optional[dict], live: bool, span: float) -> Optional[dict]:
-    """None when attainment never missed the target over the range."""
+             capacity: Optional[dict], live: bool, span: float, times: List[float],
+             idle: bool = False) -> Optional[dict]:
+    """None when attainment never missed the target over the range. `idle` says no work
+    arrives at the role now, so past misses are not read as the state now."""
     miss = [i for i, a in enumerate(attainment) if a is not None and a < target]
     if not miss:
         return None
@@ -79,8 +86,10 @@ def diagnose(s: Scaler, says: str, attainment: List[Optional[float]], target: fl
     pct = f"{target * 100:g} percent"
 
     def item(cause: str, ix: List[int]) -> dict:
-        t = duration(len(ix) * step)
-        out = {"cause": cause, "seconds": len(ix) * step, "now": cause == now_cause,
+        # When it last held, so a past cause does not read as the state now.
+        t = duration(len(ix) * step) + ("" if cause == now_cause else
+                                         f", last at {_clock(times[ix[-1]])}")
+        out = {"cause": cause, "last": times[ix[-1]], "seconds": len(ix) * step, "now": cause == now_cause,
                "set": None}
         if cause == "signals":
             out["title"] = "Fix the scaling signals"
@@ -150,7 +159,8 @@ def diagnose(s: Scaler, says: str, attainment: List[Optional[float]], target: fl
     known = sum(a is not None for a in attainment)
     when = f"throughout {over}" if len(miss) == known else f"for {below} of {over}"
     summary = (f"{says[:1].upper() + says[1:]} attainment was below the {pct} target {when}"
-               + (", and is now" if now_cause and len(miss) != known else "") + ".")
+               + (", and is now" if now_cause and len(miss) != known else
+                  f", last at {_clock(times[miss[-1]])}" if not now_cause else "") + ".")
     if first:
         is_ = "is" if first["now"] else "was"
         are = "are" if first["now"] else "were"
@@ -166,5 +176,8 @@ def diagnose(s: Scaler, says: str, attainment: List[Optional[float]], target: fl
             "capacity": f"{role}'s pods {'hold' if first['now'] else 'held'} less than the "
                         f"configuration assumes",
         }[first["cause"]] + "."
+    if idle and not now_cause:
+        summary += (f" No work arrives at {role} now: the misses came while the load was "
+                    f"running.")
     return {"seconds": len(miss) * step, "now": bool(now_cause), "summary": summary,
             "causes": items}

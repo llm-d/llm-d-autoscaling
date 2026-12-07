@@ -140,7 +140,9 @@ Response:
   signals ask for, or when a missing signal leaves it unsized; null otherwise.
 - Each `slo.metrics[]` entry has `diagnosis`: null when attainment met the target over the
   range, else `{"seconds", "now", "summary", "causes": [{"cause", "seconds", "now",
-  "title", "text", "set"}]}`. `cause` is `signals`, `cold-start`, `not-applied`, `capped`,
+  "title", "text", "set", "last"}]}`. `last` is when the cause last held; the summary
+  and each past cause give that time, and the summary says so when no work arrives at
+  the role now. `cause` is `signals`, `cold-start`, `not-applied`, `capped`,
   `window`, `rate` or `capacity`; causes are ranked with the one now first, then by time.
 - `advice` lists tuning recommendations from the decision and attainment now (empty in a
   historical range), each
