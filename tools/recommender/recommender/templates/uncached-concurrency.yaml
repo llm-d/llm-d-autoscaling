@@ -14,7 +14,9 @@
 # fallback, advanced.horizontalPodAutoscalerConfig.behavior, advanced.scalingModifiers and
 # triggers. Two additions feed the explanations: `says` on each trigger, and `terms` under
 # scalingModifiers, one phrase per argument of the formula's outer max(), read as
-# "<role> needs N replicas for <term>".
+# "<role> needs N replicas for <term>". `trend: hold` marks a trigger that measures supply,
+# not demand: predictions keep its latest value instead of extending its trend. `slos`
+# lists the latency histograms the dashboard reads attainment from.
 
 name: uncached-concurrency
 description: Prefill scales on the uncached prompt work the router sends it. Decode scales on requests in progress, guarded by the offered output, KV cache use and inter-token latency.
@@ -48,8 +50,13 @@ parameters:
   decode.outputLength: 2133
   # Mean KV cache use a decode pod is sized to.
   decode.kvLimit: 0.8
-  # Inter-token latency SLO, seconds (p90).
+  # SLOs: inter-token latency and time to first token, seconds, met by this share of
+  # requests. The ITL trigger reads the slo.attainment quantile (p90 in the scenario).
+  # The TTFT SLO is the protocol's example (benchmark/protocol/run-set.md); it does not
+  # drive scaling and only feeds the dashboard's attainment.
   slo.itl: 0.05
+  slo.ttft: 2
+  slo.attainment: 0.9
   decode.scaleUpWindow: 0
   decode.scaleUpPods: 4
   decode.scaleUpPercent: 100
@@ -200,6 +207,7 @@ scalers:
       - name: pods
         type: prometheus
         says: the decode pods reporting metrics
+        trend: hold
         metadata:
           query: |
             count(count by (pod) (vllm:num_requests_running{${decode.selector}})) or vector(0)
@@ -218,6 +226,24 @@ scalers:
         says: the decode inter-token latency
         metadata:
           query: |
-            (histogram_quantile(0.9, sum by (le) (rate(vllm:inter_token_latency_seconds_bucket{${decode.selector}}[2m]))) > 0) or vector(0)
+            (histogram_quantile(${slo.attainment}, sum by (le) (rate(vllm:inter_token_latency_seconds_bucket{${decode.selector}}[2m]))) > 0) or vector(0)
           threshold: "1"
           activationThreshold: "0"
+
+slos:
+  attainment: ${slo.attainment}
+  metrics:
+    # In P/D, the prefill pods' TTFT is the prompt's share of the first token's latency;
+    # the KV transfer and the decode step come after it.
+    - name: ttft
+      says: time to first token
+      role: prefill
+      histogram: vllm:time_to_first_token_seconds
+      selector: ${prefill.selector}
+      threshold: ${slo.ttft}
+    - name: itl
+      says: inter-token latency
+      role: decode
+      histogram: vllm:inter_token_latency_seconds
+      selector: ${decode.selector}
+      threshold: ${slo.itl}

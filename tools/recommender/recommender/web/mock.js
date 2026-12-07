@@ -1,0 +1,276 @@
+/* A fake recommender API for demos and front-end work. Loaded only with ?mock in the URL.
+   It intercepts fetch('/api/...') and answers with synthetic data in the API's shape. */
+(function () {
+  'use strict';
+  var realFetch = window.fetch.bind(window);
+
+  var TEMPLATES = [
+    { name: 'uncached-concurrency', source: 'built-in',
+      description: 'Prefill scales on the uncached prompt work the router sends it, decode on the requests in progress and its KV cache.',
+      parameters: { 'prefill.minReplicas': '1', 'prefill.maxReplicas': '4', 'decode.minReplicas': '2', 'decode.maxReplicas': '6',
+        'decode.concurrency': '510', 'prefill.tokensPerSecond': '3000', 'slo.ttft': '2', 'slo.itl': '0.05', 'slo.attainment': '0.95' } },
+    { name: 'kv-cache', source: 'built-in',
+      description: 'Both roles scale on KV cache use.',
+      parameters: { 'prefill.minReplicas': '1', 'prefill.maxReplicas': '4', 'decode.minReplicas': '2', 'decode.maxReplicas': '6',
+        'decode.kvTarget': '0.7', 'slo.ttft': '2', 'slo.itl': '0.05', 'slo.attainment': '0.95' } }
+  ];
+  var POOLS = {
+    'kind-llmd': [{ namespace: 'llm-d', name: 'ds-lite', epp: 'ds-lite-router-epp' }, { namespace: 'llm-d-pd', name: 'qwen-pd', epp: 'qwen-pd-epp' }],
+    'prod-us-east': [{ namespace: 'inference', name: 'llama-70b', epp: 'llama-70b-epp' }]
+  };
+  var PROM = {
+    'kind-llmd': { describe: 'service monitoring/prometheus-k8s:9090', source: 'Prometheus CR' },
+    'prod-us-east': null
+  };
+  var CANDIDATES = [
+    { index: 1, describe: 'service openshift-monitoring/thanos-querier:9091', source: 'Thanos Service' },
+    { index: 2, describe: 'service monitoring/prometheus-operated:9090', source: 'Prometheus CR' }
+  ];
+
+  function reply(status, body, delay) {
+    return new Promise(function (resolve) {
+      setTimeout(function () {
+        resolve(new Response(JSON.stringify(body), { status: status, headers: { 'Content-Type': 'application/json' } }));
+      }, delay == null ? 250 : delay);
+    });
+  }
+  function header(init, name) {
+    var h = init && init.headers;
+    if (!h) return null;
+    if (typeof h.get === 'function') return h.get(name);
+    var k = Object.keys(h).find(function (x) { return x.toLowerCase() === name.toLowerCase(); });
+    return k ? h[k] : null;
+  }
+
+  window.fetch = function (input, init) {
+    var url = typeof input === 'string' ? input : input.url;
+    var u = new URL(url, location.href);
+    if (u.pathname.indexOf('/api/') !== 0) return realFetch(input, init);
+    if (header(init, 'X-Recommender') !== '1') return reply(403, { error: 'Missing the X-Recommender header.' }, 0);
+    var method = (init && init.method) || 'GET';
+    var body = null;
+    if (method === 'POST') {
+      if (!/application\/json/.test(header(init, 'Content-Type') || '')) return reply(400, { error: 'POST bodies must be JSON.' }, 0);
+      try { body = JSON.parse(init.body); } catch (e) { return reply(400, { error: 'The body is not valid JSON.' }, 0); }
+    }
+    var ctx = u.searchParams.get('context') || (body && body.context);
+    switch (method + ' ' + u.pathname) {
+      case 'GET /api/contexts': return reply(200, { contexts: Object.keys(POOLS), current: 'kind-llmd' });
+      case 'GET /api/templates': return reply(200, { templates: TEMPLATES });
+      case 'GET /api/pools':
+        if (!POOLS[ctx]) return reply(400, { error: 'There is no kube context named ' + ctx + '.' });
+        return reply(200, { pools: POOLS[ctx] });
+      case 'GET /api/prom': return reply(200, promShape(ctx), PROM[ctx] ? 150 : 900);
+      case 'POST /api/prom':
+        if (body.url) {
+          if (!/^https?:\/\//.test(body.url)) return reply(400, { error: 'The URL must start with http:// or https://.' });
+          PROM[ctx] = { describe: body.url, source: 'URL' + (body.token ? ', with the kube token' : '') + (body.insecure ? ', TLS not verified' : '') };
+        } else {
+          var c = CANDIDATES.find(function (x) { return x.index === body.index; });
+          if (!c) return reply(400, { error: 'There is no candidate ' + body.index + '.' });
+          PROM[ctx] = { describe: c.describe, source: c.source };
+        }
+        return reply(200, promShape(ctx));
+      case 'POST /api/timeline':
+        try { return reply(200, timeline(body), 450); } catch (e) { return reply(400, { error: e.message }); }
+    }
+    return reply(404, { error: 'No such API: ' + method + ' ' + u.pathname + '.' });
+  };
+
+  function promShape(ctx) {
+    return PROM[ctx] ? { selected: PROM[ctx], candidates: [] } : { selected: null, candidates: CANDIDATES };
+  }
+
+  // ---------- synthetic timeline ----------
+  function noise(t, a) { return a * (0.6 * Math.sin(t / 97) + 0.3 * Math.sin(t / 31 + 1) + 0.1 * Math.sin(t / 7)); }
+  // The load ramps up over the half hour before the page opened, then keeps growing slowly,
+  // so a live view shows a step-up and a forecast that climbs.
+  var T0 = Math.floor(Date.now() / 1000);
+  function load(t) {
+    var u = (t - (T0 - 1500)) / 600;
+    return 1 + 1.6 / (1 + Math.exp(-u)) + 0.0004 * Math.max(0, t - (T0 - 900)) + noise(t, 0.06);
+  }
+  function round(v, d) { var p = Math.pow(10, d); return Math.round(v * p) / p; }
+
+  function timeline(req) {
+    var nowReal = Math.floor(Date.now() / 1000);
+    var live = req.end == null;
+    var end = live ? nowReal : req.end;
+    var start = req.start < 0 ? end + req.start : req.start;
+    if (end - start > 86400) throw new Error('The range can be at most 24 hours.');
+    if (end <= start) throw new Error('The end must come after the start.');
+    var step = Math.max(15, Math.ceil((end - start) / 720 / 15) * 15);
+    start = Math.ceil(start / step) * step;
+    end = Math.floor(end / step) * step;
+    var times = [];
+    for (var t = start; t <= end; t += step) times.push(t);
+    var n = times.length;
+
+    var params = Object.assign({}, TEMPLATES.find(function (x) { return x.name === req.template; }).parameters);
+    var set = req.set || {};
+    var num = function (k) { return parseFloat(set[k] != null ? set[k] : params[k]); };
+    var ttftT = num('slo.ttft'), itlT = num('slo.itl'), target = num('slo.attainment');
+    var conc = num('decode.concurrency') || 510;
+    var tps = num('prefill.tokensPerSecond') || 3000;
+    var pmin = num('prefill.minReplicas'), pmax = num('prefill.maxReplicas');
+    var dmin = num('decode.minReplicas'), dmax = num('decode.maxReplicas');
+
+    // A short scrape gap a third of the way in.
+    var gapAt = Math.floor(n * 0.33);
+    function gap(i) { return i >= gapAt && i < gapAt + 3; }
+
+    var L = times.map(load);
+    // Decode
+    var dConc = [], dKv = [], dT1 = [], dT2 = [], dNeed = [], dAct = [], dReady = [], dRec = [];
+    // Prefill
+    var pTok = [], pQ = [], pT1 = [], pT2 = [], pNeed = [], pAct = [], pReady = [], pRec = [];
+    var ttft = [], itl = [];
+    var held = dmin, heldSince = 0;
+    for (var i = 0; i < n; i++) {
+      var l = L[i], ti = times[i];
+      var c = 420 * l + noise(ti * 1.3, 25);
+      var kv = Math.min(0.98, 0.18 * l + 0.05 + noise(ti * 0.7, 0.02));
+      var t1 = c / conc, t2 = kv / 0.7 * 1.5;
+      var need = Math.max(t1, t2);
+      var tok = 1750 * l + noise(ti * 1.1, 120), q = Math.max(0, 1.5 * (l - 1.6) + noise(ti, 0.4));
+      var pt1 = tok / tps, pt2 = q / 4 + 0.2;
+      var pneed = Math.max(pt1, pt2);
+      // The recommendation follows need with a 2-minute scale-down window.
+      var want = Math.min(dmax, Math.max(dmin, Math.ceil(need - 1e-9)));
+      if (want > held) { held = want; heldSince = ti; } else if (want < held && ti - heldSince > 120) { held = want; heldSince = ti; }
+      var pwant = Math.min(pmax, Math.max(pmin, Math.ceil(pneed - 1e-9)));
+      var g = gap(i);
+      dConc.push(g ? null : round(c, 1)); dKv.push(g ? null : round(kv, 4));
+      dT1.push(g ? null : round(t1, 3)); dT2.push(g ? null : round(t2, 3)); dNeed.push(g ? null : round(need, 3));
+      dAct.push(2); dReady.push(2); dRec.push(g ? null : held);
+      pTok.push(g ? null : round(tok, 1)); pQ.push(g ? null : round(q, 2));
+      pT1.push(g ? null : round(pt1, 3)); pT2.push(g ? null : round(pt2, 3)); pNeed.push(g ? null : round(pneed, 3));
+      var restarting = i > n * 0.6 && i < n * 0.6 + Math.max(2, n * 0.03);
+      pAct.push(2); pReady.push(restarting ? 1 : 2); pRec.push(g ? null : pwant);
+      // Attainment falls as load grows past what two decode replicas handle well.
+      var stress = Math.max(0, need - 2);
+      var aItl = 0.995 - 0.11 * Math.pow(stress, 1.2) * Math.pow(0.05 / itlT, 1.3) + noise(ti * 0.9, 0.006);
+      var aTtft = 0.998 - 0.025 * Math.max(0, pneed - 1.5) * Math.pow(2 / ttftT, 1.5) + noise(ti * 1.7, 0.003);
+      ttft.push(g ? null : round(Math.min(1, Math.max(0, aTtft)), 4));
+      itl.push(g ? null : round(Math.min(1, Math.max(0, aItl)), 4));
+    }
+    var last = n - 1;
+    var dCur = dAct[last], dFin = dRec[last] != null ? dRec[last] : dCur;
+    var pCur = pAct[last], pFin = pRec[last] != null ? pRec[last] : pCur;
+
+    function plural(n) { return n + ' replica' + (n === 1 ? '' : 's'); }
+    function headline(cur, fin) {
+      if (fin > cur) return 'add ' + (fin - cur) + ' replica' + (fin - cur === 1 ? '' : 's') + ': ' + cur + ' → ' + fin;
+      if (fin < cur) return 'remove ' + (cur - fin) + ' replica' + (cur - fin === 1 ? '' : 's') + ': ' + cur + ' → ' + fin;
+      return 'keep ' + cur + ' replicas';
+    }
+    var dNeedL = dNeed[last] || 0, pNeedL = pNeed[last] || 0;
+    var dReasons = [dFin > dCur
+      ? 'Decode needs ' + Math.ceil(dNeedL) + ' replicas for the requests in progress, more than the current ' + dCur + '.'
+      : 'Decode needs ' + plural(Math.max(dmin, Math.ceil(dNeedL))) + ' for the requests in progress, which the current ' + dCur + ' cover.',
+      'The KV cache in use asks for ' + Math.ceil(dT2[last] || 0) + ' or fewer.'];
+    var pReasons = ['Prefill needs ' + plural(Math.max(pmin, Math.ceil(pNeedL))) + ' for the uncached prompt work the router sends it, which the current ' + pCur + ' cover.',
+      'The requests waiting ask for 1 or fewer.'];
+
+    var out = {
+      now: nowReal, start: start, end: end, step: step, live: live, times: times,
+      stack: { context: req.context, namespace: req.namespace, pool: req.pool, epp: req.pool + '-router-epp', prometheus: (PROM[req.context] || {}).describe },
+      template: { name: req.template, description: TEMPLATES.find(function (x) { return x.name === req.template; }).description },
+      values: [],
+      notes: ['decode: some pods have more than one vllm series; the recommender sums them per pod.'],
+      slo: {
+        target: target,
+        metrics: [
+          { name: 'ttft', says: 'time to first token', threshold: ttftT, unit: 's', role: 'prefill', values: ttft, latest: lastNum(ttft) },
+          { name: 'itl', says: 'inter-token latency', threshold: itlT, unit: 's', role: 'decode', values: itl, latest: lastNum(itl) }
+        ],
+        prediction: []
+      },
+      roles: [
+        { name: 'prefill', deployment: req.pool + '-prefill', min: pmin, max: pmax, gpusPerPod: 1, replicas: pCur, ready: pReady[last],
+          actual: pAct, ready_series: pReady, recommended: pRec, need: pNeed,
+          terms: [{ label: 'the uncached prompt work the router sends it', values: pT1 }, { label: 'the requests waiting', values: pT2 }],
+          signals: [{ name: 'tokens', says: 'uncached prompt tokens per second', values: pTok }, { name: 'queue', says: 'the requests waiting for prefill', values: pQ }],
+          latest: { headline: headline(pCur, pFin), current: pCur, final: pFin, reasons: pReasons } },
+        { name: 'decode', deployment: req.pool + '-decode', min: dmin, max: dmax, gpusPerPod: 2, replicas: dCur, ready: dReady[last],
+          actual: dAct, ready_series: dReady, recommended: dRec, need: dNeed,
+          terms: [{ label: 'the requests in progress', values: dT1 }, { label: 'the KV cache in use', values: dT2 }],
+          signals: [{ name: 'conc', says: 'the requests running and waiting on decode', values: dConc }, { name: 'kv', says: 'the share of KV cache in use', values: dKv }],
+          latest: { headline: headline(dCur, dFin), current: dCur, final: dFin, reasons: dReasons } }
+      ]
+    };
+
+    // Values: the template's parameters plus what discovery found, marked by source.
+    var discovered = {
+      'namespace': req.namespace, 'pool': req.pool, 'epp.service': req.pool + '-router-epp', 'epp.job': req.pool + '-router-epp',
+      'decode.selector': 'namespace="' + req.namespace + '",pod=~"' + req.pool + '-decode-[0-9a-z]+-[0-9a-z]{5}"',
+      'prefill.selector': 'namespace="' + req.namespace + '",pod=~"' + req.pool + '-prefill-[0-9a-z]+-[0-9a-z]{5}"'
+    };
+    Object.keys(discovered).forEach(function (k) { out.values.push({ name: k, value: set[k] != null ? set[k] : discovered[k], source: set[k] != null ? 'set' : 'discovered' }); });
+    Object.keys(params).sort().forEach(function (k) { out.values.push({ name: k, value: set[k] != null ? set[k] : params[k], source: set[k] != null ? 'set' : 'default' }); });
+
+    if (live) predict(out, req.predict || { window: 600, horizon: 1800 });
+    return out;
+  }
+
+  function lastNum(a) { for (var i = a.length - 1; i >= 0; i--) if (a[i] != null) return a[i]; return null; }
+  function slope(times, vals, window) {
+    var tEnd = times[times.length - 1], sx = 0, sy = 0, sxx = 0, sxy = 0, k = 0;
+    for (var i = 0; i < times.length; i++) {
+      if (times[i] < tEnd - window || vals[i] == null) continue;
+      var x = times[i] - tEnd; sx += x; sy += vals[i]; sxx += x * x; sxy += x * vals[i]; k++;
+    }
+    if (k < 3) return { a: lastNum(vals) || 0, b: 0 };
+    var b = (k * sxy - sx * sy) / (k * sxx - sx * sx || 1);
+    return { a: sy / k - b * sx / k, b: b };
+  }
+  function predict(out, p) {
+    var start = out.now, ptimes = [];
+    var st = Math.max(60, Math.ceil(p.horizon / 60 / 60) * 60);
+    for (var t = start; t <= start + p.horizon; t += st) ptimes.push(t);
+    var minutes = Math.round(p.window / 60);
+    out.roles.forEach(function (r) {
+      var fits = r.terms.map(function (term) { return slope(out.times, term.values, p.window); });
+      var terms = r.terms.map(function (term, j) {
+        return { label: term.label, values: ptimes.map(function (t) { return Math.max(0, Math.round((fits[j].a + fits[j].b * (t - out.end)) * 1000) / 1000); }) };
+      });
+      var need = ptimes.map(function (t, i) { return Math.max.apply(null, terms.map(function (x) { return x.values[i]; })); });
+      var cur = null, max = null;
+      for (var i = 0; i < ptimes.length; i++) {
+        if (cur == null && need[i] > r.replicas) cur = ptimes[i] - start;
+        if (max == null && need[i] > r.max) max = ptimes[i] - start;
+      }
+      var growing = fits.map(function (f, j) { return { f: f, j: j }; }).sort(function (a, b) { return b.f.b - a.f.b; })[0];
+      var sentences = [];
+      var label = r.terms[growing.j].label;
+      if (max != null) sentences.push('At the current growth of ' + label + ', ' + r.name + ' will need more than its ' + r.max + ' replicas in about ' + Math.max(1, Math.round(max / 60)) + ' minutes.');
+      if (cur != null && cur > 0) sentences.push('At its pace over the last ' + minutes + ' minutes, ' + r.name + ' will need more than its current ' + r.replicas + ' replicas in about ' + Math.max(1, Math.round(cur / 60)) + ' minutes.');
+      else if (cur === 0) sentences.push(capital(r.name) + ' already needs more than its current ' + r.replicas + ' replicas.');
+      r.prediction = { sentences: sentences, times: ptimes, need: need.map(function (v) { return Math.round(v * 1000) / 1000; }), terms: terms, exceedsCurrentIn: cur, exceedsMaxIn: max };
+    });
+    out.slo.metrics.forEach(function (m) {
+      var f = slope(out.times, m.values, p.window);
+      if (f.b >= 0 || m.latest == null) return;
+      if (m.latest < out.slo.target) {
+        out.slo.prediction.push(capital(m.says) + ' attainment is already below the ' + Math.round(out.slo.target * 100) + ' percent target.');
+        return;
+      }
+      var secs = (out.slo.target - f.a) / f.b;
+      if (secs > 0 && secs <= p.horizon) {
+        out.slo.prediction.push('At its pace over the last ' + minutes + ' minutes, ' + m.says + ' attainment falls below the ' + Math.round(out.slo.target * 100) + ' percent target in about ' + Math.max(1, Math.round(secs / 60)) + ' minutes.');
+      }
+    });
+  }
+  function capital(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+  // Demo hooks for screenshots: ?mock&open=settings or ?mock&open=signals.
+  var open = new URLSearchParams(location.search).get('open');
+  if (open) setTimeout(function () {
+    if (open === 'settings') { document.getElementById('btn-settings').click(); document.getElementById('advanced').open = true; }
+    if (open === 'signals') document.querySelectorAll('details.signals').forEach(function (d) { d.open = true; });
+    if (open === 'hover') {
+      var hit = document.querySelectorAll('.role .hit')[1], r = hit.getBoundingClientRect();
+      hit.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: r.left + r.width * 0.9, clientY: r.top + 80 }));
+    }
+  }, 1500);
+})();

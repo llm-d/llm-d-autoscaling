@@ -422,8 +422,9 @@ class CLI(unittest.TestCase):
                       "to prefill for at least 1 hour, so KEDA's fallback applies", " ".join(out.split()))
 
     def test_unknown_set_is_refused(self):
-        with self.assertRaises(SystemExit):
-            self.cli("show", "uncached-concurrency", "--set", "nope=1")
+        code, _, err = self.cli("show", "uncached-concurrency", "--set", "nope=1")
+        self.assertEqual(code, 1)
+        self.assertIn("--set nope: the template does not use it", err)
 
 
 if __name__ == "__main__":

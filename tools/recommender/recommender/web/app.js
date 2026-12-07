@@ -1,0 +1,1101 @@
+/* llm-d capacity recommender dashboard. Plain ES2018, no dependencies. */
+(function () {
+  'use strict';
+
+  // ---------- small helpers ----------
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  function $(id) { return document.getElementById(id); }
+  function el(tag, attrs) {
+    var n = document.createElement(tag);
+    setAttrs(n, attrs);
+    for (var i = 2; i < arguments.length; i++) append(n, arguments[i]);
+    return n;
+  }
+  function sv(tag, attrs) {
+    var n = document.createElementNS(SVGNS, tag);
+    setAttrs(n, attrs);
+    for (var i = 2; i < arguments.length; i++) append(n, arguments[i]);
+    return n;
+  }
+  function setAttrs(n, attrs) {
+    if (!attrs) return;
+    Object.keys(attrs).forEach(function (k) {
+      var v = attrs[k];
+      if (v == null || v === false) return;
+      if (k === 'text') n.textContent = v;
+      else if (k === 'style' && typeof v === 'object') Object.assign(n.style, v);
+      else if (k.slice(0, 2) === 'on') n.addEventListener(k.slice(2), v);
+      else n.setAttribute(k, v === true ? '' : v);
+    });
+  }
+  function append(n, c) {
+    if (c == null || c === false) return;
+    if (Array.isArray(c)) { c.forEach(function (x) { append(n, x); }); return; }
+    n.appendChild(typeof c === 'string' || typeof c === 'number' ? document.createTextNode(String(c)) : c);
+  }
+  function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+  function isNum(v) { return typeof v === 'number' && isFinite(v); }
+  function lastNum(a) { if (!a) return null; for (var i = a.length - 1; i >= 0; i--) if (isNum(a[i])) return a[i]; return null; }
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  function trimNum(s) { return s.indexOf('.') >= 0 && s.indexOf('e') < 0 ? s.replace(/\.?0+$/, '') : s; }
+  function cleanFloat(x) { return String(parseFloat(x.toPrecision(12))); }
+
+  // Numbers with SI suffixes: 1.2k, 3.4M. Small values keep 3 significant digits.
+  function fmtSI(v) {
+    if (!isNum(v)) return 'no data';
+    var a = Math.abs(v);
+    var units = [[1e12, 'T'], [1e9, 'G'], [1e6, 'M'], [1e3, 'k']];
+    for (var i = 0; i < units.length; i++) {
+      if (a >= units[i][0]) return trimNum((v / units[i][0]).toPrecision(3)) + units[i][1];
+    }
+    if (a === 0) return '0';
+    if (a >= 100) return String(Math.round(v));
+    if (a < 0.001) return v.toExponential(1);
+    return trimNum(v.toPrecision(3));
+  }
+  function fmtReplicas(v) { return isNum(v) ? trimNum(v.toFixed(2)) : 'no data'; }
+  function fmtInt(v) { return isNum(v) ? String(Math.round(v)) : 'no data'; }
+  function fmtPct(v, digits) {
+    if (!isNum(v)) return 'no data';
+    var p = v * 100;
+    var d = digits != null ? digits : (p >= 99.95 || p <= 0.05 ? 0 : 1);
+    return trimNum(p.toFixed(d)) + '%';
+  }
+  function fmtLatency(seconds, unit) {
+    if (!isNum(seconds)) return '';
+    if (unit === 'ms' || seconds < 1) return trimNum((seconds * 1000).toPrecision(3)) + ' ms';
+    return trimNum(seconds.toPrecision(3)) + ' s';
+  }
+  function fmtDuration(sec) {
+    if (!isNum(sec)) return '';
+    if (sec < 60) return 'under a minute';
+    var m = Math.round(sec / 60);
+    if (m < 60) return m + ' min';
+    var h = Math.floor(m / 60), r = m % 60;
+    return h + ' h' + (r ? ' ' + r + ' min' : '');
+  }
+  function pad2(n) { return n < 10 ? '0' + n : String(n); }
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function fmtClock(t, secs) {
+    var d = new Date(t * 1000);
+    return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + (secs ? ':' + pad2(d.getSeconds()) : '');
+  }
+  function fmtDay(t) { var d = new Date(t * 1000); return MONTHS[d.getMonth()] + ' ' + d.getDate(); }
+  function fmtDateTime(t) { return fmtDay(t) + ', ' + fmtClock(t, true); }
+  function toLocalInput(t) {
+    var d = new Date(t * 1000);
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + 'T' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+  function fromLocalInput(s) { var t = new Date(s).getTime(); return isFinite(t) ? Math.round(t / 1000) : null; }
+
+  // ---------- API ----------
+  // Every /api call carries X-Recommender: 1 (the server's CSRF guard).
+  function api(path, body, signal) {
+    var opts = { method: body === undefined ? 'GET' : 'POST', headers: { 'X-Recommender': '1' }, signal: signal };
+    if (body !== undefined) {
+      opts.headers['Content-Type'] = 'application/json';
+      opts.body = JSON.stringify(body);
+    }
+    return fetch(path, opts).then(function (r) {
+      return r.text().then(function (txt) {
+        var data = null;
+        try { data = txt ? JSON.parse(txt) : null; } catch (e) { /* not JSON */ }
+        if (!r.ok || (data && data.error)) {
+          var err = new Error((data && data.error) || ('The server answered ' + r.status + ' ' + r.statusText + '.'));
+          err.needProm = !!(data && data.needProm);
+          throw err;
+        }
+        if (data == null) throw new Error('The server sent an empty or invalid answer.');
+        return data;
+      });
+    });
+  }
+
+  // ---------- state ----------
+  var STORE_KEY = 'llm-d-recommender.dashboard';
+  var RANGES = [[900, '15m'], [3600, '1h'], [10800, '3h'], [21600, '6h'], [43200, '12h'], [86400, '24h']];
+  var state = {
+    context: null, pool: null, template: null,
+    mode: 'live', range: 3600, from: null, to: null, refresh: 30, paused: false,
+    ttft: null, itlMs: null, attPct: null, window: 10, horizon: 30,
+    overrides: {} // template name -> {param: value}
+  };
+  var SLO_KEYS = { 'slo.ttft': 1, 'slo.itl': 1, 'slo.attainment': 1 };
+
+  function loadState() {
+    try {
+      var saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+      if (saved && typeof saved === 'object') Object.assign(state, saved);
+    } catch (e) { /* ignore */ }
+    if (location.hash.length > 1) applyHash(location.hash.slice(1));
+    if (typeof state.overrides !== 'object' || !state.overrides) state.overrides = {};
+  }
+  function applyHash(h) {
+    var p = new URLSearchParams(h);
+    var num = function (k) { var v = p.get(k); return v != null && v !== '' && isFinite(+v) ? +v : null; };
+    if (p.get('ctx')) state.context = p.get('ctx');
+    if (p.get('pool')) state.pool = p.get('pool');
+    if (p.get('tpl')) state.template = p.get('tpl');
+    if (p.get('mode') === 'hist' || p.get('mode') === 'live') state.mode = p.get('mode');
+    if (num('range')) state.range = num('range');
+    if (num('from')) state.from = num('from');
+    if (num('to')) state.to = num('to');
+    if (num('every')) state.refresh = num('every');
+    if (p.has('ttft')) state.ttft = num('ttft');
+    if (p.has('itl')) state.itlMs = num('itl');
+    if (p.has('att')) state.attPct = num('att');
+    if (num('win')) state.window = num('win');
+    if (num('ahead')) state.horizon = num('ahead');
+    var ov = {}, any = false;
+    p.forEach(function (v, k) { if (k.indexOf('set.') === 0) { ov[k.slice(4)] = v; any = true; } });
+    if (state.template && (any || p.has('tpl'))) state.overrides[state.template] = ov;
+  }
+  function saveState() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
+    var p = new URLSearchParams();
+    if (state.context) p.set('ctx', state.context);
+    if (state.pool) p.set('pool', state.pool);
+    if (state.template) p.set('tpl', state.template);
+    p.set('mode', state.mode);
+    if (state.mode === 'live') { p.set('range', state.range); p.set('every', state.refresh); }
+    else { if (state.from) p.set('from', state.from); if (state.to) p.set('to', state.to); }
+    if (state.ttft != null) p.set('ttft', state.ttft);
+    if (state.itlMs != null) p.set('itl', state.itlMs);
+    if (state.attPct != null) p.set('att', state.attPct);
+    p.set('win', state.window);
+    p.set('ahead', state.horizon);
+    var ov = currentOverrides();
+    Object.keys(ov).sort().forEach(function (k) { p.set('set.' + k, ov[k]); });
+    history.replaceState(null, '', '#' + p.toString());
+  }
+  function currentOverrides() { return (state.template && state.overrides[state.template]) || {}; }
+
+  // Server-side lists and the latest data.
+  var contexts = [], pools = [], templates = [], prom = null;
+  var data = null;             // the last good /api/timeline answer
+  var dataKey = null;          // the stack it belongs to
+  var inflight = null, seq = 0, refreshTimer = null, promReady = false;
+
+  function templateParam(name) {
+    var t = templates.find(function (x) { return x.name === state.template; });
+    return t && t.parameters ? t.parameters[name] : undefined;
+  }
+  function serverValue(name) {
+    if (data && data.values) {
+      var v = data.values.find(function (x) { return x.name === name; });
+      if (v) return v.value;
+    }
+    return templateParam(name);
+  }
+  // Effective SLO settings: the user's choice, else what the template says.
+  function slo() {
+    var num = function (v, d) { var n = parseFloat(v); return isFinite(n) ? n : d; };
+    return {
+      ttft: state.ttft != null ? state.ttft : num(templateParam('slo.ttft'), 2),
+      itlMs: state.itlMs != null ? state.itlMs : num(templateParam('slo.itl'), 0.05) * 1000,
+      attPct: state.attPct != null ? state.attPct : num(templateParam('slo.attainment'), 0.95) * 100
+    };
+  }
+
+  // ---------- UI: loading, banner ----------
+  function setLoading(on) {
+    $('progress').classList.toggle('on', on);
+    $('content').classList.toggle('loading', on);
+  }
+  function showError(msg) {
+    $('banner-text').textContent = msg instanceof Error ? msg.message : String(msg);
+    $('banner').hidden = false;
+  }
+  function hideError() { $('banner').hidden = true; }
+  function showEmpty(title, text) {
+    var e = $('empty');
+    clear(e);
+    append(e, [el('h2', { text: title }), text ? el('p', { text: text }) : null]);
+    e.hidden = false;
+    $('content').hidden = true;
+  }
+
+  // ---------- selectors ----------
+  function fillSelect(sel, items, value, placeholder) {
+    clear(sel);
+    if (!items.length) {
+      sel.appendChild(el('option', { value: '', text: placeholder }));
+      sel.disabled = true;
+      return;
+    }
+    sel.disabled = false;
+    items.forEach(function (it) { sel.appendChild(el('option', { value: it.value, text: it.label, title: it.title })); });
+    sel.value = value;
+  }
+  function poolKey(p) { return p.namespace + '/' + p.name; }
+  function currentPool() { return pools.find(function (p) { return poolKey(p) === state.pool; }) || null; }
+
+  function boot() {
+    loadState();
+    bindUI();
+    renderToolbar();
+    showEmpty('Loading', 'Reading the kube contexts and templates.');
+    setLoading(true);
+    Promise.all([api('/api/contexts'), api('/api/templates')]).then(function (r) {
+      contexts = r[0].contexts || [];
+      templates = r[1].templates || [];
+      if (contexts.indexOf(state.context) < 0) state.context = r[0].current || contexts[0] || null;
+      if (!templates.some(function (t) { return t.name === state.template; })) state.template = templates.length ? templates[0].name : null;
+      fillSelect($('sel-context'), contexts.map(function (c) { return { value: c, label: c }; }), state.context, 'No contexts');
+      fillSelect($('sel-template'), templates.map(function (t) { return { value: t.name, label: t.name, title: t.description }; }), state.template, 'No templates');
+      if (!contexts.length) { setLoading(false); showEmpty('No kube context', 'kubectl has no contexts. Configure one and reload.'); return; }
+      if (!templates.length) { setLoading(false); showEmpty('No templates', 'The recommender found no scaling templates.'); return; }
+      return contextChanged();
+    }).catch(function (e) { setLoading(false); showError(e); showEmpty('Cannot reach the recommender', 'Check that recommender dashboard is still running.'); });
+  }
+
+  function contextChanged() {
+    var ctx = state.context;
+    pools = []; prom = null; promReady = false;
+    fillSelect($('sel-pool'), [], '', 'Loading stacks');
+    renderProm();
+    setLoading(true);
+    var poolsP = api('/api/pools?context=' + encodeURIComponent(ctx)).then(function (r) {
+      if (ctx !== state.context) return;
+      pools = r.pools || [];
+      if (!currentPool()) state.pool = pools.length ? poolKey(pools[0]) : null;
+      fillSelect($('sel-pool'), pools.map(function (p) { return { value: poolKey(p), label: poolKey(p), title: 'EPP ' + p.epp }; }), state.pool, 'No InferencePool');
+    });
+    var promP = api('/api/prom?context=' + encodeURIComponent(ctx)).then(function (r) {
+      if (ctx !== state.context) return;
+      prom = r; promReady = !!r.selected;
+      renderProm();
+    });
+    return Promise.all([poolsP, promP]).then(function () {
+      if (ctx !== state.context) return;
+      saveState();
+      if (!pools.length) { setLoading(false); showEmpty('No llm-d stack in ' + ctx, 'No InferencePool is visible in this context.'); return; }
+      if (!promReady) { setLoading(false); showEmpty('Choose a Prometheus', 'The recommender needs a Prometheus to read the signals from.'); openProm(); return; }
+      loadTimeline();
+    }).catch(function (e) { setLoading(false); showError(e); if (!data) showEmpty('Cannot read the cluster', 'See the message above.'); });
+  }
+
+  function renderProm() {
+    var pill = $('prom-pill');
+    pill.classList.remove('ok', 'missing');
+    var text = pill.querySelector('.pill-text');
+    if (!prom) { text.textContent = 'Prometheus: looking'; return; }
+    if (prom.selected) {
+      pill.classList.add('ok');
+      text.textContent = prom.selected.describe;
+      pill.title = 'Prometheus: ' + prom.selected.describe + (prom.selected.source ? ' (' + prom.selected.source + ')' : '') + '. Click to change.';
+    } else {
+      pill.classList.add('missing');
+      text.textContent = 'Choose a Prometheus';
+      pill.title = 'No Prometheus is selected for this context.';
+    }
+  }
+
+  // ---------- Prometheus dialog ----------
+  function openProm() {
+    var dlg = $('prom-dialog');
+    $('prom-error').hidden = true;
+    $('prom-current').textContent = prom && prom.selected
+      ? 'In use: ' + prom.selected.describe + (prom.selected.source ? ' (' + prom.selected.source + ')' : '') + '.'
+      : 'No Prometheus is selected for ' + state.context + '. Pick one the recommender found, or enter a URL.';
+    var box = $('prom-candidates');
+    clear(box);
+    var cands = (prom && prom.candidates) || [];
+    if (cands.length) {
+      var list = el('div', { class: 'prom-cands', role: 'radiogroup', 'aria-label': 'Prometheus found in the cluster' });
+      cands.forEach(function (c, i) {
+        list.appendChild(el('label', { class: 'prom-cand' },
+          el('input', { type: 'radio', name: 'prom-cand', value: c.index, checked: i === 0 }),
+          el('span', null, c.describe, el('small', { text: c.source }))));
+      });
+      box.appendChild(list);
+    }
+    $('in-prom-url').value = '';
+    if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
+  }
+  function submitProm(ev) {
+    ev.preventDefault();
+    var url = $('in-prom-url').value.trim();
+    var body = { context: state.context };
+    if (url) {
+      body.url = url; body.token = $('in-prom-token').checked; body.insecure = $('in-prom-insecure').checked;
+    } else {
+      var r = document.querySelector('input[name="prom-cand"]:checked');
+      if (!r) { $('prom-error').textContent = 'Pick a Prometheus or enter a URL.'; $('prom-error').hidden = false; return; }
+      body.index = +r.value;
+    }
+    $('prom-save').disabled = true;
+    api('/api/prom', body).then(function (res) {
+      prom = res; promReady = !!res.selected;
+      renderProm();
+      $('prom-dialog').close();
+      if (promReady && state.pool) loadTimeline();
+    }).catch(function (e) {
+      $('prom-error').textContent = e.message; $('prom-error').hidden = false;
+    }).then(function () { $('prom-save').disabled = false; });
+  }
+
+  // ---------- toolbar ----------
+  function renderToolbar() {
+    document.querySelectorAll('[data-mode]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)); });
+    $('live-controls').hidden = state.mode !== 'live';
+    $('hist-controls').hidden = state.mode !== 'hist';
+    var pre = $('range-presets');
+    clear(pre);
+    RANGES.forEach(function (r) {
+      pre.appendChild(el('button', { type: 'button', 'aria-pressed': String(state.range === r[0]), title: 'Last ' + r[1], text: r[1],
+        onclick: function () { state.range = r[0]; renderToolbar(); saveState(); loadTimeline(); } }));
+    });
+    var rs = $('sel-refresh');
+    if (![].some.call(rs.options, function (o) { return +o.value === state.refresh; })) rs.appendChild(el('option', { value: state.refresh, text: state.refresh + ' s' }));
+    rs.value = String(state.refresh);
+    var pb = $('btn-pause');
+    clear(pb);
+    pb.setAttribute('aria-pressed', String(state.paused));
+    append(pb, state.paused
+      ? [sv('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' }, sv('path', { d: 'M5 3.5v9l7-4.5z', fill: 'currentColor' })), 'Resume']
+      : [sv('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' }, sv('path', { d: 'M5 3.5v9M11 3.5v9', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round' })), 'Pause']);
+    if (state.from) $('in-from').value = toLocalInput(state.from);
+    if (state.to) $('in-to').value = toLocalInput(state.to);
+  }
+  function renderUpdated() {
+    var u = $('updated');
+    if (!data) { u.textContent = ''; return; }
+    var txt = data.live ? 'Updated ' + fmtClock(data.now, true) : 'Showing ' + fmtDateTime(data.start) + ' to ' + fmtDateTime(data.end);
+    if (data.live && state.mode === 'live') txt += state.paused ? ', paused' : ', every ' + (state.refresh < 60 ? state.refresh + ' s' : state.refresh / 60 + ' min');
+    u.textContent = txt;
+  }
+
+  function bindUI() {
+    $('sel-context').addEventListener('change', function (e) { state.context = e.target.value; state.pool = null; data = null; saveState(); contextChanged(); });
+    $('sel-pool').addEventListener('change', function (e) { state.pool = e.target.value; saveState(); loadTimeline(); });
+    $('sel-template').addEventListener('change', function (e) { state.template = e.target.value; saveState(); loadTimeline(); });
+    $('prom-pill').addEventListener('click', openProm);
+    $('prom-form').addEventListener('submit', submitProm);
+    $('prom-cancel').addEventListener('click', function () { $('prom-dialog').close(); });
+    document.querySelectorAll('[data-mode]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (state.mode === b.dataset.mode) return;
+        state.mode = b.dataset.mode;
+        if (state.mode === 'hist') {
+          var end = data ? data.end : Math.floor(Date.now() / 1000);
+          var start = data ? data.start : end - state.range;
+          state.to = end; state.from = start;
+        }
+        renderToolbar(); saveState(); loadTimeline();
+      });
+    });
+    $('hist-controls').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var f = fromLocalInput($('in-from').value), t = fromLocalInput($('in-to').value);
+      if (f == null || t == null) { showError('Enter both a start and an end time.'); return; }
+      if (t <= f) { showError('The end time must come after the start time.'); return; }
+      if (t - f > 86400) { showError('The range can be at most 24 hours.'); return; }
+      state.from = f; state.to = t; saveState(); loadTimeline();
+    });
+    $('sel-refresh').addEventListener('change', function (e) { state.refresh = +e.target.value; saveState(); renderUpdated(); scheduleRefresh(); });
+    $('btn-pause').addEventListener('click', function () {
+      state.paused = !state.paused; renderToolbar(); saveState(); renderUpdated();
+      if (state.paused) clearTimeout(refreshTimer); else loadTimeline();
+    });
+    $('btn-refresh').addEventListener('click', function () { loadTimeline(); });
+    $('banner-close').addEventListener('click', hideError);
+    $('btn-settings').addEventListener('click', openDrawer);
+    $('drawer-close').addEventListener('click', closeDrawer);
+    $('btn-cancel').addEventListener('click', closeDrawer);
+    $('scrim').addEventListener('click', closeDrawer);
+    $('settings-form').addEventListener('submit', applySettings);
+    $('btn-reset-all').addEventListener('click', resetSettings);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('drawer').hidden) closeDrawer(); });
+    window.addEventListener('hashchange', function () {
+      var before = state.context;
+      applyHash(location.hash.slice(1));
+      renderToolbar();
+      if (state.context !== before) { $('sel-context').value = state.context; contextChanged(); }
+      else { $('sel-pool').value = state.pool; $('sel-template').value = state.template; loadTimeline(); }
+    });
+    var lastW = 0, rt = null;
+    window.addEventListener('resize', function () {
+      clearTimeout(rt);
+      rt = setTimeout(function () { var w = $('main').clientWidth; if (w !== lastW) { lastW = w; redrawCharts(); } }, 120);
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && state.mode === 'live' && !state.paused && data && Date.now() / 1000 - data.now > state.refresh) loadTimeline();
+    });
+  }
+
+  // ---------- settings drawer ----------
+  var pendingReset = {};
+  function openDrawer() {
+    var s = slo();
+    $('in-ttft').value = s.ttft;
+    $('in-itl').value = cleanFloat(s.itlMs);
+    $('in-att').value = cleanFloat(s.attPct);
+    $('in-window').value = state.window;
+    $('in-horizon').value = state.horizon;
+    pendingReset = {};
+    renderValuesTable();
+    $('drawer').hidden = false; $('scrim').hidden = false;
+    $('in-ttft').focus();
+  }
+  function closeDrawer() { $('drawer').hidden = true; $('scrim').hidden = true; }
+  function renderValuesTable() {
+    var box = $('values-table');
+    clear(box);
+    var vals = (data && data.values) || [];
+    if (!vals.length) { box.appendChild(el('p', { class: 'hint', text: 'The values show once a stack has loaded.' })); return; }
+    var ov = currentOverrides();
+    var tb = el('tbody');
+    vals.forEach(function (v) {
+      var isSlo = !!SLO_KEYS[v.name];
+      var overridden = Object.prototype.hasOwnProperty.call(ov, v.name) && !pendingReset[v.name];
+      var source = pendingReset[v.name] ? 'reset' : v.source;
+      var input = el('input', { type: 'text', value: v.value, 'data-name': v.name, 'data-server': v.value,
+        'aria-label': v.name, disabled: isSlo, title: isSlo ? 'Set in the Service level objective section above.' : v.value,
+        oninput: function () { input.classList.toggle('changed', input.value !== v.value); } });
+      var reset = overridden && !isSlo ? el('button', { type: 'button', class: 'btn btn-ghost btn-small', title: 'Go back to the ' + (templateParam(v.name) !== undefined ? 'template default' : 'discovered value'), 'aria-label': 'Reset ' + v.name, text: 'Reset',
+        onclick: function () { pendingReset[v.name] = true; renderValuesTable(); } }) : null;
+      tb.appendChild(el('tr', null,
+        el('td', { class: 'name', text: v.name }),
+        el('td', null, input),
+        el('td', null, el('span', { class: 'badge ' + source, text: source === 'reset' ? 'reset on apply' : source })),
+        el('td', { class: 'act' }, reset)));
+    });
+    box.appendChild(el('table', { class: 'values' }, tb));
+  }
+  function applySettings(e) {
+    e.preventDefault();
+    var ttft = parseFloat($('in-ttft').value), itl = parseFloat($('in-itl').value), att = parseFloat($('in-att').value);
+    var win = parseInt($('in-window').value, 10), hz = parseInt($('in-horizon').value, 10);
+    if (!(ttft > 0) || !(itl > 0) || !(att > 0 && att <= 100) || !(win > 0) || !(hz > 0)) { showError('Check the settings: every number must be positive and the target at most 100 percent.'); return; }
+    state.ttft = ttft; state.itlMs = itl; state.attPct = att; state.window = win; state.horizon = hz;
+    if (state.template) {
+      var ov = Object.assign({}, currentOverrides());
+      Object.keys(pendingReset).forEach(function (k) { delete ov[k]; });
+      document.querySelectorAll('#values-table input[data-name]').forEach(function (inp) {
+        var name = inp.dataset.name;
+        if (SLO_KEYS[name] || pendingReset[name]) return;
+        if (inp.value !== inp.dataset.server) ov[name] = inp.value;
+      });
+      state.overrides[state.template] = ov;
+    }
+    saveState(); closeDrawer(); loadTimeline();
+  }
+  function resetSettings() {
+    state.ttft = state.itlMs = state.attPct = null;
+    state.window = 10; state.horizon = 30;
+    if (state.template) state.overrides[state.template] = {};
+    saveState(); closeDrawer(); loadTimeline();
+  }
+
+  // ---------- timeline ----------
+  function scheduleRefresh() {
+    clearTimeout(refreshTimer);
+    if (state.mode !== 'live' || state.paused || !state.refresh) return;
+    refreshTimer = setTimeout(loadTimeline, state.refresh * 1000);
+  }
+  function requestBody() {
+    var p = currentPool();
+    var s = slo();
+    var set = Object.assign({}, currentOverrides());
+    // Only the SLO parameters the template has: the server refuses a value it does not use.
+    if (templateParam('slo.ttft') !== undefined) set['slo.ttft'] = cleanFloat(s.ttft);
+    if (templateParam('slo.itl') !== undefined) set['slo.itl'] = cleanFloat(s.itlMs / 1000);
+    if (templateParam('slo.attainment') !== undefined) set['slo.attainment'] = cleanFloat(s.attPct / 100);
+    var live = state.mode === 'live';
+    return {
+      context: state.context, namespace: p.namespace, pool: p.name, template: state.template, set: set,
+      start: live ? -state.range : state.from, end: live ? null : state.to,
+      predict: { window: state.window * 60, horizon: state.horizon * 60 }
+    };
+  }
+  function loadTimeline() {
+    clearTimeout(refreshTimer);
+    if (!currentPool() || !state.template || !promReady) return;
+    if (state.mode === 'hist' && !(state.from && state.to)) { showEmpty('Pick a time range', 'Choose a start and an end time, then Show.'); return; }
+    if (inflight) inflight.abort();
+    var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    inflight = ctrl;
+    var my = ++seq;
+    var body = requestBody();
+    var key = [body.context, body.namespace, body.pool, body.template].join('|');
+    setLoading(true);
+    api('/api/timeline', body, ctrl ? ctrl.signal : undefined).then(function (d) {
+      if (my !== seq) return;
+      hideError();
+      data = d; dataKey = key;
+      render();
+    }).catch(function (e) {
+      if (my !== seq || (e && e.name === 'AbortError')) return;
+      showError(e);
+      if (e && e.needProm) {          // the saved Prometheus is gone: pick again
+        promReady = false;
+        api('/api/prom?context=' + encodeURIComponent(state.context)).then(function (r) {
+          prom = r; promReady = !!r.selected; renderProm(); openProm();
+        }).catch(showError);
+      }
+      if (!data || dataKey !== key) {
+        if (!data) showEmpty('No data yet', 'The recommender could not build the timeline. See the message above.');
+      }
+    }).then(function () {
+      if (my !== seq) return;
+      inflight = null;
+      setLoading(false);
+      renderUpdated();
+      scheduleRefresh();
+    });
+  }
+
+  // ---------- rendering ----------
+  var COLORS = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s5)', 'var(--s6)', 'var(--s7)', 'var(--s8)'];
+  var C_ACTUAL = 'var(--s1)', C_REC = 'var(--s2)', C_NEED = 'var(--ink-2)';
+  var TERM_COLORS = ['var(--s3)', 'var(--s4)', 'var(--s5)', 'var(--s6)', 'var(--s7)', 'var(--s8)'];
+  var SLO_COLORS = ['var(--s7)', 'var(--s3)', 'var(--s5)', 'var(--s4)'];
+  var charts = [];            // {host, spec, legendHost}
+  var openSignals = {};       // role name -> signals panel open
+  var openTables = {};        // chart id -> table view open
+
+  function icon(kind) {
+    var paths = {
+      good: [sv('circle', { cx: 8, cy: 8, r: 7, fill: 'currentColor' }), sv('path', { d: 'M4.8 8.2l2.1 2.1 4.3-4.5', fill: 'none', stroke: 'var(--surface)', 'stroke-width': 1.7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })],
+      bad: [sv('circle', { cx: 8, cy: 8, r: 7, fill: 'currentColor' }), sv('path', { d: 'M5.5 5.5l5 5M10.5 5.5l-5 5', stroke: 'var(--surface)', 'stroke-width': 1.7, 'stroke-linecap': 'round' })],
+      none: [sv('circle', { cx: 8, cy: 8, r: 6.2, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 }), sv('path', { d: 'M5.5 8h5', stroke: 'currentColor', 'stroke-width': 1.5, 'stroke-linecap': 'round' })],
+      up: [sv('path', { d: 'M8 13V3M4 7l4-4 4 4', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })],
+      down: [sv('path', { d: 'M8 3v10M4 9l4 4 4-4', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })],
+      clock: [sv('circle', { cx: 8, cy: 8, r: 6.3, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 }), sv('path', { d: 'M8 4.6V8l2.4 1.6', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5, 'stroke-linecap': 'round' })]
+    };
+    return sv('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' }, paths[kind]);
+  }
+  function statusEl(kind, text) { return el('span', { class: 'status ' + kind }, icon(kind), text); }
+
+  function render() {
+    var d = data;
+    $('empty').hidden = true;
+    $('content').hidden = false;
+    charts = [];
+    renderStackline(d);
+    renderKpis(d);
+    renderSlo(d);
+    var roles = $('roles');
+    clear(roles);
+    (d.roles || []).forEach(function (r) { roles.appendChild(renderRole(d, r)); });
+    renderNotes(d);
+    redrawCharts();
+    if (!$('drawer').hidden) renderValuesTable();
+  }
+
+  function renderStackline(d) {
+    var box = $('stackline');
+    clear(box);
+    var st = d.stack || {};
+    append(box, [
+      el('span', null, 'Stack ', el('b', { text: (st.namespace || '') + '/' + (st.pool || '') })),
+      st.epp ? el('span', null, 'EPP ', el('b', { text: st.epp })) : null,
+      el('span', null, 'Template ', el('b', { text: (d.template && d.template.name) || state.template })),
+      el('span', null, 'Resolution ', el('b', { text: d.step < 60 ? d.step + ' s' : fmtDuration(d.step) })),
+      d.template && d.template.description ? el('span', { class: 'desc', text: d.template.description }) : null
+    ]);
+  }
+
+  function tile(label, value, sub, status) {
+    return el('div', { class: 'tile' }, el('div', { class: 'tile-label', text: label }), el('div', { class: 'tile-value' }, value), status || null, sub ? el('div', { class: 'tile-sub' }, sub) : null);
+  }
+  function arrowValue(a, b, unit) {
+    var same = a === b;
+    return [el('span', { text: fmtInt(a) }), same ? null : el('span', { class: 'arrow', text: '→' }), same ? null : el('span', { class: 'rec', text: fmtInt(b) }), unit ? el('small', { text: unit }) : null];
+  }
+
+  function renderKpis(d) {
+    var box = $('kpis');
+    clear(box);
+    var target = d.slo ? d.slo.target : null;
+    ((d.slo && d.slo.metrics) || []).forEach(function (m) {
+      var ok = isNum(m.latest) && isNum(target) ? m.latest >= target : null;
+      var label = capital(m.says || m.name) + ' attainment';
+      var status = ok == null ? statusEl('none', 'No recent requests') : ok ? statusEl('good', 'Meets the target') : statusEl('bad', 'Below the target');
+      box.appendChild(tile(label, [el('span', { text: fmtPct(m.latest) })],
+        'Target ' + fmtPct(target) + ' of requests under ' + fmtLatency(m.threshold, m.unit), status));
+    });
+    var roles = d.roles || [];
+    var gAct = 0, gRec = 0, gOk = true, parts = [];
+    roles.forEach(function (r) {
+      var g = r.gpusPerPod || 0;
+      var fin = r.latest && isNum(r.latest.final) ? r.latest.final : null;
+      if (!isNum(r.replicas) || fin == null) gOk = false;
+      gAct += (r.replicas || 0) * g; gRec += (fin || 0) * g;
+      parts.push(r.name + ' ' + fmtInt((r.replicas || 0) * g) + (fin != null && fin !== r.replicas ? ' → ' + fmtInt(fin * g) : ''));
+    });
+    var diff = gRec - gAct;
+    var gStatus = !gOk ? statusEl('none', 'Incomplete') : diff > 0 ? statusEl('up', 'Add ' + diff + ' GPU' + (diff === 1 ? '' : 's'))
+      : diff < 0 ? el('span', { class: 'status none' }, icon('down'), 'Free ' + (-diff) + ' GPU' + (diff === -1 ? '' : 's')) : statusEl('good', 'Sized right');
+    box.appendChild(tile('GPUs, actual → recommended', arrowValue(gAct, gRec), parts.join(' · '), gStatus));
+    roles.forEach(function (r) {
+      var cur = r.latest && isNum(r.latest.current) ? r.latest.current : r.replicas;
+      var fin = r.latest ? r.latest.final : null;
+      var dd = isNum(fin) && isNum(cur) ? fin - cur : null;
+      var st = dd == null ? statusEl('none', 'No recommendation') : dd > 0 ? statusEl('up', 'Add ' + dd) : dd < 0 ? el('span', { class: 'status none' }, icon('down'), 'Remove ' + (-dd)) : statusEl('good', 'Keep');
+      box.appendChild(tile(capital(r.name) + ' replicas', arrowValue(cur, fin),
+        fmtInt(r.ready) + ' ready · bounds ' + r.min + ' to ' + r.max + ' · ' + r.gpusPerPod + ' GPU' + (r.gpusPerPod === 1 ? '' : 's') + ' per pod', st));
+    });
+  }
+  function capital(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
+
+  function xDomain(d) {
+    var hi = d.end;
+    (d.roles || []).forEach(function (r) { if (r.prediction && r.prediction.times && r.prediction.times.length) hi = Math.max(hi, r.prediction.times[r.prediction.times.length - 1]); });
+    return [d.start, hi];
+  }
+
+  function callout(title, sentences, chips, quiet) {
+    var body = el('div', null, el('div', { class: 'callout-title', text: title }));
+    sentences.forEach(function (s) { body.appendChild(el('p', { text: s })); });
+    if (chips && chips.length) body.appendChild(el('div', { class: 'chips' }, chips.map(function (c) { return el('span', { class: 'chip', text: c }); })));
+    return el('div', { class: 'callout' + (quiet ? ' quiet' : '') }, icon('clock'), body);
+  }
+
+  function renderSlo(d) {
+    var box = $('slo');
+    clear(box);
+    if (!d.slo) {
+      box.appendChild(el('div', { class: 'card-head' }, el('div', { class: 'grow' }, el('h2', { id: 'slo-title', text: 'Service level' }))));
+      box.appendChild(el('p', { class: 'hint', text: 'This template defines no latency objective.' }));
+      return;
+    }
+    var s = d.slo;
+    var metrics = s.metrics || [];
+    box.appendChild(el('div', { class: 'card-head' },
+      el('div', { class: 'grow' }, el('h2', { id: 'slo-title', text: 'Service level' }),
+        el('div', { class: 'meta', text: 'Share of requests under each latency threshold, against the ' + fmtPct(s.target) + ' target.' })),
+      el('div', { class: 'slo-targets' }, metrics.map(function (m) { return el('span', { class: 'chip', text: (m.says ? capital(m.says) : m.name) + ' under ' + fmtLatency(m.threshold, m.unit) }); }),
+        el('button', { type: 'button', class: 'btn btn-small', text: 'Change', onclick: openDrawer }))));
+    if (d.live && s.prediction && s.prediction.length) box.appendChild(callout('Outlook', s.prediction));
+    else if (d.live && metrics.length) box.appendChild(callout('Outlook', ['At the current pace, attainment stays at or above the target for the next ' + fmtDuration(state.horizon * 60) + '.'], null, true));
+    if (!metrics.length) { box.appendChild(el('p', { class: 'hint', text: 'This template defines no latency objective.' })); return; }
+    var lo = isNum(s.target) ? s.target : 1;
+    metrics.forEach(function (m) { (m.values || []).forEach(function (v) { if (isNum(v)) lo = Math.min(lo, v); }); });
+    var yMin = Math.max(0, Math.floor((lo - Math.max(0.02, (1 - lo) * 0.25)) * 50) / 50);
+    var spec = {
+      id: 'slo', title: 'Attainment', sub: 'percent of requests', height: 220,
+      times: d.times, x: xDomain(d), now: d.live ? d.now : null,
+      yMin: yMin, yMax: 1, fmt: function (v) { return fmtPct(v); }, tick: function (v) { return trimNum((v * 100).toFixed(1)) + '%'; },
+      below: isNum(s.target) ? s.target : null,
+      refs: isNum(s.target) ? [{ y: s.target, label: 'target ' + fmtPct(s.target) }] : [],
+      series: metrics.map(function (m, i) { return { label: capital(m.says || m.name), color: SLO_COLORS[i % SLO_COLORS.length], values: m.values, width: 2 }; })
+    };
+    box.appendChild(chartBlock(spec));
+  }
+
+  function renderRole(d, r) {
+    var card = el('section', { class: 'card role', 'aria-label': r.name });
+    var latest = r.latest || {};
+    var changing = isNum(latest.final) && isNum(latest.current) && latest.final !== latest.current;
+    var head = el('div', { class: 'grow' },
+      el('div', { class: 'role-name' }, el('span', { class: 'role-badge', text: r.name }),
+        el('span', { class: 'meta', text: r.deployment + ' · ' + fmtInt(r.replicas) + ' requested, ' + fmtInt(r.ready) + ' ready · bounds ' + r.min + ' to ' + r.max + ' · ' + r.gpusPerPod + ' GPU' + (r.gpusPerPod === 1 ? '' : 's') + ' per pod' })),
+      el('h2', { class: 'headline' + (changing ? ' change' : ''), text: capital(latest.headline || 'No recommendation') }),
+      latest.reasons && latest.reasons.length ? el('ul', { class: 'reasons' }, latest.reasons.map(function (t) { return el('li', { text: t }); })) : null);
+    card.appendChild(el('div', { class: 'card-head' }, head));
+    var p = r.prediction;
+    if (d.live && p) {
+      var chips = [];
+      if (isNum(p.exceedsCurrentIn)) chips.push(p.exceedsCurrentIn <= 0 ? 'Already needs more than ' + r.replicas : 'Needs more than ' + r.replicas + ' in ' + fmtDuration(p.exceedsCurrentIn));
+      if (isNum(p.exceedsMaxIn)) chips.push(p.exceedsMaxIn <= 0 ? 'Already over its maximum of ' + r.max : 'Over its maximum of ' + r.max + ' in ' + fmtDuration(p.exceedsMaxIn));
+      var sent = p.sentences && p.sentences.length ? p.sentences : ['The projection stays within the current ' + fmtInt(r.replicas) + ' replicas for the next ' + fmtDuration(state.horizon * 60) + '.'];
+      card.appendChild(callout('Outlook', sent, chips, !(p.sentences && p.sentences.length)));
+    }
+    var grid = el('div', { class: 'chart-grid' });
+    var X = xDomain(d), now = d.live ? d.now : null;
+    var id = 'role-' + r.name;
+    grid.appendChild(chartBlock({
+      id: id + '-replicas', title: 'Replicas', sub: 'requested, ready and recommended', height: 220,
+      times: d.times, x: X, now: now, integer: true, yMin: 0, fmt: fmtInt,
+      refs: [{ y: r.max, label: 'max ' + r.max, solid: true }, { y: r.min, label: 'min ' + r.min, solid: true }],
+      series: [
+        { label: 'Ready', color: C_ACTUAL, values: r.ready_series, step: true, width: 4, opacity: 0.28 },
+        { label: 'Requested', color: C_ACTUAL, values: r.actual, step: true, width: 3.5 },
+        { label: 'Recommended', color: C_REC, values: r.recommended, step: true, width: 1.75 }
+      ]
+    }));
+    // The need is the largest term: a wide band behind the terms, so the term that drives it shows.
+    var hasForecast = d.live && p && p.times && p.times.length;
+    var needSeries = [{ label: 'Need, the largest', color: C_NEED, values: r.need, width: 9, opacity: 0.2, band: true }];
+    if (hasForecast) needSeries.push({ label: 'Need, forecast', color: C_NEED, values: p.need, times: p.times, width: 9, opacity: 0.14, legend: false, forecast: true, band: true });
+    needSeries.push({ label: 'Requested', color: C_ACTUAL, values: r.actual, step: true, width: 1.5 });
+    (r.terms || []).forEach(function (t, i) {
+      needSeries.push({ label: capital(t.label), color: TERM_COLORS[i % TERM_COLORS.length], values: t.values, width: 2 });
+    });
+    if (hasForecast) {
+      (p.terms || []).forEach(function (t) {
+        var i = (r.terms || []).findIndex(function (x) { return x.label === t.label; });
+        if (i < 0) return;
+        needSeries.push({ label: capital(t.label) + ', forecast', color: TERM_COLORS[i % TERM_COLORS.length], values: t.values, times: p.times, width: 2, dash: '5 4', legend: false, forecast: true });
+      });
+    }
+    grid.appendChild(chartBlock({
+      id: id + '-need', title: 'Need by signal', sub: 'replicas each signal asks for', height: 220,
+      times: d.times, x: X, now: now, yMin: 0, fmt: fmtReplicas, extraLegend: hasForecast ? [{ label: 'Forecast', color: 'var(--ink-2)', dash: '5 4', width: 2 }] : null,
+      refs: [{ y: r.max, label: 'max ' + r.max, solid: true }],
+      series: needSeries
+    }));
+    card.appendChild(grid);
+
+    var sigs = r.signals || [];
+    if (sigs.length) {
+      var det = el('details', { class: 'signals' });
+      if (openSignals[r.name]) det.open = true;
+      det.appendChild(el('summary', null, 'Raw signals ', el('span', { class: 'sub', text: '(' + sigs.length + ', each in its own unit)' })));
+      var mult = el('div', { class: 'multiples' });
+      sigs.forEach(function (s, i) {
+        mult.appendChild(chartBlock({
+          id: id + '-sig-' + i, title: s.name, sub: s.says, height: 130, small: true,
+          times: d.times, x: X, now: now, fmt: fmtSI, lazy: true,
+          series: [{ label: capital(s.says || s.name), color: C_ACTUAL, values: s.values, width: 1.5, area: true }]
+        }));
+      });
+      det.appendChild(mult);
+      det.addEventListener('toggle', function () { openSignals[r.name] = det.open; if (det.open) redrawCharts(); });
+      card.appendChild(det);
+    }
+    return card;
+  }
+
+  function renderNotes(d) {
+    var box = $('notes');
+    clear(box);
+    var notes = d.notes || [];
+    box.hidden = !notes.length;
+    if (!notes.length) return;
+    append(box, [el('h2', { text: 'Notes' }), el('ul', null, notes.map(function (n) { return el('li', { text: n }); }))]);
+  }
+
+  // ---------- charts ----------
+  function chartBlock(spec) {
+    var block = el('div', { class: 'chart-block' });
+    var tableBtn = el('button', { type: 'button', class: 'btn btn-ghost btn-small', 'aria-pressed': String(!!openTables[spec.id]), text: openTables[spec.id] ? 'Chart' : 'Table',
+      title: 'Show the values as a table' });
+    block.appendChild(el('div', { class: 'chart-title' }, el('h3', { text: spec.title }), spec.sub ? el('span', { class: 'sub', text: spec.sub }) : null, tableBtn));
+    var legendItems = spec.series.filter(function (s) { return s.legend !== false; });
+    if (legendItems.length > 1 || spec.extraLegend) {
+      var lg = el('div', { class: 'legend' });
+      legendItems.concat(spec.extraLegend || []).forEach(function (s) {
+        lg.appendChild(el('span', { class: 'legend-item' }, lineKey(s, 18), s.label));
+      });
+      block.appendChild(lg);
+    }
+    var host = el('div', { class: 'chart-host' });
+    var tableHost = el('div', { class: 'table-view', hidden: !openTables[spec.id] });
+    host.hidden = !!openTables[spec.id];
+    block.appendChild(host);
+    block.appendChild(tableHost);
+    if (openTables[spec.id]) tableHost.appendChild(buildTable(spec));
+    tableBtn.addEventListener('click', function () {
+      openTables[spec.id] = !openTables[spec.id];
+      tableBtn.textContent = openTables[spec.id] ? 'Chart' : 'Table';
+      tableBtn.setAttribute('aria-pressed', String(openTables[spec.id]));
+      host.hidden = openTables[spec.id];
+      tableHost.hidden = !openTables[spec.id];
+      clear(tableHost);
+      if (openTables[spec.id]) tableHost.appendChild(buildTable(spec)); else drawChart(host, spec);
+    });
+    charts.push({ host: host, spec: spec });
+    return block;
+  }
+  function lineKey(s, w) {
+    var svg = sv('svg', { viewBox: '0 0 ' + w + ' 10', 'aria-hidden': 'true' });
+    var ln = sv('line', { x1: 1, y1: 5, x2: w - 1, y2: 5, 'stroke-linecap': 'round' });
+    ln.style.stroke = s.color;
+    ln.style.strokeWidth = Math.min(s.width || 2, 4);
+    if (s.opacity) ln.style.strokeOpacity = s.opacity;
+    if (s.dash) ln.style.strokeDasharray = '4 3';
+    if (s.band) { ln.style.strokeWidth = 7; ln.style.strokeLinecap = 'butt'; }
+    svg.appendChild(ln);
+    return svg;
+  }
+
+  function buildTable(spec) {
+    var times = {};
+    spec.series.forEach(function (s) { (s.times || spec.times).forEach(function (t) { times[t] = 1; }); });
+    var ts = Object.keys(times).map(Number).sort(function (a, b) { return a - b; });
+    var maps = spec.series.map(function (s) {
+      var m = {}; var st = s.times || spec.times;
+      st.forEach(function (t, i) { m[t] = s.values ? s.values[i] : null; });
+      return m;
+    });
+    var head = el('tr', null, el('th', { text: 'Time' }), spec.series.map(function (s) { return el('th', { text: s.label }); }));
+    var tb = el('tbody');
+    ts.forEach(function (t) {
+      tb.appendChild(el('tr', null, el('td', { text: fmtDateTime(t) }), maps.map(function (m) { var v = m[t]; return el('td', { text: v === undefined ? '' : spec.fmt(v) }); })));
+    });
+    return el('table', null, el('caption', { class: 'sr-only', text: spec.title, hidden: true }), el('thead', null, head), tb);
+  }
+
+  function redrawCharts() {
+    charts.forEach(function (c) { if (!c.host.hidden && c.host.isConnected) drawChart(c.host, c.spec); });
+  }
+
+  function niceStep(span, count) {
+    var raw = span / Math.max(1, count);
+    var mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    var f = raw / mag;
+    return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * mag;
+  }
+  function yTicks(lo, hi, count, integer) {
+    var step = niceStep(hi - lo, count);
+    if (integer) step = Math.max(1, Math.round(step));
+    var out = [];
+    for (var v = Math.ceil(lo / step - 1e-9) * step; v <= hi + step * 1e-6; v += step) out.push(+v.toPrecision(12));
+    return out;
+  }
+  var X_STEPS = [60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400];
+  function xTicks(a, b, width) {
+    var maxTicks = Math.max(3, Math.floor(width / 75));
+    var iv = X_STEPS.find(function (s) { return (b - a) / s <= maxTicks; }) || 86400;
+    var off = -new Date(a * 1000).getTimezoneOffset() * 60;
+    var out = [];
+    for (var t = Math.ceil((a + off) / iv) * iv - off; t <= b; t += iv) out.push(t);
+    return out;
+  }
+  function isMidnight(t) { var d = new Date(t * 1000); return d.getHours() === 0 && d.getMinutes() === 0; }
+
+  function pathFor(times, vals, x, y, step, stepSec) {
+    var d = '', pen = false, lastX = 0;
+    for (var i = 0; i < vals.length; i++) {
+      var v = vals[i];
+      if (!isNum(v)) {
+        if (pen && step) d += 'H' + Math.min(x.max, lastX + stepSec * x.k).toFixed(1);
+        pen = false; continue;
+      }
+      var px = x(times[i]), py = y(v);
+      if (!pen) { d += 'M' + px.toFixed(1) + ',' + py.toFixed(1); pen = true; }
+      else if (step) d += 'H' + px.toFixed(1) + 'V' + py.toFixed(1);
+      else d += 'L' + px.toFixed(1) + ',' + py.toFixed(1);
+      lastX = px;
+    }
+    return d;
+  }
+  // Isolated points (a value between two gaps) get a dot, or they would not show.
+  function lonePoints(vals) {
+    var out = [];
+    for (var i = 0; i < vals.length; i++) if (isNum(vals[i]) && !isNum(vals[i - 1]) && !isNum(vals[i + 1])) out.push(i);
+    return out;
+  }
+  function nearestIndex(times, t) {
+    var lo = 0, hi = times.length - 1;
+    if (hi < 0) return -1;
+    while (hi - lo > 1) { var mid = (lo + hi) >> 1; if (times[mid] <= t) lo = mid; else hi = mid; }
+    return Math.abs(times[lo] - t) <= Math.abs(times[hi] - t) ? lo : hi;
+  }
+
+  function drawChart(host, spec) {
+    clear(host);
+    var W = host.clientWidth;
+    if (!W) return;
+    var H = spec.height;
+    var m = { top: spec.small ? 8 : 12, right: spec.small ? 8 : 56, bottom: 24, left: spec.small ? 44 : 44 };
+    var pw = Math.max(40, W - m.left - m.right), ph = H - m.top - m.bottom;
+    var x0 = spec.x[0], x1 = spec.x[1];
+    var step = data && data.step ? data.step : 15;
+    var x = function (t) { return m.left + (t - x0) / (x1 - x0 || 1) * pw; };
+    x.k = pw / (x1 - x0 || 1); x.max = m.left + pw;
+
+    var lo = Infinity, hi = -Infinity;
+    spec.series.forEach(function (s) { (s.values || []).forEach(function (v) { if (isNum(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }); });
+    (spec.refs || []).forEach(function (r) { if (isNum(r.y)) { lo = Math.min(lo, r.y); hi = Math.max(hi, r.y); } });
+    var hasData = isFinite(lo);
+    if (!hasData) { lo = 0; hi = 1; }
+    if (spec.yMin != null) lo = Math.min(spec.yMin, lo);
+    else if (lo > 0 && lo < hi * 0.5) lo = 0;
+    if (spec.yMax != null) hi = spec.yMax;
+    if (hi === lo) hi = lo + (spec.integer ? 1 : Math.abs(lo) || 1);
+    var ticks = yTicks(lo, hi, spec.small ? 3 : 5, spec.integer);
+    if (spec.yMax == null) {
+      var stp = ticks.length > 1 ? ticks[1] - ticks[0] : 1;
+      while (ticks[ticks.length - 1] < hi - 1e-9) ticks.push(+(ticks[ticks.length - 1] + stp).toPrecision(12));
+      if (spec.integer && hi === ticks[ticks.length - 1]) ticks.push(hi + stp);
+      hi = ticks[ticks.length - 1];
+    }
+    if (spec.yMin != null || lo >= 0) lo = Math.min(lo, ticks[0]);
+    var y = function (v) { return m.top + ph - (v - lo) / (hi - lo || 1) * ph; };
+
+    var svg = sv('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': spec.title + (spec.sub ? ', ' + spec.sub : '') });
+    svg.appendChild(sv('title', { text: spec.title + (spec.sub ? ': ' + spec.sub : '') }));
+    var clipId = 'clip-' + spec.id;
+    svg.appendChild(sv('defs', null, sv('clipPath', { id: clipId }, sv('rect', { x: m.left, y: m.top - 4, width: pw, height: ph + 8 }))));
+
+    // Forecast region and the area below the target.
+    if (spec.now != null && x1 > spec.now) {
+      svg.appendChild(sv('rect', { class: 'forecast-wash', x: x(spec.now), y: m.top, width: x.max - x(spec.now), height: ph }));
+      if (!spec.small && x.max - x(spec.now) > 64) svg.appendChild(sv('text', { class: 'forecast-label', x: x(spec.now) + 8, y: m.top + 12, text: 'forecast' }));
+    }
+    if (spec.below != null) {
+      var right = spec.now != null ? x(spec.now) : x.max;
+      svg.appendChild(sv('rect', { class: 'miss-wash', x: m.left, y: y(spec.below), width: right - m.left, height: m.top + ph - y(spec.below) }));
+    }
+    // Grid and y axis.
+    var gAxis = sv('g', { class: 'axis' });
+    ticks.forEach(function (v) {
+      var py = Math.round(y(v)) + 0.5;
+      gAxis.appendChild(sv('line', { class: v === lo ? 'baseline' : 'gridline', x1: m.left, x2: x.max, y1: py, y2: py }));
+      gAxis.appendChild(sv('text', { x: m.left - 8, y: py + 3.5, 'text-anchor': 'end', text: spec.tick ? spec.tick(v) : spec.integer ? String(v) : fmtSI(v) }));
+    });
+    var xt = xTicks(x0, x1, pw);
+    var prevDay = null;
+    xt.forEach(function (t, i) {
+      var px = Math.round(x(t)) + 0.5;
+      gAxis.appendChild(sv('line', { class: 'baseline', x1: px, x2: px, y1: m.top + ph, y2: m.top + ph + 4 }));
+      var day = fmtDay(t);
+      var label = isMidnight(t) || (i === 0 && x1 - x0 > 43200 && prevDay == null) ? day + (isMidnight(t) ? '' : ' ' + fmtClock(t)) : fmtClock(t);
+      prevDay = day;
+      gAxis.appendChild(sv('text', { x: px, y: m.top + ph + 16, 'text-anchor': 'middle', text: label }));
+    });
+    svg.appendChild(gAxis);
+    // Reference lines with labels at the right.
+    var usedLabelY = [];
+    (spec.refs || []).forEach(function (r) {
+      if (!isNum(r.y) || r.y < lo || r.y > hi) return;
+      var py = Math.round(y(r.y)) + 0.5;
+      svg.appendChild(sv('line', { class: 'refline' + (r.solid ? ' solid' : ''), x1: m.left, x2: x.max, y1: py, y2: py }));
+      if (!spec.small) {
+        var ly = py + 3.5;
+        if (usedLabelY.some(function (u) { return Math.abs(u - ly) < 11; })) ly += 11;
+        usedLabelY.push(ly);
+        svg.appendChild(sv('text', { class: 'ref-label', x: x.max + 6, y: ly, text: r.label }));
+      }
+    });
+    if (spec.now != null && spec.now < x1) {
+      svg.appendChild(sv('line', { class: 'now-line', x1: x(spec.now), x2: x(spec.now), y1: m.top, y2: m.top + ph }));
+      if (!spec.small) svg.appendChild(sv('text', { class: 'ref-label', x: x(spec.now), y: m.top - 2, 'text-anchor': 'middle', text: 'now' }));
+    }
+    // Series.
+    var gS = sv('g', { 'clip-path': 'url(#' + clipId + ')' });
+    spec.series.forEach(function (s) {
+      var ts = s.times || spec.times;
+      var vals = s.values || [];
+      if (s.area) {
+        var dA = '', pen = false, startX = 0, lastX = 0;
+        for (var i = 0; i < vals.length; i++) {
+          if (!isNum(vals[i])) { if (pen) dA += 'L' + lastX + ',' + y(Math.max(lo, 0)) + 'L' + startX + ',' + y(Math.max(lo, 0)) + 'Z'; pen = false; continue; }
+          var px = x(ts[i]).toFixed(1), py = y(vals[i]).toFixed(1);
+          if (!pen) { dA += 'M' + px + ',' + py; startX = px; pen = true; } else dA += 'L' + px + ',' + py;
+          lastX = px;
+        }
+        if (pen) dA += 'L' + lastX + ',' + y(Math.max(lo, 0)) + 'L' + startX + ',' + y(Math.max(lo, 0)) + 'Z';
+        var area = sv('path', { d: dA });
+        area.style.fill = s.color; area.style.fillOpacity = 0.1; area.style.stroke = 'none';
+        gS.appendChild(area);
+      }
+      var p = sv('path', { class: 'series', d: pathFor(ts, vals, x, y, s.step, step) });
+      p.style.stroke = s.color;
+      p.style.strokeWidth = s.width || 2;
+      if (s.opacity) p.style.strokeOpacity = s.opacity;
+      if (s.dash) p.style.strokeDasharray = s.dash;
+      if (s.step) p.style.strokeLinejoin = 'miter';
+      gS.appendChild(p);
+      lonePoints(vals).forEach(function (i) {
+        var c = sv('circle', { cx: x(ts[i]), cy: y(vals[i]), r: 2.5 });
+        c.style.fill = s.color;
+        gS.appendChild(c);
+      });
+    });
+    svg.appendChild(gS);
+    if (!hasData) svg.appendChild(sv('text', { class: 'no-data', x: m.left + pw / 2, y: m.top + ph / 2, 'text-anchor': 'middle', text: 'No data in this range' }));
+
+    // Hover layer: crosshair, dots, shared across charts.
+    var cross = sv('line', { class: 'crosshair', y1: m.top, y2: m.top + ph, visibility: 'hidden' });
+    var dots = sv('g');
+    svg.appendChild(cross);
+    svg.appendChild(dots);
+    var hit = sv('rect', { class: 'hit', x: m.left, y: 0, width: pw, height: H, tabindex: '0', 'aria-label': 'Hover or use the arrow keys to read values' });
+    svg.appendChild(hit);
+    host.appendChild(svg);
+
+    var chart = {
+      show: function (t) {
+        clear(dots);
+        if (t == null || t < x0 || t > x1) { cross.setAttribute('visibility', 'hidden'); return []; }
+        var px = x(t);
+        cross.setAttribute('x1', px); cross.setAttribute('x2', px); cross.setAttribute('visibility', 'visible');
+        var rows = [];
+        spec.series.forEach(function (s) {
+          var ts = s.times || spec.times;
+          var i = nearestIndex(ts, t);
+          if (i < 0 || Math.abs(ts[i] - t) > Math.max(step, ts.length > 1 ? ts[1] - ts[0] : step)) return;
+          var v = s.values ? s.values[i] : null;
+          if (!isNum(v)) return;
+          if (!s.band && (!s.opacity || s.opacity > 0.5)) {
+            var c = sv('circle', { class: 'hover-dot', cx: x(ts[i]), cy: y(v), r: 4 });
+            c.style.fill = s.color;
+            dots.appendChild(c);
+          }
+          rows.push({ s: s, v: v });
+        });
+        return rows;
+      }
+    };
+    host._chart = chart;
+    var times = spec.times;
+    function snap(t) {
+      var cands = [];
+      var i = nearestIndex(times, t);
+      if (i >= 0) cands.push(times[i]);
+      spec.series.forEach(function (s) { if (s.times) { var j = nearestIndex(s.times, t); if (j >= 0) cands.push(s.times[j]); } });
+      var best = null;
+      cands.forEach(function (c) { if (best == null || Math.abs(c - t) < Math.abs(best - t)) best = c; });
+      return best;
+    }
+    var current = null;
+    function hover(t, clientX, clientY) {
+      current = t;
+      var rowsHere = null;
+      charts.forEach(function (c) {
+        if (!c.host._chart || c.host.hidden) return;
+        var rows = c.host._chart.show(t);
+        if (c.host === host) rowsHere = rows;
+      });
+      showTooltip(spec, t, rowsHere || [], clientX, clientY);
+    }
+    function leave() {
+      current = null;
+      charts.forEach(function (c) { if (c.host._chart) c.host._chart.show(null); });
+      $('tooltip').hidden = true;
+    }
+    hit.addEventListener('pointermove', function (e) {
+      var r = svg.getBoundingClientRect();
+      var t = x0 + (e.clientX - r.left - m.left) / pw * (x1 - x0);
+      hover(snap(t), e.clientX, e.clientY);
+    });
+    hit.addEventListener('pointerleave', leave);
+    hit.addEventListener('blur', leave);
+    hit.addEventListener('keydown', function (e) {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      var all = times.slice();
+      spec.series.forEach(function (s) { if (s.times) all = all.concat(s.times.filter(function (t) { return t > times[times.length - 1]; })); });
+      var i = current == null ? all.length - 1 : nearestIndex(all, current) + (e.key === 'ArrowRight' ? 1 : -1);
+      i = clamp(i, 0, all.length - 1);
+      var r = svg.getBoundingClientRect();
+      hover(all[i], r.left + x(all[i]), r.top + m.top + 20);
+    });
+  }
+
+  function showTooltip(spec, t, rows, cx, cy) {
+    var tt = $('tooltip');
+    clear(tt);
+    var future = data && data.live && t > data.now;
+    tt.appendChild(el('div', { class: 'tt-time' }, fmtDateTime(t), future ? el('span', { class: 'tag', text: 'forecast' }) : null));
+    if (!rows.length) tt.appendChild(el('div', { class: 'tt-lab', text: 'No data at this time' }));
+    rows.forEach(function (r) {
+      var lab = r.s.forecast ? r.s.label.replace(/, forecast$/, '') : r.s.label;
+      tt.appendChild(el('div', { class: 'tt-row' }, lineKey(r.s, 14), el('span', { class: 'tt-val', text: spec.fmt(r.v) }), el('span', { class: 'tt-lab', text: lab })));
+    });
+    tt.hidden = false;
+    var w = tt.offsetWidth, h = tt.offsetHeight;
+    var left = cx + 14, top = cy + 14;
+    if (left + w > window.innerWidth - 8) left = cx - w - 14;
+    if (top + h > window.innerHeight - 8) top = cy - h - 14;
+    tt.style.left = Math.max(8, left) + 'px';
+    tt.style.top = Math.max(8, top) + 'px';
+  }
+
+  document.addEventListener('DOMContentLoaded', boot);
+})();

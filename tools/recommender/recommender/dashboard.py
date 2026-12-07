@@ -1,0 +1,309 @@
+"""`recommender dashboard`: a local web page backed by the recommender.
+
+A standard-library HTTP server on 127.0.0.1 serves the page in `web/` and a JSON API
+(docs/plans/recommender/dashboard.md). It reads the cluster with the user's kubectl
+credentials, so every API call must carry `X-Recommender: 1` and come from the page's own
+origin: another site cannot send that header without a CORS preflight, which this server
+never answers.
+"""
+from __future__ import annotations
+
+import json
+import threading
+import time
+import urllib.parse
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+
+from . import config, discover, prom, template, timeline
+from .cli import Setup
+from .kube import Kube, KubectlError
+
+WEB = Path(__file__).parent / "web"
+TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+         ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml"}
+# Discovery is kept this long; the Deployments' sizes are re-read on every call.
+STACK_TTL = 600
+
+
+class ApiError(Exception):
+    def __init__(self, status: int, message: str, **extra):
+        super().__init__(message)
+        self.status = status
+        self.extra = extra
+
+
+class State:
+    """Per-context kubectl and Prometheus, and the stacks discovered so far."""
+
+    def __init__(self, kubeconfig: Optional[str], context: Optional[str],
+                 prom_url: Optional[str], prom_token: bool, insecure: bool):
+        self.kubeconfig = kubeconfig
+        self.context = context
+        # --prom applies to the context it was given with: --context, or the current one.
+        self.override = ((context or self.kube(None).current_context()), prom_url, prom_token,
+                         insecure) if prom_url else None
+        self.lock = threading.Lock()
+        self.proms: Dict[str, prom.Prom] = {}
+        self.candidates: Dict[str, List[prom.Endpoint]] = {}
+        self.stacks: Dict[Tuple, Tuple[float, discover.Stack]] = {}
+        self.locks: Dict[Tuple, threading.Lock] = {}
+
+    def kube(self, ctx: Optional[str]) -> Kube:
+        return Kube(ctx or self.context, self.kubeconfig)
+
+    def contexts(self) -> dict:
+        k = self.kube(None)
+        names = [n for n in k.run(["config", "get-contexts", "-o", "name"]).split() if n]
+        return {"contexts": names, "current": self.context or k.current_context()}
+
+    def prom_for(self, ctx: str) -> prom.Prom:
+        with self.lock:
+            if ctx in self.proms:
+                return self.proms[ctx]
+        kube = self.kube(ctx)
+        if self.override and self.override[0] == ctx:
+            _, url, tok, ins = self.override
+            p = prom.Prom(kube, prom.Endpoint(kind="url", source="--prom", url=url, token=tok,
+                                              insecure=ins))
+        else:
+            saved = config.get_prometheus(ctx)
+            if saved:
+                p = prom.Prom(kube, prom.Endpoint.from_dict(saved))
+            else:
+                eps, _ = prom.discover(kube)
+                if len(eps) != 1:
+                    with self.lock:
+                        self.candidates[ctx] = eps
+                    raise ApiError(409, "Pick the Prometheus to read for this cluster."
+                                   if eps else "No Prometheus found on this cluster. Enter "
+                                   "its URL.", needProm=True)
+                config.set_prometheus(ctx, eps[0].to_dict())
+                p = prom.Prom(kube, eps[0])
+        with self.lock:
+            self.proms[ctx] = p
+        return p
+
+    def prom_info(self, ctx: str) -> dict:
+        try:
+            p = self.prom_for(ctx)
+            return {"selected": {"describe": p.ep.describe(), "source": p.ep.source},
+                    "candidates": []}
+        except ApiError:
+            eps = self.candidates.get(ctx, [])
+            return {"selected": None,
+                    "candidates": [{"index": i, "describe": e.describe(), "source": e.source}
+                                   for i, e in enumerate(eps, 1)]}
+
+    def set_prom(self, body: dict) -> dict:
+        ctx = str(body.get("context") or "")
+        if not ctx:
+            raise ApiError(400, "No context given.")
+        kube = self.kube(ctx)
+        if body.get("url"):
+            ep = prom.Endpoint(kind="url", source="dashboard", url=str(body["url"]),
+                               token=bool(body.get("token")),
+                               insecure=bool(body.get("insecure")))
+        else:
+            eps = self.candidates.get(ctx) or prom.discover(kube)[0]
+            i = body.get("index")
+            if not isinstance(i, int) or not 1 <= i <= len(eps):
+                raise ApiError(400, f"Pick a candidate between 1 and {len(eps)}.")
+            ep = eps[i - 1]
+        ok, msg = prom.probe(prom.Prom(kube, ep, timeout=15))
+        if not ok:
+            raise ApiError(502, f"Prometheus at {ep.describe()} is unreachable: {msg}")
+        config.set_prometheus(ctx, ep.to_dict())
+        with self.lock:
+            self.proms[ctx] = prom.Prom(kube, ep)
+            self.stacks = {k: v for k, v in self.stacks.items() if k[0] != ctx}
+        return self.prom_info(ctx)
+
+    def setup(self, body: dict):
+        ctx = str(body.get("context") or self.context or self.kube(None).current_context())
+        tpl = str(body.get("template") or "")
+        if not tpl:
+            raise ApiError(400, "No template given.")
+        given = {str(k): str(v) for k, v in (body.get("set") or {}).items()
+                 if v is not None and str(v) != ""}
+        ns, pool = body.get("namespace") or None, body.get("pool") or None
+        kube = self.kube(ctx)
+        p = self.prom_for(ctx)
+        deps = tuple(sorted((k, v) for k, v in given.items() if k.endswith(".deployment")))
+        key = (ctx, ns, pool, tpl, deps)
+        with self.lock:
+            lock = self.locks.setdefault(key, threading.Lock())
+            cached = self.stacks.get(key)
+        if cached and time.time() - cached[0] > STACK_TTL:
+            cached = None
+        s = Setup(kube, tpl, ns, pool, given, p, cached[1] if cached else None)
+        if cached:
+            with lock:                  # the Stack is shared by every call on this pool
+                s.refresh(kube)
+        else:
+            with self.lock:
+                self.stacks[key] = (time.time(), s.stack)
+        return s, lock
+
+    def timeline(self, body: dict) -> dict:
+        s, lock = self.setup(body)
+        pred = body.get("predict") or {}
+        try:
+            start = float(body.get("start", -3600))
+            end = body.get("end")
+            end = None if end is None else float(end)
+            window = float(pred.get("window", 600))
+            horizon = float(pred.get("horizon", 1800))
+        except (TypeError, ValueError):
+            raise ApiError(400, "start, end, window and horizon must be numbers.") from None
+        with lock:
+            return timeline.build(s, start, end, window, horizon)
+
+
+def _templates() -> dict:
+    out = []
+    for name in template.builtin_names():
+        t = template.load(name)
+        out.append({"name": t.name, "description": t.description, "source": t.source,
+                    "parameters": t.parameters})
+    return {"templates": out}
+
+
+class Handler(BaseHTTPRequestHandler):
+    state: State
+    server_version = "recommender"
+
+    def log_message(self, fmt, *args):      # quiet: errors are returned to the page
+        pass
+
+    def _send(self, status: int, body: bytes, ctype: str) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy",
+                         "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+                         "script-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, status: int, obj) -> None:
+        self._send(status, json.dumps(obj, allow_nan=False, default=str).encode(),
+                   "application/json")
+
+    def _allowed(self) -> bool:
+        host = (self.headers.get("Host") or "").split(":")[0]
+        if host not in ("127.0.0.1", "localhost"):
+            return False
+        origin = self.headers.get("Origin")
+        if origin and urllib.parse.urlparse(origin).hostname not in ("127.0.0.1", "localhost"):
+            return False
+        return self.headers.get("X-Recommender") == "1"
+
+    def _static(self, path: str) -> None:
+        name = "index.html" if path in ("", "/") else path.lstrip("/")
+        files = {p.name: p for p in WEB.iterdir() if p.is_file()} if WEB.is_dir() else {}
+        f = files.get(name)
+        if f is None:
+            self._json(404, {"error": "Not found."})
+            return
+        self._send(200, f.read_bytes(), TYPES.get(f.suffix, "application/octet-stream"))
+
+    def _api(self, method: str, path: str, query: dict, body: dict) -> None:
+        st = self.state
+        ctx = (query.get("context") or [None])[0]
+        try:
+            if method == "GET" and path == "/api/contexts":
+                out = st.contexts()
+            elif method == "GET" and path == "/api/pools":
+                out = {"pools": [{"namespace": x["namespace"], "name": x["name"],
+                                  "epp": x["epp"]}
+                                 for x in discover.pools(st.kube(ctx), None)]}
+            elif method == "GET" and path == "/api/templates":
+                out = _templates()
+            elif method == "GET" and path == "/api/prom":
+                out = st.prom_info(ctx or st.kube(None).current_context())
+            elif method == "POST" and path == "/api/prom":
+                out = st.set_prom(body)
+            elif method == "POST" and path == "/api/timeline":
+                out = st.timeline(body)
+            else:
+                raise ApiError(404, "Not found.")
+        except ApiError as e:
+            self._json(e.status, {"error": str(e), **e.extra})
+            return
+        except (template.TemplateError, discover.DiscoveryError, timeline.RangeError) as e:
+            self._json(400, {"error": _sentence(str(e))})
+            return
+        except (prom.PromError, KubectlError) as e:
+            self._json(502, {"error": _sentence(f"The cluster call failed: {e}")})
+            return
+        except SystemExit as e:           # prom selection and kubectl lookups exit the CLI
+            self._json(502, {"error": _sentence(str(e.code).removeprefix("recommender: "))})
+            return
+        except Exception as e:  # noqa: BLE001  (the page gets a sentence, not a dropped socket)
+            self._json(500, {"error": _sentence(f"The recommender failed: "
+                                                f"{type(e).__name__}: {e}")})
+            return
+        try:
+            self._json(200, out)
+        except ValueError as e:           # a NaN or infinity slipped into the response
+            self._json(500, {"error": _sentence(f"The recommender built an invalid "
+                                                f"response: {e}")})
+
+    def _route(self, method: str) -> None:
+        u = urllib.parse.urlparse(self.path)
+        if not u.path.startswith("/api/"):
+            if method != "GET":
+                self._json(405, {"error": "Method not allowed."})
+            else:
+                self._static(u.path)
+            return
+        if not self._allowed():
+            self._json(403, {"error": "Forbidden."})
+            return
+        body = {}
+        if method == "POST":
+            n = int(self.headers.get("Content-Length") or 0)
+            if "application/json" not in (self.headers.get("Content-Type") or ""):
+                self._json(415, {"error": "Send JSON."})
+                return
+            try:
+                body = json.loads(self.rfile.read(n) or b"{}")
+            except ValueError:
+                body = None
+            if not isinstance(body, dict):
+                self._json(400, {"error": "The request body is not a JSON object."})
+                return
+        self._api(method, u.path, urllib.parse.parse_qs(u.query), body)
+
+    def do_GET(self):
+        self._route("GET")
+
+    def do_POST(self):
+        self._route("POST")
+
+
+def _sentence(s: str) -> str:
+    s = s.strip()
+    s = s[:1].upper() + s[1:]
+    return s if s.endswith((".", "?", "!")) else s + "."
+
+
+def serve(state: State, port: int, open_browser: bool) -> int:
+    handler = type("BoundHandler", (Handler,), {"state": state})
+    httpd = ThreadingHTTPServer(("127.0.0.1", port), handler)
+    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    print(f"recommender dashboard on {url}  (Ctrl-C stops it)", flush=True)
+    if open_browser:
+        webbrowser.open(url)
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        httpd.server_close()
+    return 0

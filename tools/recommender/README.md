@@ -22,6 +22,8 @@ on the cluster.
 ```
 
 It needs only Python 3.9 or later and `kubectl`. It has no other dependencies.
+`recommender dashboard` serves the same recommendations as a local web page, with charts,
+SLO attainment and predictions.
 
 ## Install
 
@@ -51,6 +53,49 @@ recommender run uncached-concurrency -n llm-d --once --show-signals
 | `--show-signals` | Also print each trigger's latest value |
 | `--context`, `--kubeconfig` | Passed to kubectl |
 | `--prom URL`, `--prom-token`, `--insecure` | Use this Prometheus instead of the saved or discovered one |
+
+### Dashboard
+
+```bash
+recommender dashboard --open                    # http://127.0.0.1:8787/
+```
+
+`recommender dashboard` serves a local web page backed by the same replay. It runs on
+127.0.0.1 only and reads the cluster with your kubectl credentials. The page lets you:
+
+- pick the kube context, the InferencePool and the template, and the Prometheus when the
+  context has none saved;
+- view a live range (the last 15 minutes to 24 hours, refreshed every few seconds) or a
+  historical one;
+- see, per role, the requested, Ready and recommended replicas and GPUs, the replicas each
+  signal asks for, and each trigger's raw value, on SVG charts with a shared time axis;
+- read the latest recommendation's explanation, and predictions such as "If the recent
+  trend continues, decode will need more than its maximum of 6 replicas in about 12
+  minutes. From then on, the SLO is likely to be violated.";
+- see TTFT and ITL attainment against the target, and set the thresholds, the target share
+  and any other template value. They are template parameters, so the recommendations follow.
+
+Each point on a chart is the decision KEDA and the HPA would make then, from the history
+before it and the Deployment's size at that time. GPUs are replicas times the pod
+template's `*/gpu` limits.
+
+**Attainment** is the share of requests under the threshold over the last 2 minutes. It is
+read from the histogram named under the template's `slos`, interpolated inside the
+threshold's bucket as `histogram_quantile` does. In `uncached-concurrency`, TTFT comes from
+the prefill pods and ITL from the decode pods. In P/D the prefill pods' TTFT is the prompt's
+share of the first token's latency: it leaves out the KV transfer and the decode step.
+
+**Predictions** are best effort and come from the template. Each trigger's least-squares
+trend over the trend window (10 minutes by default) is extended over the horizon (30
+minutes) and fed through the formula. A trigger marked `trend: hold`, such as the decode
+pod count, keeps its latest value. The prediction says when the role will need more than
+its current replicas and more than its maximum. It says whether the scale-up
+stabilization window delays the new replicas, and when attainment falls below the target
+at its recent pace. A trend is a straight line: it misses a load that turns, and latency,
+which stays flat until the knee and then climbs fast.
+
+`recommender/web/mock.js` serves synthetic data: open `/index.html?mock` to see the page without a
+cluster.
 
 ### Prometheus
 
@@ -96,6 +141,11 @@ Deployment it scales. Two fields feed the explanations:
   Each reads as "\<role\> needs N replicas for \<term\>", for example "the requests in
   progress".
 
+A trigger may also say `trend: hold` when it measures supply rather than demand, such as
+the pods reporting metrics: predictions keep its latest value. A top-level `slos` section
+lists the latency histograms the dashboard reads attainment from, each with a `role`,
+`histogram`, `selector` and `threshold`, and the target share as `attainment`.
+
 `${name}` placeholders can appear anywhere, such as a query, a formula or a replica bound.
 The `parameters` section gives defaults. Discovery fills the stack's names, and `--set`
 overrides both. A placeholder with no value is an error that names it.
@@ -117,7 +167,9 @@ Its defaults are the scenario's DeepSeek-V2-Lite H100 constants. Its parameters 
 | `decode.completions` | 8.4 | Completions/s one decode pod serves at that point |
 | `decode.outputLength` | 2133 | Mean output tokens, used before the first completion |
 | `decode.kvLimit` | 0.8 | Mean KV cache use a decode pod is sized to |
-| `slo.itl` | 0.05 | Inter-token latency SLO, seconds (p90) |
+| `slo.itl` | 0.05 | Inter-token latency SLO, seconds |
+| `slo.ttft` | 2 | Time-to-first-token SLO, seconds. Only the dashboard's attainment reads it |
+| `slo.attainment` | 0.9 | Share of requests that must meet each SLO. The ITL trigger reads this quantile (p90 in the scenario) |
 | `decode.scaleUp*`, `decode.scaleDown*` | 0, 4 pods or 100 % / 15 s; 300, 1 / 120 s | Decode behavior |
 | `prefill.fallbackReplicas`, `decode.fallbackReplicas` | 2, 2 | Fallback size |
 | `epp.prefixProducer` | approx-prefix-cache-producer | EPP plugin that records `llm_d_epp_prefix_prompt_tokens` |

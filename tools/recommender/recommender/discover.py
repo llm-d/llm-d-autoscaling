@@ -42,6 +42,22 @@ class Role:
     replicas: int
     ready: int
     selector: str = ""
+    gpus: int = 0          # GPUs per pod: the pod template's */gpu limits
+
+
+def gpus_per_pod(deployment: dict) -> int:
+    spec = ((deployment.get("spec", {}).get("template") or {}).get("spec") or {})
+    total = 0
+    for c in spec.get("containers") or []:
+        res = c.get("resources") or {}
+        lim = {**(res.get("requests") or {}), **(res.get("limits") or {})}
+        for k, v in lim.items():
+            if k.endswith("/gpu"):
+                try:
+                    total += int(float(str(v)))
+                except ValueError:
+                    pass
+    return total
 
 
 @dataclass
@@ -158,7 +174,8 @@ def stack(kube: Kube, prom: Optional[Prom], pool: dict, roles: List[str],
         d = deps[0]
         st.roles[r] = Role(name=r, deployment=d["metadata"]["name"],
                            replicas=int(d.get("spec", {}).get("replicas", 1)),
-                           ready=int(d.get("status", {}).get("readyReplicas", 0) or 0))
+                           ready=int(d.get("status", {}).get("readyReplicas", 0) or 0),
+                           gpus=gpus_per_pod(d))
     _metric_labels(prom, st)
     return st
 

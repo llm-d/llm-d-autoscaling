@@ -48,6 +48,7 @@ class History:
     times: List[float]
     reads: Dict[str, List[Sample]]
     replicas: List[int]
+    ready: Optional[List[Optional[int]]] = None    # Ready replicas, when Prometheus has them
 
 
 @dataclass
@@ -62,6 +63,7 @@ class Point:
     target: float = 1.0              # the target `metric` is divided by
     ask: Optional[int] = None        # replicas the metric asks for, before tolerance
     terms: List[Optional[int]] = field(default_factory=list)   # replicas each term asks for
+    needs: List[Optional[float]] = field(default_factory=list)  # the same, before rounding up
     held: bool = False               # a change within the tolerance was skipped
     fallback: bool = False
     fallback_replicas: Optional[int] = None
@@ -167,8 +169,9 @@ def point(s: Scaler, h: History, i: int, fails: Dict[str, int]) -> Point:
         p.ask = int(math.ceil(m / s.target - 1e-9))
         for t in terms:
             v = formula.evaluate(t, vals)
-            p.terms.append(None if math.isnan(v) or math.isinf(v)
-                           else int(math.ceil(v / s.target - 1e-9)))
+            finite = not (math.isnan(v) or math.isinf(v))
+            p.terms.append(int(math.ceil(v / s.target - 1e-9)) if finite else None)
+            p.needs.append(v / s.target if finite else None)
         p.active = m > s.activation_target
         p.recommendation, p.held = _replicas(s, m, s.target, current)
         return p
@@ -185,6 +188,7 @@ def point(s: Scaler, h: History, i: int, fails: Dict[str, int]) -> Point:
             r, held = _replicas(s, v, tr.threshold, current)
             a = int(math.ceil(v / tr.threshold - 1e-9))
             p.terms.append(a)
+            p.needs.append(v / tr.threshold)
             recs.append(r)
             p.held = p.held or held
             p.active = p.active or v > tr.activation
@@ -194,11 +198,13 @@ def point(s: Scaler, h: History, i: int, fails: Dict[str, int]) -> Point:
             fb = _fallback(s, current)
             p.fallback, p.fallback_replicas, p.active = True, fb, True
             p.terms.append(fb)
+            p.needs.append(float(fb))
             recs.append(_replicas(s, fb, 1.0, current)[0])
             if best is None or fb > best[0]:
                 best = (fb, float(fb), 1.0)
         else:
             p.terms.append(None)
+            p.needs.append(None)
     invalid = len(missing) - len(in_fallback)
     if not recs or (invalid and max(recs) < current):
         return p
@@ -251,11 +257,33 @@ def _policy_words(kind: str, value: int, period: int, up: bool) -> str:
     return f"{verb} at most {value} percent of the pool every {every}"
 
 
-def decide(s: Scaler, h: History) -> Decision:
-    points: List[Point] = []
+def points(s: Scaler, h: History) -> List[Point]:
+    """Every HPA sync in the history, oldest first."""
     fails: Dict[str, int] = {}
-    for i in range(len(h.times)):
-        points.append(point(s, h, i, fails))
+    return [point(s, h, i, fails) for i in range(len(h.times))]
+
+
+def decide(s: Scaler, h: History) -> Decision:
+    return _decide(s, h, points(s, h))
+
+
+def replay(s: Scaler, h: History, at: List[int]) -> List[Decision]:
+    """The decision at each index in `at`, from the history up to that point. The points
+    are computed once, so each trigger's failures count from the start of the history."""
+    pts = points(s, h)
+    span = lookback(s)
+    out, lo = [], 0
+    for i in at:
+        while h.times[lo] <= h.times[i] - span:
+            lo += 1
+        sub = History(times=h.times[lo:i + 1],
+                      reads={k: v[lo:i + 1] for k, v in h.reads.items()},
+                      replicas=h.replicas[lo:i + 1])
+        out.append(_decide(s, sub, pts[lo:i + 1]))
+    return out
+
+
+def _decide(s: Scaler, h: History, points: List[Point]) -> Decision:
     now = points[-1]
     t, current = now.t, now.current
     stage: Dict[str, int] = {}

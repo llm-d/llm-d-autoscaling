@@ -1,0 +1,143 @@
+# Capacity recommender: dashboard
+
+Task 0601, second part. `recommender dashboard` serves a local web page backed by the
+recommender. It shows a stack's scaling signals, actual and recommended replicas and GPUs,
+SLO attainment and predictions, over a live or historical time range.
+
+## Decisions
+
+| Question | Decision |
+|---|---|
+| Serving | `recommender dashboard` runs a standard-library HTTP server on 127.0.0.1 with a JSON API. It serves one page of plain HTML, CSS and JavaScript with hand-drawn SVG charts. There is no build step and no CDN |
+| SLOs | Time to first token and inter-token latency. Attainment is the share of requests under the threshold, read from vLLM's histograms |
+| SLO settings | The dashboard sets each threshold and the target share. They are template parameters (`slo.ttft`, `slo.itl`, `slo.attainment`), so the recommendation follows them |
+| Predictions | Best effort, from the template itself. Each trigger's recent trend is extrapolated and fed through the scaler's formula. The prediction reports when a role will need more than its current replicas, and more than its maximum. It also reports when attainment will fall below the target at its current pace |
+
+## API
+
+All responses are JSON. An error is `{"error": "<sentence>"}` with HTTP 400 (bad input),
+409 with `"needProm": true` (the context has no Prometheus chosen yet: `GET /api/prom`
+lists the candidates) or 502 (cluster or Prometheus failure). Times are Unix seconds.
+
+The server reads the cluster with the user's kubectl credentials. It listens on 127.0.0.1
+only. It answers an `/api` call only when the call carries `X-Recommender: 1`, its `Host` is
+`127.0.0.1` or `localhost`, and its `Origin`, if any, is one of those. A POST body must be
+`application/json`. Another site cannot send that header without a CORS preflight, which
+the server never answers.
+
+### `GET /api/contexts`
+
+```json
+{"contexts": ["ctx-a", "ctx-b"], "current": "ctx-a"}
+```
+
+### `GET /api/pools?context=C`
+
+```json
+{"pools": [{"namespace": "llm-d", "name": "ds-lite", "epp": "ds-lite-router-epp"}]}
+```
+
+### `GET /api/templates`
+
+```json
+{"templates": [{"name": "uncached-concurrency", "description": "...", "source": "...",
+                "parameters": {"decode.maxReplicas": "6", "slo.itl": "0.05", "...": "..."}}]}
+```
+
+### `GET /api/prom?context=C`
+
+```json
+{"selected": {"describe": "service monitoring/prometheus-k8s:9090", "source": "Prometheus CR"} ,
+ "candidates": [{"index": 1, "describe": "...", "source": "..."}]}
+```
+
+`selected` is null when the context has no saved choice. `candidates` is only filled when
+`selected` is null (discovery is slow).
+
+### `POST /api/prom`
+
+Body `{"context": "C", "index": 2}` picks a discovered candidate, or
+`{"context": "C", "url": "https://...", "token": true, "insecure": false}` sets a URL.
+Returns the `GET` shape.
+
+### `POST /api/timeline`
+
+The dashboard's main call. Body:
+
+```json
+{"context": "C", "namespace": "llm-d", "pool": "ds-lite", "template": "uncached-concurrency",
+ "set": {"slo.itl": "0.04", "slo.ttft": "2", "slo.attainment": "0.95"},
+ "start": 1765000000, "end": null,
+ "predict": {"window": 600, "horizon": 1800}}
+```
+
+`end: null` means now (live). `start` may be negative: seconds before `end`
+(`-3600` is the last hour). The range is at most 24 hours.
+
+Response:
+
+```json
+{
+  "now": 1765003600, "start": 1765000000, "end": 1765003600, "step": 15, "live": true,
+  "times": [1765000000, 1765000015, "..."],
+  "stack": {"context": "C", "namespace": "llm-d", "pool": "ds-lite", "epp": "ds-lite-router-epp",
+            "prometheus": "service monitoring/prometheus-k8s:9090"},
+  "template": {"name": "uncached-concurrency", "description": "..."},
+  "values": [{"name": "decode.concurrency", "value": "510", "source": "default"},
+             {"name": "decode.selector", "value": "namespace=\"llm-d\",...", "source": "discovered"},
+             {"name": "slo.itl", "value": "0.04", "source": "set"}],
+  "notes": ["decode: some pods have more than one vllm series ..."],
+  "slo": {
+    "target": 0.95,
+    "metrics": [
+      {"name": "ttft", "says": "time to first token", "threshold": 2.0, "unit": "s",
+       "role": "prefill",
+       "values": [0.99, null, "..."],
+       "latest": 0.97}
+    ],
+    "prediction": ["At its pace over the last 10 minutes, inter-token latency attainment falls below the 95 percent target in about 6 minutes."]
+  },
+  "roles": [
+    {
+      "name": "decode", "deployment": "ds-lite-decode", "min": 2, "max": 6,
+      "gpusPerPod": 1, "replicas": 2, "ready": 2,
+      "actual": [2, 2, "..."],
+      "ready_series": [2, 2, "..."],
+      "recommended": [2, 3, null, "..."],
+      "need": [1.8, 2.4, null, "..."],
+      "terms": [{"label": "the requests in progress", "values": [1.2, 1.4, "..."]}],
+      "signals": [{"name": "conc", "says": "the requests running and waiting on decode",
+                   "values": [600, 610, "..."]}],
+      "latest": {"headline": "add 1 replica: 2 → 3", "current": 2, "final": 3,
+                 "reasons": ["Decode needs 3 replicas for the requests in progress, more than the current 2."]},
+      "prediction": {
+        "sentences": ["At the current growth of the requests in progress, decode will need more than its 6 replicas in about 12 minutes."],
+        "times": [1765003600, 1765003660, "..."],
+        "need": [2.4, 2.6, "..."],
+        "terms": [{"label": "the requests in progress", "values": ["..."]}],
+        "exceedsCurrentIn": 240, "exceedsMaxIn": 720
+      }
+    }
+  ]
+}
+```
+
+- `times` is the display grid: at most 720 points, all roles on the same grid, at a step that is a multiple of 15 s.
+  Every per-point array has the same length as `times`. `null` is a gap.
+- `actual` is the Deployment's requested replicas (`kube_deployment_spec_replicas`).
+  `ready_series` is its Ready replicas.
+- `recommended` is what KEDA and the HPA would set at that point, given the Deployment's
+  size at that point.
+- `need` is what the signals ask for, in replicas, before bounds and behavior: the
+  formula's value over its target. `terms` gives each argument of the formula's outer
+  `max()` in the same unit. Without `scalingModifiers`, each trigger is a term.
+- `signals` are the raw trigger reads, in their own units.
+- `prediction` is present only in live mode. Its `times` start at `now`. `exceedsCurrentIn` and
+  `exceedsMaxIn` are seconds from now, or null when the projection stays under them
+  within the horizon.
+- GPUs are replicas × `gpusPerPod` (the sum of the pod template's `*/gpu` resource limits).
+
+The server keeps each stack's discovery in memory for 10 minutes, keyed by context,
+namespace, pool, template and any `<role>.deployment` in `set`. The Deployments' replicas
+are re-read on each call. The client sends `slo.*` entries only when the template has
+those parameters, because the server refuses a `set` entry the template does not use.

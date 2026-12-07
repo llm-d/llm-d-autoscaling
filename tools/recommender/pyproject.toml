@@ -16,4 +16,4 @@ recommender = "recommender.cli:main"
 packages = ["recommender"]
 
 [tool.setuptools.package-data]
-recommender = ["templates/*.yaml"]
+recommender = ["templates/*.yaml", "web/*"]

@@ -6,6 +6,7 @@ can sit anywhere: in a query, a formula or a replica bound.
 """
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -45,6 +46,7 @@ class Trigger:
     activation: float = 0.0
     metric_type: str = "AverageValue"
     ignore_null: bool = True
+    trend: str = "linear"          # linear | hold: how a prediction extends this signal
 
 
 @dataclass
@@ -130,27 +132,77 @@ def _text(v) -> str:
     return "" if v is None else str(v)
 
 
-def instantiate(t: Template, values: Dict[str, str]) -> List[Scaler]:
-    """Fill the placeholders and build the scalers. `values` holds the discovered names and
-    the --set overrides, the latter last."""
+@dataclass
+class SLOMetric:
+    name: str
+    says: str
+    role: str
+    histogram: str        # a Prometheus histogram, without the _bucket suffix
+    selector: str
+    threshold: float      # seconds
+    window: str = "2m"    # the rate() window
+
+
+@dataclass
+class SLOs:
+    attainment: float     # the share of requests that must meet each threshold
+    metrics: List[SLOMetric] = field(default_factory=list)
+
+
+def _filled(t: Template, values: Dict[str, str]) -> dict:
     env = {**t.parameters, **values}
     missing = [m for m in t.placeholders() if m not in env]
     if missing:
         raise TemplateError("no value for " + ", ".join(missing) +
                             "; discovery did not find them, so pass --set name=value")
-    text = PLACEHOLDER.sub(lambda m: env[m.group(1)], t.body)
-    doc = yamlsub.load(text)
-    scalers = [_scaler(s) for s in doc.get("scalers") or []]
+    return yamlsub.load(PLACEHOLDER.sub(lambda m: env[m.group(1)], t.body))
+
+
+def instantiate(t: Template, values: Dict[str, str]) -> List[Scaler]:
+    """Fill the placeholders and build the scalers. `values` holds the discovered names and
+    the --set overrides, the latter last."""
+    scalers = [_scaler(s) for s in _filled(t, values).get("scalers") or []]
     if not scalers:
         raise TemplateError(f"{t.path}: no scalers")
     return scalers
 
 
+def slos(t: Template, values: Dict[str, str]) -> Optional[SLOs]:
+    """The template's `slos` section filled in, or None when it has none."""
+    d = _filled(t, values).get("slos")
+    if not d:
+        return None
+    att = _num(d.get("attainment", 0.9), "slos attainment")
+    if not 0 < att <= 1:
+        raise TemplateError(f"slos attainment {att:g} is not a share between 0 and 1")
+    out = SLOs(attainment=att)
+    for m in d.get("metrics") or []:
+        name = str(m.get("name") or "")
+        if not m.get("histogram"):
+            raise TemplateError(f"slos: metric {name} has no histogram")
+        out.metrics.append(SLOMetric(
+            name=name, says=str(m.get("says") or name), role=str(m.get("role") or ""),
+            histogram=str(m["histogram"]).removesuffix("_bucket"), selector=str(m.get("selector") or ""),
+            threshold=_positive(m.get("threshold"), f"slos {name} threshold"),
+            window=str(m.get("window") or "2m")))
+    return out
+
+
 def _num(v, what: str) -> float:
     try:
-        return float(v)
+        x = float(v)
     except (TypeError, ValueError):
         raise TemplateError(f"{what}: {v!r} is not a number") from None
+    if not math.isfinite(x):
+        raise TemplateError(f"{what}: {v!r} is not a finite number")
+    return x
+
+
+def _positive(v, what: str) -> float:
+    x = _num(v, what)
+    if x <= 0:
+        raise TemplateError(f"{what}: {v!r} must be more than 0")
+    return x
 
 
 def _rules(d: Optional[dict], default: Rules) -> Rules:
@@ -191,10 +243,11 @@ def _scaler(s: dict) -> Scaler:
             name=str(tr.get("name") or f"trigger{len(triggers)}"),
             query=" ".join(str(md["query"]).split()),
             says=str(tr.get("says") or tr.get("name") or "a signal"),
-            threshold=_num(md.get("threshold", 1), "threshold"),
+            threshold=_positive(md.get("threshold", 1), "threshold"),
             activation=_num(md.get("activationThreshold", 0), "activationThreshold"),
             metric_type=str(tr.get("metricType") or "AverageValue"),
-            ignore_null=str(md.get("ignoreNullValues", "true")).lower() != "false"))
+            ignore_null=str(md.get("ignoreNullValues", "true")).lower() != "false",
+            trend=str(tr.get("trend") or "linear")))
     if not triggers:
         raise TemplateError(f"{name}: no triggers")
     for tr in triggers:
@@ -223,7 +276,7 @@ def _scaler(s: dict) -> Scaler:
             raise TemplateError(f"{name}: scalingModifiers has no formula")
         if str(sm.get("metricType") or "AverageValue") != "AverageValue":
             raise TemplateError(f"{name}: scalingModifiers: only AverageValue is supported")
-        sc.target = _num(sm.get("target", 1), "scalingModifiers target")
+        sc.target = _positive(sm.get("target", 1), "scalingModifiers target")
         sc.activation_target = _num(sm.get("activationTarget", 0), "activationTarget")
         try:
             node, terms = formula.compile_formula(sc.formula)

@@ -2,12 +2,16 @@
 """A stand-in for kubectl: one P/D stack and a Prometheus behind the API server's service proxy.
 
 FAKE_PROM_VALUES (JSON) sets the value each trigger reads, by name (offered, comp, done, conc,
-lam, gen, ok, pods, kv, itl); a value of null makes that query return nothing. FAKE_REPLICAS
+lam, gen, ok, pods, kv, itl); a value of null makes that query return nothing, and
+{"from": a, "to": b, "over": s} ramps it from a to b over the last s seconds. FAKE_REPLICAS
 (JSON) sets each Deployment's replicas, by role. FAKE_KUBECTL_LOG records each call.
+The latency histograms put 60 % of ITL observations under 50 ms and 97 % of TTFT
+observations under 2 s.
 """
 import json
 import os
 import sys
+import time
 import urllib.parse
 
 NS = "llm-d"
@@ -18,6 +22,19 @@ values = {**DEFAULT, **json.loads(os.environ.get("FAKE_PROM_VALUES") or "{}")}
 replicas = {"prefill": 2, "decode": 2, **json.loads(os.environ.get("FAKE_REPLICAS") or "{}")}
 
 
+BUCKETS = {"inter_token_latency": [(0.01, 5), (0.025, 30), (0.05, 60), (0.1, 90),
+                                   (0.25, 99), ("+Inf", 100)],
+           "time_to_first_token": [(0.5, 50), (1, 80), (2, 97), (5, 100), ("+Inf", 100)]}
+
+
+def at(v, t):
+    if isinstance(v, dict):
+        start = time.time() - v["over"]
+        frac = min(1.0, max(0.0, (t - start) / v["over"]))
+        return v["from"] + (v["to"] - v["from"]) * frac
+    return v
+
+
 def out(obj):
     sys.stdout.write(json.dumps(obj))
     sys.exit(0)
@@ -25,13 +42,17 @@ def out(obj):
 
 def deployment(role):
     return {"metadata": {"name": f"{STACK}-{role}", "namespace": NS},
-            "spec": {"replicas": replicas[role], "template": {"metadata": {"labels": {
-                "llm-d.ai/inference-serving": "true", "llm-d.ai/role": role}}}},
+            "spec": {"replicas": replicas[role], "template": {
+                "metadata": {"labels": {"llm-d.ai/inference-serving": "true",
+                                        "llm-d.ai/role": role}},
+                "spec": {"containers": [{"name": "vllm", "resources": {
+                    "limits": {"nvidia.com/gpu": "1", "cpu": "8"}}}]}}},
             "status": {"readyReplicas": replicas[role]}}
 
 
 def trigger(expr):
-    order = [("kube_deployment_spec_replicas", "replicas"), ("count(count by (pod)", "pods"),
+    order = [("kube_deployment_spec_replicas", "replicas"),
+             ("kube_deployment_status_replicas_ready", "replicas"), ("count(count by (pod)", "pods"),
              ("prefix_prompt_tokens_sum", "offered"), ("local_compute", "comp"),
              ("prompt_tokens_total", "done"), ("num_requests_waiting", "conc"),
              ("llm_d_epp_request_total", "lam"), ("generation_tokens_total", "gen"),
@@ -60,6 +81,12 @@ def prom(api, qs):
             res = []
         out({"status": "success", "data": {"resultType": "vector", "result": res}})
     start, end, step = (float(p[k][0]) for k in ("start", "end", "step"))
+    n = int(round((end - start) / step)) + 1
+    if expr.startswith("sum by (le)"):
+        hist = next(v for k, v in BUCKETS.items() if k in expr)
+        res = [{"metric": {"le": str(le)}, "values": [[start + i * step, str(c)]
+                                                      for i in range(n)]} for le, c in hist]
+        out({"status": "success", "data": {"resultType": "matrix", "result": res}})
     name = trigger(expr)
     if name == "replicas":
         v = replicas["prefill" if "prefill" in expr else "decode"]
@@ -67,8 +94,8 @@ def prom(api, qs):
         v = values.get(name)
     res = []
     if v is not None:
-        n = int(round((end - start) / step)) + 1
-        res = [{"metric": {}, "values": [[start + i * step, str(v)] for i in range(n)]}]
+        res = [{"metric": {}, "values": [[start + i * step, str(at(v, start + i * step))]
+                                         for i in range(n)]}]
     out({"status": "success", "data": {"resultType": "matrix", "result": res}})
 
 
@@ -80,6 +107,9 @@ def main(argv):
         argv = argv[2:]
     if argv[:2] == ["config", "current-context"]:
         print("fake")
+        return
+    if argv[:2] == ["config", "get-contexts"]:
+        print("fake\nother")
         return
     if argv[:1] in (["config"], ["api-resources"]):
         return

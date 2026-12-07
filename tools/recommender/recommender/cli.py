@@ -66,20 +66,48 @@ def _wrap(text: str, indent: int) -> str:
 class Setup:
     """The template, the stack it applies to, and the scalers built from both."""
 
-    def __init__(self, args, kube: Kube, need_prom: bool = True):
-        self.tpl = template.load(args.template)
-        self.given = parse_set(args.set)
-        self.prom: Optional[prom.Prom] = None
-        if need_prom:
-            self.prom = prom.resolve(kube, args.prom, args.prom_token, args.insecure)
-        pool = discover.pick_pool(kube, args.namespace, args.pool)
-        self.stack = discover.stack(kube, self.prom, pool, self.tpl.roles(), self.given)
+    def __init__(self, kube: Kube, tpl: str, namespace: Optional[str], pool: Optional[str],
+                 given: Dict[str, str], prom_: Optional[prom.Prom],
+                 stack: Optional[discover.Stack] = None):
+        """`stack` reuses an earlier discovery of the same pool."""
+        self.tpl = template.load(tpl)
+        self.given = given
+        self.prom = prom_
+        self.context = kube.current_context()
+        self.notes: List[str] = []      # this Setup's own, apart from discovery's
+        if stack is None:
+            found = discover.pick_pool(kube, namespace, pool)
+            stack = discover.stack(kube, self.prom, found, self.tpl.roles(), self.given)
+        self.stack = stack
         self.values = {**self.stack.values(), **self.given}
         unknown = sorted(set(self.given) - set(self.tpl.placeholders()))
         if unknown:
-            raise SystemExit(f"recommender: --set {', '.join(unknown)}: the template does not "
-                             f"use {'it' if len(unknown) == 1 else 'them'}")
+            raise template.TemplateError(f"--set {', '.join(unknown)}: the template does not "
+                                         f"use {'it' if len(unknown) == 1 else 'them'}")
         self.scalers = template.instantiate(self.tpl, self.values)
+        self.slos = template.slos(self.tpl, self.values)
+
+    @classmethod
+    def from_args(cls, args, kube: Kube, need_prom: bool = True) -> "Setup":
+        p = prom.resolve(kube, args.prom, args.prom_token, args.insecure) if need_prom else None
+        return cls(kube, args.template, args.namespace, args.pool, parse_set(args.set), p)
+
+    def refresh(self, kube: Kube) -> None:
+        """Re-read each Deployment's size. A transient API error keeps the last one, with a
+        note in `notes`."""
+        for r in self.stack.roles.values():
+            try:
+                d = kube.json(["get", "deployment", r.deployment, "-n", self.stack.namespace])
+                r.replicas = int(d.get("spec", {}).get("replicas", r.replicas))
+                r.ready = int(d.get("status", {}).get("readyReplicas", 0) or 0)
+            except Exception as e:  # noqa: BLE001
+                self.notes.append(f"cannot read Deployment {r.deployment}: {e}")
+
+    def source(self, name: str) -> str:
+        """Where a value comes from: set, discovered or default."""
+        if name in self.given:
+            return "set"
+        return "discovered" if name in self.stack.values() else "default"
 
 
 def _notes(notes: List[str]) -> None:
@@ -126,14 +154,14 @@ def cmd_discover(args, kube: Kube) -> int:
 
 
 def cmd_show(args, kube: Kube) -> int:
-    s = Setup(args, kube, need_prom=not args.no_prom)
+    s = Setup.from_args(args, kube, need_prom=not args.no_prom)
     _notes(s.stack.notes)
     t = s.tpl
     print(bold(f"template {t.name}") + dim(f"  ({t.path})"))
     print(_wrap(t.description, 2))
     print(bold("values"))
     for k in t.placeholders():
-        src = "set" if k in s.given else ("discovered" if k in s.stack.values() else "default")
+        src = s.source(k)
         v = s.values.get(k, t.parameters.get(k, ""))
         print(f"  {k} = {v}  " + dim(src))
     for sc in s.scalers:
@@ -193,7 +221,7 @@ def recommend(s: Setup, now: Optional[float] = None) -> List[engine.Decision]:
 
 
 def cmd_run(args, kube: Kube) -> int:
-    s = Setup(args, kube)
+    s = Setup.from_args(args, kube)
     _notes(s.stack.notes)
     s.stack.notes = []
     interval = args.interval or min(sc.polling for sc in s.scalers)
@@ -213,14 +241,17 @@ def cmd_run(args, kube: Kube) -> int:
         if args.once or (args.count and n >= args.count):
             return 0
         time.sleep(interval)
-        for r in s.stack.roles.values():      # the Deployment's size now
-            try:
-                d = kube.json(["get", "deployment", r.deployment, "-n", s.stack.namespace])
-                r.replicas = int(d.get("spec", {}).get("replicas", r.replicas))
-                r.ready = int(d.get("status", {}).get("readyReplicas", 0) or 0)
-            except Exception as e:  # noqa: BLE001  (a transient API error keeps the last size)
-                print(dim(f"note: cannot read Deployment {r.deployment}: {e}"), file=sys.stderr)
+        s.refresh(kube)
+        _notes(s.notes)
+        s.notes = []
         print()
+
+
+def cmd_dashboard(args, kube: Kube) -> int:
+    from . import dashboard
+    state = dashboard.State(args.kubeconfig, args.context, args.prom, args.prom_token,
+                            args.insecure)
+    return dashboard.serve(state, args.port, args.open)
 
 
 def cmd_prom(args, kube: Kube) -> int:
@@ -333,6 +364,13 @@ def build_parser() -> argparse.ArgumentParser:
     sr.add_argument("--show-signals", action="store_true",
                     help="also print each trigger's latest value")
 
+    sb = sub.add_parser("dashboard", help="serve a local web dashboard: signals, replicas, "
+                                          "SLO attainment and predictions")
+    _globals(sb, suppress=True)
+    sb.add_argument("--port", type=int, default=8787, help="port on 127.0.0.1 (default 8787; "
+                                                          "0 picks a free one)")
+    sb.add_argument("--open", action="store_true", help="open the dashboard in a browser")
+
     sp = sub.add_parser("prom", help="find, select and save the cluster's Prometheus")
     _globals(sp, suppress=True)
     sp.add_argument("action", choices=["list", "select", "show", "set", "forget"])
@@ -352,7 +390,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.cmd != "templates":
         kube.check()
     cmds = {"templates": cmd_templates, "discover": cmd_discover, "show": cmd_show,
-            "run": cmd_run, "prom": cmd_prom}
+            "run": cmd_run, "prom": cmd_prom, "dashboard": cmd_dashboard}
     try:
         return cmds[args.cmd](args, kube)
     except (template.TemplateError, discover.DiscoveryError) as e:
