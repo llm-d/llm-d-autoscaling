@@ -717,9 +717,9 @@
   // Changes to the bounds the range supports, each with a button that tries it.
   function adviceBox(items) {
     var ov = currentOverrides();
-    var body = el('div', null, el('div', { class: 'callout-title', text: 'Recommendation' }));
+    var body = el('div', null, el('div', { class: 'callout-title', text: items.length > 1 ? 'Recommendations' : 'Recommendation' }));
     items.forEach(function (a) {
-      var row = el('div', { class: 'advice' }, el('p', null, el('b', { text: a.title + '. ' }), a.text));
+      var row = el('div', { class: 'advice' }, el('p', null, a.category ? el('span', { class: 'advice-kind', text: a.category }) : null, el('b', { text: a.title + '. ' }), a.text));
       if (a.set) {
         var keys = Object.keys(a.set);
         var applied = keys.every(function (k) { return ov[k] === a.set[k]; });
@@ -736,7 +736,7 @@
       }
       body.appendChild(row);
     });
-    return el('div', { class: 'callout advice-box' }, icon(items[0].kind === 'scale-down' ? 'down' : 'up'), body);
+    return el('div', { class: 'callout advice-box' }, icon(items[0].kind === 'lower-min' ? 'down' : 'up'), body);
   }
 
   function renderRole(d, r) {

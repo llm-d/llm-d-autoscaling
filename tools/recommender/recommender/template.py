@@ -62,6 +62,17 @@ class Flow:
 
 
 @dataclass
+class Capacity:
+    """What one replica holds, for tuning: the parameter that sets it, the trigger that
+    measures the role's load in its unit, and the SLO it protects. The parameter times
+    `scale` is the load one replica is sized to."""
+    parameter: str
+    load: str
+    slo: str
+    scale: float = 1.0
+
+
+@dataclass
 class Scaler:
     name: str
     role: str
@@ -82,6 +93,7 @@ class Scaler:
     fallback_replicas: int = 0
     fallback_behavior: str = "static"
     flow: Optional[Flow] = None
+    capacity: Optional[Capacity] = None
 
     @property
     def tolerance_up(self) -> float:
@@ -121,15 +133,37 @@ class Template:
         return [p for p in self.placeholders() if p not in self.parameters]
 
 
-def bound_params(t: Template, scaler: str) -> Dict[str, str]:
-    """The parameters that set a scaler's minReplicaCount and maxReplicaCount, when each
-    is a lone placeholder: {"min": "prefill.minReplicas", ...}."""
+BEHAVIOR = ("advanced", "horizontalPodAutoscalerConfig", "behavior")
+# Where each tunable setting sits in a scaler, for `params`.
+SETTINGS = {
+    "min": ("minReplicaCount",),
+    "max": ("maxReplicaCount",),
+    "scaleUpWindow": BEHAVIOR + ("scaleUp", "stabilizationWindowSeconds"),
+    "scaleDownWindow": BEHAVIOR + ("scaleDown", "stabilizationWindowSeconds"),
+    "scaleUpPods": BEHAVIOR + ("scaleUp", "policies", "Pods", "value"),
+}
+
+
+def params(t: Template, scaler: str) -> Dict[str, str]:
+    """The template parameters behind a scaler's tunable settings, when each is a lone
+    placeholder: {"min": "prefill.minReplicas", "scaleUpWindow": ..., ...}."""
     for sc in yamlsub.load(t.body).get("scalers") or []:
         if str(sc.get("name") or "") != scaler:
             continue
         out = {}
-        for key, field in (("min", "minReplicaCount"), ("max", "maxReplicaCount")):
-            m = PLACEHOLDER.fullmatch(str(sc.get(field, "")).strip())
+        for key, path in SETTINGS.items():
+            node = sc
+            for step in path:
+                if isinstance(node, list):      # a policy list: the policy of that type
+                    node = next((p for p in node if isinstance(p, dict)
+                                 and p.get("type") == step), None)
+                elif isinstance(node, dict):
+                    node = node.get(step)
+                else:
+                    node = None
+                if node is None:
+                    break
+            m = PLACEHOLDER.fullmatch(str(node).strip()) if node is not None else None
             if m:
                 out[key] = m.group(1)
         return out
@@ -337,6 +371,15 @@ def _scaler(s: dict) -> Scaler:
                        if fl.get("wait") is not None else None)
         if sc.flow.per_replica and not sc.flow.backlog:
             raise TemplateError(f"{name}: flow perReplica needs a backlog trigger")
+    cap = (s.get("tuning") or {}).get("capacity")
+    if cap:
+        if not cap.get("parameter") or not cap.get("load") or not cap.get("slo"):
+            raise TemplateError(f"{name}: tuning capacity needs parameter, load and slo")
+        if cap["load"] not in {t.name for t in triggers}:
+            raise TemplateError(f"{name}: tuning capacity load {cap['load']} is not a trigger")
+        sc.capacity = Capacity(parameter=str(cap["parameter"]), load=str(cap["load"]),
+                               slo=str(cap["slo"]),
+                               scale=_positive(cap.get("scale", 1), "tuning capacity scale"))
     if sc.min_replicas > sc.max_replicas:
         raise TemplateError(f"{name}: minReplicaCount {sc.min_replicas} > maxReplicaCount "
                             f"{sc.max_replicas}")

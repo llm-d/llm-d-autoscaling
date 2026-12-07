@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 
-from recommender import dashboard, engine, predict, slo, template  # noqa: E402
+from recommender import dashboard, engine, predict, slo, template, tune  # noqa: E402
 from test_recommender import DECODE, PREFILL, flat, history, scalers, UNCACHED  # noqa: E402
 
 
@@ -156,6 +156,93 @@ class Predict(unittest.TestCase):
                 self.assertNotIn(sym, s)
 
 
+class D:
+    """A stand-in for engine.Decision: what tune.advise reads."""
+
+    def __init__(self, final, current, limited_by="", desired=None):
+        self.final, self.limited_by = final, limited_by
+        self.stage = {"desired": final if desired is None else desired}
+        self.now = engine.Point(t=0, current=current)
+
+
+class Tune(unittest.TestCase):
+    def setUp(self):
+        s = scalers()
+        self.prefill, self.decode = s["prefill"], s["decode"]
+        self.values = {**UNCACHED.parameters}
+
+    def advise(self, sc, decisions, asked, attainment=None, loads=None, ready=None,
+               span=3600):
+        n = len(decisions)
+        return tune.advise(sc, template.params(UNCACHED, sc.name), self.values, decisions,
+                           asked, ready or [d.now.current for d in decisions],
+                           loads or [None] * n, attainment, 0.9, "inter-token latency", 15,
+                           1, True, span)
+
+    def kinds(self, items):
+        return [(x["kind"], x["set"]) for x in items]
+
+    def test_params(self):
+        self.assertEqual(template.params(UNCACHED, "prefill"), {
+            "min": "prefill.minReplicas", "max": "prefill.maxReplicas",
+            "scaleUpWindow": "prefill.scaleUpWindow", "scaleDownWindow": "prefill.scaleDownWindow",
+            "scaleUpPods": "prefill.scaleUpPods"})
+
+    def test_lower_the_minimum(self):
+        a = self.advise(self.prefill, [D(2, 2)] * 240, [1] * 240, [0.99] * 240)
+        self.assertEqual(self.kinds(a), [("lower-min", {"prefill.minReplicas": "1"})])
+        self.assertIn("never asked for more than 1 replica, fewer than the minimum of 2",
+                      a[0]["text"])
+        self.assertIn("would free 1 GPU", a[0]["text"])
+
+    def test_raise_the_maximum(self):
+        a = self.advise(self.decode, [D(6, 6)] * 240, [6] * 120 + [9] * 120)
+        self.assertEqual(self.kinds(a), [("raise-max", {"decode.maxReplicas": "9"})])
+        self.assertIn("For 30 minutes of the last 1 hour", a[0]["text"])
+        self.assertIn("would take up to 3 GPUs more", a[0]["text"])
+
+    def test_too_little_data(self):
+        self.assertEqual(self.advise(self.prefill, [D(2, 2)] * 30, [1] * 30, span=450), [])
+
+    def test_shorter_scale_up_window_when_it_held_replicas_and_the_slo_missed(self):
+        held = [D(2, 2, "stabilization-up")] * 40 + [D(3, 3)] * 200
+        a = self.advise(self.prefill, held, [3] * 240, [0.8] * 40 + [0.95] * 200)
+        self.assertEqual(self.kinds(a), [("scale-up-window", {"prefill.scaleUpWindow": "480"})])
+        self.assertIn("the 15 minutes scale-up window held back replicas the signals asked "
+                      "for during 10 minutes", a[0]["text"])
+
+    def test_no_scale_up_advice_while_the_slo_holds(self):
+        held = [D(2, 2, "stabilization-up")] * 40 + [D(3, 3)] * 200
+        self.assertEqual(self.advise(self.prefill, held, [3] * 240, [0.95] * 240), [])
+
+    def test_larger_steps_when_the_rate_policy_held_replicas(self):
+        held = [D(3, 2, "rate-up")] * 40 + [D(4, 4)] * 200
+        a = self.advise(self.prefill, held, [4] * 240, [0.8] * 40 + [0.95] * 200)
+        self.assertEqual(self.kinds(a), [("scale-up-step", {"prefill.scaleUpPods": "2"})])
+
+    def test_shorter_scale_down_window_when_it_kept_idle_replicas(self):
+        kept = [D(4, 4, "stabilization-down", desired=2)] * 120 + [D(2, 2)] * 120
+        a = self.advise(self.decode, kept, [2] * 240, [0.97] * 240)
+        self.assertEqual(self.kinds(a), [("scale-down-window", {"decode.scaleDownWindow": "120"})])
+        self.assertIn("about 1 GPU-hours", a[0]["text"])
+
+    def test_longer_scale_down_window_when_it_flaps(self):
+        flap = [D(2 + (i // 20) % 2, 2) for i in range(240)]
+        a = self.advise(self.decode, flap, [2] * 240, [0.97] * 240)
+        self.assertEqual(self.kinds(a), [("scale-down-window", {"decode.scaleDownWindow": "600"})])
+        self.assertIn("changed direction 10 times", a[0]["text"])
+
+    def test_lower_capacity_when_pods_miss_the_slo_at_their_size(self):
+        # Two pods; the configuration sizes each to 510 requests. ITL met the target (0.9
+        # counts) up to 350 per pod and missed above, while the signals found 2 pods enough.
+        load = [400 + i for i in range(0, 600, 5)] + [600 + i for i in range(0, 1200, 10)]
+        per_pod = [x / 2 for x in load]
+        att = [0.95 if x < 300 else 0.8 if x > 350 else 0.9 for x in per_pod]
+        a = self.advise(self.decode, [D(2, 2)] * 240, [2] * 240, att, loads=load)
+        self.assertEqual(self.kinds(a), [("capacity", {"decode.concurrency": "350"})])
+        self.assertIn("met the target at up to 350 per pod", a[0]["text"])
+
+
 class Server(unittest.TestCase):
     """The API end to end, against the fake cluster."""
 
@@ -231,7 +318,8 @@ class Server(unittest.TestCase):
         pre = d["roles"][0]
         self.assertEqual((pre["latest"]["asked"], pre["latest"]["bound"],
                           pre["latest"]["unbounded"]), (1, "min", 1))
-        self.assertEqual(pre["advice"][0]["kind"], "scale-down")
+        self.assertEqual((pre["advice"][0]["kind"], pre["advice"][0]["category"]),
+                         ("lower-min", "Bounds"))
         self.assertEqual(len(dec["terms"]), 4)
         self.assertTrue(dec["prediction"]["sentences"])
         itl = d["slo"]["metrics"][1]
@@ -261,28 +349,6 @@ class Server(unittest.TestCase):
         self.assertIn("match the requests decode finishes", " ".join(
             dec["prediction"]["sentences"]))
         self.assertIn("formula: \"max(conc / 510,", dec["scaling"])
-
-    def test_advice_on_the_bounds(self):
-        from recommender import timeline
-        pre, dec = scalers()["prefill"], scalers()["decode"]
-        params = template.bound_params(UNCACHED, "prefill")
-        self.assertEqual(params, {"min": "prefill.minReplicas", "max": "prefill.maxReplicas"})
-        a = timeline.advice(pre, params, [1] * 240, 15, 1, True, 3600)
-        self.assertEqual([(x["kind"], x["set"]) for x in a],
-                         [("scale-down", {"prefill.minReplicas": "1"})])
-        self.assertIn("never asked for more than 1 replica, fewer than the minimum of 2",
-                      a[0]["text"])
-        self.assertIn("would free 1 GPU", a[0]["text"])
-        a = timeline.advice(dec, template.bound_params(UNCACHED, "decode"),
-                            [6] * 120 + [9] * 120, 15, 1, True, 3600)
-        self.assertEqual([(x["kind"], x["set"]) for x in a],
-                         [("raise-max", {"decode.maxReplicas": "9"})])
-        self.assertIn("For 30 minutes of the last 1 hour", a[0]["text"])
-        self.assertIn("would take up to 3 more GPUs", a[0]["text"])
-        # Under 10 minutes of signals, or a peak at the minimum: no advice.
-        self.assertEqual(timeline.advice(pre, params, [1] * 30, 15, 1, True, 450), [])
-        self.assertEqual(timeline.advice(pre, params, [1] * 200 + [2] * 40, 15, 1, True, 3600),
-                         [])
 
     def test_historical_range_has_no_prediction(self):
         import time

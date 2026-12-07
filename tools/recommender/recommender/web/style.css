@@ -410,3 +410,4 @@ dialog h2 { font-size: 17px; margin-bottom: 6px; }
 .zoom-body .chart-title h3 { font-size: 16px; }
 body.zoom-open { overflow: hidden; }
 .chart-title .btn + .btn { margin-left: 0; }
+.advice-kind { display: inline-block; margin-right: 8px; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--ink-2); background: var(--surface); border: 1px solid var(--border); vertical-align: 1px; }

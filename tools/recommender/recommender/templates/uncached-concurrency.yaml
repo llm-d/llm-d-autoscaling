@@ -16,7 +16,8 @@
 # scalingModifiers, one phrase per argument of the formula's outer max(), read as
 # "<role> needs N replicas for <term>". `explain` on a trigger tells the dashboard's reader
 # what the signal measures and why it is there. `flow` on a scaler names the triggers that
-# measure the work arriving and leaving, for the dashboard's predictions. `slos`
+# measure the work arriving and leaving, for the dashboard's predictions, and
+# `tuning.capacity` ties a capacity parameter to its load trigger and SLO. `slos`
 # lists the latency histograms the dashboard reads attainment from.
 
 name: uncached-concurrency
@@ -110,6 +111,14 @@ scalers:
       incoming: offered
       outgoing: done
       wait: ${slo.ttft}
+    # Tuning: prefill.knee times prefill.target is the computed prompt tokens/s one pod is
+    # sized to; TTFT attainment says whether pods hold that much.
+    tuning:
+      capacity:
+        parameter: prefill.knee
+        load: comp
+        scale: ${prefill.target}
+        slo: ttft
     triggers:
       - name: offered
         type: prometheus
@@ -187,6 +196,13 @@ scalers:
       outgoing: ok
       backlog: conc
       perReplica: ${decode.concurrency}
+    # Tuning: decode.concurrency is the requests in progress one pod is sized to; ITL
+    # attainment says whether pods hold that many.
+    tuning:
+      capacity:
+        parameter: decode.concurrency
+        load: conc
+        slo: itl
     triggers:
       - name: conc
         type: prometheus

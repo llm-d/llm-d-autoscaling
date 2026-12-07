@@ -11,8 +11,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, List, Optional
 
-from . import collect, describe, engine, explain, predict, slo, template
-from .engine import HPA_SYNC, duration, hpa_min
+from . import collect, describe, engine, explain, predict, slo, template, tune
+from .engine import HPA_SYNC
 
 MAX_SPAN = 24 * 3600
 MAX_DISPLAY = 720
@@ -26,51 +26,22 @@ def _num(v) -> Optional[float]:
     return v if isinstance(v, float) and math.isfinite(v) else None
 
 
-def _gpus(k: int) -> str:
-    return f"{k} GPU{'s' if k != 1 else ''}"
-
-
-def _n(k: int) -> str:
-    return f"{k} replica{'s' if k != 1 else ''}"
-
-
-def advice(sc, params: Dict[str, str], asked: List[Optional[int]], step: int, gpus: int,
-           live: bool, span: float) -> List[dict]:
-    """Changes to the replica bounds that the range supports: a lower minimum when the
-    signals never reached it, a higher maximum when they asked for more. Each says what it
-    would free or take, and carries the `set` that tries it."""
-    vals = [a for a in asked if a is not None]
-    if len(vals) * step < 600:          # under 10 minutes of signals says too little
-        return []
-    over = "the last " + duration(span) if live else "this range"
-    out = []
-    peak = max(vals)
-    if sc.min_replicas > 1 and peak < hpa_min(sc):
-        lower = max(1, peak)
-        freed = (sc.min_replicas - lower) * gpus
-        asked_for = (f"never asked for more than {_n(peak)}" if peak else
-                     "never asked for any replica")
-        out.append({
-            "kind": "scale-down", "title": f"Lower the minimum to {lower}",
-            "text": f"Over {over}, the signals {asked_for}, fewer than the minimum of "
-                    f"{sc.min_replicas}. Lowering the minimum to {lower} would free "
-                    f"{_gpus(freed) if gpus else _n(sc.min_replicas - lower)}. Keep the "
-                    f"minimum if it is there on purpose, for example as headroom for cold "
-                    f"sessions or a sudden burst.",
-            "set": {params["min"]: str(lower)} if "min" in params else None})
-    above = [a for a in vals if a > sc.max_replicas]
-    if above:
-        top = max(above)
-        k, unit = ((top - sc.max_replicas) * gpus, "GPU") if gpus else \
-            (top - sc.max_replicas, "replica")
-        out.append({
-            "kind": "raise-max", "title": f"Raise the maximum to {top}",
-            "text": f"For {duration(len(above) * step)} of {over}, the signals asked for "
-                    f"more than the maximum of {sc.max_replicas}, up to {top}. Raising the "
-                    f"maximum to {top} would take up to {k} more {unit}{'s' if k != 1 else ''}. "
-                    f"While the role is capped, the SLO is at risk.",
-            "set": {params["max"]: str(top)} if "max" in params else None})
-    return out
+def _advice(setup, sc, h, at_idx, decisions, asked, slo_out, step, gpus, live, span):
+    """Tuning advice for one scaler, against the SLO its capacity protects or, without
+    one, the first SLO measured on its role."""
+    metrics = (slo_out or {}).get("metrics") or []
+    want = sc.capacity.slo if sc.capacity else None
+    m = next((x for x in metrics if x["name"] == want), None) or \
+        next((x for x in metrics if x["role"] == sc.role), None)
+    ready = [h.ready[i] if h.ready and h.ready[i] is not None else h.replicas[i]
+             for i in at_idx]
+    loads = [_num(h.reads[sc.capacity.load][i]) for i in at_idx] if sc.capacity else \
+        [None] * len(at_idx)
+    return tune.advise(sc, template.params(setup.tpl, sc.name),
+                       {**setup.tpl.parameters, **setup.values}, decisions, asked, ready,
+                       loads, m["values"] if m else None,
+                       slo_out["target"] if slo_out else None, m["says"] if m else "SLO",
+                       step, gpus, live, span)
 
 
 def build(setup, start: float, end: Optional[float] = None, horizon: float = 1800) -> dict:
@@ -106,6 +77,22 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
 
     h0 = hists[0]
     times = [t for t in h0.times[::-1][::k] if t >= start_t][::-1]
+    slo_out = None
+    if setup.slos:
+        metrics, sentences = [], []
+        with ThreadPoolExecutor(max(1, len(setup.slos.metrics))) as ex:
+            got = list(ex.map(lambda m: slo.series(setup.prom, m, times, step),
+                              setup.slos.metrics))
+        for m, vals in zip(setup.slos.metrics, got):
+            latest = next((v for v in reversed(vals) if v is not None), None)
+            metrics.append({"name": m.name, "says": m.says, "threshold": m.threshold,
+                            "unit": "s", "role": m.role, "query": slo.query(m),
+                            "values": vals, "latest": latest})
+            if live:
+                sentences += predict.attainment(m.says, vals, setup.slos.attainment)
+        slo_out = {"target": setup.slos.attainment, "metrics": metrics,
+                   "prediction": sentences}
+
     roles = []
     for sc, h in zip(setup.scalers, hists):
         index = {t: i for i, t in enumerate(h.times)}
@@ -131,8 +118,8 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
             "actual": [h.replicas[i] for i in at_idx],
             "ready_series": [h.ready[i] for i in at_idx] if h.ready else [None] * len(times),
             "recommended": recommended, "asked": asked, "need": need, "terms": terms,
-            "advice": advice(sc, template.bound_params(setup.tpl, sc.name), asked, step,
-                             role.gpus, live, end_t - start_t),
+            "advice": _advice(setup, sc, h, at_idx, decisions, asked, slo_out, step,
+                              role.gpus, live, end_t - start_t),
             "queries": collect.replica_queries(st.namespace, role.deployment),
             "formula": sc.formula or "",
             "signals": [{"name": tr.name, "says": tr.says, "explain": tr.explain,
@@ -153,22 +140,6 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
                 "exceedsCurrentIn": pr.exceeds_current_in, "exceedsMaxIn": pr.exceeds_max_in,
                 "violatesIn": pr.violates_in}
         roles.append(entry)
-
-    slo_out = None
-    if setup.slos:
-        metrics, sentences = [], []
-        with ThreadPoolExecutor(max(1, len(setup.slos.metrics))) as ex:
-            got = list(ex.map(lambda m: slo.series(setup.prom, m, times, step),
-                              setup.slos.metrics))
-        for m, vals in zip(setup.slos.metrics, got):
-            latest = next((v for v in reversed(vals) if v is not None), None)
-            metrics.append({"name": m.name, "says": m.says, "threshold": m.threshold,
-                            "unit": "s", "role": m.role, "query": slo.query(m),
-                            "values": vals, "latest": latest})
-            if live:
-                sentences += predict.attainment(m.says, vals, setup.slos.attainment)
-        slo_out = {"target": setup.slos.attainment, "metrics": metrics,
-                   "prediction": sentences}
 
     t = setup.tpl
     return {
