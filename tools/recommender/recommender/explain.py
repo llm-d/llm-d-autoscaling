@@ -21,6 +21,7 @@ class Explanation:
     asked: Optional[int] = None      # replicas the signals ask for, before bounds and behavior
     bound: str = ""                  # "min" or "max" when a bound holds against the signals
     unbounded: Optional[int] = None  # what the configuration would set without that bound
+    severity: str = ""               # "warning": short of what the signals ask, or unsized
 
 
 def _n(k: int) -> str:
@@ -35,19 +36,32 @@ def _list(items: List[str]) -> str:
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
 
 
-def headline(current: int, final: int, bound: str = "", asked: Optional[int] = None) -> str:
+def headline(current: int, final: int, bound: str = "", asked: Optional[int] = None,
+             top: Optional[int] = None) -> str:
     """What the configuration does and, when a bound holds it against the signals, which
-    bound and what the signals ask for."""
+    bound and what the signals ask for. At the maximum it never says "keep": the role is
+    short of what the signals ask for."""
+    capped = bound == "max" and asked is not None
     if final > current:
         out = f"add {_n(final - current)}: {current} → {final}"
     elif final < current:
         out = f"remove {_n(current - final)}: {current} → {final}"
+    elif capped:
+        return f"at its maximum of {_n(final)}; the signals ask for {_n(asked)}"
     else:
         out = f"keep {_n(current)}"
     if bound and asked is not None:
-        out += (f" (the {'minimum' if bound == 'min' else 'maximum'}); the signals ask for "
-                f"{_n(max(asked, 0))}")
+        out += (f", the maximum; the signals ask for {_n(asked)}" if capped else
+                f" (the minimum); the signals ask for {_n(max(asked, 0))}")
     return out
+
+
+def severity(d: Decision) -> str:
+    """"warning" when the result leaves the role short of what the signals ask for, or
+    when the signals cannot size it; "" otherwise."""
+    if d.bound == "max" or d.limited_by == "error" or d.now.fallback:
+        return "warning"
+    return ""
 
 
 def _failed(d: Decision, missing: Dict[str, str], lasting: bool = False) -> str:
@@ -218,4 +232,5 @@ def explain(d: Decision) -> Explanation:
         r.append("Nothing asks for a change.")
     return Explanation(role=s.name, current=current, final=final,
                        headline=headline(current, final, d.bound, now.ask), reasons=r,
-                       asked=now.ask, bound=d.bound, unbounded=d.unbounded)
+                       asked=now.ask, bound=d.bound, unbounded=d.unbounded,
+                       severity=severity(d))

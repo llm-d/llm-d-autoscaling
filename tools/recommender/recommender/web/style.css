@@ -28,6 +28,8 @@
   --warning: #fab219;
   --critical: #d03b3b;
   --critical-ink: #b22b2b;
+  --warning-ink: #8a5a00;
+  --warning-wash: rgba(250, 178, 25, 0.14);
   --accent: #2a78d6;
   --accent-ink: #1c5cab;
   --accent-wash: rgba(42, 120, 214, 0.08);
@@ -64,6 +66,8 @@
 
     --good-ink: #0ca30c;
     --critical-ink: #e66767;
+    --warning-ink: #f4c25a;
+    --warning-wash: rgba(250, 178, 25, 0.12);
     --accent: #3987e5;
     --accent-ink: #86b6ef;
     --accent-wash: rgba(57, 135, 229, 0.14);
@@ -198,6 +202,7 @@ main { padding: 16px 24px 48px; max-width: 1680px; margin: 0 auto; }
 .status.bad { color: var(--critical-ink); }
 .status.none { color: var(--muted); font-weight: 500; }
 .status.up { color: var(--accent-ink); }
+.status.warn { color: var(--warning-ink); }
 
 /* Cards */
 .card {
@@ -414,3 +419,7 @@ body.zoom-open { overflow: hidden; }
 .advice-intro { margin: 0 0 8px; }
 .callout.diagnosis { background: var(--miss-wash); border-left-color: var(--critical); }
 .callout.diagnosis .callout-title, .callout.diagnosis > svg { color: var(--critical-ink); }
+.headline.warning { color: var(--warning-ink); display: flex; align-items: center; gap: 8px; }
+.headline.warning svg { width: 18px; height: 18px; flex: none; }
+.verdict.warning { border-color: var(--warning); background: var(--warning-wash); }
+.verdict.warning .verdict-note { color: var(--warning-ink); font-weight: 600; }

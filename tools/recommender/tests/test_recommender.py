@@ -145,6 +145,17 @@ class Engine(unittest.TestCase):
         self.assertIn("needs 8 replicas for the requests in progress but is capped at 6",
                       e.reasons[0])
 
+    def test_growing_into_the_maximum_is_a_warning(self):
+        d, e = run(self.decode, flat(dict(DECODE, conc=4000)), lambda i, n: 2)
+        self.assertEqual(e.headline, "add 4 replicas: 2 → 6, the maximum; the signals ask for "
+                                     "8 replicas")
+        self.assertEqual(e.severity, "warning")
+
+    def test_missing_signal_is_a_warning(self):
+        d, e = run(self.decode, lambda name, i, n: None if name == "conc" else DECODE[name],
+                   lambda i, n: 2)
+        self.assertEqual(e.severity, "warning")
+
     def test_scale_up_policy_limits_the_step(self):
         d, e = run(self.decode, flat(dict(DECODE, conc=4000)), lambda i, n: 2)
         self.assertEqual(d.final, 6)      # max(+4 pods, +100 %) from 2
@@ -156,6 +167,7 @@ class Engine(unittest.TestCase):
         d, e = run(self.decode, flat(dict(DECODE, conc=10, lam=0.1)), lambda i, n: 2)
         self.assertEqual(d.final, 2)
         self.assertEqual(e.headline, "keep 2 replicas (the minimum); the signals ask for 1 replica")
+        self.assertEqual(e.severity, "")
         self.assertEqual((d.bound, d.unbounded), ("min", 1))
         self.assertIn("Only its minimum of 2 replicas holds it: without it, this configuration "
                       "would scale decode down to 1 now.", " ".join(e.reasons))
@@ -173,7 +185,8 @@ class Engine(unittest.TestCase):
     def test_capped_says_what_the_maximum_holds_back(self):
         d, e = run(self.decode, flat(dict(DECODE, conc=4500)), lambda i, n: 6)
         self.assertEqual((d.final, d.bound, d.unbounded), (6, "max", 9))
-        self.assertEqual(e.headline, "keep 6 replicas (the maximum); the signals ask for 9 replicas")
+        self.assertEqual(e.headline, "at its maximum of 6 replicas; the signals ask for 9 replicas")
+        self.assertEqual(e.severity, "warning")
         self.assertIn("Only its maximum of 6 replicas holds it: without it, this configuration "
                       "would scale decode up to 9 now.", " ".join(e.reasons))
 

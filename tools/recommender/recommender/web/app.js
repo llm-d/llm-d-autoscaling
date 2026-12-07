@@ -565,6 +565,7 @@
   function icon(kind) {
     var paths = {
       good: [sv('circle', { cx: 8, cy: 8, r: 7, fill: 'currentColor' }), sv('path', { d: 'M4.8 8.2l2.1 2.1 4.3-4.5', fill: 'none', stroke: 'var(--surface)', 'stroke-width': 1.7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })],
+      warn: [sv('path', { d: 'M8 1.8L15 14H1z', fill: 'currentColor', 'stroke-linejoin': 'round' }), sv('path', { d: 'M8 6v3.6M8 11.6v.3', stroke: 'var(--surface)', 'stroke-width': 1.6, 'stroke-linecap': 'round' })],
       bad: [sv('circle', { cx: 8, cy: 8, r: 7, fill: 'currentColor' }), sv('path', { d: 'M5.5 5.5l5 5M10.5 5.5l-5 5', stroke: 'var(--surface)', 'stroke-width': 1.7, 'stroke-linecap': 'round' })],
       none: [sv('circle', { cx: 8, cy: 8, r: 6.2, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 }), sv('path', { d: 'M5.5 8h5', stroke: 'currentColor', 'stroke-width': 1.5, 'stroke-linecap': 'round' })],
       up: [sv('path', { d: 'M8 13V3M4 7l4-4 4 4', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })],
@@ -638,14 +639,25 @@
       parts.push(r.name + ' ' + fmtInt((r.replicas || 0) * g) + (fin != null && fin !== r.replicas ? ' → ' + fmtInt(fin * g) : ''));
     });
     var diff = gRec - gAct;
-    var gStatus = !gOk ? statusEl('none', 'Incomplete') : diff > 0 ? statusEl('up', 'Add ' + diff + ' GPU' + (diff === 1 ? '' : 's'))
+    // GPUs the maximum holds back: the signals ask for them, the configuration cannot add them.
+    var short = 0;
+    roles.forEach(function (r) {
+      var lt = r.latest || {};
+      if (lt.bound === 'max' && isNum(lt.asked) && isNum(lt.final)) short += (lt.asked - lt.final) * (r.gpusPerPod || 0);
+    });
+    var gStatus = !gOk ? statusEl('none', 'Incomplete')
+      : short > 0 ? statusEl('warn', 'The signals ask for ' + short + ' more GPU' + (short === 1 ? '' : 's') + ' than the maximums allow')
+      : diff > 0 ? statusEl('up', 'Add ' + diff + ' GPU' + (diff === 1 ? '' : 's'))
       : diff < 0 ? el('span', { class: 'status none' }, icon('down'), 'Free ' + (-diff) + ' GPU' + (diff === -1 ? '' : 's')) : statusEl('good', 'Sized right');
     box.appendChild(tile('GPUs, actual → recommended', arrowValue(gAct, gRec), parts.join(' · '), gStatus));
     roles.forEach(function (r) {
       var cur = r.latest && isNum(r.latest.current) ? r.latest.current : r.replicas;
       var fin = r.latest ? r.latest.final : null;
       var dd = isNum(fin) && isNum(cur) ? fin - cur : null;
-      var st = dd == null ? statusEl('none', 'No recommendation') : dd > 0 ? statusEl('up', 'Add ' + dd) : dd < 0 ? el('span', { class: 'status none' }, icon('down'), 'Remove ' + (-dd)) : statusEl('good', 'Keep');
+      var lw = r.latest || {};
+      var st = lw.severity === 'warning'
+        ? statusEl('warn', lw.bound === 'max' && isNum(lw.asked) ? 'At its maximum, ' + (lw.asked - fin) + ' short' : 'Cannot size: a signal is missing')
+        : dd == null ? statusEl('none', 'No recommendation') : dd > 0 ? statusEl('up', 'Add ' + dd) : dd < 0 ? el('span', { class: 'status none' }, icon('down'), 'Remove ' + (-dd)) : statusEl('good', 'Keep');
       var lt = r.latest || {};
       var ask = isNum(lt.asked) ? 'signals ask for ' + fmtInt(Math.max(0, lt.asked)) + (lt.bound === 'min' ? ', below the minimum of ' + r.min : lt.bound === 'max' ? ', above the maximum of ' + r.max : '') + ' · ' : '';
       box.appendChild(tile(capital(r.name) + ' replicas', arrowValue(cur, fin),
@@ -708,7 +720,7 @@
     if (!isNum(latest.final)) return null;
     var bound = latest.bound === 'min' ? 'held at the minimum of ' + r.min
       : latest.bound === 'max' ? 'capped at the maximum of ' + r.max : 'within the bounds of ' + r.min + ' to ' + r.max;
-    return el('div', { class: 'verdict' + (latest.bound ? ' bound' : '') },
+    return el('div', { class: 'verdict' + (latest.severity === 'warning' ? ' warning' : latest.bound ? ' bound' : '') },
       el('div', { class: 'verdict-item' }, el('span', { class: 'verdict-label', text: 'Signals ask for' }),
         el('span', { class: 'verdict-value', text: isNum(latest.asked) ? fmtInt(Math.max(0, latest.asked)) : '—' })),
       el('div', { class: 'verdict-item' }, el('span', { class: 'verdict-label', text: 'Configuration sets' }),
@@ -763,7 +775,9 @@
       el('div', { class: 'role-name' }, el('span', { class: 'role-badge', text: r.name }),
         el('span', { class: 'meta', text: r.deployment + ' · ' + fmtInt(r.replicas) + ' requested, ' + fmtInt(r.ready) + ' ready · bounds ' + r.min + ' to ' + r.max + ' · ' + r.gpusPerPod + ' GPU' + (r.gpusPerPod === 1 ? '' : 's') + ' per pod' })),
       // The headline names the bound; the strip below sets the two numbers side by side.
-      el('h2', { class: 'headline' + (changing ? ' change' : ''), text: capital(String(latest.headline || 'No recommendation').split(' (the ')[0]) }),
+      el('h2', { class: 'headline' + (latest.severity === 'warning' ? ' warning' : changing ? ' change' : '') },
+        latest.severity === 'warning' ? icon('warn') : null,
+        capital(String(latest.headline || 'No recommendation').split(/ \(the |; the signals/)[0])),
       verdict(r, latest),
       latest.reasons && latest.reasons.length ? el('ul', { class: 'reasons' }, latest.reasons.map(function (t) { return el('li', { text: t }); })) : null);
     card.appendChild(el('div', { class: 'card-head' }, head));

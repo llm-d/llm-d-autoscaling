@@ -136,6 +136,8 @@ Response:
   and the scaling behavior; `null` while a trigger is in fallback. `latest.asked` is the
   same now. `latest.bound` is `"min"` or `"max"` when that bound holds the role against the
   signals, and `latest.unbounded` what the configuration would set now without it.
+  `latest.severity` is `"warning"` when the maximum leaves the role short of what the
+  signals ask for, or when a missing signal leaves it unsized; null otherwise.
 - Each `slo.metrics[]` entry has `diagnosis`: null when attainment met the target over the
   range, else `{"seconds", "now", "summary", "causes": [{"cause", "seconds", "now",
   "title", "text", "set"}]}`. `cause` is `signals`, `cold-start`, `not-applied`, `capped`,

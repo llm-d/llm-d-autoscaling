@@ -131,6 +131,7 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
             "scaling": describe.scaling_yaml(sc),
             "latest": {"headline": e.headline, "current": e.current, "final": e.final,
                        "reasons": e.reasons, "asked": e.asked, "bound": e.bound or None,
+                       "severity": e.severity or None,
                        "unbounded": e.unbounded},
             "prediction": None,
         }

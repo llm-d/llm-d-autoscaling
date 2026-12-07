@@ -86,7 +86,8 @@ def advise(s: Scaler, params: Dict[str, str], values: Dict[str, str],
     if above:
         top = max(above)
         item("raise-max", f"Raise the maximum to {top}",
-             f"For {duration(len(above) * step)} of {over}, the signals asked for more than "
+             f"{'Throughout' if len(above) == len(vals) else 'For ' + duration(len(above) * step) + ' of'} "
+             f"{over}, the signals asked for more than "
              f"the maximum of {s.max_replicas}, up to {top}. Raising the maximum to {top} "
              f"would take up to {_n((top - s.max_replicas) * per, unit)} more. While the "
              f"role is capped, the SLO is at risk.", "max", top)

@@ -16,7 +16,7 @@ on the cluster.
     The signals have asked for more than 2 for only 6 minutes, and this configuration adds
     replicas only after 15 minutes of sustained demand.
 
-  decode    add 4 replicas: 2 → 6 (the maximum); the signals ask for 8 replicas  (ds-lite-decode, 2 ready)
+  decode    ⚠ add 4 replicas: 2 → 6, the maximum; the signals ask for 8 replicas  (ds-lite-decode, 2 ready)
     Decode needs 8 replicas for the requests in progress but is capped at 6.
     The other signals ask for 1 or fewer.
     Only its maximum of 6 replicas holds it: without it, this configuration would scale decode up
@@ -76,7 +76,8 @@ recommender dashboard --open                    # http://127.0.0.1:8787/
   KEDA uses it, with a foldable snippet of
   its KEDA trigger, and each role shows its ScaledObject's bounds, fallback and formula;
 - see what the signals ask for next to what the configuration sets. When a replica bound
-  holds the role, the page says which one and what the configuration would do without it;
+  holds the role, the page says which one and what the configuration would do without it.
+  At the maximum, or when a signal is missing, the result is a warning, never "keep";
 - get recommendations for tuning the KEDA configuration, from what its replay did over the
   range (see below), each with a **Try it** button that applies the change as an override;
 - read the latest recommendation's explanation, and predictions such as "The requests per

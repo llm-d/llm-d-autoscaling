@@ -51,6 +51,10 @@ def bold(s: str) -> str:
     return f"\033[1m{s}\033[0m" if _color() else s
 
 
+def warn(s: str) -> str:
+    return f"\033[1;33m{s}\033[0m" if _color() else s
+
+
 def dim(s: str) -> str:
     return f"\033[2m{s}\033[0m" if _color() else s
 
@@ -193,7 +197,8 @@ def _render(st: discover.Stack, tpl: template.Template, decisions: List[engine.D
         e = explain.explain(d)
         role = st.roles[d.scaler.role]
         out.append("")
-        out.append(f"  {bold(f'{e.role:<8}')}  {bold(e.headline)}" +
+        mark = "⚠ " if e.severity == "warning" else ""
+        out.append(f"  {bold(f'{e.role:<8}')}  {warn(mark + e.headline) if mark else bold(e.headline)}" +
                    dim(f"  ({role.deployment}, {role.ready} ready)"))
         for r in e.reasons:
             out.append(_wrap(r, 4))
