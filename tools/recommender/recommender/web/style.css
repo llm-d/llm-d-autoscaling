@@ -170,7 +170,9 @@ select:disabled { opacity: 0.6; }
 
 /* Main */
 main { padding: 16px 24px 48px; max-width: 1680px; margin: 0 auto; }
-#content.loading .card, #content.loading .kpis { opacity: 0.6; transition: opacity 0.2s; }
+#btn-refresh.spinning svg { animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #btn-refresh.spinning svg { animation: none; opacity: 0.5; } }
 .empty { padding: 80px 20px; text-align: center; color: var(--ink-2); font-size: 15px; }
 .empty h2 { font-size: 18px; color: var(--ink); margin-bottom: 6px; }
 

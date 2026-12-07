@@ -198,9 +198,11 @@
   }
 
   // ---------- UI: loading, banner ----------
-  function setLoading(on) {
+  // A load the user asked for shows the progress bar. A background refresh only turns the
+  // refresh icon, and the page updates in place.
+  function setLoading(on, background) {
+    if (background) { $('btn-refresh').classList.toggle('spinning', on); return; }
     $('progress').classList.toggle('on', on);
-    $('content').classList.toggle('loading', on);
   }
   function showError(msg) {
     $('banner-text').textContent = msg instanceof Error ? msg.message : String(msg);
@@ -398,7 +400,7 @@
       state.paused = !state.paused; renderToolbar(); saveState(); renderUpdated();
       if (state.paused) clearTimeout(refreshTimer); else loadTimeline();
     });
-    $('btn-refresh').addEventListener('click', function () { loadTimeline(); });
+    $('btn-refresh').addEventListener('click', function () { loadTimeline({ background: true }); });
     $('banner-close').addEventListener('click', hideError);
     $('btn-settings').addEventListener('click', openDrawer);
     $('drawer-close').addEventListener('click', closeDrawer);
@@ -420,7 +422,7 @@
       rt = setTimeout(function () { var w = $('main').clientWidth; if (w !== lastW) { lastW = w; redrawCharts(); } }, 120);
     });
     document.addEventListener('visibilitychange', function () {
-      if (!document.hidden && state.mode === 'live' && !state.paused && data && Date.now() / 1000 - data.now > state.refresh) loadTimeline();
+      if (!document.hidden && state.mode === 'live' && !state.paused && data && Date.now() / 1000 - data.now > state.refresh) loadTimeline({ background: true });
     });
   }
 
@@ -492,7 +494,7 @@
   function scheduleRefresh() {
     clearTimeout(refreshTimer);
     if (state.mode !== 'live' || state.paused || !state.refresh) return;
-    refreshTimer = setTimeout(loadTimeline, state.refresh * 1000);
+    refreshTimer = setTimeout(function () { loadTimeline({ background: true }); }, state.refresh * 1000);
   }
   function requestBody() {
     var p = currentPool();
@@ -509,8 +511,10 @@
       predict: { window: state.window * 60, horizon: state.horizon * 60 }
     };
   }
-  function loadTimeline() {
+  function loadTimeline(opts) {
+    var background = !!(opts && opts.background);
     clearTimeout(refreshTimer);
+    if (background && inflight) return;   // a load the user asked for is on its way
     if (!currentPool() || !state.template || !promReady) return;
     if (state.mode === 'hist' && !(state.from && state.to)) { showEmpty('Pick a time range', 'Choose a start and an end time, then Show.'); return; }
     if (inflight) inflight.abort();
@@ -519,7 +523,8 @@
     var my = ++seq;
     var body = requestBody();
     var key = [body.context, body.namespace, body.pool, body.template].join('|');
-    setLoading(true);
+    background = background && !!data && dataKey === key;
+    setLoading(true, background);
     api('/api/timeline', body, ctrl ? ctrl.signal : undefined).then(function (d) {
       if (my !== seq) return;
       hideError();
@@ -540,7 +545,7 @@
     }).then(function () {
       if (my !== seq) return;
       inflight = null;
-      setLoading(false);
+      setLoading(false, background);
       renderUpdated();
       scheduleRefresh();
     });
@@ -570,6 +575,7 @@
 
   function render() {
     var d = data;
+    var sx = window.scrollX, sy = window.scrollY;
     $('empty').hidden = true;
     $('content').hidden = false;
     charts = [];
@@ -582,6 +588,8 @@
     renderNotes(d);
     redrawCharts();
     if (!$('drawer').hidden) renderValuesTable();
+    if (window.scrollX !== sx || window.scrollY !== sy) window.scrollTo(sx, sy);
+    restoreHover();
   }
 
   function renderStackline(d) {
@@ -783,6 +791,8 @@
       block.appendChild(lg);
     }
     var host = el('div', { class: 'chart-host' });
+    host.style.minHeight = spec.height + 'px';   // no collapse before it is drawn
+    host._id = spec.id;
     var tableHost = el('div', { class: 'table-view', hidden: !openTables[spec.id] });
     host.hidden = !!openTables[spec.id];
     block.appendChild(host);
@@ -827,6 +837,19 @@
       tb.appendChild(el('tr', null, el('td', { text: fmtDateTime(t) }), maps.map(function (m) { var v = m[t]; return el('td', { text: v === undefined ? '' : spec.fmt(v) }); })));
     });
     return el('table', null, el('caption', { class: 'sr-only', text: spec.title, hidden: true }), el('thead', null, head), tb);
+  }
+
+  var hoverAt = null;        // {t, id, x, y}: the crosshair and tooltip to keep across redraws
+  function restoreHover() {
+    if (!hoverAt) return;
+    var rowsHere = null, spec = null;
+    charts.forEach(function (c) {
+      if (!c.host._chart || c.host.hidden) return;
+      var rows = c.host._chart.show(hoverAt.t);
+      if (c.host._id === hoverAt.id) { rowsHere = rows; spec = c.spec; }
+    });
+    if (spec) showTooltip(spec, hoverAt.t, rowsHere || [], hoverAt.x, hoverAt.y);
+    else { hoverAt = null; $('tooltip').hidden = true; }
   }
 
   function redrawCharts() {
@@ -887,7 +910,6 @@
   }
 
   function drawChart(host, spec) {
-    clear(host);
     var W = host.clientWidth;
     if (!W) return;
     var H = spec.height;
@@ -1007,6 +1029,7 @@
     svg.appendChild(dots);
     var hit = sv('rect', { class: 'hit', x: m.left, y: 0, width: pw, height: H, tabindex: '0', 'aria-label': 'Hover or use the arrow keys to read values' });
     svg.appendChild(hit);
+    clear(host);
     host.appendChild(svg);
 
     var chart = {
@@ -1046,6 +1069,7 @@
     var current = null;
     function hover(t, clientX, clientY) {
       current = t;
+      hoverAt = { t: t, id: spec.id, x: clientX, y: clientY };
       var rowsHere = null;
       charts.forEach(function (c) {
         if (!c.host._chart || c.host.hidden) return;
@@ -1056,6 +1080,7 @@
     }
     function leave() {
       current = null;
+      hoverAt = null;
       charts.forEach(function (c) { if (c.host._chart) c.host._chart.show(null); });
       $('tooltip').hidden = true;
     }
