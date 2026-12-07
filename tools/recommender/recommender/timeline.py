@@ -26,22 +26,23 @@ def _num(v) -> Optional[float]:
     return v if isinstance(v, float) and math.isfinite(v) else None
 
 
-def _advice(setup, sc, h, at_idx, decisions, asked, slo_out, step, gpus, live, span):
-    """Tuning advice for one scaler, against the SLO its capacity protects or, without
-    one, the first SLO measured on its role."""
+def _advice(setup, sc, h, decisions, asked, slo_out, gpus, live):
+    """Tuning advice for one scaler from its decision now, against the SLO its capacity
+    protects or, without one, the first SLO measured on its role. None in a historical
+    range: advice is about now."""
+    if not live or not decisions:
+        return []
     metrics = (slo_out or {}).get("metrics") or []
     want = sc.capacity.slo if sc.capacity else None
     m = next((x for x in metrics if x["name"] == want), None) or \
         next((x for x in metrics if x["role"] == sc.role), None)
-    ready = [h.ready[i] if h.ready and h.ready[i] is not None else h.replicas[i]
-             for i in at_idx]
-    loads = [_num(h.reads[sc.capacity.load][i]) for i in at_idx] if sc.capacity else \
-        [None] * len(at_idx)
+    ready = h.ready[-1] if h.ready and h.ready[-1] is not None else h.replicas[-1]
+    load = _num(h.reads[sc.capacity.load][-1]) if sc.capacity else None
     return tune.advise(sc, template.params(setup.tpl, sc.name),
-                       {**setup.tpl.parameters, **setup.values}, decisions, asked, ready,
-                       loads, m["values"] if m else None,
+                       {**setup.tpl.parameters, **setup.values}, decisions[-1], asked[-1],
+                       ready, load, m["latest"] if m else None,
                        slo_out["target"] if slo_out else None, m["says"] if m else "SLO",
-                       step, gpus, live, span)
+                       gpus)
 
 
 def build(setup, start: float, end: Optional[float] = None, horizon: float = 1800) -> dict:
@@ -119,8 +120,7 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
             "actual": [h.replicas[i] for i in at_idx],
             "ready_series": [h.ready[i] for i in at_idx] if h.ready else [None] * len(times),
             "recommended": recommended, "asked": asked, "need": need, "terms": terms,
-            "advice": _advice(setup, sc, h, at_idx, decisions, asked, slo_out, step,
-                              role.gpus, live, end_t - start_t),
+            "advice": _advice(setup, sc, h, decisions, asked, slo_out, role.gpus, live),
             "queries": collect.replica_queries(st.namespace, role.deployment),
             "formula": sc.formula or "",
             "signals": [{"name": tr.name, "says": tr.says, "explain": tr.explain,

@@ -157,27 +157,26 @@ class Predict(unittest.TestCase):
 
 
 class D:
-    """A stand-in for engine.Decision: what tune.advise reads."""
+    """A stand-in for engine.Decision: what tune.advise and diagnose read."""
 
-    def __init__(self, final, current, limited_by="", desired=None):
-        self.final, self.limited_by = final, limited_by
+    def __init__(self, final, current, limited_by="", desired=None, bound=""):
+        self.final, self.limited_by, self.bound = final, limited_by, bound
         self.stage = {"desired": final if desired is None else desired}
         self.now = engine.Point(t=0, current=current)
 
 
 class Tune(unittest.TestCase):
+    """Advice reads the decision and attainment now, never the range."""
+
     def setUp(self):
         s = scalers()
         self.prefill, self.decode = s["prefill"], s["decode"]
         self.values = {**UNCACHED.parameters}
 
-    def advise(self, sc, decisions, asked, attainment=None, loads=None, ready=None,
-               span=3600):
-        n = len(decisions)
-        return tune.advise(sc, template.params(UNCACHED, sc.name), self.values, decisions,
-                           asked, ready or [d.now.current for d in decisions],
-                           loads or [None] * n, attainment, 0.9, "inter-token latency", 15,
-                           1, True, span)
+    def advise(self, sc, d, asked, attainment=None, load=None, ready=None):
+        return tune.advise(sc, template.params(UNCACHED, sc.name), self.values, d, asked,
+                           d.now.current if ready is None else ready, load, attainment, 0.9,
+                           "inter-token latency", 1)
 
     def kinds(self, items):
         return [(x["kind"], x["set"]) for x in items]
@@ -189,58 +188,53 @@ class Tune(unittest.TestCase):
             "scaleUpPods": "prefill.scaleUpPods"})
 
     def test_lower_the_minimum(self):
-        a = self.advise(self.prefill, [D(2, 2)] * 240, [1] * 240, [0.99] * 240)
+        a = self.advise(self.prefill, D(2, 2, bound="min"), 1, 0.99)
         self.assertEqual(self.kinds(a), [("lower-min", {"prefill.minReplicas": "1"})])
-        self.assertIn("never asked for more than 1 replica, fewer than the minimum of 2",
-                      a[0]["text"])
+        self.assertTrue(a[0]["text"].startswith("The signals ask for 1 replica now, fewer "
+                                                "than the minimum of 2."))
         self.assertIn("would free 1 GPU", a[0]["text"])
 
     def test_raise_the_maximum(self):
-        a = self.advise(self.decode, [D(6, 6)] * 240, [6] * 120 + [9] * 120)
+        a = self.advise(self.decode, D(6, 6, bound="max"), 9)
         self.assertEqual(self.kinds(a), [("raise-max", {"decode.maxReplicas": "9"})])
-        self.assertIn("For 30 minutes of the last 1 hour", a[0]["text"])
-        self.assertIn("would take up to 3 GPUs more", a[0]["text"])
+        self.assertEqual(a[0]["text"], "The signals ask for 9 replicas now, above the maximum "
+                         "of 6. Raising the maximum to 9 would take 3 GPUs more. While the "
+                         "role is capped, the SLO is at risk.")
 
-    def test_too_little_data(self):
-        self.assertEqual(self.advise(self.prefill, [D(2, 2)] * 30, [1] * 30, span=450), [])
-
-    def test_shorter_scale_up_window_when_it_held_replicas_and_the_slo_missed(self):
-        held = [D(2, 2, "stabilization-up")] * 40 + [D(3, 3)] * 200
-        a = self.advise(self.prefill, held, [3] * 240, [0.8] * 40 + [0.95] * 200)
+    def test_shorter_scale_up_window_when_it_holds_replicas_and_the_slo_misses(self):
+        a = self.advise(self.prefill, D(2, 2, "stabilization-up"), 3, 0.8)
         self.assertEqual(self.kinds(a), [("scale-up-window", {"prefill.scaleUpWindow": "480"})])
-        self.assertIn("the 15 minutes scale-up window held back replicas the signals asked "
-                      "for during 10 minutes", a[0]["text"])
+        self.assertIn("Now, the 15 minutes scale-up window holds back replicas", a[0]["text"])
 
     def test_no_scale_up_advice_while_the_slo_holds(self):
-        held = [D(2, 2, "stabilization-up")] * 40 + [D(3, 3)] * 200
-        self.assertEqual(self.advise(self.prefill, held, [3] * 240, [0.95] * 240), [])
+        self.assertEqual(self.advise(self.prefill, D(2, 2, "stabilization-up"), 3, 0.95), [])
 
-    def test_larger_steps_when_the_rate_policy_held_replicas(self):
-        held = [D(3, 2, "rate-up")] * 40 + [D(4, 4)] * 200
-        a = self.advise(self.prefill, held, [4] * 240, [0.8] * 40 + [0.95] * 200)
+    def test_larger_steps_when_the_rate_policy_holds_replicas(self):
+        a = self.advise(self.prefill, D(3, 2, "rate-up"), 4, 0.8)
         self.assertEqual(self.kinds(a), [("scale-up-step", {"prefill.scaleUpPods": "2"})])
 
-    def test_shorter_scale_down_window_when_it_kept_idle_replicas(self):
-        kept = [D(4, 4, "stabilization-down", desired=2)] * 120 + [D(2, 2)] * 120
-        a = self.advise(self.decode, kept, [2] * 240, [0.97] * 240)
+    def test_shorter_scale_down_window_when_it_keeps_idle_replicas(self):
+        a = self.advise(self.decode, D(4, 4, "stabilization-down", desired=2), 2, 0.97)
         self.assertEqual(self.kinds(a), [("scale-down-window", {"decode.scaleDownWindow": "120"})])
-        self.assertIn("about 1 GPU-hours", a[0]["text"])
+        self.assertIn("keeps 2 replicas the signals no longer ask for", a[0]["text"])
 
-    def test_longer_scale_down_window_when_it_flaps(self):
-        flap = [D(2 + (i // 20) % 2, 2) for i in range(240)]
-        a = self.advise(self.decode, flap, [2] * 240, [0.97] * 240)
-        self.assertEqual(self.kinds(a), [("scale-down-window", {"decode.scaleDownWindow": "600"})])
-        self.assertIn("changed direction 10 times", a[0]["text"])
+    def test_capacity_when_pods_miss_the_slo_at_their_size(self):
+        a = self.advise(self.decode, D(2, 2), 2, 0.8, load=800)
+        self.assertEqual(self.kinds(a), [("capacity", None)])
+        self.assertEqual(a[0]["title"], "Lower decode.concurrency below 400")
+        self.assertIn("The pods carry about 400 each now and miss the target", a[0]["text"])
 
-    def test_lower_capacity_when_pods_miss_the_slo_at_their_size(self):
-        # Two pods; the configuration sizes each to 510 requests. ITL met the target (0.9
-        # counts) up to 350 per pod and missed above, while the signals found 2 pods enough.
-        load = [400 + i for i in range(0, 600, 5)] + [600 + i for i in range(0, 1200, 10)]
-        per_pod = [x / 2 for x in load]
-        att = [0.95 if x < 300 else 0.8 if x > 350 else 0.9 for x in per_pod]
-        a = self.advise(self.decode, [D(2, 2)] * 240, [2] * 240, att, loads=load)
-        self.assertEqual(self.kinds(a), [("capacity", {"decode.concurrency": "350"})])
-        self.assertIn("met the target at up to 350 per pod", a[0]["text"])
+    def test_no_advice_reads_the_past(self):
+        cases = [(self.prefill, D(2, 2, bound="min"), 1, 0.99, None),
+                 (self.decode, D(6, 6, bound="max"), 9, 0.8, None),
+                 (self.prefill, D(2, 2, "stabilization-up"), 3, 0.8, None),
+                 (self.prefill, D(3, 2, "rate-up"), 4, 0.8, None),
+                 (self.decode, D(4, 4, "stabilization-down", desired=2), 2, 0.97, None),
+                 (self.decode, D(2, 2), 2, 0.8, 800)]
+        for sc, d, asked, att, load in cases:
+            for a in self.advise(sc, d, asked, att, load=load):
+                for past in ("of the last", "Over ", "Throughout", "this range", "asked for"):
+                    self.assertNotIn(past, a["text"], a["title"])
 
 
 class Diagnose(unittest.TestCase):
@@ -412,6 +406,7 @@ class Server(unittest.TestCase):
         self.assertEqual(code, 200, d)
         self.assertFalse(d["live"])
         self.assertIsNone(d["roles"][0]["prediction"])
+        self.assertEqual([r["advice"] for r in d["roles"]], [[], []])
 
     def test_roles_share_the_grid_when_the_clock_ticks(self):
         # Each role's history used to read the clock itself: a 15 s boundary between the

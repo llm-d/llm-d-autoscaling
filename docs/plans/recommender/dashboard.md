@@ -142,12 +142,13 @@ Response:
   range, else `{"seconds", "now", "summary", "causes": [{"cause", "seconds", "now",
   "title", "text", "set"}]}`. `cause` is `signals`, `cold-start`, `not-applied`, `capped`,
   `window`, `rate` or `capacity`; causes are ranked with the one now first, then by time.
-- `advice` lists tuning recommendations the range supports, each
+- `advice` lists tuning recommendations from the decision and attainment now (empty in a
+  historical range), each
   `{"kind", "category", "title", "text", "set"}`. `kind` is `lower-min`, `raise-max`,
   `scale-up-window`, `scale-up-step`, `scale-down-window` or `capacity`; `category` is
   `Bounds`, `Scaling up`, `Scaling down` or `Capacity`. `set` is the override that tries
-  it, or null when the setting is not a lone template parameter. It needs at least 10
-  minutes of signals. The README lists when each applies.
+  it, or null when the setting is not a lone template parameter. The README lists when
+  each applies.
 - `need` is what the signals ask for, in replicas, before bounds and behavior: the
   formula's value over its target. `terms` gives each argument of the formula's outer
   `max()` in the same unit. Without `scalingModifiers`, each trigger is a term.

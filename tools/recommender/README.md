@@ -78,8 +78,8 @@ recommender dashboard --open                    # http://127.0.0.1:8787/
 - see what the signals ask for next to what the configuration sets. When a replica bound
   holds the role, the page says which one and what the configuration would do without it.
   At the maximum, or when a signal is missing, the result is a warning, never "keep";
-- get recommendations for tuning the KEDA configuration, from what its replay did over the
-  range (see below), each with a **Try it** button that applies the change as an override;
+- get recommendations for tuning the KEDA configuration from what it does now (see below),
+  each with a **Try it** button that applies the change as an override;
 - read the latest recommendation's explanation, and predictions such as "The requests per
   second reaching the router (5) exceed the requests decode finishes (3), so the surplus
   builds up. At this pace, decode needs more than its current 2 replicas in about 4
@@ -132,25 +132,22 @@ target gets the first cause that holds there; the causes are added up, the one n
 
 Settings that are template parameters come with **Try it**.
 
-**Tuning recommendations** need at least 10 minutes of signals. Each one says what the
-range showed and proposes a value:
+**Tuning recommendations** read only what the configuration does now and attainment now,
+never a pattern over the range, and appear in live mode only:
 
-| Setting | Recommended when, over the range |
+| Setting | Recommended when, now |
 |---|---|
-| Lower the minimum | The signals never asked for as many replicas as the minimum. It says how many GPUs that frees, and never goes below 1 |
-| Raise the maximum | The signals asked for more than the maximum |
-| Shorter scale-up window | The window held back replicas the signals asked for, for 2 minutes or more, while the role's attainment was below the target |
-| Larger scale-up steps | The `Pods` rate policy held back replicas while attainment was below the target |
-| Shorter scale-down window | The window kept replicas the signals no longer asked for, at least a tenth of the role's replica time, and attainment never fell below the target |
-| Longer scale-down window | The recommendation changed direction more than 4 times an hour |
-| Lower a capacity parameter | Attainment missed the target for 2 minutes or more while the signals asked for no more than the current size. The proposal is the load per pod at which attainment still met the target |
+| Lower the minimum | The signals ask for fewer replicas than the minimum. It says how many GPUs that frees, and never goes below 1 |
+| Raise the maximum | The signals ask for more than the maximum |
+| Shorter scale-up window | The window holds back replicas the signals ask for, and the role's attainment is below the target |
+| Larger scale-up steps | The `Pods` rate policy holds them back, and attainment is below the target |
+| Shorter scale-down window | The window keeps replicas the signals no longer ask for, and attainment meets the target |
+| Lower a capacity parameter | Attainment is below the target although the signals ask for no more than the current size, all of it Ready. It gives the load each pod carries now as the ceiling for the parameter |
 
 The capacity check reads the template's `tuning.capacity` for the scaler: the parameter
 (`decode.concurrency`, or `prefill.knee` scaled by `prefill.target`), the trigger that
-measures the load in its unit, and the SLO it protects. The replay starts from the
-Deployment's real size at each point, so "held back" is what the configuration would have
-done then; it does not simulate a different history. A proposal is a starting point to
-try, not a calibration: a capacity value still needs a knee run (step 3 or 5 of the
+measures the load in its unit, and the SLO it protects. A value to try is a starting
+point, not a calibration: a capacity value still needs a knee run (step 3 or 5 of the
 [evaluation protocol](../../benchmark/protocol/)).
 
 `recommender/web/mock.js` serves synthetic data: open `/index.html?mock` to see the page without a
