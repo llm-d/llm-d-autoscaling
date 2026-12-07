@@ -61,9 +61,10 @@ behavior with `Pods`, `Percent` and `selectPolicy: Max`. All of these are replay
 
 1. Run it against a live `uncached-concurrency` stack (the step 5 plant) and compare its
    recommendations with the replicas KEDA set during a run.
-2. Add templates for the other configurations: `pd-disaggregation/baseline` (several
-   triggers, no `scalingModifiers`), `token-aware`, `coord-disaggregation`, and
-   `optimized-baseline/npd-fcoff` (one product-law trigger).
+2. Add templates for this repo's other scenarios: `pd-disaggregation/baseline` (several
+   triggers, no `scalingModifiers`), `coord-disaggregation`, and
+   `optimized-baseline/npd-fcoff` (one product-law trigger). The llm-d guides' in-flight,
+   queue, saturation and token-aware configurations are templates already.
 3. Evaluate the step 1 fixes for decode as `--set` overrides. These are `decode.concurrency=274`,
    `decode.completions=4.52`, and capping the ITL guard. The ITL cap needs a template change.
 4. Consider a `--json` output if scripts need it. It was left out by decision.

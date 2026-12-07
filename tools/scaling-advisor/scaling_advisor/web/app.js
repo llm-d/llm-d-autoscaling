@@ -836,15 +836,16 @@
     if (sigs.length) {
       var det = el('details', { class: 'signals' });
       if (openSignals[r.name]) det.open = true;
-      det.appendChild(el('summary', null, 'Raw signals ', el('span', { class: 'sub', text: '(' + sigs.length + ', each in its own unit)' })));
+      var nKeda = sigs.filter(function (x) { return x.keda !== false; }).length;
+      det.appendChild(el('summary', null, 'Raw signals ', el('span', { class: 'sub', text: '(' + nKeda + ' KEDA trigger' + (nKeda === 1 ? '' : 's') + (sigs.length > nKeda ? ', ' + (sigs.length - nKeda) + ' read by the advisor only' : '') + ', each in its own unit)' })));
       det.appendChild(el('p', { class: 'signals-intro', text: 'The values KEDA reads from Prometheus for ' + r.name + ', each in its own unit. The formula turns them into the replicas each signal asks for, in the chart above.' }));
       if (r.scaling) det.appendChild(snippet(id + '-scaling', 'ScaledObject: bounds, fallback and formula', r.scaling));
       var mult = el('div', { class: 'multiples' });
       sigs.forEach(function (s, i) {
         var box = el('div', { class: 'signal' });
         box.appendChild(chartBlock({
-          id: id + '-sig-' + i, title: s.name, sub: s.says, height: 130, small: true,
-          queries: s.query ? [{ label: 'KEDA trigger ' + s.name, query: s.query }] : null,
+          id: id + '-sig-' + i, title: s.name, sub: s.says + (s.keda === false ? ' · read by the advisor, not by KEDA' : ''), height: 130, small: true,
+          queries: s.query ? [{ label: (s.keda === false ? 'Advisor signal ' : 'KEDA trigger ') + s.name, query: s.query }] : null,
           times: d.times, x: X, now: now, fmt: fmtSI, lazy: true,
           series: [{ label: capital(s.says || s.name), color: C_ACTUAL, values: s.values, width: 1.5, area: true }]
         }));

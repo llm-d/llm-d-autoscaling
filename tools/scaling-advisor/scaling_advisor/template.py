@@ -94,6 +94,12 @@ class Scaler:
     fallback_behavior: str = "static"
     flow: Optional[Flow] = None
     capacity: Optional[Capacity] = None
+    # Signals the advisor reads that KEDA does not: inputs to predictions and tuning only.
+    observed: List[Trigger] = field(default_factory=list)
+
+    def signal(self, name: str) -> Optional[Trigger]:
+        """A trigger or an observed signal, by name."""
+        return next((t for t in self.triggers + self.observed if t.name == name), None)
 
     @property
     def tolerance_up(self) -> float:
@@ -260,8 +266,23 @@ def _num(v, what: str) -> float:
     return x
 
 
+def _expr(v, what: str) -> float:
+    """A number, or arithmetic on numbers such as `15928 * 1.5`."""
+    try:
+        float(v)
+    except (TypeError, ValueError):
+        try:
+            x = formula.evaluate(formula.parse(str(v)), {})
+        except (formula.FormulaError, KeyError):
+            raise TemplateError(f"{what}: {v!r} is not a number") from None
+        if not math.isfinite(x):
+            raise TemplateError(f"{what}: {v!r} is not a finite number")
+        return x
+    return _num(v, what)            # a plain number: _num refuses NaN and infinity
+
+
 def _positive(v, what: str) -> float:
-    x = _num(v, what)
+    x = _expr(v, what)
     if x <= 0:
         raise TemplateError(f"{what}: {v!r} must be more than 0")
     return x
@@ -313,8 +334,9 @@ def _scaler(s: dict) -> Scaler:
     if not triggers:
         raise TemplateError(f"{name}: no triggers")
     for tr in triggers:
-        if tr.metric_type != "AverageValue" and not sm:
-            raise TemplateError(f"{name}: trigger {tr.name}: only AverageValue is supported")
+        if tr.metric_type not in ("AverageValue", "Value") and not sm:
+            raise TemplateError(f"{name}: trigger {tr.name}: only AverageValue and Value "
+                                f"are supported, not {tr.metric_type}")
     fb = s.get("fallback") or {}
     sc = Scaler(
         name=name, role=str(s.get("role") or name),
@@ -354,9 +376,18 @@ def _scaler(s: dict) -> Scaler:
                                 f"{len(terms)}")
         if not sc.terms:
             sc.terms = [f"term {i + 1} of the formula" for i in range(len(terms))]
+    for ob in s.get("observe") or []:
+        if not ob.get("name") or not ob.get("query"):
+            raise TemplateError(f"{name}: an observed signal needs a name and a query")
+        sc.observed.append(Trigger(name=str(ob["name"]), query=" ".join(str(ob["query"]).split()),
+                                   says=str(ob.get("says") or ob["name"]),
+                                   explain=" ".join(str(ob.get("explain") or "").split())))
+    clash = {t.name for t in triggers} & {o.name for o in sc.observed}
+    if clash:
+        raise TemplateError(f"{name}: {', '.join(sorted(clash))} is both a trigger and observed")
     fl = s.get("flow")
     if fl:
-        known = {t.name for t in triggers}
+        known = {t.name for t in triggers + sc.observed}
         names = {k: str(fl.get(k) or "") for k in ("incoming", "outgoing", "backlog")}
         if not names["incoming"] or not names["outgoing"]:
             raise TemplateError(f"{name}: flow needs incoming and outgoing")
@@ -375,8 +406,8 @@ def _scaler(s: dict) -> Scaler:
     if cap:
         if not cap.get("parameter") or not cap.get("load") or not cap.get("slo"):
             raise TemplateError(f"{name}: tuning capacity needs parameter, load and slo")
-        if cap["load"] not in {t.name for t in triggers}:
-            raise TemplateError(f"{name}: tuning capacity load {cap['load']} is not a trigger")
+        if not sc.signal(str(cap["load"])):
+            raise TemplateError(f"{name}: tuning capacity load {cap['load']} is not a signal")
         sc.capacity = Capacity(parameter=str(cap["parameter"]), load=str(cap["load"]),
                                slo=str(cap["slo"]),
                                scale=_positive(cap.get("scale", 1), "tuning capacity scale"))

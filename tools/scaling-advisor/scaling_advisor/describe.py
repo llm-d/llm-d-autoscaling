@@ -26,7 +26,10 @@ def _n(k: int) -> str:
 def usage(s: Scaler, tr: Trigger) -> List[str]:
     """How KEDA uses one trigger, as sentences without math."""
     out: List[str] = []
-    if s.formula:
+    if tr in s.observed:
+        out.append("KEDA does not read it: the advisor reads it for its predictions and "
+                   "advice only.")
+    elif s.formula:
         _, terms = s.compiled()
         feeds = [s.terms[i] for i, t in enumerate(terms) if tr.name in formula.names(t)]
         if feeds:
@@ -39,7 +42,9 @@ def usage(s: Scaler, tr: Trigger) -> List[str]:
         out.append(f"KEDA reads it every {duration(s.polling)}. Each replica is sized to "
                    f"{tr.threshold:g} of it, and the trigger asking for the most replicas "
                    f"sets the size.")
-    if tr.ignore_null:
+    if tr in s.observed:
+        pass
+    elif tr.ignore_null:
         out.append("When Prometheus returns no value, KEDA reads zero.")
     elif s.fallback:
         reads = s.fallback_failures + 1

@@ -197,7 +197,9 @@ Deployment it scales. Two fields feed the explanations:
   Each reads as "\<role\> needs N replicas for \<term\>", for example "the requests in
   progress".
 
-A trigger may also carry `explain`, a sentence or two on what the signal measures and why
+A scaler may list under `observe` signals the advisor reads and KEDA does not (`name`,
+`says`, `explain`, `query`): inputs to predictions and advice that must not become HPA
+metrics. A trigger may also carry `explain`, a sentence or two on what the signal measures and why
 it is there, which the dashboard shows under its chart. A scaler may carry `flow`, the triggers
 predictions compare: `incoming` and `outgoing`, the work arriving and leaving in the same
 unit per second, and either `backlog` and `perReplica` (the work in the role now, and how
@@ -210,6 +212,29 @@ lists the latency histograms the dashboard reads attainment from, each with a `r
 `${name}` placeholders can appear anywhere, such as a query, a formula or a replica bound.
 The `parameters` section gives defaults. Discovery fills the stack's names, and `--set`
 overrides both. A placeholder with no value is an error that names it.
+
+### Built-in templates
+
+| Template | From | Scales |
+|---|---|---|
+| [`inflight`](scaling_advisor/templates/inflight.yaml) | llm-d's [workload-autoscaling](https://github.com/llm-d/llm-d/tree/main/guides/workload-autoscaling) guide, In-flight, Queue, and Saturation Autoscaling, default overlay | The model servers on EPP in-flight requests, 16 per replica. No Flow Control |
+| [`queue`](scaling_advisor/templates/queue.yaml) | The same guide, queue overlay | The model servers on the EPP's Flow Control queue (1 per replica) and running requests (16 per replica). Needs Flow Control |
+| [`saturation`](scaling_advisor/templates/saturation.yaml) | The same guide, saturation overlay | The model servers to keep the pool's saturation level at 0.7 (a `Value` target), and on running requests (16 per replica). Needs Flow Control |
+| [`token-aware`](scaling_advisor/templates/token-aware.yaml) | llm-d's Token-Aware Autoscaling guide, P+D co-located overlay | The model servers on seconds of prefill backlog (in-flight tokens over a calibrated 15,928 tokens/s, 1.5 s per replica) and pods' worth of KV cache (0.8 per replica) |
+| [`token-aware-pd`](scaling_advisor/templates/token-aware-pd.yaml) | The same guide, P/D overlay | Prefill on seconds of prefill backlog (33,821 tokens/s, 1.5 s per replica); decode on pods' worth of KV cache (0.8 per replica) |
+| [`uncached-concurrency`](scaling_advisor/templates/uncached-concurrency.yaml) | This repo's `pd-disaggregation/uncached-concurrency` scenario | Prefill on uncached prompt work; decode on requests in progress, guarded by output demand, KV cache and ITL |
+
+Each guide template keeps the guide's constants, bounds and behavior as parameter
+defaults. Where a guide pins a query to `namespace` (or to the EPP's `service` and
+`model_name`), the template pins it to the stack's EPP and pods as discovery finds them,
+so a second stack in the namespace is not summed in. The optimized-baseline model servers
+are the pool's `decode` role. The token-aware P/D guide scales `DisaggregatedSetRoleScaler`
+targets; the advisor reads Deployments, so it replays that template against a stack whose
+roles are Deployments. The guide templates' SLOs are TTFT 2 s and ITL 50 ms at 90 percent;
+they drive only the dashboard's attainment. Their predictions compare the requests
+reaching the router with those the model servers finish, both over 1 minute, from two
+signals the advisor reads and KEDA does not (`observe`). Token-aware decode has no
+prediction: it scales on KV cache only.
 
 [`uncached-concurrency`](scaling_advisor/templates/uncached-concurrency.yaml) is the
 ScaledObject pair of
@@ -246,7 +271,7 @@ tool then steps through the history the way the controllers do:
 | Feature | Behavior |
 |---|---|
 | `prometheus` triggers | Read one value per point. An empty, NaN or ±Inf result is 0 when `ignoreNullValues` is true (the default) and an error when false. A query returning several series is an error |
-| Several triggers without `scalingModifiers` | One HPA metric each, `ceil(value / threshold)`, and the largest wins. While a trigger fails, the HPA still scales up on the others but does not scale down |
+| Several triggers without `scalingModifiers` | One HPA metric each, `ceil(value / threshold)` for `AverageValue` and `ceil(current × value / threshold)` for `Value`, and the largest wins. While a trigger fails, the HPA still scales up on the others but does not scale down |
 | `scalingModifiers` | `formula` with expr-lang's arithmetic, comparisons, `&& \|\| !`, `?:`, `max min abs ceil floor round`. Then `target`, `AverageValue` and `activationTarget`. A failed trigger, or a formula without a finite value, holds the size |
 | `fallback` | Applies once one trigger has failed more than `failureThreshold` reads in a row (each trigger counts its own), with `behavior` `static`, `currentReplicas`, `currentReplicasIfHigher` or `currentReplicasIfLower`. The fallback size goes through the HPA's tolerance |
 | Activation, `cooldownPeriod` | When `minReplicaCount` is 0, the HPA's floor is 1 and the role goes to zero only after `cooldownPeriod` without activity |
@@ -256,7 +281,7 @@ tool then steps through the history the way the controllers do:
 | Bounds | The result stays between `minReplicaCount` and `maxReplicaCount`. A count outside the bounds is brought back first. A need above the maximum reads "needs X but is capped at Y" |
 | HPA defaults | Without `behavior`, scaling up waits 0 s and allows 4 pods or 100 % per 15 s. Scaling down waits 300 s and allows 100 % per 15 s |
 
-These are not replayed: other trigger types, `Value` and `Utilization` metric types,
+These are not replayed: other trigger types, the `Utilization` metric type,
 `useCachedMetrics`, `idleReplicaCount`, `initialCooldownPeriod`, paused ScaledObjects,
 fallback `behavior: scalingModifiers`, and the HPA's handling of unready pods.
 

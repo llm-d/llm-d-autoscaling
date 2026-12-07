@@ -184,8 +184,12 @@ def cmd_show(args, kube: Kube) -> int:
                 print(dim(f"    term {i}: {term}"))
         for tr in sc.triggers:
             print(f"  {tr.name}: {tr.says}" + dim(
-                f"  threshold {tr.threshold:g}, ignoreNullValues {str(tr.ignore_null).lower()}"))
+                f"  {tr.metric_type} {tr.threshold:g}, ignoreNullValues "
+                f"{str(tr.ignore_null).lower()}"))
             print(dim(f"    {tr.query}"))
+        for ob in sc.observed:
+            print(f"  {ob.name}: {ob.says}" + dim("  observed by the advisor, not a KEDA trigger"))
+            print(dim(f"    {ob.query}"))
     return 0
 
 

@@ -1,0 +1,115 @@
+# Scaling advisor template: inflight (KEDA + EPP metrics, in-flight load).
+#
+# The ScaledObject of llm-d's workload-autoscaling guide, In-flight, Queue, and Saturation
+# Autoscaling, default overlay: llm-d/llm-d guides/workload-autoscaling/keda-epp/
+# optimized-baseline/overlays/k8s/inflight/scaledobject.yaml. One Deployment (the
+# optimized-baseline model servers) scales on the requests in flight across the pool, as
+# the stock EPP's inflight-load-producer reports them. No Flow Control is needed.
+#
+# The guide's constants are the defaults: 16 requests in flight per replica, 1 to 8
+# replicas, 300 s stabilization both ways, up to doubling per 15 s. The guide pins the
+# query to `namespace`; here it is pinned to this stack's EPP (`epp.selector`: namespace
+# and the EPP's scrape job), so a second stack in the namespace is not summed in.
+#
+# `${name}` is replaced before anything is parsed. Discovery fills the stack's names
+# (namespace, pool, epp.job, epp.selector, decode.deployment, decode.selector);
+# `parameters` below holds the rest; `--set name=value` overrides either. The
+# optimized-baseline Deployment is the pool's `decode` role (llm-d.ai/role=decode).
+#
+# `observe` lists signals the advisor reads and KEDA does not: the request rates in and
+# out, for predictions. `flow`, `tuning` and `slos` are the advisor's; see the README.
+
+name: inflight
+description: The model servers scale on the requests in flight across the pool, as the EPP counts them. No Flow Control needed.
+source: llm-d/llm-d guides/workload-autoscaling/keda-epp (in-flight overlay)
+
+parameters:
+  minReplicas: 1
+  maxReplicas: 8
+  # Requests in flight one replica is sized to.
+  inflight.target: 16
+  scaleUpWindow: 300
+  scaleUpPercent: 100
+  scaleUpPeriod: 15
+  scaleDownWindow: 300
+  scaleDownPercent: 100
+  scaleDownPeriod: 15
+  cooldownPeriod: 300
+  pollingInterval: 15
+  # SLOs for the dashboard's attainment, seconds, met by this share of requests. They do
+  # not drive scaling here.
+  slo.ttft: 2
+  slo.itl: 0.05
+  slo.attainment: 0.9
+
+scalers:
+  - name: pool
+    role: decode
+    minReplicaCount: ${minReplicas}
+    maxReplicaCount: ${maxReplicas}
+    pollingInterval: ${pollingInterval}
+    cooldownPeriod: ${cooldownPeriod}
+    advanced:
+      horizontalPodAutoscalerConfig:
+        behavior:
+          scaleUp:
+            stabilizationWindowSeconds: ${scaleUpWindow}
+            policies:
+              - type: Percent
+                value: ${scaleUpPercent}
+                periodSeconds: ${scaleUpPeriod}
+          scaleDown:
+            stabilizationWindowSeconds: ${scaleDownWindow}
+            policies:
+              - type: Percent
+                value: ${scaleDownPercent}
+                periodSeconds: ${scaleDownPeriod}
+    triggers:
+      - name: inflight
+        type: prometheus
+        metricType: AverageValue
+        says: the requests in flight across the pool
+        explain: The requests the EPP has sent to the model servers and not yet seen finish, running or waiting. Each replica is sized to hold a fixed number of them.
+        metadata:
+          query: |
+            sum(llm_d_epp_inflight_requests{${epp.selector},producer_name="inflight-load-producer"})
+          threshold: ${inflight.target}
+    observe:
+      - name: arriving
+        says: the requests per second reaching the router
+        explain: New requests per second at the EPP, over the last minute.
+        query: |
+          sum(rate(llm_d_epp_request_total{${epp.selector}}[1m]))
+      - name: finishing
+        says: the requests the model servers finish
+        explain: Requests per second the model servers complete, over the last minute.
+        query: |
+          sum(rate(vllm:request_success_total{${decode.selector}}[1m])) or vector(0)
+    # Work arriving faster than it finishes adds to the requests in flight, each replica
+    # being sized to inflight.target of them.
+    flow:
+      incoming: arriving
+      outgoing: finishing
+      backlog: inflight
+      perReplica: ${inflight.target}
+    tuning:
+      capacity:
+        parameter: inflight.target
+        load: inflight
+        slo: itl
+
+slos:
+  attainment: ${slo.attainment}
+  metrics:
+    - name: ttft
+      says: time to first token
+      role: decode
+      histogram: vllm:time_to_first_token_seconds
+      selector: ${decode.selector}
+      threshold: ${slo.ttft}
+    - name: itl
+      says: inter-token latency
+      role: decode
+      histogram: vllm:inter_token_latency_seconds
+      selector: ${decode.selector}
+      threshold: ${slo.itl}

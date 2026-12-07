@@ -119,8 +119,10 @@ def _demand(d: Decision, current: int) -> List[str]:
     others = [a for i, a in enumerate(asks) if i != win and a is not None]
     if others:
         top = max(others)
-        out.append("The other signals ask for as many." if top >= ask else
-                   f"The other signals ask for {top} or fewer.")
+        subj = "The other signal asks" if len(others) == 1 else "The other signals ask"
+        out.append(f"{subj} for as many." if top >= ask else
+                   f"{subj} for none." if top <= 0 else
+                   f"{subj} for {top} or fewer.")
     return out
 
 
@@ -133,10 +135,17 @@ def _bound(d: Decision, current: int) -> List[str]:
     what = (f"its minimum of {_n(hpa_min(s))}" if lo else f"its maximum of {_n(s.max_replicas)}")
     if k == d.final:
         rules = s.scale_down if lo else s.scale_up
-        why = (f": it {'removes' if lo else 'adds'} replicas only after {duration(rules.window)} "
-               f"of {'lower' if lo else 'sustained'} demand" if rules.window else "")
+        if d.unbounded_by in ("rate-down", "rate-up") and d.unbounded_policy:
+            why = f": it {d.unbounded_policy}"
+        elif d.unbounded_by.startswith("stabilization") and rules.window:
+            why = (f": it {'removes' if lo else 'adds'} replicas only after "
+                   f"{duration(rules.window)} of {'lower' if lo else 'sustained'} demand")
+        else:
+            why = ""
+        moving = d.final != current          # it moves anyway, just not past the bound
         return [f"Even without {what}, this configuration would not "
-                f"{'scale down' if lo else 'add more'} yet{why}."]
+                f"{('scale down' if lo else 'add more') + (' further' if moving and lo else '')}"
+                f" yet{why}."]
     act = (f"scale {s.name} down to {k}" if k < current else
            f"scale {s.name} up to {k}" if k > current else f"keep {k}")
     return [f"Only {what} holds it: without it, this configuration would {act} now."]

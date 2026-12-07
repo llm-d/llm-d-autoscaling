@@ -128,6 +128,79 @@ class Template(unittest.TestCase):
             os.unlink(f.name)
 
 
+class Guides(unittest.TestCase):
+    """The llm-d workload-autoscaling guides' ScaledObjects, as templates."""
+
+    def build(self, name, **values):
+        t = template.load(name)
+        v = {k: "X" for k in t.needs()}
+        v.update(values)
+        return t, {sc.name: sc for sc in template.instantiate(t, v)}
+
+    def test_every_builtin_parses(self):
+        for name in template.builtin_names():
+            t, scs = self.build(name)
+            self.assertTrue(scs, name)
+            self.assertIsNotNone(template.slos(t, {k: "X" for k in t.needs()}), name)
+
+    def test_guide_constants(self):
+        _, s = self.build("inflight")
+        p = s["pool"]
+        self.assertEqual((p.role, p.min_replicas, p.max_replicas), ("decode", 1, 8))
+        self.assertEqual([(t.name, t.threshold) for t in p.triggers], [("inflight", 16)])
+        self.assertEqual((p.scale_up.window, p.scale_up.policies[0].type), (300, "Percent"))
+        _, s = self.build("queue")
+        self.assertEqual([(t.name, t.threshold) for t in s["pool"].triggers],
+                         [("queued", 1), ("running", 16)])
+        _, s = self.build("saturation")
+        sat = s["pool"].triggers[0]
+        self.assertEqual((sat.metric_type, sat.threshold, s["pool"].max_replicas),
+                         ("Value", 0.7, 10))
+        _, s = self.build("token-aware")
+        self.assertIn("/ 15928", s["pool"].triggers[0].query)
+        self.assertEqual([t.threshold for t in s["pool"].triggers], [1.5, 0.8])
+        self.assertEqual((s["pool"].scale_up.policies[0].value,
+                          s["pool"].scale_up.policies[0].period), (1, 180))
+        _, s = self.build("token-aware-pd")
+        self.assertIn("/ 33821", s["prefill"].triggers[0].query)
+        self.assertIn('endpoint_name=~".*prefill.*"', s["prefill"].triggers[0].query)
+        self.assertEqual(s["decode"].triggers[0].threshold, 0.8)
+        self.assertIsNone(s["decode"].flow)
+
+    def test_value_target_scales_the_whole_pool(self):
+        _, s = self.build("saturation")
+        sc = s["pool"]
+        h = history(sc, lambda name, i, n: 1.4 if name == "saturation" else 0, lambda i, n: 2)
+        d = engine.decide(sc, h)
+        self.assertEqual(d.now.ask, 4)        # 2 replicas at twice the target
+        h = history(sc, lambda name, i, n: 0.75 if name == "saturation" else 0,
+                    lambda i, n: 2)
+        self.assertEqual(engine.decide(sc, h).final, 2)   # within the 10 % tolerance
+
+    def test_observed_signals_do_not_scale(self):
+        _, s = self.build("inflight")
+        sc = s["pool"]
+        self.assertEqual([o.name for o in sc.observed], ["arriving", "finishing"])
+        # A huge arrival rate is not a KEDA trigger: only the in-flight count sizes it.
+        reads = {"inflight": 40, "arriving": 1e6, "finishing": 0}
+        n = engine.lookback(sc) // engine.HPA_SYNC + 1
+        h = engine.History([1_000_000.0 + 15 * i for i in range(n)],
+                           {k: [v] * n for k, v in reads.items()}, [2] * n)
+        self.assertEqual(engine.decide(sc, h).now.ask, 3)
+
+    def test_per_replica_takes_arithmetic(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False) as f:
+            f.write("scalers:\n  - name: a\n    flow:\n      incoming: x\n      outgoing: x\n"
+                    "      backlog: x\n      perReplica: 15928 * 1.5\n    triggers:\n"
+                    "      - name: x\n        type: prometheus\n        metadata:\n"
+                    "          query: up\n")
+        try:
+            sc = template.instantiate(template.load(f.name), {})[0]
+            self.assertAlmostEqual(sc.flow.per_replica, 23892)
+        finally:
+            os.unlink(f.name)
+
+
 class Engine(unittest.TestCase):
     def setUp(self):
         s = scalers()

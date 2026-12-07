@@ -7,7 +7,8 @@ sync, so it does not depend on how long the advisor has been running:
          otherwise it is an error. It evaluates scalingModifiers.formula, counts each
          trigger's consecutive failures and falls back once one exceeds failureThreshold.
          With minReplicaCount 0 it scales to zero after cooldownPeriod without activity.
-  HPA    turns the metric into replicas (AverageValue: ceil(metric / target)), skips changes
+  HPA    turns the metric into replicas (AverageValue: ceil(metric / target); Value:
+         ceil(current x metric / target)), skips changes
          within the tolerance, records the recommendation, then applies the stabilization
          windows (up: the lowest recommendation in its window; down: the highest), the rate
          policies (selectPolicy over Pods and Percent per period) and the replica bounds.
@@ -86,6 +87,8 @@ class Decision:
     bound: str = ""                # "min" or "max" when a replica bound sets `final` against
                                    # what the signals ask for
     unbounded: Optional[int] = None   # what the configuration would set without that bound
+    unbounded_by: str = ""            # what holds that decision: its limited_by
+    unbounded_policy: str = ""        # and its rate policy, in words
 
 
 def hpa_min(s: Scaler) -> int:
@@ -187,7 +190,9 @@ def point(s: Scaler, h: History, i: int, fails: Dict[str, int]) -> Point:
     p.active = False
     for tr in s.triggers:
         if tr.name in vals:
-            v = vals[tr.name]
+            # A Value target sizes the pool to current x metric / target; that is the
+            # AverageValue rule applied to metric x current, tolerance included.
+            v = vals[tr.name] * current if tr.metric_type == "Value" else vals[tr.name]
             r, held = _replicas(s, v, tr.threshold, current)
             a = int(math.ceil(v / tr.threshold - 1e-9))
             p.terms.append(a)
@@ -293,7 +298,9 @@ def _unbounded(s: Scaler, h: History, pts: List[Point], d: Decision) -> Decision
     ask = d.now.ask
     if ask is None or d.limited_by in ("error", "zero"):
         return d
-    if d.final == hpa_min(s) and ask < d.final:
+    # A minimum of 1 is the HPA's own floor (KEDA sets 1 for minReplicaCount 0 too), not
+    # a configured bound there is anything to relax.
+    if s.min_replicas > 1 and d.final == hpa_min(s) and ask < d.final:
         d.bound = "min"
         alt = replace(s, min_replicas=min(s.min_replicas, 1))
     elif d.final == s.max_replicas and ask > d.final:
@@ -301,7 +308,9 @@ def _unbounded(s: Scaler, h: History, pts: List[Point], d: Decision) -> Decision
         alt = replace(s, max_replicas=max(ask, max(h.replicas)))
     else:
         return d
-    d.unbounded = _decide(alt, h, pts).final
+    alt_d = _decide(alt, h, pts)
+    d.unbounded, d.unbounded_by, d.unbounded_policy = \
+        alt_d.final, alt_d.limited_by, alt_d.rate_policy
     return d
 
 

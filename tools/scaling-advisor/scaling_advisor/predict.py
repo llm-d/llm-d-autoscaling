@@ -55,7 +55,7 @@ def _fmt(v: float) -> str:
 
 def _latest(s: Scaler, h: History, name: str) -> Optional[float]:
     """The trigger's read now, as KEDA takes it: no value reads 0 with ignoreNullValues."""
-    tr = next(t for t in s.triggers if t.name == name)
+    tr = s.signal(name)
     v = h.reads.get(name, [None])[-1]
     if isinstance(v, Missing):
         return None
@@ -69,7 +69,7 @@ def role(s: Scaler, h: History, current: int, horizon: float) -> Prediction:
     if fl is None:
         return Prediction([f"This configuration does not say which signals measure the work "
                            f"arriving at {s.name} and leaving it, so there is no prediction."])
-    says = {t.name: t.says for t in s.triggers}
+    says = {t.name: t.says for t in s.triggers + s.observed}
     names = [fl.incoming, fl.outgoing] + ([fl.backlog] if fl.backlog else [])
     reads = {n: _latest(s, h, n) for n in names}
     gone = [says[n] for n in names if reads[n] is None]
