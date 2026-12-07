@@ -624,8 +624,9 @@
       var ok = isNum(m.latest) && isNum(target) ? m.latest >= target : null;
       var label = capital(m.says || m.name) + ' attainment';
       var status = ok == null ? statusEl('none', 'No recent requests') : ok ? statusEl('good', 'Meets the target') : statusEl('bad', 'Below the target');
+      var why = m.diagnosis && m.diagnosis.causes && m.diagnosis.causes[0];
       box.appendChild(tile(label, [el('span', { text: fmtPct(m.latest) })],
-        'Target ' + fmtPct(target) + ' of requests under ' + fmtLatency(m.threshold, m.unit), status));
+        'Target ' + fmtPct(target) + ' of requests under ' + fmtLatency(m.threshold, m.unit) + (ok === false && why ? ' · why: ' + why.title.charAt(0).toLowerCase() + why.title.slice(1) : ''), status));
     });
     var roles = d.roles || [];
     var gAct = 0, gRec = 0, gOk = true, parts = [];
@@ -681,6 +682,7 @@
         el('div', { class: 'meta', text: 'Share of requests under each latency threshold, against the ' + fmtPct(s.target) + ' target.' })),
       el('div', { class: 'slo-targets' }, metrics.map(function (m) { return el('span', { class: 'chip', text: (m.says ? capital(m.says) : m.name) + ' under ' + fmtLatency(m.threshold, m.unit) }); }),
         el('button', { type: 'button', class: 'btn btn-small', text: 'Change', onclick: openDrawer }))));
+    metrics.forEach(function (m) { if (m.diagnosis) box.appendChild(diagnosisBox(m)); });
     if (d.live && s.prediction && s.prediction.length) box.appendChild(callout('Outlook', s.prediction));
     else if (d.live && metrics.length) box.appendChild(callout('Outlook', ['At the current pace, attainment stays at or above the target for the next ' + fmtDuration(state.horizon * 60) + '.'], null, true));
     if (!metrics.length) { box.appendChild(el('p', { class: 'hint', text: 'This template defines no latency objective.' })); return; }
@@ -715,9 +717,12 @@
   }
 
   // Changes to the bounds the range supports, each with a button that tries it.
-  function adviceBox(items) {
+  // opts: {title, intro, icon, cls}; by default, a role's tuning recommendations.
+  function adviceBox(items, opts) {
+    opts = opts || {};
     var ov = currentOverrides();
-    var body = el('div', null, el('div', { class: 'callout-title', text: items.length > 1 ? 'Recommendations' : 'Recommendation' }));
+    var body = el('div', null, el('div', { class: 'callout-title', text: opts.title || (items.length > 1 ? 'Recommendations' : 'Recommendation') }));
+    if (opts.intro) body.appendChild(el('p', { class: 'advice-intro', text: opts.intro }));
     items.forEach(function (a) {
       var row = el('div', { class: 'advice' }, el('p', null, a.category ? el('span', { class: 'advice-kind', text: a.category }) : null, el('b', { text: a.title + '. ' }), a.text));
       if (a.set) {
@@ -736,7 +741,18 @@
       }
       body.appendChild(row);
     });
-    return el('div', { class: 'callout advice-box' }, icon(items[0].kind === 'lower-min' ? 'down' : 'up'), body);
+    return el('div', { class: 'callout advice-box' + (opts.cls ? ' ' + opts.cls : '') }, icon(opts.icon || (items[0] && items[0].kind === 'lower-min' ? 'down' : 'up')), body);
+  }
+
+  // Why a role's attainment was below the target, and what should change.
+  var CAUSES = { signals: 'Signals', 'cold-start': 'Cold start', 'not-applied': 'KEDA', capped: 'Maximum',
+    window: 'Scale-up window', rate: 'Scale-up rate', capacity: 'Capacity' };
+  function diagnosisBox(m) {
+    var dg = m.diagnosis;
+    var items = (dg.causes || []).map(function (c) {
+      return { category: (c.now ? 'Now · ' : '') + (CAUSES[c.cause] || c.cause), title: c.title, text: c.text, set: c.set };
+    });
+    return adviceBox(items, { title: 'Why ' + (m.says || m.name) + ' attainment is below the target', intro: dg.summary, icon: 'bad', cls: 'diagnosis' });
   }
 
   function renderRole(d, r) {

@@ -168,4 +168,6 @@ def advise(s: Scaler, params: Dict[str, str], values: Dict[str, str],
                      f"missed it from about {_round(worst):g}. Lowering {cap.parameter} to "
                      f"{proposal:g} adds replicas before that point.",
                      name=cap.parameter, value=proposal)
+                out[-1]["evidence"] = {"parameter": cap.parameter, "held": _round(max(held)),
+                                       "missed": _round(worst), "proposal": proposal}
     return out

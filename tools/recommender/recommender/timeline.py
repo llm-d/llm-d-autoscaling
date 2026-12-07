@@ -11,7 +11,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, List, Optional
 
-from . import collect, describe, engine, explain, predict, slo, template, tune
+from . import collect, describe, diagnose, engine, explain, predict, slo, template, tune
 from .engine import HPA_SYNC
 
 MAX_SPAN = 24 * 3600
@@ -94,6 +94,7 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
                    "prediction": sentences}
 
     roles = []
+    seen: Dict[str, tuple] = {}      # role: what the SLO diagnosis needs from its replay
     for sc, h in zip(setup.scalers, hists):
         index = {t: i for i, t in enumerate(h.times)}
         at_idx = [index[t] for t in times]
@@ -140,6 +141,17 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
                 "exceedsCurrentIn": pr.exceeds_current_in, "exceedsMaxIn": pr.exceeds_max_in,
                 "violatesIn": pr.violates_in}
         roles.append(entry)
+        seen[sc.role] = (sc, decisions, asked, entry["actual"],
+                         [h.ready[i] if h.ready else None for i in at_idx], entry["advice"])
+
+    for m in (slo_out or {}).get("metrics") or []:
+        m["diagnosis"] = None
+        if m["role"] in seen:
+            sc, decs, asked, actual, ready, adv = seen[m["role"]]
+            cap = next((a for a in adv if a["kind"] == "capacity"), None)
+            m["diagnosis"] = diagnose.diagnose(
+                sc, m["says"], m["values"], slo_out["target"], decs, asked, actual, ready,
+                step, template.params(setup.tpl, sc.name), cap, live, end_t - start_t)
 
     t = setup.tpl
     return {

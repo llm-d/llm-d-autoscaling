@@ -136,6 +136,10 @@ Response:
   and the scaling behavior; `null` while a trigger is in fallback. `latest.asked` is the
   same now. `latest.bound` is `"min"` or `"max"` when that bound holds the role against the
   signals, and `latest.unbounded` what the configuration would set now without it.
+- Each `slo.metrics[]` entry has `diagnosis`: null when attainment met the target over the
+  range, else `{"seconds", "now", "summary", "causes": [{"cause", "seconds", "now",
+  "title", "text", "set"}]}`. `cause` is `signals`, `cold-start`, `not-applied`, `capped`,
+  `window`, `rate` or `capacity`; causes are ranked with the one now first, then by time.
 - `advice` lists tuning recommendations the range supports, each
   `{"kind", "category", "title", "text", "set"}`. `kind` is `lower-min`, `raise-max`,
   `scale-up-window`, `scale-up-step`, `scale-down-window` or `capacity`; `category` is

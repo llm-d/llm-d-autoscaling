@@ -115,6 +115,22 @@ router's over 1 minute, vLLM's over 5), so during a fast ramp the arriving rate 
 of the leaving one even without a queue. Attainment is shown as it is now, against the
 target.
 
+**Why attainment is below the target.** When a role's attainment misses the target in the
+range, the Service level card says why and what should change. Each point below the
+target gets the first cause that holds there; the causes are added up, the one now first:
+
+| Cause at that point | What should change |
+|---|---|
+| A trigger had no value | Fix the trigger query or KEDA's access to Prometheus |
+| Replicas were requested but not Ready | Nothing in the KEDA configuration: improve cold start (model cache, pre-pulled image). It reports how long new pods took to start |
+| The configuration would set more replicas than the Deployment had | Check that KEDA acts on it: the ScaledObject is Ready, not in fallback, and can read Prometheus |
+| The signals asked for more than the maximum | Raise the maximum |
+| The scale-up window held back replicas the signals asked for | Shorten the window |
+| The rate policy held them back | Allow larger steps |
+| None of these: the configuration found the replicas enough | The pods hold less than the configuration assumes, or a signal misses part of the load: lower the capacity parameter |
+
+Settings that are template parameters come with **Try it**.
+
 **Tuning recommendations** need at least 10 minutes of signals. Each one says what the
 range showed and proposes a value:
 

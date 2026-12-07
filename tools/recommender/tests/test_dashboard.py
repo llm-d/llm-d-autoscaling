@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 
-from recommender import dashboard, engine, predict, slo, template, tune  # noqa: E402
+from recommender import dashboard, diagnose, engine, predict, slo, template, tune  # noqa: E402
 from test_recommender import DECODE, PREFILL, flat, history, scalers, UNCACHED  # noqa: E402
 
 
@@ -241,6 +241,59 @@ class Tune(unittest.TestCase):
         a = self.advise(self.decode, [D(2, 2)] * 240, [2] * 240, att, loads=load)
         self.assertEqual(self.kinds(a), [("capacity", {"decode.concurrency": "350"})])
         self.assertIn("met the target at up to 350 per pod", a[0]["text"])
+
+
+class Diagnose(unittest.TestCase):
+    """Why attainment missed the target, one cause per point."""
+
+    def setUp(self):
+        self.decode = scalers()["decode"]
+
+    def run_(self, decisions, asked, actual, ready, att, live=True):
+        return diagnose.diagnose(self.decode, "inter-token latency", att, 0.9, decisions,
+                                 asked, actual, ready, 15, template.params(UNCACHED, "decode"),
+                                 None, live, len(att) * 15)
+
+    def test_met_target_has_no_diagnosis(self):
+        self.assertIsNone(self.run_([D(2, 2)] * 40, [2] * 40, [2] * 40, [2] * 40, [0.95] * 40))
+
+    def test_cold_start_needs_no_keda_change(self):
+        # At point 10 the Deployment asks for 4; pods are Ready 5 minutes later.
+        actual = [2] * 10 + [4] * 70
+        ready = [2] * 30 + [4] * 50
+        att = [0.95] * 10 + [0.7] * 20 + [0.95] * 50
+        dg = self.run_([D(a, a) for a in actual], [4] * 80, actual, ready, att)
+        c = dg["causes"][0]
+        self.assertEqual(c["cause"], "cold-start")
+        self.assertEqual(c["title"], "Nothing in the KEDA configuration: improve cold start")
+        self.assertIn("new pods took about 5 minutes to start", c["text"])
+        self.assertIsNone(c["set"])
+        self.assertIn("Mostly, new decode pods were still starting.", dg["summary"])
+
+    def test_keda_not_acting_comes_before_the_bounds(self):
+        dg = self.run_([D(3, 2)] * 40, [3] * 40, [2] * 40, [2] * 40, [0.8] * 40)
+        self.assertEqual(dg["causes"][0]["cause"], "not-applied")
+        self.assertTrue(dg["causes"][0]["now"])
+        self.assertIn("throughout the last 10 minutes. Now, KEDA does not act", dg["summary"])
+
+    def test_capped_window_and_rate_propose_a_setting(self):
+        dg = self.run_([D(6, 6)] * 20 + [D(4, 4, "stabilization-up")] * 20
+                       + [D(5, 4, "rate-up")] * 20,
+                       [9] * 20 + [6] * 20 + [6] * 20, [6] * 20 + [4] * 20 + [5] * 20,
+                       [6] * 20 + [4] * 20 + [5] * 20, [0.8] * 60, live=False)
+        got = {c["cause"]: c["set"] for c in dg["causes"]}
+        self.assertEqual(got["capped"], {"decode.maxReplicas": "9"})
+        self.assertIsNone(got["window"])     # decode's scale-up window is 0: no proposal
+        self.assertEqual(got["rate"], {"decode.scaleUpPods": "8"})
+
+    def test_otherwise_the_pods_hold_less_than_assumed(self):
+        dg = self.run_([D(2, 2)] * 40, [2] * 40, [2] * 40, [2] * 40, [0.8] * 40)
+        self.assertEqual(dg["causes"][0]["cause"], "capacity")
+        self.assertIn("found decode's replicas enough", dg["causes"][0]["text"])
+
+    def test_startup_times(self):
+        self.assertEqual(diagnose.startup([2, 4, 4, 4, 5, 5], [2, 2, 2, 4, 4, 5], 15),
+                         [45, 30])
 
 
 class Server(unittest.TestCase):
