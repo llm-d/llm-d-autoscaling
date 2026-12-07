@@ -73,8 +73,7 @@ def advice(sc, params: Dict[str, str], asked: List[Optional[int]], step: int, gp
     return out
 
 
-def build(setup, start: float, end: Optional[float] = None, window: float = 600,
-          horizon: float = 1800) -> dict:
+def build(setup, start: float, end: Optional[float] = None, horizon: float = 1800) -> dict:
     """`setup` is a cli.Setup. `end` None is now (live). A negative `start` counts back
     from `end`."""
     now = time.time()
@@ -87,11 +86,10 @@ def build(setup, start: float, end: Optional[float] = None, window: float = 600,
         raise RangeError("the range starts after it ends")
     if end_t - start_t > MAX_SPAN:
         raise RangeError("the range is longer than 24 hours")
-    if not all(math.isfinite(x) for x in (start_t, end_t, window, horizon)):
-        raise RangeError("start, end, window and horizon must be finite numbers")
-    if not 60 <= window <= 3 * 3600 or not 60 <= horizon <= 6 * 3600:
-        raise RangeError("the trend window must be 1 minute to 3 hours, and the horizon "
-                         "1 minute to 6 hours")
+    if not all(math.isfinite(x) for x in (start_t, end_t, horizon)):
+        raise RangeError("start, end and horizon must be finite numbers")
+    if not 60 <= horizon <= 6 * 3600:
+        raise RangeError("the prediction horizon must be 1 minute to 6 hours")
     step = max(HPA_SYNC, int(math.ceil((end_t - start_t) / (MAX_DISPLAY - 1) / HPA_SYNC))
                * HPA_SYNC)
     k = step // HPA_SYNC
@@ -149,29 +147,26 @@ def build(setup, start: float, end: Optional[float] = None, window: float = 600,
             "prediction": None,
         }
         if live:
-            pr = predict.role(sc, h, role.replicas, window, horizon)
+            pr = predict.role(sc, h, role.replicas, horizon)
             entry["prediction"] = {
-                "sentences": pr.sentences, "times": pr.times, "need": pr.need,
-                "terms": [{"label": lb, "values": v} for lb, v in zip(labels, pr.terms)],
-                "exceedsCurrentIn": pr.exceeds_current_in, "exceedsMaxIn": pr.exceeds_max_in}
+                "sentences": pr.sentences, "times": pr.times, "need": pr.need, "terms": [],
+                "exceedsCurrentIn": pr.exceeds_current_in, "exceedsMaxIn": pr.exceeds_max_in,
+                "violatesIn": pr.violates_in}
         roles.append(entry)
 
     slo_out = None
     if setup.slos:
-        fine = [t for t in h0.times if t >= start_t - window]
         metrics, sentences = [], []
         with ThreadPoolExecutor(max(1, len(setup.slos.metrics))) as ex:
-            got = list(ex.map(lambda m: slo.series(setup.prom, m, fine, HPA_SYNC),
+            got = list(ex.map(lambda m: slo.series(setup.prom, m, times, step),
                               setup.slos.metrics))
         for m, vals in zip(setup.slos.metrics, got):
-            by_t: Dict[float, Optional[float]] = dict(zip(fine, vals))
             latest = next((v for v in reversed(vals) if v is not None), None)
             metrics.append({"name": m.name, "says": m.says, "threshold": m.threshold,
                             "unit": "s", "role": m.role, "query": slo.query(m),
-                            "values": [by_t.get(t) for t in times], "latest": latest})
+                            "values": vals, "latest": latest})
             if live:
-                sentences += predict.attainment(m.says, fine, vals, setup.slos.attainment,
-                                                window, horizon)
+                sentences += predict.attainment(m.says, vals, setup.slos.attainment)
         slo_out = {"target": setup.slos.attainment, "metrics": metrics,
                    "prediction": sentences}
 

@@ -154,12 +154,11 @@ class State:
             start = float(body.get("start", -3600))
             end = body.get("end")
             end = None if end is None else float(end)
-            window = float(pred.get("window", 600))
             horizon = float(pred.get("horizon", 1800))
         except (TypeError, ValueError):
-            raise ApiError(400, "start, end, window and horizon must be numbers.") from None
+            raise ApiError(400, "start, end and horizon must be numbers.") from None
         with lock:
-            return timeline.build(s, start, end, window, horizon)
+            return timeline.build(s, start, end, horizon)
 
 
 def _templates() -> dict:

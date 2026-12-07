@@ -55,8 +55,14 @@ def usage(s: Scaler, tr: Trigger) -> List[str]:
     else:
         out.append("When Prometheus returns no value, the read fails and the role keeps its "
                    "size.")
-    if tr.trend == "hold":
-        out.append("It measures supply, not demand, so predictions keep its latest value.")
+    fl = s.flow
+    if fl and tr.name == fl.incoming:
+        out.append("Predictions compare it with the work leaving the role.")
+    elif fl and tr.name == fl.outgoing:
+        out.append("Predictions compare it with the work arriving at the role.")
+    elif fl and tr.name == fl.backlog:
+        out.append("Predictions start from it: the work arriving faster than it leaves "
+                   "adds to it.")
     return out
 
 

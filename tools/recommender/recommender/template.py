@@ -46,8 +46,19 @@ class Trigger:
     activation: float = 0.0
     metric_type: str = "AverageValue"
     ignore_null: bool = True
-    trend: str = "linear"          # linear | hold: how a prediction extends this signal
     explain: str = ""              # what it measures and why, for the dashboard
+
+
+@dataclass
+class Flow:
+    """The triggers that measure the work arriving at a role and leaving it, at the same
+    unit per second. `backlog` is the work in the role now; each replica is sized to
+    `per_replica` of it. `wait` is the time, in seconds, a queue must clear within."""
+    incoming: str
+    outgoing: str
+    backlog: str = ""
+    per_replica: Optional[float] = None
+    wait: Optional[float] = None
 
 
 @dataclass
@@ -70,6 +81,7 @@ class Scaler:
     fallback_failures: int = 3
     fallback_replicas: int = 0
     fallback_behavior: str = "static"
+    flow: Optional[Flow] = None
 
     @property
     def tolerance_up(self) -> float:
@@ -263,7 +275,6 @@ def _scaler(s: dict) -> Scaler:
             activation=_num(md.get("activationThreshold", 0), "activationThreshold"),
             metric_type=str(tr.get("metricType") or "AverageValue"),
             ignore_null=str(md.get("ignoreNullValues", "true")).lower() != "false",
-            trend=str(tr.get("trend") or "linear"),
             explain=" ".join(str(tr.get("explain") or "").split())))
     if not triggers:
         raise TemplateError(f"{name}: no triggers")
@@ -309,6 +320,23 @@ def _scaler(s: dict) -> Scaler:
                                 f"{len(terms)}")
         if not sc.terms:
             sc.terms = [f"term {i + 1} of the formula" for i in range(len(terms))]
+    fl = s.get("flow")
+    if fl:
+        known = {t.name for t in triggers}
+        names = {k: str(fl.get(k) or "") for k in ("incoming", "outgoing", "backlog")}
+        if not names["incoming"] or not names["outgoing"]:
+            raise TemplateError(f"{name}: flow needs incoming and outgoing")
+        bad = sorted(v for v in names.values() if v and v not in known)
+        if bad:
+            raise TemplateError(f"{name}: flow names {', '.join(bad)}, which no trigger defines")
+        sc.flow = Flow(incoming=names["incoming"], outgoing=names["outgoing"],
+                       backlog=names["backlog"],
+                       per_replica=_positive(fl["perReplica"], "flow perReplica")
+                       if fl.get("perReplica") is not None else None,
+                       wait=_positive(fl["wait"], "flow wait")
+                       if fl.get("wait") is not None else None)
+        if sc.flow.per_replica and not sc.flow.backlog:
+            raise TemplateError(f"{name}: flow perReplica needs a backlog trigger")
     if sc.min_replicas > sc.max_replicas:
         raise TemplateError(f"{name}: minReplicaCount {sc.min_replicas} > maxReplicaCount "
                             f"{sc.max_replicas}")

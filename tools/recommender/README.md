@@ -80,9 +80,11 @@ recommender dashboard --open                    # http://127.0.0.1:8787/
   Over the range, it recommends a lower minimum when the signals never reached it (with
   the GPUs that would free), or a higher maximum when they asked for more, each with a
   **Try it** button that applies the change as an override;
-- read the latest recommendation's explanation, and predictions such as "If the recent
-  trend continues, decode will need more than its maximum of 6 replicas in about 12
-  minutes. From then on, the SLO is likely to be violated.";
+- read the latest recommendation's explanation, and predictions such as "The requests per
+  second reaching the router (5) exceed the requests decode finishes (3), so the surplus
+  builds up. At this pace, decode needs more than its current 2 replicas in about 4
+  minutes, and more than its maximum of 6 replicas in about 20 minutes. From then on, the
+  SLO is likely to be violated.";
 - see TTFT and ITL attainment against the target, and set the thresholds, the target share
   and any other template value. They are template parameters, so the recommendations follow.
 
@@ -96,14 +98,23 @@ threshold's bucket as `histogram_quantile` does. In `uncached-concurrency`, TTFT
 the prefill pods and ITL from the decode pods. In P/D the prefill pods' TTFT is the prompt's
 share of the first token's latency: it leaves out the KV transfer and the decode step.
 
-**Predictions** are best effort and come from the template. Each trigger's least-squares
-trend over the trend window (10 minutes by default) is extended over the horizon (30
-minutes) and fed through the formula. A trigger marked `trend: hold`, such as the decode
-pod count, keeps its latest value. The prediction says when the role will need more than
-its current replicas and more than its maximum. It says whether the scale-up
-stabilization window delays the new replicas, and when attainment falls below the target
-at its recent pace. A trend is a straight line: it misses a load that turns, and latency,
-which stays flat until the knee and then climbs fast.
+**Predictions** read no history. They compare two rates now, from the latest reads of the
+triggers a scaler's `flow` names: the work arriving at the role and the work it finishes.
+When work arrives faster than it leaves, the surplus builds up at that pace, over the
+horizon (30 minutes by default):
+
+- Decode's requests in progress grow from their current count. The prediction says when
+  they pass what the current replicas, then the maximum, are sized for (`decode.concurrency`
+  each). Past the maximum, the SLO is likely to be violated.
+- Prefill's surplus prompt tokens queue from empty. The prediction says when that queue
+  takes longer than the TTFT SLO to clear at the rate prefill finishes prompt tokens.
+
+Each says when the scale-up stabilization window delays the new replicas. Rates within 2
+percent of each other count as equal. The prediction assumes both rates hold, so it says
+nothing about a load that turns. The two rates are read over different windows (the
+router's over 1 minute, vLLM's over 5), so during a fast ramp the arriving rate runs ahead
+of the leaving one even without a queue. Attainment is shown as it is now, against the
+target.
 
 `recommender/web/mock.js` serves synthetic data: open `/index.html?mock` to see the page without a
 cluster.
@@ -153,8 +164,11 @@ Deployment it scales. Two fields feed the explanations:
   progress".
 
 A trigger may also carry `explain`, a sentence or two on what the signal measures and why
-it is there, which the dashboard shows under its chart. It may say `trend: hold` when it measures supply rather than demand, such as
-the pods reporting metrics: predictions keep its latest value. A top-level `slos` section
+it is there, which the dashboard shows under its chart. A scaler may carry `flow`, the triggers
+predictions compare: `incoming` and `outgoing`, the work arriving and leaving in the same
+unit per second, and either `backlog` and `perReplica` (the work in the role now, and how
+much of it one replica is sized to) or `wait` (the seconds a queue must clear within). A
+top-level `slos` section
 lists the latency histograms the dashboard reads attainment from, each with a `role`,
 `histogram`, `selector` and `threshold`, and the target share as `attainment`.
 

@@ -11,7 +11,7 @@ SLO attainment and predictions, over a live or historical time range.
 | Serving | `recommender dashboard` runs a standard-library HTTP server on 127.0.0.1 with a JSON API. It serves one page of plain HTML, CSS and JavaScript with hand-drawn SVG charts. There is no build step and no CDN |
 | SLOs | Time to first token and inter-token latency. Attainment is the share of requests under the threshold, read from vLLM's histograms |
 | SLO settings | The dashboard sets each threshold and the target share. They are template parameters (`slo.ttft`, `slo.itl`, `slo.attainment`), so the recommendation follows them |
-| Predictions | Best effort, from the template itself. Each trigger's recent trend is extrapolated and fed through the scaler's formula. The prediction reports when a role will need more than its current replicas, and more than its maximum. It also reports when attainment will fall below the target at its current pace |
+| Predictions | No history. Each scaler's `flow` names the triggers for the work arriving and leaving; only their latest reads count. A surplus builds up at their difference: the prediction reports when the backlog passes what the current replicas, then the maximum, are sized for, or when a queue takes longer than the SLO to clear. Attainment is reported as it is now |
 
 ## API
 
@@ -68,7 +68,7 @@ The dashboard's main call. Body:
 {"context": "C", "namespace": "llm-d", "pool": "ds-lite", "template": "uncached-concurrency",
  "set": {"slo.itl": "0.04", "slo.ttft": "2", "slo.attainment": "0.95"},
  "start": 1765000000, "end": null,
- "predict": {"window": 600, "horizon": 1800}}
+ "predict": {"horizon": 1800}}
 ```
 
 `end: null` means now (live). `start` may be negative: seconds before `end`
@@ -95,7 +95,7 @@ Response:
        "values": [0.99, null, "..."],
        "latest": 0.97}
     ],
-    "prediction": ["At its pace over the last 10 minutes, inter-token latency attainment falls below the 95 percent target in about 6 minutes."]
+    "prediction": ["Inter-token latency attainment is 93 percent, below the 95 percent target."]
   },
   "roles": [
     {
@@ -115,11 +115,11 @@ Response:
       "latest": {"headline": "add 1 replica: 2 → 3", "current": 2, "final": 3,
                  "reasons": ["Decode needs 3 replicas for the requests in progress, more than the current 2."]},
       "prediction": {
-        "sentences": ["At the current growth of the requests in progress, decode will need more than its 6 replicas in about 12 minutes."],
+        "sentences": ["The requests per second reaching the router (5) exceed the requests decode finishes (3), so the surplus builds up.", "At this pace, decode needs more than its current 2 replicas in about 4 minutes, and more than its maximum of 6 replicas in about 12 minutes. From then on, the SLO is likely to be violated."],
         "times": [1765003600, 1765003660, "..."],
         "need": [2.4, 2.6, "..."],
         "terms": [{"label": "the requests in progress", "values": ["..."]}],
-        "exceedsCurrentIn": 240, "exceedsMaxIn": 720
+        "exceedsCurrentIn": 240, "exceedsMaxIn": 720, "violatesIn": 720
       }
     }
   ]
@@ -153,7 +153,10 @@ Response:
   formula terms it feeds, what a missing value does, whether predictions hold it), and
   `yaml` is the trigger as a ScaledObject spells it, with the stack's values filled in.
   `scaling` is the ScaledObject's bounds, fallback and `scalingModifiers`, as YAML.
-- `prediction` is present only in live mode. Its `times` start at `now`. `exceedsCurrentIn` and
+- `prediction` is present only in live mode. Its `times` start at `now`; `need` is the
+  backlog's projection in replicas when the flow has one, and `terms` is empty.
+  `violatesIn` is when the SLO is likely to be violated: past the maximum, or when the
+  queue takes longer than the flow's `wait` to clear. `exceedsCurrentIn` and
   `exceedsMaxIn` are seconds from now, or null when the projection stays under them
   within the horizon.
 - GPUs are replicas × `gpusPerPod` (the sum of the pod template's `*/gpu` resource limits).

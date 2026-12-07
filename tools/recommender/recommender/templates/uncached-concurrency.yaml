@@ -15,8 +15,8 @@
 # triggers. Two additions feed the explanations: `says` on each trigger, and `terms` under
 # scalingModifiers, one phrase per argument of the formula's outer max(), read as
 # "<role> needs N replicas for <term>". `explain` on a trigger tells the dashboard's reader
-# what the signal measures and why it is there. `trend: hold` marks a trigger that measures supply,
-# not demand: predictions keep its latest value instead of extending its trend. `slos`
+# what the signal measures and why it is there. `flow` on a scaler names the triggers that
+# measure the work arriving and leaving, for the dashboard's predictions. `slos`
 # lists the latency histograms the dashboard reads attainment from.
 
 name: uncached-concurrency
@@ -103,6 +103,13 @@ scalers:
         terms:
           - the uncached prompt work the router sends it
           - the prompt work its pods already compute
+    # Predictions compare the prompt tokens arriving with those prefill finishes. Any
+    # surplus queues: the SLO is at risk once that queue takes longer than the TTFT SLO
+    # to clear.
+    flow:
+      incoming: offered
+      outgoing: done
+      wait: ${slo.ttft}
     triggers:
       - name: offered
         type: prometheus
@@ -173,6 +180,13 @@ scalers:
           - the output that incoming requests will need
           - its KV cache use to stay under the limit
           - inter-token latency to stay under the SLO
+    # Predictions compare the requests arriving with those decode finishes. Any surplus
+    # adds to the requests in progress, each replica being sized to decode.concurrency.
+    flow:
+      incoming: lam
+      outgoing: ok
+      backlog: conc
+      perReplica: ${decode.concurrency}
     triggers:
       - name: conc
         type: prometheus
@@ -216,7 +230,6 @@ scalers:
         type: prometheus
         says: the decode pods reporting metrics
         explain: The decode pods that report metrics. It turns the per-pod KV cache and latency readings into a need for the whole pool.
-        trend: hold
         metadata:
           query: |
             count(count by (pod) (vllm:num_requests_running{${decode.selector}})) or vector(0)

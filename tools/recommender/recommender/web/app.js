@@ -117,7 +117,7 @@
   var state = {
     context: null, pool: null, template: null,
     mode: 'live', range: 3600, from: null, to: null, refresh: 30, paused: false,
-    ttft: null, itlMs: null, attPct: null, window: 10, horizon: 30,
+    ttft: null, itlMs: null, attPct: null, horizon: 30,
     overrides: {} // template name -> {param: value}
   };
   var SLO_KEYS = { 'slo.ttft': 1, 'slo.itl': 1, 'slo.attainment': 1 };
@@ -144,7 +144,6 @@
     if (p.has('ttft')) state.ttft = num('ttft');
     if (p.has('itl')) state.itlMs = num('itl');
     if (p.has('att')) state.attPct = num('att');
-    if (num('win')) state.window = num('win');
     if (num('ahead')) state.horizon = num('ahead');
     var ov = {}, any = false;
     p.forEach(function (v, k) { if (k.indexOf('set.') === 0) { ov[k.slice(4)] = v; any = true; } });
@@ -162,7 +161,6 @@
     if (state.ttft != null) p.set('ttft', state.ttft);
     if (state.itlMs != null) p.set('itl', state.itlMs);
     if (state.attPct != null) p.set('att', state.attPct);
-    p.set('win', state.window);
     p.set('ahead', state.horizon);
     var ov = currentOverrides();
     Object.keys(ov).sort().forEach(function (k) { p.set('set.' + k, ov[k]); });
@@ -433,7 +431,6 @@
     $('in-ttft').value = s.ttft;
     $('in-itl').value = cleanFloat(s.itlMs);
     $('in-att').value = cleanFloat(s.attPct);
-    $('in-window').value = state.window;
     $('in-horizon').value = state.horizon;
     pendingReset = {};
     renderValuesTable();
@@ -468,9 +465,9 @@
   function applySettings(e) {
     e.preventDefault();
     var ttft = parseFloat($('in-ttft').value), itl = parseFloat($('in-itl').value), att = parseFloat($('in-att').value);
-    var win = parseInt($('in-window').value, 10), hz = parseInt($('in-horizon').value, 10);
-    if (!(ttft > 0) || !(itl > 0) || !(att > 0 && att <= 100) || !(win > 0) || !(hz > 0)) { showError('Check the settings: every number must be positive and the target at most 100 percent.'); return; }
-    state.ttft = ttft; state.itlMs = itl; state.attPct = att; state.window = win; state.horizon = hz;
+    var hz = parseInt($('in-horizon').value, 10);
+    if (!(ttft > 0) || !(itl > 0) || !(att > 0 && att <= 100) || !(hz > 0)) { showError('Check the settings: every number must be positive and the target at most 100 percent.'); return; }
+    state.ttft = ttft; state.itlMs = itl; state.attPct = att; state.horizon = hz;
     if (state.template) {
       var ov = Object.assign({}, currentOverrides());
       Object.keys(pendingReset).forEach(function (k) { delete ov[k]; });
@@ -485,7 +482,7 @@
   }
   function resetSettings() {
     state.ttft = state.itlMs = state.attPct = null;
-    state.window = 10; state.horizon = 30;
+    state.horizon = 30;
     if (state.template) state.overrides[state.template] = {};
     saveState(); closeDrawer(); loadTimeline();
   }
@@ -508,7 +505,7 @@
     return {
       context: state.context, namespace: p.namespace, pool: p.name, template: state.template, set: set,
       start: live ? -state.range : state.from, end: live ? null : state.to,
-      predict: { window: state.window * 60, horizon: state.horizon * 60 }
+      predict: { horizon: state.horizon * 60 }
     };
   }
   function loadTimeline(opts) {
@@ -753,6 +750,7 @@
     if (d.live && p) {
       var chips = [];
       if (isNum(p.exceedsCurrentIn)) chips.push(p.exceedsCurrentIn <= 0 ? 'Already needs more than ' + r.replicas : 'Needs more than ' + r.replicas + ' in ' + fmtDuration(p.exceedsCurrentIn));
+      if (isNum(p.violatesIn) && !isNum(p.exceedsMaxIn)) chips.push(p.violatesIn <= 0 ? 'SLO at risk now' : 'SLO at risk in ' + fmtDuration(p.violatesIn));
       if (isNum(p.exceedsMaxIn)) chips.push(p.exceedsMaxIn <= 0 ? 'Already over its maximum of ' + r.max : 'Over its maximum of ' + r.max + ' in ' + fmtDuration(p.exceedsMaxIn));
       var sent = p.sentences && p.sentences.length ? p.sentences : ['The projection stays within the current ' + fmtInt(r.replicas) + ' replicas for the next ' + fmtDuration(state.horizon * 60) + '.'];
       card.appendChild(callout('Outlook', sent, chips, !(p.sentences && p.sentences.length)));

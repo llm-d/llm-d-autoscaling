@@ -16,7 +16,7 @@ sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 
 from recommender import dashboard, engine, predict, slo, template  # noqa: E402
-from test_recommender import DECODE, flat, history, scalers, UNCACHED  # noqa: E402
+from test_recommender import DECODE, PREFILL, flat, history, scalers, UNCACHED  # noqa: E402
 
 
 class Attainment(unittest.TestCase):
@@ -67,80 +67,91 @@ class Replay(unittest.TestCase):
 
 
 class Predict(unittest.TestCase):
+    """Predictions read only the latest incoming and outgoing rates."""
+
     def setUp(self):
-        self.decode = scalers()["decode"]
+        s = scalers()
+        self.prefill, self.decode = s["prefill"], s["decode"]
 
-    def ramp(self, start, slope_per_point):
-        return lambda name, i, n: (start + slope_per_point * i if name == "conc"
-                                   else DECODE[name])
+    def now(self, sc, **reads):
+        # A history whose past disagrees with now: only the last point may count.
+        base = {**DECODE, **PREFILL}
+        return history(sc, lambda name, i, n: reads.get(name, base[name]) if i == n - 1
+                       else base[name] * 50, lambda i, n: 2)
 
-    def test_trend(self):
-        v, slope = predict.trend([(0, 1.0), (10, 2.0), (20, 3.0), (30, 4.0)], 30)
-        self.assertAlmostEqual(v, 4.0)
-        self.assertAlmostEqual(slope, 0.1)
-        self.assertIsNone(predict.trend([(0, 1.0)], 0))
-
-    def test_rising_load_reaches_current_then_max(self):
-        # conc rises by 20 every 15 s, to about 820 now: 1.6 replicas of 510.
-        h = history(self.decode, self.ramp(400, 20), lambda i, n: 2)
-        p = predict.role(self.decode, h, 2, window=600, horizon=3600)
-        self.assertIsNotNone(p.exceeds_current_in)
-        self.assertIsNotNone(p.exceeds_max_in)
-        self.assertLess(p.exceeds_current_in, p.exceeds_max_in)
-        self.assertIn("will need more than its maximum of 6 replicas in about", p.sentences[0])
-        self.assertIn("for the requests in progress", p.sentences[0])
-        self.assertIn("the SLO is likely to be violated", p.sentences[0])
-
-    def test_scale_up_window_puts_the_slo_at_risk(self):
-        pre = scalers()["prefill"]
-        h = history(pre, lambda name, i, n: 50000 + 300 * max(0, i - n + 41), lambda i, n: 2)
-        p = predict.role(pre, h, 2, window=600, horizon=1800)
-        self.assertIn("will need more than its current 2 replicas", p.sentences[0])
-        self.assertIn("only after 15 minutes of sustained demand", p.sentences[1])
-
-    def test_steady_load(self):
-        h = history(self.decode, flat(DECODE), lambda i, n: 2)
-        p = predict.role(self.decode, h, 2, window=600, horizon=1800)
+    def test_balanced_rates_build_nothing(self):
+        p = predict.role(self.decode, self.now(self.decode, lam=3, ok=3), 2, 1800)
         self.assertIsNone(p.exceeds_current_in)
-        self.assertEqual(p.sentences, ["Decode should not need more than its current 2 "
-                                       "replicas in the next 30 minutes."])
+        self.assertEqual(p.sentences, [
+            "The requests per second reaching the router (3) match the requests decode "
+            "finishes (3), so nothing builds up and decode should not need more than its "
+            "current 2 replicas."])
 
-    def test_oversized_flat_load_is_not_falling(self):
-        h = history(self.decode, flat(dict(DECODE, conc=900)), lambda i, n: 6)
-        p = predict.role(self.decode, h, 6, window=600, horizon=1800)
-        self.assertEqual(p.sentences, ["Decode should not need more than its current 6 "
-                                       "replicas in the next 30 minutes."])
-        h = history(self.decode, lambda name, i, n: (3000 - 50 * i if name == "conc"
-                                                     else DECODE[name]), lambda i, n: 6)
-        p = predict.role(self.decode, h, 6, window=600, horizon=1800)
-        self.assertIn("The load is falling.", p.sentences[0])
+    def test_surplus_reaches_current_then_max(self):
+        # 600 in progress; 2 more arrive than leave each second. Each replica holds 510:
+        # past 2 replicas with the tolerance (1122) in 261 s, past 6 (3060) in 1230 s.
+        p = predict.role(self.decode, self.now(self.decode, lam=5, ok=3, conc=600), 2, 3600)
+        self.assertAlmostEqual(p.exceeds_current_in, 261)
+        self.assertAlmostEqual(p.exceeds_max_in, 1230)
+        self.assertEqual(p.violates_in, p.exceeds_max_in)
+        self.assertEqual(p.sentences[0], "The requests per second reaching the router (5) "
+                         "exceed the requests decode finishes (3), so the surplus builds up.")
+        self.assertEqual(p.sentences[1], "At this pace, decode needs more than its current 2 "
+                         "replicas in about 4 minutes, and more than its maximum of 6 "
+                         "replicas in about 20 minutes. From then on, the SLO is likely to "
+                         "be violated.")
+        self.assertAlmostEqual(p.need[0], 600 / 510)
+        self.assertGreater(p.need[-1], p.need[0])
 
-    def test_attainment_near_the_target_keeps_a_digit(self):
-        out = predict.attainment("inter-token latency", [0.0, 15.0], [0.9496, 0.9496], 0.95,
-                                 600, 1800)
-        self.assertEqual(out, ["Inter-token latency attainment is 95.0 percent, below the 95 "
-                               "percent target."])
+    def test_backlog_over_capacity_that_drains(self):
+        p = predict.role(self.decode, self.now(self.decode, lam=2, ok=3, conc=1500), 2, 1800)
+        self.assertEqual(p.exceeds_current_in, 0)
+        self.assertEqual(p.sentences, [
+            "Decode already holds more work than its current 2 replicas are sized for.",
+            "The requests per second reaching the router (2) are below the requests decode "
+            "finishes (3), so that backlog drains."])
 
-    def test_pods_are_held(self):
-        # The pod count falls as replicas go away; the KV term must not fall with it.
-        h = history(self.decode, lambda name, i, n: (6 - 4 * i / n if name == "pods"
-                                                     else DECODE[name]), lambda i, n: 2)
-        p = predict.role(self.decode, h, 2, window=600, horizon=1800)
-        kv = p.terms[2]
-        self.assertAlmostEqual(kv[0], kv[-1])
+    def test_queue_wait_against_the_ttft_slo(self):
+        # 1,000 more prompt tokens/s arrive than prefill finishes (20,000/s): the queue
+        # takes more than 2 s to clear after 40 s.
+        p = predict.role(self.prefill, self.now(self.prefill, offered=21000, done=20000),
+                         2, 1800)
+        self.assertAlmostEqual(p.violates_in, 40)
+        self.assertIn("the work queued for prefill takes more than 2 seconds to clear in "
+                      "less than a minute", p.sentences[1])
+        self.assertIn("only after 15 minutes of sustained demand", p.sentences[1])
+        self.assertEqual(p.need, [])
 
-    def test_attainment_falls_below_target(self):
-        times = [i * 15.0 for i in range(41)]
-        vals = [0.99 - 0.001 * i for i in range(41)]
-        out = predict.attainment("inter-token latency", times, vals, 0.9, 600, 3600)
-        self.assertIn("falls below the 90 percent target in about", out[0])
-        out = predict.attainment("inter-token latency", times, [0.8] * 41, 0.9, 600, 3600)
-        self.assertEqual(out, ["Inter-token latency attainment is 80 percent, below the 90 "
-                               "percent target."])
+    def test_no_value_no_prediction(self):
+        h = self.now(self.decode)
+        h.reads["lam"][-1] = None
+        p = predict.role(self.decode, h, 2, 1800)
+        self.assertEqual(p.sentences, ["Prometheus has no value now for the requests per "
+                                       "second reaching the router, so there is no "
+                                       "prediction."])
+
+    def test_attainment_now(self):
+        self.assertEqual(predict.attainment("inter-token latency", [0.99, 0.8], 0.9),
+                         ["Inter-token latency attainment is 80 percent, below the 90 percent "
+                          "target."])
+        self.assertEqual(predict.attainment("inter-token latency", [0.9496], 0.95),
+                         ["Inter-token latency attainment is 95.0 percent, below the 95 "
+                          "percent target."])
+
+    def test_flow_must_name_triggers(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False) as f:
+            f.write("scalers:\n  - name: a\n    flow:\n      incoming: x\n      outgoing: y\n"
+                    "    triggers:\n      - name: x\n        type: prometheus\n"
+                    "        metadata:\n          query: up\n")
+        try:
+            with self.assertRaisesRegex(template.TemplateError, "flow names y"):
+                template.instantiate(template.load(f.name), {})
+        finally:
+            os.unlink(f.name)
 
     def test_no_math_in_predictions(self):
-        h = history(self.decode, self.ramp(400, 10), lambda i, n: 2)
-        for s in predict.role(self.decode, h, 2, 600, 3600).sentences:
+        h = self.now(self.decode, lam=5, ok=3, conc=600)
+        for s in predict.role(self.decode, h, 2, 3600).sentences:
             for sym in ("=", "/", "*", "ceil", "≥"):
                 self.assertNotIn(sym, s)
 
@@ -243,8 +254,12 @@ class Server(unittest.TestCase):
         self.assertIn("kube_deployment_status_replicas_ready", dec["queries"]["ready"])
         self.assertTrue(dec["formula"].startswith("max(conc / 510,"))
         self.assertIn("vllm:inter_token_latency_seconds_bucket{", itl["query"])
-        pods = dec["signals"][4]
-        self.assertIn("predictions keep its latest value", pods["usage"][-1])
+        self.assertIn("Predictions start from it", conc["usage"][-1])
+        self.assertIn("Predictions compare it with the work leaving the role",
+                      dec["signals"][1]["usage"][-1])
+        # The fake router's 3 requests/s match decode's 3 finished per second.
+        self.assertIn("match the requests decode finishes", " ".join(
+            dec["prediction"]["sentences"]))
         self.assertIn("formula: \"max(conc / 510,", dec["scaling"])
 
     def test_advice_on_the_bounds(self):

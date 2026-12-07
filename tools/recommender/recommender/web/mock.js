@@ -244,9 +244,9 @@
     var start = out.now, ptimes = [];
     var st = Math.max(60, Math.ceil(p.horizon / 60 / 60) * 60);
     for (var t = start; t <= start + p.horizon; t += st) ptimes.push(t);
-    var minutes = Math.round(p.window / 60);
+    var minutes = Math.round((p.window || 600) / 60);
     out.roles.forEach(function (r) {
-      var fits = r.terms.map(function (term) { return slope(out.times, term.values, p.window); });
+      var fits = r.terms.map(function (term) { return slope(out.times, term.values, (p.window || 600)); });
       var terms = r.terms.map(function (term, j) {
         return { label: term.label, values: ptimes.map(function (t) { return Math.max(0, Math.round((fits[j].a + fits[j].b * (t - out.end)) * 1000) / 1000); }) };
       });
@@ -265,7 +265,7 @@
       r.prediction = { sentences: sentences, times: ptimes, need: need.map(function (v) { return Math.round(v * 1000) / 1000; }), terms: terms, exceedsCurrentIn: cur, exceedsMaxIn: max };
     });
     out.slo.metrics.forEach(function (m) {
-      var f = slope(out.times, m.values, p.window);
+      var f = slope(out.times, m.values, (p.window || 600));
       if (f.b >= 0 || m.latest == null) return;
       if (m.latest < out.slo.target) {
         out.slo.prediction.push(capital(m.says) + ' attainment is already below the ' + Math.round(out.slo.target * 100) + ' percent target.');
