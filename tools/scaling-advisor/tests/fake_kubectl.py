@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """A stand-in for kubectl: one P/D stack and a Prometheus behind the API server's service proxy.
 
-FAKE_PROM_VALUES (JSON) sets the value each trigger reads, by name (offered, comp, done, conc,
+FAKE_MISSING (JSON list) names metrics Prometheus has no series of; FAKE_SCALEDOBJECTS (JSON
+list) replaces the ScaledObjects in the namespace. FAKE_PROM_VALUES (JSON) sets the value
+each trigger reads, by name (offered, comp, done, conc,
 lam, gen, ok, pods, kv, itl); a value of null makes that query return nothing, and
 {"from": a, "to": b, "over": s} ramps it from a to b over the last s seconds. FAKE_REPLICAS
 (JSON) sets each Deployment's replicas, by role. FAKE_KUBECTL_LOG records each call.
@@ -20,6 +22,15 @@ DEFAULT = {"offered": 30000, "comp": 30000, "done": 30000, "conc": 600, "lam": 3
            "gen": 6000, "ok": 3, "pods": 2, "kv": 0.3, "itl": 0.02}
 values = {**DEFAULT, **json.loads(os.environ.get("FAKE_PROM_VALUES") or "{}")}
 replicas = {"prefill": 2, "decode": 2, **json.loads(os.environ.get("FAKE_REPLICAS") or "{}")}
+missing = json.loads(os.environ.get("FAKE_MISSING") or "[]")
+DEFAULT_SO = [{"metadata": {"name": f"{STACK}-{r}"},
+               "spec": {"scaleTargetRef": {"name": f"{STACK}-{r}"},
+                        "minReplicaCount": 2, "maxReplicaCount": 4 if r == "prefill" else 6,
+                        "triggers": []},
+               "status": {"conditions": [{"type": "Ready", "status": "True"},
+                                         {"type": "Fallback", "status": "False"}]}}
+              for r in ("prefill", "decode")]
+scaledobjects = json.loads(os.environ.get("FAKE_SCALEDOBJECTS") or "null") or DEFAULT_SO
 
 
 BUCKETS = {"inter_token_latency": [(0.01, 5), (0.025, 30), (0.05, 60), (0.1, 90),
@@ -77,8 +88,17 @@ def prom(api, qs):
                     "value": [0, "1"]} for i in range(2) for extra in ({"role": role}, {})]
         elif expr.startswith("count(llm_d_epp_request_total)"):
             res = [{"metric": {}, "value": [0, "1"]}]
+        elif expr.startswith("count("):
+            # A metric exists unless FAKE_MISSING names it.
+            gone = any(m in expr for m in missing)
+            res = [] if gone else [{"metric": {}, "value": [0, "2"]}]
         else:
-            res = []
+            name = trigger(expr)
+            v = values.get(name) if name else None
+            if name == "replicas":
+                v = replicas["prefill" if "prefill" in expr else "decode"]
+            gone = any(m in expr for m in missing)
+            res = [] if v is None or gone else [{"metric": {}, "value": [0, str(at(v, 0))]}]
         out({"status": "success", "data": {"resultType": "vector", "result": res}})
     start, end, step = (float(p[k][0]) for k in ("start", "end", "step"))
     n = int(round((end - start) / step)) + 1
@@ -139,6 +159,10 @@ def main(argv):
             out(deployment(role))
         if what in ("services", "routes.route.openshift.io"):
             out({"items": []})
+        if what == "service":
+            out({"metadata": {"name": argv[2]}})
+        if what == "scaledobjects.keda.sh":
+            out({"items": scaledobjects})
     sys.stderr.write(f"fake kubectl: unsupported: {' '.join(argv)}")
     sys.exit(1)
 

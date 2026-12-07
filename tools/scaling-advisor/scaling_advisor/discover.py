@@ -132,6 +132,28 @@ def _role_of(labels: Dict[str, str], deployment: str, wanted: List[str]) -> Opti
     return None
 
 
+def pool_roles(kube: Kube, pool: dict, wanted: Optional[List[str]] = None) -> Dict[str, List[str]]:
+    """The pool's Deployments by role: those whose pod template carries the pool's
+    selector labels. A Deployment with no role label or suffix in `wanted` is left out."""
+    want = pool["selector"] or {}
+    try:
+        items = kube.json(["get", "deployments", "-n", pool["namespace"]],
+                          timeout=30).get("items", [])
+    except KubectlError:
+        return {}
+    out: Dict[str, List[str]] = {}
+    for d in items:
+        labels = ((d.get("spec", {}).get("template") or {}).get("metadata") or {}) \
+            .get("labels") or {}
+        if not want or any(labels.get(k) != v for k, v in want.items()):
+            continue
+        name = d["metadata"]["name"]
+        role = _role_of(labels, name, wanted or ["prefill", "decode"])
+        if role:
+            out.setdefault(role, []).append(name)
+    return out
+
+
 def stack(kube: Kube, prom: Optional[Prom], pool: dict, roles: List[str],
           given: Optional[Dict[str, str]] = None) -> Stack:
     """Resolve the pool's roles to Deployments and their metrics' selectors. `given` holds

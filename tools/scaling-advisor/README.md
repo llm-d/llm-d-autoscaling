@@ -40,6 +40,7 @@ uv tool install ./tools/scaling-advisor             # or put `scaling-advisor` o
 scaling-advisor templates                           # the built-in templates
 scaling-advisor discover -n llm-d                   # pools, Deployments by role, the values found
 scaling-advisor show uncached-concurrency -n llm-d  # the template filled in: bounds, formulas, queries
+scaling-advisor check inflight -n llm-d             # is the stack compatible with the template?
 scaling-advisor run uncached-concurrency -n llm-d   # a recommendation every pollingInterval
 scaling-advisor run uncached-concurrency -n llm-d --interval 1m --set decode.concurrency=274
 scaling-advisor run uncached-concurrency -n llm-d --once --show-signals
@@ -55,6 +56,24 @@ scaling-advisor run uncached-concurrency -n llm-d --once --show-signals
 | `--show-signals` | Also print each trigger's latest value |
 | `--context`, `--kubeconfig` | Passed to kubectl |
 | `--prom URL`, `--prom-token`, `--insecure` | Use this Prometheus instead of the saved or discovered one |
+
+### Check
+
+`scaling-advisor check TEMPLATE` tells, without replaying anything, whether a stack is
+compatible with a template. It reads the cluster and Prometheus as they are now and marks
+each result ✓ (passes), ! (warns) or ✗ (fails), with a fix:
+
+| Area | Checks |
+|---|---|
+| template | It loads, and every placeholder gets a value |
+| stack | The InferencePool, its EPP Service, one Deployment per role, and `*/gpu` limits on the pods. Warns when the pool has Deployments for roles the template does not scale |
+| prometheus | Reachable |
+| signals | Each trigger's query returns the one series KEDA needs. No series fails when `ignoreNullValues` is false (KEDA errors, then falls back) and warns otherwise (it reads zero); several series, or a value below zero, fails. For each metric a query uses, it says whether the metric is missing or only lacks the query's labels, with a hint: Flow Control, the inflight-load-producer plugin, a prefix producer, a ServiceMonitor or PodMonitor. Observed signals warn instead of failing |
+| slos | The latency histograms have buckets |
+| history | `kube_deployment_spec_replicas` exists for each role |
+| keda | The ScaledObjects that target the role Deployments, against the template: bounds, trigger names, thresholds, metric types and formula (compared by value, so `0.7 * 53628` matches `37540`). Fails when two scale one Deployment, or when KEDA reports one not Ready or in fallback |
+
+It exits 1 when a check fails, 0 otherwise, so a script can gate on it.
 
 ### Dashboard
 

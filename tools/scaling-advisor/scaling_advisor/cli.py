@@ -59,8 +59,12 @@ def dim(s: str) -> str:
     return f"\033[2m{s}\033[0m" if _color() else s
 
 
+def _width() -> int:
+    return max(60, min(shutil.get_terminal_size((100, 20)).columns, 110))
+
+
 def _wrap(text: str, indent: int) -> str:
-    width = max(60, min(shutil.get_terminal_size((100, 20)).columns, 110))
+    width = _width()
     return textwrap.fill(text, width=width, initial_indent=" " * indent,
                          subsequent_indent=" " * indent)
 
@@ -256,6 +260,32 @@ def cmd_run(args, kube: Kube) -> int:
         print()
 
 
+def cmd_check(args, kube: Kube) -> int:
+    from . import check
+    try:
+        p = prom.resolve(kube, args.prom, args.prom_token, args.insecure)
+    except SystemExit as e:             # several candidates and none chosen, or none found
+        print(dim(str(e.code)), file=sys.stderr)
+        p = None
+    rep = check.check(kube, p, args.template, args.namespace, args.pool, parse_set(args.set))
+    marks = {check.OK: "✓", check.WARN: "!", check.FAIL: "✗"}
+    paint = {check.OK: dim, check.WARN: warn, check.FAIL: bold}
+    area = None
+    for r in rep.results:
+        if r.area != area:
+            area = r.area
+            print(bold(f"\n{area}"))
+        line = textwrap.fill(f"{marks[r.status]} {r.text}", width=_width(),
+                             initial_indent="  ", subsequent_indent="    ")
+        print(line if r.status == check.OK else paint[r.status](line))
+        if r.fix:
+            print(dim(_wrap(r.fix, 4)))
+    verdict = ("not compatible: fix the failures above" if rep.failed else
+               "compatible, with warnings" if rep.warned else "compatible")
+    print(bold(f"\n{args.template}: {verdict}"))
+    return 1 if rep.failed else 0
+
+
 def cmd_dashboard(args, kube: Kube) -> int:
     from . import dashboard
     state = dashboard.State(args.kubeconfig, args.context, args.prom, args.prom_token,
@@ -373,6 +403,12 @@ def build_parser() -> argparse.ArgumentParser:
     sr.add_argument("--show-signals", action="store_true",
                     help="also print each trigger's latest value")
 
+    sc = sub.add_parser("check", help="check, without replaying anything, that a stack is "
+                                      "compatible with a template: its objects, metrics "
+                                      "and ScaledObjects")
+    _globals(sc, suppress=True)
+    _stack_args(sc)
+
     sb = sub.add_parser("dashboard", help="serve a local web dashboard: signals, replicas, "
                                           "SLO attainment and predictions")
     _globals(sb, suppress=True)
@@ -399,7 +435,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.cmd != "templates":
         kube.check()
     cmds = {"templates": cmd_templates, "discover": cmd_discover, "show": cmd_show,
-            "run": cmd_run, "prom": cmd_prom, "dashboard": cmd_dashboard}
+            "run": cmd_run, "prom": cmd_prom, "dashboard": cmd_dashboard, "check": cmd_check}
     try:
         return cmds[args.cmd](args, kube)
     except (template.TemplateError, discover.DiscoveryError) as e:
