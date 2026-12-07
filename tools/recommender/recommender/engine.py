@@ -20,7 +20,7 @@ events that really happened.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Dict, List, Optional, Tuple, Union
 
 from . import formula
@@ -83,6 +83,9 @@ class Decision:
     rate_policy: str = ""          # the policy that set the rate limit, in words
     idle_for: float = 0.0          # seconds since the last activity (minReplicaCount 0)
     reads: Dict[str, Sample] = field(default_factory=dict)   # the latest trigger reads
+    bound: str = ""                # "min" or "max" when a replica bound sets `final` against
+                                   # what the signals ask for
+    unbounded: Optional[int] = None   # what the configuration would set without that bound
 
 
 def hpa_min(s: Scaler) -> int:
@@ -264,7 +267,8 @@ def points(s: Scaler, h: History) -> List[Point]:
 
 
 def decide(s: Scaler, h: History) -> Decision:
-    return _decide(s, h, points(s, h))
+    pts = points(s, h)
+    return _unbounded(s, h, pts, _decide(s, h, pts))
 
 
 def replay(s: Scaler, h: History, at: List[int]) -> List[Decision]:
@@ -279,8 +283,26 @@ def replay(s: Scaler, h: History, at: List[int]) -> List[Decision]:
         sub = History(times=h.times[lo:i + 1],
                       reads={k: v[lo:i + 1] for k, v in h.reads.items()},
                       replicas=h.replicas[lo:i + 1])
-        out.append(_decide(s, sub, pts[lo:i + 1]))
+        out.append(_unbounded(s, sub, pts[lo:i + 1], _decide(s, sub, pts[lo:i + 1])))
     return out
+
+
+def _unbounded(s: Scaler, h: History, pts: List[Point], d: Decision) -> Decision:
+    """Mark a decision the replica bounds hold against the signals, and decide again
+    without that bound: the points do not depend on the bounds, so only the HPA steps rerun."""
+    ask = d.now.ask
+    if ask is None or d.limited_by in ("error", "zero"):
+        return d
+    if d.final == hpa_min(s) and ask < d.final:
+        d.bound = "min"
+        alt = replace(s, min_replicas=min(s.min_replicas, 1))
+    elif d.final == s.max_replicas and ask > d.final:
+        d.bound = "max"
+        alt = replace(s, max_replicas=max(ask, max(h.replicas)))
+    else:
+        return d
+    d.unbounded = _decide(alt, h, pts).final
+    return d
 
 
 def _decide(s: Scaler, h: History, points: List[Point]) -> Decision:

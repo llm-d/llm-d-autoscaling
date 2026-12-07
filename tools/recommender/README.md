@@ -16,9 +16,11 @@ on the cluster.
     The signals have asked for more than 2 for only 6 minutes, and this configuration adds
     replicas only after 15 minutes of sustained demand.
 
-  decode    add 4 replicas: 2 → 6  (ds-lite-decode, 2 ready)
+  decode    add 4 replicas: 2 → 6 (the maximum); the signals ask for 8 replicas  (ds-lite-decode, 2 ready)
     Decode needs 8 replicas for the requests in progress but is capped at 6.
     The other signals ask for 1 or fewer.
+    Only its maximum of 6 replicas holds it: without it, this configuration would scale decode up
+    to 8 now.
 ```
 
 It needs only Python 3.9 or later and `kubectl`. It has no other dependencies.
@@ -73,6 +75,11 @@ recommender dashboard --open                    # http://127.0.0.1:8787/
   for the replicas each signal asks for. Each raw signal says what it measures and how
   KEDA uses it, with a foldable snippet of
   its KEDA trigger, and each role shows its ScaledObject's bounds, fallback and formula;
+- see what the signals ask for next to what the configuration sets. When a replica bound
+  holds the role, the page says which one and what the configuration would do without it.
+  Over the range, it recommends a lower minimum when the signals never reached it (with
+  the GPUs that would free), or a higher maximum when they asked for more, each with a
+  **Try it** button that applies the change as an override;
 - read the latest recommendation's explanation, and predictions such as "If the recent
   trend continues, decode will need more than its maximum of 6 replicas in about 12
   minutes. From then on, the SLO is likely to be violated.";

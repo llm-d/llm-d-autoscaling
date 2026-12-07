@@ -216,6 +216,11 @@ class Server(unittest.TestCase):
             self.assertEqual(len(dec[k]), n, k)
         self.assertEqual(dec["gpusPerPod"], 1)
         self.assertEqual(dec["recommended"][-1], 3)
+        self.assertEqual(dec["asked"][-1], 3)
+        pre = d["roles"][0]
+        self.assertEqual((pre["latest"]["asked"], pre["latest"]["bound"],
+                          pre["latest"]["unbounded"]), (1, "min", 1))
+        self.assertEqual(pre["advice"][0]["kind"], "scale-down")
         self.assertEqual(len(dec["terms"]), 4)
         self.assertTrue(dec["prediction"]["sentences"])
         itl = d["slo"]["metrics"][1]
@@ -241,6 +246,28 @@ class Server(unittest.TestCase):
         pods = dec["signals"][4]
         self.assertIn("predictions keep its latest value", pods["usage"][-1])
         self.assertIn("formula: \"max(conc / 510,", dec["scaling"])
+
+    def test_advice_on_the_bounds(self):
+        from recommender import timeline
+        pre, dec = scalers()["prefill"], scalers()["decode"]
+        params = template.bound_params(UNCACHED, "prefill")
+        self.assertEqual(params, {"min": "prefill.minReplicas", "max": "prefill.maxReplicas"})
+        a = timeline.advice(pre, params, [1] * 240, 15, 1, True, 3600)
+        self.assertEqual([(x["kind"], x["set"]) for x in a],
+                         [("scale-down", {"prefill.minReplicas": "1"})])
+        self.assertIn("never asked for more than 1 replica, fewer than the minimum of 2",
+                      a[0]["text"])
+        self.assertIn("would free 1 GPU", a[0]["text"])
+        a = timeline.advice(dec, template.bound_params(UNCACHED, "decode"),
+                            [6] * 120 + [9] * 120, 15, 1, True, 3600)
+        self.assertEqual([(x["kind"], x["set"]) for x in a],
+                         [("raise-max", {"decode.maxReplicas": "9"})])
+        self.assertIn("For 30 minutes of the last 1 hour", a[0]["text"])
+        self.assertIn("would take up to 3 more GPUs", a[0]["text"])
+        # Under 10 minutes of signals, or a peak at the minimum: no advice.
+        self.assertEqual(timeline.advice(pre, params, [1] * 30, 15, 1, True, 450), [])
+        self.assertEqual(timeline.advice(pre, params, [1] * 200 + [2] * 40, 15, 1, True, 3600),
+                         [])
 
     def test_historical_range_has_no_prediction(self):
         import time

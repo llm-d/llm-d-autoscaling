@@ -6,7 +6,7 @@ if any, in replicas and durations only.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from .engine import HPA_SYNC, Decision, duration, hpa_min, lookback
 
@@ -18,6 +18,9 @@ class Explanation:
     final: int
     headline: str
     reasons: List[str]
+    asked: Optional[int] = None      # replicas the signals ask for, before bounds and behavior
+    bound: str = ""                  # "min" or "max" when a bound holds against the signals
+    unbounded: Optional[int] = None  # what the configuration would set without that bound
 
 
 def _n(k: int) -> str:
@@ -32,12 +35,19 @@ def _list(items: List[str]) -> str:
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
 
 
-def headline(current: int, final: int) -> str:
+def headline(current: int, final: int, bound: str = "", asked: Optional[int] = None) -> str:
+    """What the configuration does and, when a bound holds it against the signals, which
+    bound and what the signals ask for."""
     if final > current:
-        return f"add {_n(final - current)}: {current} → {final}"
-    if final < current:
-        return f"remove {_n(current - final)}: {current} → {final}"
-    return f"keep {_n(current)}"
+        out = f"add {_n(final - current)}: {current} → {final}"
+    elif final < current:
+        out = f"remove {_n(current - final)}: {current} → {final}"
+    else:
+        out = f"keep {_n(current)}"
+    if bound and asked is not None:
+        out += (f" (the {'minimum' if bound == 'min' else 'maximum'}); the signals ask for "
+                f"{_n(max(asked, 0))}")
+    return out
 
 
 def _failed(d: Decision, missing: Dict[str, str], lasting: bool = False) -> str:
@@ -73,10 +83,7 @@ def _demand(d: Decision, current: int) -> List[str]:
     if ask is None:
         return []
     if ask <= 0 and all((a or 0) <= 0 for a in asks):
-        out = ["Every signal reads zero: no load reaches this role."]
-        if d.final == hpa_min(s):
-            out.append(f"The configuration keeps at least {_n(hpa_min(s))}.")
-        return out
+        return ["Every signal reads zero: no load reaches this role."]
     win = max(range(len(asks)), key=lambda i: asks[i] if asks[i] is not None else -1) \
         if asks else None
     role = _cap(s.name)
@@ -100,9 +107,25 @@ def _demand(d: Decision, current: int) -> List[str]:
         top = max(others)
         out.append("The other signals ask for as many." if top >= ask else
                    f"The other signals ask for {top} or fewer.")
-    if ask < hpa_min(s) and d.final == hpa_min(s):
-        out.append(f"The configuration keeps at least {_n(hpa_min(s))}.")
     return out
+
+
+def _bound(d: Decision, current: int) -> List[str]:
+    """Whether the bound alone holds the role against the signals, or would not matter."""
+    if not d.bound or d.unbounded is None:
+        return []
+    s, k = d.scaler, d.unbounded
+    lo = d.bound == "min"
+    what = (f"its minimum of {_n(hpa_min(s))}" if lo else f"its maximum of {_n(s.max_replicas)}")
+    if k == d.final:
+        rules = s.scale_down if lo else s.scale_up
+        why = (f": it {'removes' if lo else 'adds'} replicas only after {duration(rules.window)} "
+               f"of {'lower' if lo else 'sustained'} demand" if rules.window else "")
+        return [f"Even without {what}, this configuration would not "
+                f"{'scale down' if lo else 'add more'} yet{why}."]
+    act = (f"scale {s.name} down to {k}" if k < current else
+           f"scale {s.name} up to {k}" if k > current else f"keep {k}")
+    return [f"Only {what} holds it: without it, this configuration would {act} now."]
 
 
 def _stabilization(d: Decision, current: int) -> List[str]:
@@ -182,6 +205,7 @@ def explain(d: Decision) -> Explanation:
                 r.append(_failed(d, now.missing) + "; the HPA goes on with the other signals.")
             r += _demand(d, current)
         r += _stabilization(d, current)
+        r += _bound(d, current)
         if lb in ("rate-up", "rate-down"):
             moved = abs(final - current)
             if moved:
@@ -193,4 +217,5 @@ def explain(d: Decision) -> Explanation:
     if final == current and not r:
         r.append("Nothing asks for a change.")
     return Explanation(role=s.name, current=current, final=final,
-                       headline=headline(current, final), reasons=r)
+                       headline=headline(current, final, d.bound, now.ask), reasons=r,
+                       asked=now.ask, bound=d.bound, unbounded=d.unbounded)

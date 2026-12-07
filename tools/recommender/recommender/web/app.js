@@ -553,7 +553,7 @@
 
   // ---------- rendering ----------
   var COLORS = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s5)', 'var(--s6)', 'var(--s7)', 'var(--s8)'];
-  var C_ACTUAL = 'var(--s1)', C_REC = 'var(--s2)', C_NEED = 'var(--ink-2)';
+  var C_ACTUAL = 'var(--s1)', C_REC = 'var(--s2)', C_NEED = 'var(--ink-2)', C_ASK = 'var(--ink)';
   var TERM_COLORS = ['var(--s3)', 'var(--s4)', 'var(--s5)', 'var(--s6)', 'var(--s7)', 'var(--s8)'];
   var SLO_COLORS = ['var(--s7)', 'var(--s3)', 'var(--s5)', 'var(--s4)'];
   var charts = [];            // {host, spec, legendHost}
@@ -642,8 +642,10 @@
       var fin = r.latest ? r.latest.final : null;
       var dd = isNum(fin) && isNum(cur) ? fin - cur : null;
       var st = dd == null ? statusEl('none', 'No recommendation') : dd > 0 ? statusEl('up', 'Add ' + dd) : dd < 0 ? el('span', { class: 'status none' }, icon('down'), 'Remove ' + (-dd)) : statusEl('good', 'Keep');
+      var lt = r.latest || {};
+      var ask = isNum(lt.asked) ? 'signals ask for ' + fmtInt(Math.max(0, lt.asked)) + (lt.bound === 'min' ? ', below the minimum of ' + r.min : lt.bound === 'max' ? ', above the maximum of ' + r.max : '') + ' · ' : '';
       box.appendChild(tile(capital(r.name) + ' replicas', arrowValue(cur, fin),
-        fmtInt(r.ready) + ' ready · bounds ' + r.min + ' to ' + r.max + ' · ' + r.gpusPerPod + ' GPU' + (r.gpusPerPod === 1 ? '' : 's') + ' per pod', st));
+        ask + fmtInt(r.ready) + ' ready · bounds ' + r.min + ' to ' + r.max + ' · ' + r.gpusPerPod + ' GPU' + (r.gpusPerPod === 1 ? '' : 's') + ' per pod', st));
     });
   }
   function capital(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
@@ -696,6 +698,44 @@
     box.appendChild(chartBlock(spec));
   }
 
+  // What the signals ask for next to what the configuration sets, and the bound between.
+  function verdict(r, latest) {
+    if (!isNum(latest.final)) return null;
+    var bound = latest.bound === 'min' ? 'held at the minimum of ' + r.min
+      : latest.bound === 'max' ? 'capped at the maximum of ' + r.max : 'within the bounds of ' + r.min + ' to ' + r.max;
+    return el('div', { class: 'verdict' + (latest.bound ? ' bound' : '') },
+      el('div', { class: 'verdict-item' }, el('span', { class: 'verdict-label', text: 'Signals ask for' }),
+        el('span', { class: 'verdict-value', text: isNum(latest.asked) ? fmtInt(Math.max(0, latest.asked)) : '—' })),
+      el('div', { class: 'verdict-item' }, el('span', { class: 'verdict-label', text: 'Configuration sets' }),
+        el('span', { class: 'verdict-value', text: fmtInt(latest.final) }),
+        el('span', { class: 'verdict-note', text: bound })));
+  }
+
+  // Changes to the bounds the range supports, each with a button that tries it.
+  function adviceBox(items) {
+    var ov = currentOverrides();
+    var body = el('div', null, el('div', { class: 'callout-title', text: 'Recommendation' }));
+    items.forEach(function (a) {
+      var row = el('div', { class: 'advice' }, el('p', null, el('b', { text: a.title + '. ' }), a.text));
+      if (a.set) {
+        var keys = Object.keys(a.set);
+        var applied = keys.every(function (k) { return ov[k] === a.set[k]; });
+        var btn = el('button', { type: 'button', class: 'btn btn-small', text: applied ? 'Undo' : 'Try it',
+          title: applied ? 'Go back to the template value' : 'Apply it as an override and see what the configuration would do' });
+        btn.addEventListener('click', function () {
+          var o = Object.assign({}, currentOverrides());
+          keys.forEach(function (k) { if (applied) delete o[k]; else o[k] = a.set[k]; });
+          state.overrides[state.template] = o;
+          saveState(); loadTimeline();
+        });
+        row.appendChild(el('div', { class: 'advice-actions' }, btn,
+          el('span', { class: 'meta', text: keys.map(function (k) { return k + ' = ' + a.set[k]; }).join(', ') + (applied ? ', applied' : '') })));
+      }
+      body.appendChild(row);
+    });
+    return el('div', { class: 'callout advice-box' }, icon(items[0].kind === 'scale-down' ? 'down' : 'up'), body);
+  }
+
   function renderRole(d, r) {
     var card = el('section', { class: 'card role', 'aria-label': r.name });
     var latest = r.latest || {};
@@ -703,9 +743,12 @@
     var head = el('div', { class: 'grow' },
       el('div', { class: 'role-name' }, el('span', { class: 'role-badge', text: r.name }),
         el('span', { class: 'meta', text: r.deployment + ' · ' + fmtInt(r.replicas) + ' requested, ' + fmtInt(r.ready) + ' ready · bounds ' + r.min + ' to ' + r.max + ' · ' + r.gpusPerPod + ' GPU' + (r.gpusPerPod === 1 ? '' : 's') + ' per pod' })),
-      el('h2', { class: 'headline' + (changing ? ' change' : ''), text: capital(latest.headline || 'No recommendation') }),
+      // The headline names the bound; the strip below sets the two numbers side by side.
+      el('h2', { class: 'headline' + (changing ? ' change' : ''), text: capital(String(latest.headline || 'No recommendation').split(' (the ')[0]) }),
+      verdict(r, latest),
       latest.reasons && latest.reasons.length ? el('ul', { class: 'reasons' }, latest.reasons.map(function (t) { return el('li', { text: t }); })) : null);
     card.appendChild(el('div', { class: 'card-head' }, head));
+    if (r.advice && r.advice.length) card.appendChild(adviceBox(r.advice));
     var p = r.prediction;
     if (d.live && p) {
       var chips = [];
@@ -718,15 +761,17 @@
     var X = xDomain(d), now = d.live ? d.now : null;
     var id = 'role-' + r.name;
     grid.appendChild(chartBlock({
-      id: id + '-replicas', title: 'Replicas', sub: 'requested, ready and recommended', height: 220,
+      id: id + '-replicas', title: 'Replicas', sub: 'requested, ready, recommended and what the signals ask for', height: 220,
       queries: r.queries ? [{ label: 'Requested', query: r.queries.requested }, { label: 'Ready', query: r.queries.ready },
-        { label: 'Recommended', text: 'Not a query: the recommender replays KEDA and the HPA over the triggers at each point.' }] : null,
+        { label: 'Recommended', text: 'Not a query: the recommender replays KEDA and the HPA over the triggers at each point, within the bounds.' },
+        { label: 'Signals ask', text: 'Not a query: the replicas the scaling formula asks for at each point, before the bounds and the scaling behavior.' }] : null,
       times: d.times, x: X, now: now, integer: true, yMin: 0, fmt: fmtInt,
       refs: [{ y: r.max, label: 'max ' + r.max, solid: true }, { y: r.min, label: 'min ' + r.min, solid: true }],
       series: [
         { label: 'Ready', color: C_ACTUAL, values: r.ready_series, step: true, width: 4, opacity: 0.28 },
         { label: 'Requested', color: C_ACTUAL, values: r.actual, step: true, width: 3.5 },
-        { label: 'Recommended', color: C_REC, values: r.recommended, step: true, width: 1.75 }
+        { label: 'Recommended', color: C_REC, values: r.recommended, step: true, width: 1.75 },
+        { label: 'Signals ask', color: C_ASK, values: r.asked, step: true, width: 1.5, dash: '2 3' }
       ]
     }));
     // The need is the largest term: a wide band behind the terms, so the term that drives it shows.

@@ -132,6 +132,15 @@ Response:
   `ready_series` is its Ready replicas.
 - `recommended` is what KEDA and the HPA would set at that point, given the Deployment's
   size at that point.
+- `asked` is what the signals ask for at each point, in whole replicas, before the bounds
+  and the scaling behavior; `null` while a trigger is in fallback. `latest.asked` is the
+  same now. `latest.bound` is `"min"` or `"max"` when that bound holds the role against the
+  signals, and `latest.unbounded` what the configuration would set now without it.
+- `advice` lists changes to the bounds that the range supports, each
+  `{"kind": "scale-down" | "raise-max", "title", "text", "set"}`: a lower minimum when the
+  signals never reached it, a higher maximum when they asked for more. `set` is the
+  override that tries it, or null when the bound is not a lone template parameter. It
+  needs at least 10 minutes of signals.
 - `need` is what the signals ask for, in replicas, before bounds and behavior: the
   formula's value over its target. `terms` gives each argument of the formula's outer
   `max()` in the same unit. Without `scalingModifiers`, each trigger is a term.

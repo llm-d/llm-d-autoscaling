@@ -109,6 +109,21 @@ class Template:
         return [p for p in self.placeholders() if p not in self.parameters]
 
 
+def bound_params(t: Template, scaler: str) -> Dict[str, str]:
+    """The parameters that set a scaler's minReplicaCount and maxReplicaCount, when each
+    is a lone placeholder: {"min": "prefill.minReplicas", ...}."""
+    for sc in yamlsub.load(t.body).get("scalers") or []:
+        if str(sc.get("name") or "") != scaler:
+            continue
+        out = {}
+        for key, field in (("min", "minReplicaCount"), ("max", "maxReplicaCount")):
+            m = PLACEHOLDER.fullmatch(str(sc.get(field, "")).strip())
+            if m:
+                out[key] = m.group(1)
+        return out
+    return {}
+
+
 def builtin_names() -> List[str]:
     return sorted(p.stem for p in BUILTIN.glob("*.yaml"))
 

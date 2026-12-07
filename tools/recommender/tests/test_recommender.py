@@ -155,15 +155,32 @@ class Engine(unittest.TestCase):
     def test_floor_at_min(self):
         d, e = run(self.decode, flat(dict(DECODE, conc=10, lam=0.1)), lambda i, n: 2)
         self.assertEqual(d.final, 2)
-        self.assertEqual(e.headline, "keep 2 replicas")
-        self.assertIn("keeps at least 2 replicas", " ".join(e.reasons))
+        self.assertEqual(e.headline, "keep 2 replicas (the minimum); the signals ask for 1 replica")
+        self.assertEqual((d.bound, d.unbounded), ("min", 1))
+        self.assertIn("Only its minimum of 2 replicas holds it: without it, this configuration "
+                      "would scale decode down to 1 now.", " ".join(e.reasons))
 
     def test_min_overrules_the_scale_down_window(self):
         d, e = run(self.prefill, lambda n, i, N: PREFILL[n] if i > N - 16 else 80000.0,
                    lambda i, n: 2)
-        self.assertEqual((d.final, d.limited_by), (2, ""))
-        self.assertNotIn("lower demand", " ".join(e.reasons))
-        self.assertIn("keeps at least 2 replicas", " ".join(e.reasons))
+        # The recent peak asked for 3: without the minimum, the 1-hour window would still
+        # hold 2, so the minimum is not the only thing holding it.
+        self.assertEqual((d.final, d.limited_by, d.unbounded), (2, "", 2))
+        self.assertIn("Even without its minimum of 2 replicas, this configuration would not "
+                      "scale down yet: it removes replicas only after 1 hour of lower demand.",
+                      " ".join(e.reasons))
+
+    def test_capped_says_what_the_maximum_holds_back(self):
+        d, e = run(self.decode, flat(dict(DECODE, conc=4500)), lambda i, n: 6)
+        self.assertEqual((d.final, d.bound, d.unbounded), (6, "max", 9))
+        self.assertEqual(e.headline, "keep 6 replicas (the maximum); the signals ask for 9 replicas")
+        self.assertIn("Only its maximum of 6 replicas holds it: without it, this configuration "
+                      "would scale decode up to 9 now.", " ".join(e.reasons))
+
+    def test_no_bound_note_when_the_bounds_do_not_bind(self):
+        d, e = run(self.decode, flat(dict(DECODE, conc=1500)), lambda i, n: 2)
+        self.assertEqual((d.bound, d.unbounded), ("", None))
+        self.assertEqual(e.headline, "add 1 replica: 2 → 3")
 
     def test_tolerance_holds_a_small_change(self):
         d, e = run(self.decode, flat(dict(DECODE, conc=1050)), lambda i, n: 2)
