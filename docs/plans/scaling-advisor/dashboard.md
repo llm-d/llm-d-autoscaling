@@ -1,14 +1,14 @@
-# Capacity recommender: dashboard
+# Scaling advisor: dashboard
 
-Task 0601, second part. `recommender dashboard` serves a local web page backed by the
-recommender. It shows a stack's scaling signals, actual and recommended replicas and GPUs,
+Task 0601, second part. `scaling-advisor dashboard` serves a local web page backed by the
+scaling advisor. It shows a stack's scaling signals, actual and recommended replicas and GPUs,
 SLO attainment and predictions, over a live or historical time range.
 
 ## Decisions
 
 | Question | Decision |
 |---|---|
-| Serving | `recommender dashboard` runs a standard-library HTTP server on 127.0.0.1 with a JSON API. It serves one page of plain HTML, CSS and JavaScript with hand-drawn SVG charts. There is no build step and no CDN |
+| Serving | `scaling-advisor dashboard` runs a standard-library HTTP server on 127.0.0.1 with a JSON API. It serves one page of plain HTML, CSS and JavaScript with hand-drawn SVG charts. There is no build step and no CDN |
 | SLOs | Time to first token and inter-token latency. Attainment is the share of requests under the threshold, read from vLLM's histograms |
 | SLO settings | The dashboard sets each threshold and the target share. They are template parameters (`slo.ttft`, `slo.itl`, `slo.attainment`), so the recommendation follows them |
 | Predictions | No history. Each scaler's `flow` names the triggers for the work arriving and leaving; only their latest reads count. A surplus builds up at their difference: the prediction reports when the backlog passes what the current replicas, then the maximum, are sized for, or when a queue takes longer than the SLO to clear. Attainment is reported as it is now |
@@ -20,7 +20,7 @@ All responses are JSON. An error is `{"error": "<sentence>"}` with HTTP 400 (bad
 lists the candidates) or 502 (cluster or Prometheus failure). Times are Unix seconds.
 
 The server reads the cluster with the user's kubectl credentials. It listens on 127.0.0.1
-only. It answers an `/api` call only when the call carries `X-Recommender: 1`, its `Host` is
+only. It answers an `/api` call only when the call carries `X-Scaling-Advisor: 1`, its `Host` is
 `127.0.0.1` or `localhost`, and its `Origin`, if any, is one of those. A POST body must be
 `application/json`. Another site cannot send that header without a CORS preflight, which
 the server never answers.

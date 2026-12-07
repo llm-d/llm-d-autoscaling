@@ -4,10 +4,10 @@
 
 This repository provides **KEDA manifest blueprints** (`benchmark/config/scenarios/`)
 and the **evaluation test bed** (`benchmark/`) for llm-d autoscaling. KEDA is the
-autoscaling engine; there is no controller to build here. `tools/recommender/`
-is a read-only CLI that replays a KEDA scaling template against a live stack and
-explains its replica recommendations (Python standard library only; tests with
-`make test-recommender`).
+autoscaling engine; there is no controller to build here. `tools/scaling-advisor/`
+is a read-only CLI and local dashboard that replays a KEDA scaling template against a
+live stack and explains its replica recommendations (Python standard library only;
+tests with `make test-scaling-advisor`).
 
 The deprecated Workload-Variant-Autoscaler lives under `legacy/`, frozen and
 staged for removal:

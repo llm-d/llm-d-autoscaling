@@ -1,4 +1,4 @@
-/* llm-d capacity recommender dashboard. Plain ES2018, no dependencies. */
+/* llm-d scaling advisor dashboard. Plain ES2018, no dependencies. */
 (function () {
   'use strict';
 
@@ -89,9 +89,9 @@
   function fromLocalInput(s) { var t = new Date(s).getTime(); return isFinite(t) ? Math.round(t / 1000) : null; }
 
   // ---------- API ----------
-  // Every /api call carries X-Recommender: 1 (the server's CSRF guard).
+  // Every /api call carries X-Scaling-Advisor: 1 (the server's CSRF guard).
   function api(path, body, signal) {
-    var opts = { method: body === undefined ? 'GET' : 'POST', headers: { 'X-Recommender': '1' }, signal: signal };
+    var opts = { method: body === undefined ? 'GET' : 'POST', headers: { 'X-Scaling-Advisor': '1' }, signal: signal };
     if (body !== undefined) {
       opts.headers['Content-Type'] = 'application/json';
       opts.body = JSON.stringify(body);
@@ -112,7 +112,7 @@
   }
 
   // ---------- state ----------
-  var STORE_KEY = 'llm-d-recommender.dashboard';
+  var STORE_KEY = 'llm-d-scaling-advisor.dashboard';
   var RANGES = [[900, '15m'], [3600, '1h'], [10800, '3h'], [21600, '6h'], [43200, '12h'], [86400, '24h']];
   var state = {
     context: null, pool: null, template: null,
@@ -244,9 +244,9 @@
       fillSelect($('sel-context'), contexts.map(function (c) { return { value: c, label: c }; }), state.context, 'No contexts');
       fillSelect($('sel-template'), templates.map(function (t) { return { value: t.name, label: t.name, title: t.description }; }), state.template, 'No templates');
       if (!contexts.length) { setLoading(false); showEmpty('No kube context', 'kubectl has no contexts. Configure one and reload.'); return; }
-      if (!templates.length) { setLoading(false); showEmpty('No templates', 'The recommender found no scaling templates.'); return; }
+      if (!templates.length) { setLoading(false); showEmpty('No templates', 'The advisor found no scaling templates.'); return; }
       return contextChanged();
-    }).catch(function (e) { setLoading(false); showError(e); showEmpty('Cannot reach the recommender', 'Check that recommender dashboard is still running.'); });
+    }).catch(function (e) { setLoading(false); showError(e); showEmpty('Cannot reach the advisor', 'Check that scaling-advisor dashboard is still running.'); });
   }
 
   function contextChanged() {
@@ -270,7 +270,7 @@
       if (ctx !== state.context) return;
       saveState();
       if (!pools.length) { setLoading(false); showEmpty('No llm-d stack in ' + ctx, 'No InferencePool is visible in this context.'); return; }
-      if (!promReady) { setLoading(false); showEmpty('Choose a Prometheus', 'The recommender needs a Prometheus to read the signals from.'); openProm(); return; }
+      if (!promReady) { setLoading(false); showEmpty('Choose a Prometheus', 'The advisor needs a Prometheus to read the signals from.'); openProm(); return; }
       loadTimeline();
     }).catch(function (e) { setLoading(false); showError(e); if (!data) showEmpty('Cannot read the cluster', 'See the message above.'); });
   }
@@ -297,7 +297,7 @@
     $('prom-error').hidden = true;
     $('prom-current').textContent = prom && prom.selected
       ? 'In use: ' + prom.selected.describe + (prom.selected.source ? ' (' + prom.selected.source + ')' : '') + '.'
-      : 'No Prometheus is selected for ' + state.context + '. Pick one the recommender found, or enter a URL.';
+      : 'No Prometheus is selected for ' + state.context + '. Pick one the advisor found, or enter a URL.';
     var box = $('prom-candidates');
     clear(box);
     var cands = (prom && prom.candidates) || [];
@@ -542,7 +542,7 @@
         }).catch(showError);
       }
       if (!data || dataKey !== key) {
-        if (!data) showEmpty('No data yet', 'The recommender could not build the timeline. See the message above.');
+        if (!data) showEmpty('No data yet', 'The advisor could not build the timeline. See the message above.');
       }
     }).then(function () {
       if (my !== seq) return;
@@ -797,7 +797,7 @@
     grid.appendChild(chartBlock({
       id: id + '-replicas', title: 'Replicas', sub: 'requested, ready, recommended and what the signals ask for', height: 220,
       queries: r.queries ? [{ label: 'Requested', query: r.queries.requested }, { label: 'Ready', query: r.queries.ready },
-        { label: 'Recommended', text: 'Not a query: the recommender replays KEDA and the HPA over the triggers at each point, within the bounds.' },
+        { label: 'Recommended', text: 'Not a query: the advisor replays KEDA and the HPA over the triggers at each point, within the bounds.' },
         { label: 'Signals ask', text: 'Not a query: the replicas the scaling formula asks for at each point, before the bounds and the scaling behavior.' }] : null,
       times: d.times, x: X, now: now, integer: true, yMin: 0, fmt: fmtInt,
       refs: [{ y: r.max, label: 'max ' + r.max, solid: true }, { y: r.min, label: 'min ' + r.min, solid: true }],

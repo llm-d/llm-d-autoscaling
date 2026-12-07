@@ -1,4 +1,4 @@
-"""Every Kubernetes call goes through kubectl, so the recommender sees the same kubeconfig, context,
+"""Every Kubernetes call goes through kubectl, so the advisor sees the same kubeconfig, context,
 credentials and exec plugins as the user's own kubectl.
 
 Adapted from llm-d-autoscaling-research tools/cv.
@@ -34,7 +34,7 @@ class Kube:
                  kubectl: Optional[str] = None):
         self.context = context
         self.kubeconfig = kubeconfig
-        self.kubectl = kubectl or os.environ.get("RECOMMENDER_KUBECTL") or "kubectl"
+        self.kubectl = kubectl or os.environ.get("SCALING_ADVISOR_KUBECTL") or "kubectl"
 
     def global_flags(self) -> List[str]:
         flags = []
@@ -46,14 +46,14 @@ class Kube:
 
     def check(self) -> None:
         if not shutil.which(self.kubectl):
-            raise SystemExit(f"recommender: {self.kubectl} not found on PATH")
+            raise SystemExit(f"scaling-advisor: {self.kubectl} not found on PATH")
 
     def run(self, args: List[str], timeout: float = 60) -> str:
         cmd = [self.kubectl] + self.global_flags() + args
         try:
             p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
         except FileNotFoundError:
-            raise SystemExit(f"recommender: {self.kubectl} not found on PATH")
+            raise SystemExit(f"scaling-advisor: {self.kubectl} not found on PATH")
         except subprocess.TimeoutExpired:
             raise KubectlError(args, -1, f"timed out after {timeout:.0f}s")
         if p.returncode != 0:

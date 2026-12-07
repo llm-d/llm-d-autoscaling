@@ -1,4 +1,4 @@
-/* A fake recommender API for demos and front-end work. Loaded only with ?mock in the URL.
+/* A fake scaling advisor API for demos and front-end work. Loaded only with ?mock in the URL.
    It intercepts fetch('/api/...') and answers with synthetic data in the API's shape. */
 (function () {
   'use strict';
@@ -54,7 +54,7 @@
     var url = typeof input === 'string' ? input : input.url;
     var u = new URL(url, location.href);
     if (u.pathname.indexOf('/api/') !== 0) return realFetch(input, init);
-    if (header(init, 'X-Recommender') !== '1') return reply(403, { error: 'Missing the X-Recommender header.' }, 0);
+    if (header(init, 'X-Scaling-Advisor') !== '1') return reply(403, { error: 'Missing the X-Scaling-Advisor header.' }, 0);
     var method = (init && init.method) || 'GET';
     var body = null;
     if (method === 'POST') {
@@ -185,7 +185,7 @@
       stack: { context: req.context, namespace: req.namespace, pool: req.pool, epp: req.pool + '-router-epp', prometheus: (PROM[req.context] || {}).describe },
       template: { name: req.template, description: TEMPLATES.find(function (x) { return x.name === req.template; }).description },
       values: [],
-      notes: ['decode: some pods have more than one vllm series; the recommender sums them per pod.'],
+      notes: ['decode: some pods have more than one vllm series; the advisor sums them per pod.'],
       slo: {
         target: target,
         metrics: [

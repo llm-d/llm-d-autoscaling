@@ -84,8 +84,8 @@ class Prom:
         self._token: Optional[str] = None
 
     def _token_value(self) -> Optional[str]:
-        if os.environ.get("RECOMMENDER_PROM_TOKEN"):
-            return os.environ["RECOMMENDER_PROM_TOKEN"]
+        if os.environ.get("SCALING_ADVISOR_PROM_TOKEN"):
+            return os.environ["SCALING_ADVISOR_PROM_TOKEN"]
         if self._token is None:
             self._token = self.kube.bearer_token() or ""
         return self._token or None
@@ -310,7 +310,7 @@ def _ask(prompt: str, n: int) -> int:
         sys.stderr.flush()
         ans = sys.stdin.readline()
         if not ans:
-            raise SystemExit("recommender: no selection made")
+            raise SystemExit("scaling-advisor: no selection made")
         ans = ans.strip()
         if ans.isdigit() and 1 <= int(ans) <= n:
             return int(ans) - 1
@@ -331,23 +331,23 @@ def select(kube: Kube, interactive: Optional[bool] = None) -> Endpoint:
     ctx = kube.current_context()
     eps, notes = discover(kube)
     for n in notes:
-        sys.stderr.write(f"recommender: note: {n}\n")
+        sys.stderr.write(f"scaling-advisor: note: {n}\n")
     if not eps:
-        raise SystemExit("recommender: no Prometheus endpoint found. Pass --prom URL (for example a "
-                         "`kubectl port-forward` to it) or run `recommender prom set URL`.")
+        raise SystemExit("scaling-advisor: no Prometheus endpoint found. Pass --prom URL (for example a "
+                         "`kubectl port-forward` to it) or run `scaling-advisor prom set URL`.")
     if len(eps) == 1:
         ep = eps[0]
     else:
         if interactive is None:
             interactive = sys.stdin.isatty()
-        sys.stderr.write(f"recommender: {len(eps)} Prometheus endpoints found for context {ctx}:\n")
+        sys.stderr.write(f"scaling-advisor: {len(eps)} Prometheus endpoints found for context {ctx}:\n")
         print_candidates(kube, eps)
         if not interactive:
-            raise SystemExit("recommender: more than one candidate; pick one with `recommender prom select N` "
+            raise SystemExit("scaling-advisor: more than one candidate; pick one with `scaling-advisor prom select N` "
                              "or pass --prom URL")
         ep = eps[_ask(f"Select [1-{len(eps)}]: ", len(eps))]
     p = config.set_prometheus(ctx, ep.to_dict())
-    sys.stderr.write(f"recommender: using {ep.describe()} for context {ctx} (saved in {p})\n")
+    sys.stderr.write(f"scaling-advisor: using {ep.describe()} for context {ctx} (saved in {p})\n")
     return ep
 
 

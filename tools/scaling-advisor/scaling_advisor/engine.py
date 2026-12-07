@@ -1,7 +1,7 @@
 """What KEDA and the HPA would do with a scaler, replayed over Prometheus history.
 
 Each recommendation is computed from scratch from a window of history, one point per HPA
-sync, so it does not depend on how long the recommender has been running:
+sync, so it does not depend on how long the advisor has been running:
 
   KEDA   reads each trigger: with ignoreNullValues an empty, NaN or infinite result reads 0,
          otherwise it is an error. It evaluates scalingModifiers.formula, counts each

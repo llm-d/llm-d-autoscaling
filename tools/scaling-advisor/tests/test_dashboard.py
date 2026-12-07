@@ -15,8 +15,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 
-from recommender import dashboard, diagnose, engine, predict, slo, template, tune  # noqa: E402
-from test_recommender import DECODE, PREFILL, flat, history, scalers, UNCACHED  # noqa: E402
+from scaling_advisor import dashboard, diagnose, engine, predict, slo, template, tune  # noqa: E402
+from test_scaling_advisor import DECODE, PREFILL, flat, history, scalers, UNCACHED  # noqa: E402
 
 
 class Attainment(unittest.TestCase):
@@ -299,9 +299,9 @@ class Server(unittest.TestCase):
         fake = HERE / "fake_kubectl.py"
         fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
         cls.old = {k: os.environ.get(k) for k in
-                   ("RECOMMENDER_KUBECTL", "RECOMMENDER_CONFIG", "FAKE_PROM_VALUES")}
-        os.environ.update({"RECOMMENDER_KUBECTL": str(fake),
-                           "RECOMMENDER_CONFIG": os.path.join(cls.tmp.name, "config.json"),
+                   ("SCALING_ADVISOR_KUBECTL", "SCALING_ADVISOR_CONFIG", "FAKE_PROM_VALUES")}
+        os.environ.update({"SCALING_ADVISOR_KUBECTL": str(fake),
+                           "SCALING_ADVISOR_CONFIG": os.path.join(cls.tmp.name, "config.json"),
                            "FAKE_PROM_VALUES": json.dumps(
                                {"conc": {"from": 300, "to": 1400, "over": 1800}})})
         state = dashboard.State(None, None, None, False, False)
@@ -322,7 +322,7 @@ class Server(unittest.TestCase):
         cls.tmp.cleanup()
 
     def call(self, path, body=None, headers=None):
-        h = {"X-Recommender": "1"} if headers is None else headers
+        h = {"X-Scaling-Advisor": "1"} if headers is None else headers
         data = None
         if body is not None:
             data = json.dumps(body).encode()
@@ -336,7 +336,7 @@ class Server(unittest.TestCase):
 
     def test_api_needs_the_header(self):
         self.assertEqual(self.call("/api/contexts", headers={})[0], 403)
-        code, _ = self.call("/api/contexts", headers={"X-Recommender": "1",
+        code, _ = self.call("/api/contexts", headers={"X-Scaling-Advisor": "1",
                                                       "Origin": "https://evil.example"})
         self.assertEqual(code, 403)
 
@@ -411,7 +411,7 @@ class Server(unittest.TestCase):
     def test_roles_share_the_grid_when_the_clock_ticks(self):
         # Each role's history used to read the clock itself: a 15 s boundary between the
         # two reads gave the roles different grids.
-        from recommender import collect
+        from scaling_advisor import collect
         real, ticks = collect.time.time, iter(range(10**6))
         collect.time.time = lambda: real() + 15 * next(ticks)
         try:
@@ -448,7 +448,7 @@ class Server(unittest.TestCase):
         self.assertEqual(code, 400, d)
         self.assertIn("finite", d["error"])
         req = urllib.request.Request(self.base + "/api/timeline", data=b"[1]", headers={
-            "X-Recommender": "1", "Content-Type": "application/json"})
+            "X-Scaling-Advisor": "1", "Content-Type": "application/json"})
         with self.assertRaises(urllib.error.HTTPError) as e:
             urllib.request.urlopen(req, timeout=10)
         self.assertEqual(e.exception.code, 400)

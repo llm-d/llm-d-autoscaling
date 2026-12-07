@@ -1,8 +1,8 @@
-"""`recommender dashboard`: a local web page backed by the recommender.
+"""`scaling-advisor dashboard`: a local web page backed by the advisor.
 
 A standard-library HTTP server on 127.0.0.1 serves the page in `web/` and a JSON API
-(docs/plans/recommender/dashboard.md). It reads the cluster with the user's kubectl
-credentials, so every API call must carry `X-Recommender: 1` and come from the page's own
+(docs/plans/scaling-advisor/dashboard.md). It reads the cluster with the user's kubectl
+credentials, so every API call must carry `X-Scaling-Advisor: 1` and come from the page's own
 origin: another site cannot send that header without a CORS preflight, which this server
 never answers.
 """
@@ -172,7 +172,7 @@ def _templates() -> dict:
 
 class Handler(BaseHTTPRequestHandler):
     state: State
-    server_version = "recommender"
+    server_version = "scaling-advisor"
 
     def log_message(self, fmt, *args):      # quiet: errors are returned to the page
         pass
@@ -200,7 +200,7 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if origin and urllib.parse.urlparse(origin).hostname not in ("127.0.0.1", "localhost"):
             return False
-        return self.headers.get("X-Recommender") == "1"
+        return self.headers.get("X-Scaling-Advisor") == "1"
 
     def _static(self, path: str) -> None:
         name = "index.html" if path in ("", "/") else path.lstrip("/")
@@ -241,16 +241,16 @@ class Handler(BaseHTTPRequestHandler):
             self._json(502, {"error": _sentence(f"The cluster call failed: {e}")})
             return
         except SystemExit as e:           # prom selection and kubectl lookups exit the CLI
-            self._json(502, {"error": _sentence(str(e.code).removeprefix("recommender: "))})
+            self._json(502, {"error": _sentence(str(e.code).removeprefix("scaling-advisor: "))})
             return
         except Exception as e:  # noqa: BLE001  (the page gets a sentence, not a dropped socket)
-            self._json(500, {"error": _sentence(f"The recommender failed: "
+            self._json(500, {"error": _sentence(f"The advisor failed: "
                                                 f"{type(e).__name__}: {e}")})
             return
         try:
             self._json(200, out)
         except ValueError as e:           # a NaN or infinity slipped into the response
-            self._json(500, {"error": _sentence(f"The recommender built an invalid "
+            self._json(500, {"error": _sentence(f"The advisor built an invalid "
                                                 f"response: {e}")})
 
     def _route(self, method: str) -> None:
@@ -296,7 +296,7 @@ def serve(state: State, port: int, open_browser: bool) -> int:
     handler = type("BoundHandler", (Handler,), {"state": state})
     httpd = ThreadingHTTPServer(("127.0.0.1", port), handler)
     url = f"http://127.0.0.1:{httpd.server_address[1]}/"
-    print(f"recommender dashboard on {url}  (Ctrl-C stops it)", flush=True)
+    print(f"scaling-advisor dashboard on {url}  (Ctrl-C stops it)", flush=True)
     if open_browser:
         webbrowser.open(url)
     try:

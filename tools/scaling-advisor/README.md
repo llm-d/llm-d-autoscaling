@@ -1,6 +1,6 @@
-# recommender
+# scaling-advisor
 
-`recommender` watches one llm-d stack and says how many replicas each role needs, and why.
+`scaling-advisor` watches one llm-d stack and says how many replicas each role needs, and why.
 The stack is an InferencePool, its EPP and its model-server Deployments. The tool reads a
 KEDA scaling template and replays what KEDA and the HPA would do with it over Prometheus
 history. It prints a short explanation in plain English for each role. It changes nothing
@@ -24,25 +24,25 @@ on the cluster.
 ```
 
 It needs only Python 3.9 or later and `kubectl`. It has no other dependencies.
-`recommender dashboard` serves the same recommendations as a local web page, with charts,
+`scaling-advisor dashboard` serves the same recommendations as a local web page, with charts,
 SLO attainment and predictions.
 
 ## Install
 
 ```bash
-tools/recommender/bin/recommender --help        # from a checkout
-uv tool install ./tools/recommender             # or put `recommender` on PATH
+tools/scaling-advisor/bin/scaling-advisor --help        # from a checkout
+uv tool install ./tools/scaling-advisor             # or put `scaling-advisor` on PATH
 ```
 
 ## Use
 
 ```bash
-recommender templates                           # the built-in templates
-recommender discover -n llm-d                   # pools, Deployments by role, the values found
-recommender show uncached-concurrency -n llm-d  # the template filled in: bounds, formulas, queries
-recommender run uncached-concurrency -n llm-d   # a recommendation every pollingInterval
-recommender run uncached-concurrency -n llm-d --interval 1m --set decode.concurrency=274
-recommender run uncached-concurrency -n llm-d --once --show-signals
+scaling-advisor templates                           # the built-in templates
+scaling-advisor discover -n llm-d                   # pools, Deployments by role, the values found
+scaling-advisor show uncached-concurrency -n llm-d  # the template filled in: bounds, formulas, queries
+scaling-advisor run uncached-concurrency -n llm-d   # a recommendation every pollingInterval
+scaling-advisor run uncached-concurrency -n llm-d --interval 1m --set decode.concurrency=274
+scaling-advisor run uncached-concurrency -n llm-d --once --show-signals
 ```
 
 | Flag | Meaning |
@@ -59,10 +59,10 @@ recommender run uncached-concurrency -n llm-d --once --show-signals
 ### Dashboard
 
 ```bash
-recommender dashboard --open                    # http://127.0.0.1:8787/
+scaling-advisor dashboard --open                    # http://127.0.0.1:8787/
 ```
 
-`recommender dashboard` serves a local web page backed by the same replay. It runs on
+`scaling-advisor dashboard` serves a local web page backed by the same replay. It runs on
 127.0.0.1 only and reads the cluster with your kubectl credentials. The page lets you:
 
 - pick the kube context, the InferencePool and the template, and the Prometheus when the
@@ -150,7 +150,7 @@ measures the load in its unit, and the SLO it protects. A value to try is a star
 point, not a calibration: a capacity value still needs a knee run (step 3 or 5 of the
 [evaluation protocol](../../benchmark/protocol/)).
 
-`recommender/web/mock.js` serves synthetic data: open `/index.html?mock` to see the page without a
+`scaling_advisor/web/mock.js` serves synthetic data: open `/index.html?mock` to see the page without a
 cluster.
 
 ### Prometheus
@@ -158,10 +158,10 @@ cluster.
 Prometheus access comes from `tools/cv` in llm-d-autoscaling-research. On first use the
 tool looks for a query endpoint: Prometheus Operator CRs, Prometheus, Thanos or
 VictoriaMetrics Services, and OpenShift Routes. If it finds more than one, it asks which to
-use, then saves the choice per kube context in `~/.config/llm-d-recommender/config.json`.
+use, then saves the choice per kube context in `~/.config/llm-d-scaling-advisor/config.json`.
 It queries through the API server's service proxy, so it uses kubectl's credentials. A
 plain URL works too, with the kubeconfig bearer token behind an auth proxy.
-`recommender prom list|select|show|set|forget` manages the choice.
+`scaling-advisor prom list|select|show|set|forget` manages the choice.
 
 ### Discovery
 
@@ -179,7 +179,7 @@ From the InferencePool, discovery finds:
   label (`role`, as the benchmark PodMonitors stamp it, or `llm_d_ai_role`).
 - `epp.selector`, which is `namespace` and `job`.
 
-`recommender discover` prints these values. `--set` replaces any of them, for example
+`scaling-advisor discover` prints these values. `--set` replaces any of them, for example
 `--set decode.deployment=my-decode`.
 
 ## Templates
@@ -211,7 +211,7 @@ lists the latency histograms the dashboard reads attainment from, each with a `r
 The `parameters` section gives defaults. Discovery fills the stack's names, and `--set`
 overrides both. A placeholder with no value is an error that names it.
 
-[`uncached-concurrency`](recommender/templates/uncached-concurrency.yaml) is the
+[`uncached-concurrency`](scaling_advisor/templates/uncached-concurrency.yaml) is the
 ScaledObject pair of
 [`benchmark/config/scenarios/staging/pd-disaggregation/uncached-concurrency.yaml`](../../benchmark/config/scenarios/staging/pd-disaggregation/uncached-concurrency.yaml).
 Its defaults are the scenario's DeepSeek-V2-Lite H100 constants. Its parameters are:
@@ -273,7 +273,7 @@ The replay differs from the controllers in three places:
 ## Tests
 
 ```bash
-make test-recommender     # or: cd tools/recommender && python3 -m unittest discover -s tests
+make test-scaling-advisor     # or: cd tools/scaling-advisor && python3 -m unittest discover -s tests
 ```
 
 `tests/fake_kubectl.py` stands in for kubectl. It serves one prefill/decode stack and a

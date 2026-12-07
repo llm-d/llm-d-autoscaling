@@ -1,4 +1,4 @@
-# Recommender template: uncached-concurrency (prefill/decode disaggregation).
+# Scaling advisor template: uncached-concurrency (prefill/decode disaggregation).
 #
 # The two ScaledObjects of
 # benchmark/config/scenarios/staging/pd-disaggregation/uncached-concurrency.yaml, with every

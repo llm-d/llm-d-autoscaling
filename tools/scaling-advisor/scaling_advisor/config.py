@@ -11,10 +11,10 @@ from typing import Optional
 
 
 def path() -> Path:
-    if os.environ.get("RECOMMENDER_CONFIG"):
-        return Path(os.environ["RECOMMENDER_CONFIG"])
+    if os.environ.get("SCALING_ADVISOR_CONFIG"):
+        return Path(os.environ["SCALING_ADVISOR_CONFIG"])
     base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(Path.home(), ".config")
-    return Path(base) / "llm-d-recommender" / "config.json"
+    return Path(base) / "llm-d-scaling-advisor" / "config.json"
 
 
 def load() -> dict:

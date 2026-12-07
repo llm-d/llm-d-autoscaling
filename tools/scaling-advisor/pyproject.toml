@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "llm-d-scaling-advisor"
+version = "0.1.0"
+description = "Scaling advice for an llm-d pool from a KEDA scaling template: a CLI and a local dashboard"
+requires-python = ">=3.9"
+dependencies = []
+
+[project.scripts]
+scaling-advisor = "scaling_advisor.cli:main"
+
+[tool.setuptools]
+packages = ["scaling_advisor"]
+
+[tool.setuptools.package-data]
+scaling_advisor = ["templates/*.yaml", "web/*"]

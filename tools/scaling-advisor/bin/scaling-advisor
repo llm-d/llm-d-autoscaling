@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Run the advisor from a checkout, without installing it.
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PYTHONPATH="${here}${PYTHONPATH:+:${PYTHONPATH}}" exec python3 -m scaling_advisor "$@"

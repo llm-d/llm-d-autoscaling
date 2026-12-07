@@ -1,10 +1,10 @@
-# Capacity recommender: design
+# Scaling advisor: design
 
-Task 0601. The tool is in [`tools/recommender/`](../../../tools/recommender/README.md).
+Task 0601. The tool is in [`tools/scaling-advisor/`](../../../tools/scaling-advisor/README.md).
 
 ## Goal
 
-The recommender watches one llm-d stack: a gateway, one EPP and one InferencePool. It says
+The advisor watches one llm-d stack: a gateway, one EPP and one InferencePool. It says
 how many replicas each role needs to meet the SLOs a scaling configuration encodes. Each
 recommendation explains in plain English, without math, why the role keeps its size,
 grows or shrinks.
@@ -21,7 +21,7 @@ These were settled with the task owner.
 | Replica bounds | They are parameters. A need above the maximum reads "needs X but is capped at Y" |
 | Behavior | Report both what the signals ask for and what KEDA and the HPA would set, with the rule that holds the change back |
 | Access | kubectl and cv's Prometheus discovery and service-proxy access (llm-d-autoscaling-research `tools/cv`) |
-| Language and place | Python standard library, in `tools/recommender/`, like cv and the repo's other scripts |
+| Language and place | Python standard library, in `tools/scaling-advisor/`, like cv and the repo's other scripts |
 | Output | Plain text |
 
 ## Design
@@ -50,7 +50,7 @@ Prometheus history (range queries) ────┘
 
 ## KEDA and HPA features
 
-The table in the [README](../../../tools/recommender/README.md#what-it-replays) lists what
+The table in the [README](../../../tools/scaling-advisor/README.md#what-it-replays) lists what
 the tool replays. The benchmark scenarios use prometheus triggers, `AverageValue`,
 `activationThreshold`, `ignoreNullValues`, `scalingModifiers` with `max` and `?:`,
 `fallback` with `currentReplicasIfHigher` and `currentReplicas`, `pollingInterval`, and

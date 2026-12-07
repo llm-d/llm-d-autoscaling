@@ -1,4 +1,4 @@
-"""recommender: how many replicas an llm-d pool needs, and why, by a KEDA scaling template.
+"""scaling-advisor: how many replicas an llm-d pool needs, and why, by a KEDA scaling template.
 
 It watches one stack (an InferencePool, its EPP and its model-server Deployments), replays
 what KEDA and the HPA would do with the template's ScaledObjects over Prometheus history,
@@ -38,7 +38,7 @@ def parse_set(items: List[str]) -> Dict[str, str]:
     for it in items or []:
         k, eq, v = it.partition("=")
         if not eq or not k:
-            raise SystemExit(f"recommender: --set wants name=value, not {it!r}")
+            raise SystemExit(f"scaling-advisor: --set wants name=value, not {it!r}")
         out[k.strip()] = v
     return out
 
@@ -235,7 +235,7 @@ def cmd_run(args, kube: Kube) -> int:
         try:
             decisions = recommend(s)
         except prom.PromError as e:
-            print(f"recommender: Prometheus query failed: {e}", file=sys.stderr)
+            print(f"scaling-advisor: Prometheus query failed: {e}", file=sys.stderr)
             decisions = None
         _notes(s.stack.notes)
         s.stack.notes = []
@@ -264,7 +264,7 @@ def cmd_prom(args, kube: Kube) -> int:
     if args.action == "show":
         saved = config.get_prometheus(ctx)
         if not saved:
-            print(f"no Prometheus saved for context {ctx}; `recommender prom select` picks one")
+            print(f"no Prometheus saved for context {ctx}; `scaling-advisor prom select` picks one")
             return 1
         ep = prom.Endpoint.from_dict(saved)
         ok, msg = prom.probe(prom.Prom(kube, ep, timeout=15))
@@ -277,8 +277,8 @@ def cmd_prom(args, kube: Kube) -> int:
         return 0
     if args.action == "set":
         if not args.arg:
-            raise SystemExit("recommender: usage: recommender prom set URL [--token] [--insecure]")
-        ep = prom.Endpoint(kind="url", source="recommender prom set", url=args.arg,
+            raise SystemExit("scaling-advisor: usage: scaling-advisor prom set URL [--token] [--insecure]")
+        ep = prom.Endpoint(kind="url", source="scaling-advisor prom set", url=args.arg,
                            token=args.token, insecure=args.insecure)
         ok, msg = prom.probe(prom.Prom(kube, ep, timeout=15))
         config.set_prometheus(ctx, ep.to_dict())
@@ -298,8 +298,8 @@ def cmd_prom(args, kube: Kube) -> int:
         return 0
     if args.arg:
         if not args.arg.isdigit() or not 1 <= int(args.arg) <= len(eps):
-            raise SystemExit(f"recommender: pick a number between 1 and {len(eps)} "
-                             "(see `recommender prom list`)")
+            raise SystemExit(f"scaling-advisor: pick a number between 1 and {len(eps)} "
+                             "(see `scaling-advisor prom list`)")
         ep = eps[int(args.arg) - 1]
         path = config.set_prometheus(ctx, ep.to_dict())
         print(f"using {ep.describe()} for context {ctx} (saved in {path})")
@@ -324,7 +324,7 @@ def _globals(p: argparse.ArgumentParser, suppress: bool) -> None:
 
 def _stack_args(p: argparse.ArgumentParser, template_required: bool = True) -> None:
     if template_required:
-        p.add_argument("template", help="built-in template name (see `recommender templates`) "
+        p.add_argument("template", help="built-in template name (see `scaling-advisor templates`) "
                                         "or a template file")
     g = p.add_argument_group("which stack")
     g.add_argument("-n", "--namespace", help="the InferencePool's namespace (default: search all)")
@@ -335,7 +335,7 @@ def _stack_args(p: argparse.ArgumentParser, template_required: bool = True) -> N
 
 
 def build_parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(prog="recommender", description=__doc__,
+    ap = argparse.ArgumentParser(prog="scaling-advisor", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     _globals(ap, suppress=False)
     sub = ap.add_subparsers(dest="cmd", metavar="COMMAND")
@@ -399,12 +399,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     try:
         return cmds[args.cmd](args, kube)
     except (template.TemplateError, discover.DiscoveryError) as e:
-        print(f"recommender: {e}", file=sys.stderr)
+        print(f"scaling-advisor: {e}", file=sys.stderr)
         return 1
     except prom.PromError as e:
-        print(f"recommender: Prometheus query failed: {e}", file=sys.stderr)
-        print("recommender: `recommender prom list` shows the candidates; "
-              "`recommender prom select` picks another", file=sys.stderr)
+        print(f"scaling-advisor: Prometheus query failed: {e}", file=sys.stderr)
+        print("scaling-advisor: `scaling-advisor prom list` shows the candidates; "
+              "`scaling-advisor prom select` picks another", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         return 130

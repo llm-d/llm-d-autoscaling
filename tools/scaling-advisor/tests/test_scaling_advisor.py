@@ -12,7 +12,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
-from recommender import cli, discover, engine, explain, formula, template, yamlsub  # noqa: E402
+from scaling_advisor import cli, discover, engine, explain, formula, template, yamlsub  # noqa: E402
 
 UNCACHED = template.load("uncached-concurrency")
 
@@ -396,8 +396,8 @@ class CLI(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         fake = HERE / "fake_kubectl.py"
         fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
-        self.env = {"RECOMMENDER_KUBECTL": str(fake),
-                    "RECOMMENDER_CONFIG": os.path.join(self.tmp.name, "config.json"),
+        self.env = {"SCALING_ADVISOR_KUBECTL": str(fake),
+                    "SCALING_ADVISOR_CONFIG": os.path.join(self.tmp.name, "config.json"),
                     "NO_COLOR": "1"}
 
     def tearDown(self):

@@ -18,7 +18,7 @@ the KEDA manifest blueprints and the test bed that evaluates them; see the
   replicas, HPA/KEDA trigger values, latency, and throughput panels.
 - **[Interactive dashboard](../benchmark/docs/interactive-dashboard.md)** —
   browsing historical sessions per specification.
-- **[Capacity recommender](../tools/recommender/README.md)** — a CLI that
+- **[Scaling advisor](../tools/scaling-advisor/README.md)** — a CLI that
   watches one llm-d stack and explains, in plain English, how many replicas a
   KEDA scaling template would give each role.
 

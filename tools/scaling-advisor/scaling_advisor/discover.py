@@ -114,7 +114,7 @@ def pick_pool(kube: Kube, namespace: Optional[str], name: Optional[str]) -> dict
     if not found:
         raise DiscoveryError(f"no InferencePool{' ' + name if name else ''} in {where}. The "
                              f"router chart creates it: is the stack deployed? "
-                             f"`recommender discover` lists the pools it can see")
+                             f"`scaling-advisor discover` lists the pools it can see")
     if len(found) > 1:
         names = ", ".join(f"{p['namespace']}/{p['name']}" for p in found)
         raise DiscoveryError(f"{len(found)} InferencePools in {where} ({names}); "
