@@ -85,7 +85,10 @@ def build(setup, start: float, end: Optional[float] = None, window: float = 600,
             "actual": [h.replicas[i] for i in at_idx],
             "ready_series": [h.ready[i] for i in at_idx] if h.ready else [None] * len(times),
             "recommended": recommended, "need": need, "terms": terms,
+            "queries": collect.replica_queries(st.namespace, role.deployment),
+            "formula": sc.formula or "",
             "signals": [{"name": tr.name, "says": tr.says, "explain": tr.explain,
+                         "query": tr.query,
                          "usage": describe.usage(sc, tr), "yaml": describe.trigger_yaml(tr),
                          "values": [_num(h.reads[tr.name][i]) for i in at_idx]}
                         for tr in sc.triggers],
@@ -113,7 +116,7 @@ def build(setup, start: float, end: Optional[float] = None, window: float = 600,
             by_t: Dict[float, Optional[float]] = dict(zip(fine, vals))
             latest = next((v for v in reversed(vals) if v is not None), None)
             metrics.append({"name": m.name, "says": m.says, "threshold": m.threshold,
-                            "unit": "s", "role": m.role,
+                            "unit": "s", "role": m.role, "query": slo.query(m),
                             "values": [by_t.get(t) for t in times], "latest": latest})
             if live:
                 sentences += predict.attainment(m.says, fine, vals, setup.slos.attainment,

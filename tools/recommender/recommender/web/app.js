@@ -684,6 +684,9 @@
     var yMin = Math.max(0, Math.floor((lo - Math.max(0.02, (1 - lo) * 0.25)) * 50) / 50);
     var spec = {
       id: 'slo', title: 'Attainment', sub: 'percent of requests', height: 220,
+      queries: metrics.filter(function (m) { return m.query; }).map(function (m) {
+        return { label: capital(m.says || m.name) + ': the share under ' + fmtLatency(m.threshold, m.unit) + ', from the buckets of', query: m.query };
+      }),
       times: d.times, x: xDomain(d), now: d.live ? d.now : null,
       yMin: yMin, yMax: 1, fmt: function (v) { return fmtPct(v); }, tick: function (v) { return trimNum((v * 100).toFixed(1)) + '%'; },
       below: isNum(s.target) ? s.target : null,
@@ -716,6 +719,8 @@
     var id = 'role-' + r.name;
     grid.appendChild(chartBlock({
       id: id + '-replicas', title: 'Replicas', sub: 'requested, ready and recommended', height: 220,
+      queries: r.queries ? [{ label: 'Requested', query: r.queries.requested }, { label: 'Ready', query: r.queries.ready },
+        { label: 'Recommended', text: 'Not a query: the recommender replays KEDA and the HPA over the triggers at each point.' }] : null,
       times: d.times, x: X, now: now, integer: true, yMin: 0, fmt: fmtInt,
       refs: [{ y: r.max, label: 'max ' + r.max, solid: true }, { y: r.min, label: 'min ' + r.min, solid: true }],
       series: [
@@ -741,6 +746,7 @@
     }
     grid.appendChild(chartBlock({
       id: id + '-need', title: 'Need by signal', sub: 'replicas each signal asks for', height: 220,
+      queries: r.formula ? [{ label: 'Not a query: each line is one term of the scaling formula, over the triggers below', query: r.formula }] : null,
       times: d.times, x: X, now: now, yMin: 0, fmt: fmtReplicas, extraLegend: hasForecast ? [{ label: 'Forecast', color: 'var(--ink-2)', dash: '5 4', width: 2 }] : null,
       refs: [{ y: r.max, label: 'max ' + r.max, solid: true }],
       series: needSeries
@@ -759,6 +765,7 @@
         var box = el('div', { class: 'signal' });
         box.appendChild(chartBlock({
           id: id + '-sig-' + i, title: s.name, sub: s.says, height: 130, small: true,
+          queries: s.query ? [{ label: 'KEDA trigger ' + s.name, query: s.query }] : null,
           times: d.times, x: X, now: now, fmt: fmtSI, lazy: true,
           series: [{ label: capital(s.says || s.name), color: C_ACTUAL, values: s.values, width: 1.5, area: true }]
         }));
@@ -804,11 +811,27 @@
   }
 
   // ---------- charts ----------
+  // An info button by the chart title; hovering or focusing it shows the queries behind
+  // the chart. The popover spans the chart block, so it never leaves the page.
+  function queryInfo(spec) {
+    var qs = spec.queries;
+    if (!qs || !qs.length) return null;
+    var pid = 'q-' + spec.id;
+    var pop = el('div', { class: 'query-pop', id: pid, role: 'tooltip' });
+    qs.forEach(function (q) {
+      pop.appendChild(el('div', { class: 'query-label', text: q.label }));
+      if (q.query) pop.appendChild(el('code', { text: q.query }));
+      if (q.text) pop.appendChild(el('div', { class: 'query-text', text: q.text }));
+    });
+    var btn = el('button', { type: 'button', class: 'query-info', 'aria-label': 'Show the queries behind this chart', 'aria-describedby': pid, text: 'i' });
+    return el('span', { class: 'query-wrap' }, btn, pop);
+  }
+
   function chartBlock(spec) {
     var block = el('div', { class: 'chart-block' });
     var tableBtn = el('button', { type: 'button', class: 'btn btn-ghost btn-small', 'aria-pressed': String(!!openTables[spec.id]), text: openTables[spec.id] ? 'Chart' : 'Table',
       title: 'Show the values as a table' });
-    block.appendChild(el('div', { class: 'chart-title' }, el('h3', { text: spec.title }), spec.sub ? el('span', { class: 'sub', text: spec.sub }) : null, tableBtn));
+    block.appendChild(el('div', { class: 'chart-title' }, el('h3', { text: spec.title }), spec.sub ? el('span', { class: 'sub', text: spec.sub }) : null, queryInfo(spec), tableBtn));
     var legendItems = spec.series.filter(function (s) { return s.legend !== false; });
     if (legendItems.length > 1 || spec.extraLegend) {
       var lg = el('div', { class: 'legend' });

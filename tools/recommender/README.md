@@ -69,7 +69,9 @@ recommender dashboard --open                    # http://127.0.0.1:8787/
   historical one;
 - see, per role, the requested, Ready and recommended replicas and GPUs, the replicas each
   signal asks for, and each trigger's raw value, on SVG charts with a shared time axis.
-  Each raw signal says what it measures and how KEDA uses it, with a foldable snippet of
+  An ⓘ by each chart's title shows the Prometheus queries behind it, or the formula
+  for the replicas each signal asks for. Each raw signal says what it measures and how
+  KEDA uses it, with a foldable snippet of
   its KEDA trigger, and each role shows its ScaledObject's bounds, fallback and formula;
 - read the latest recommendation's explanation, and predictions such as "If the recent
   trend continues, decode will need more than its maximum of 6 replicas in about 12

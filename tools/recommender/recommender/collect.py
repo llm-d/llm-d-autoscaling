@@ -61,6 +61,13 @@ def _carried(raw: List[Sample]) -> List[Optional[int]]:
     return [first if r is None else r for r in out]
 
 
+def replica_queries(namespace: str, deployment: str) -> Dict[str, str]:
+    """The Deployment's requested and Ready replicas, from kube-state-metrics."""
+    dep = f"{{namespace={q(namespace)},deployment={q(deployment)}}}"
+    return {"requested": f"max(kube_deployment_spec_replicas{dep})",
+            "ready": f"max(kube_deployment_status_replicas_ready{dep})"}
+
+
 def history(prom: Prom, scaler: Scaler, role: Role, namespace: str,
             now: Optional[float] = None, notes: Optional[List[str]] = None,
             start: Optional[float] = None, live: Optional[bool] = None) -> History:
@@ -71,9 +78,9 @@ def history(prom: Prom, scaler: Scaler, role: Role, namespace: str,
     span = lookback(scaler) + (int(end - start) if start is not None else 0)
     times = grid(span, end)
     exprs: List[Tuple[str, str]] = [(t.name, t.query) for t in scaler.triggers]
-    dep = f"{{namespace={q(namespace)},deployment={q(role.deployment)}}}"
-    exprs.append(("__replicas__", f"max(kube_deployment_spec_replicas{dep})"))
-    exprs.append(("__ready__", f"max(kube_deployment_status_replicas_ready{dep})"))
+    rq = replica_queries(namespace, role.deployment)
+    exprs.append(("__replicas__", rq["requested"]))
+    exprs.append(("__ready__", rq["ready"]))
     with ThreadPoolExecutor(min(8, len(exprs))) as ex:
         got = dict(zip([n for n, _ in exprs],
                        ex.map(lambda e: _series(prom, e[1], times, HPA_SYNC), exprs)))

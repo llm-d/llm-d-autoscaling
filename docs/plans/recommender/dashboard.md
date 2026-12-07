@@ -135,6 +135,10 @@ Response:
 - `need` is what the signals ask for, in replicas, before bounds and behavior: the
   formula's value over its target. `terms` gives each argument of the formula's outer
   `max()` in the same unit. Without `scalingModifiers`, each trigger is a term.
+- `queries` gives the kube-state-metrics queries behind `actual` (`requested`) and
+  `ready_series` (`ready`); `formula` is the scaler's `scalingModifiers` formula, empty
+  without one. Each signal's `query` and each SLO metric's `query` are the PromQL behind
+  them. The page shows them by each chart's title.
 - `signals` are the raw trigger reads, in their own units. `explain` is the template's
   description of the signal (empty when it has none), `usage` says how KEDA uses it (the
   formula terms it feeds, what a missing value does, whether predictions hold it), and

@@ -374,3 +374,16 @@ dialog h2 { font-size: 17px; margin-bottom: 6px; }
 @media (forced-colors: active) {
   .series { forced-color-adjust: none; }
 }
+
+/* The queries behind a chart: an info button by the title, a popover across the block. */
+.chart-block { position: relative; }
+.query-wrap { display: inline-flex; }
+.query-info { width: 16px; height: 16px; padding: 0; border-radius: 50%; border: 1px solid var(--border-strong, var(--border)); background: transparent; color: var(--muted); font: italic 600 10.5px/14px Georgia, serif; cursor: help; }
+.query-info:hover, .query-info:focus-visible { color: var(--ink); border-color: var(--ink-2); outline: none; }
+.query-pop { display: none; position: absolute; left: 0; right: 0; top: 26px; z-index: 30; padding: 10px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,0.14); }
+.query-pop::before { content: ""; position: absolute; left: 0; right: 0; top: -12px; height: 12px; }
+.query-wrap:hover .query-pop, .query-info:focus + .query-pop { display: block; }
+.query-label { font-size: 12px; color: var(--ink-2); margin: 6px 0 3px; }
+.query-label:first-child { margin-top: 0; }
+.query-pop code { display: block; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink); background: var(--surface-2); border-radius: 4px; padding: 6px 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.query-text { font-size: 12px; color: var(--muted); }

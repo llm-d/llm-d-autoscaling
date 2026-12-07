@@ -4,7 +4,7 @@
   'use strict';
 
   function mockSignal(name, says, explain, term, query, values) {
-    return { name: name, says: says, explain: explain,
+    return { name: name, says: says, explain: explain, query: query,
       usage: ['KEDA reads it every 15 seconds and the formula uses it for ' + term + '.', 'When Prometheus returns no value, KEDA reads zero.'],
       yaml: '- type: prometheus\n  name: ' + name + '\n  metadata:\n    query: |\n      ' + query + '\n    threshold: "1"\n    activationThreshold: "0"\n    ignoreNullValues: "true"',
       values: values };
@@ -189,8 +189,8 @@
       slo: {
         target: target,
         metrics: [
-          { name: 'ttft', says: 'time to first token', threshold: ttftT, unit: 's', role: 'prefill', values: ttft, latest: lastNum(ttft) },
-          { name: 'itl', says: 'inter-token latency', threshold: itlT, unit: 's', role: 'decode', values: itl, latest: lastNum(itl) }
+          { name: 'ttft', says: 'time to first token', threshold: ttftT, unit: 's', role: 'prefill', query: 'sum by (le) (rate(vllm:time_to_first_token_seconds_bucket{role="prefill"}[2m]))', values: ttft, latest: lastNum(ttft) },
+          { name: 'itl', says: 'inter-token latency', threshold: itlT, unit: 's', role: 'decode', query: 'sum by (le) (rate(vllm:inter_token_latency_seconds_bucket{role="decode"}[2m]))', values: itl, latest: lastNum(itl) }
         ],
         prediction: []
       },
@@ -200,6 +200,8 @@
           terms: [{ label: 'the uncached prompt work the router sends it', values: pT1 }, { label: 'the requests waiting', values: pT2 }],
           signals: [mockSignal('tokens', 'uncached prompt tokens per second', 'The prompt tokens per second that miss the prefix cache and must be computed.', 'the uncached prompt work the router sends it', 'sum(rate(vllm:prompt_tokens_by_source_total{source="local_compute"}[5m]))', pTok),
                     mockSignal('queue', 'the requests waiting for prefill', 'The requests queued on the prefill pods, waiting for a slot.', 'the requests waiting', 'sum(vllm:num_requests_waiting{role="prefill"})', pQ)],
+          queries: { requested: 'max(kube_deployment_spec_replicas{namespace="llm-d",deployment="ds-lite-prefill"})', ready: 'max(kube_deployment_status_replicas_ready{namespace="llm-d",deployment="ds-lite-prefill"})' },
+          formula: 'max(tokens / 37540, queue / 8)',
           scaling: 'minReplicaCount: 2\nmaxReplicaCount: 4\npollingInterval: 15\nadvanced:\n  scalingModifiers:\n    target: "1"\n    metricType: AverageValue\n    formula: "max(tokens / 37540, queue / 8)"',
           latest: { headline: headline(pCur, pFin), current: pCur, final: pFin, reasons: pReasons } },
         { name: 'decode', deployment: req.pool + '-decode', min: dmin, max: dmax, gpusPerPod: 2, replicas: dCur, ready: dReady[last],
@@ -207,6 +209,8 @@
           terms: [{ label: 'the requests in progress', values: dT1 }, { label: 'the KV cache in use', values: dT2 }],
           signals: [mockSignal('conc', 'the requests running and waiting on decode', 'The requests on the decode pods, running or waiting.', 'the requests in progress', 'sum(vllm:num_requests_running{role="decode"}) + sum(vllm:num_requests_waiting{role="decode"})', dConc),
                     mockSignal('kv', 'the share of KV cache in use', 'The mean share of KV cache in use on the decode pods.', 'its KV cache use to stay under the limit', 'avg(vllm:kv_cache_usage_perc{role="decode"})', dKv)],
+          queries: { requested: 'max(kube_deployment_spec_replicas{namespace="llm-d",deployment="ds-lite-decode"})', ready: 'max(kube_deployment_status_replicas_ready{namespace="llm-d",deployment="ds-lite-decode"})' },
+          formula: 'max(conc / 510, pods * kv / 0.8)',
           scaling: 'minReplicaCount: 2\nmaxReplicaCount: 6\npollingInterval: 15\nadvanced:\n  scalingModifiers:\n    target: "1"\n    metricType: AverageValue\n    formula: "max(conc / 510, pods * kv / 0.8)"',
           latest: { headline: headline(dCur, dFin), current: dCur, final: dFin, reasons: dReasons } }
       ]

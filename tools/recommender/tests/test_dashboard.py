@@ -230,6 +230,14 @@ class Server(unittest.TestCase):
         self.assertIn("  name: conc\n", conc["yaml"])
         self.assertIn('ignoreNullValues: "false"', conc["yaml"])
         self.assertIn('pod=~"ds-lite-decode-', conc["yaml"])
+        sel = 'namespace="llm-d",pod=~"ds-lite-decode-[0-9a-z]+-[0-9a-z]{5}",role="decode"'
+        self.assertEqual(conc["query"], f"sum(vllm:num_requests_running{{{sel}}}) + "
+                                        f"sum(vllm:num_requests_waiting{{{sel}}})")
+        self.assertEqual(dec["queries"]["requested"], 'max(kube_deployment_spec_replicas'
+                         '{namespace="llm-d",deployment="ds-lite-decode"})')
+        self.assertIn("kube_deployment_status_replicas_ready", dec["queries"]["ready"])
+        self.assertTrue(dec["formula"].startswith("max(conc / 510,"))
+        self.assertIn("vllm:inter_token_latency_seconds_bucket{", itl["query"])
         pods = dec["signals"][4]
         self.assertIn("predictions keep its latest value", pods["usage"][-1])
         self.assertIn("formula: \"max(conc / 510,", dec["scaling"])
