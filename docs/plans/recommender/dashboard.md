@@ -107,7 +107,11 @@ Response:
       "need": [1.8, 2.4, null, "..."],
       "terms": [{"label": "the requests in progress", "values": [1.2, 1.4, "..."]}],
       "signals": [{"name": "conc", "says": "the requests running and waiting on decode",
+                   "explain": "The requests on the decode pods, running or waiting. ...",
+                   "usage": ["KEDA reads it every 15 seconds and the formula uses it for the requests in progress.", "..."],
+                   "yaml": "- type: prometheus\n  name: conc\n  metadata:\n    query: |\n ...",
                    "values": [600, 610, "..."]}],
+      "scaling": "minReplicaCount: 2\nmaxReplicaCount: 6\n...\n    formula: \"max(...)\"",
       "latest": {"headline": "add 1 replica: 2 → 3", "current": 2, "final": 3,
                  "reasons": ["Decode needs 3 replicas for the requests in progress, more than the current 2."]},
       "prediction": {
@@ -131,7 +135,11 @@ Response:
 - `need` is what the signals ask for, in replicas, before bounds and behavior: the
   formula's value over its target. `terms` gives each argument of the formula's outer
   `max()` in the same unit. Without `scalingModifiers`, each trigger is a term.
-- `signals` are the raw trigger reads, in their own units.
+- `signals` are the raw trigger reads, in their own units. `explain` is the template's
+  description of the signal (empty when it has none), `usage` says how KEDA uses it (the
+  formula terms it feeds, what a missing value does, whether predictions hold it), and
+  `yaml` is the trigger as a ScaledObject spells it, with the stack's values filled in.
+  `scaling` is the ScaledObject's bounds, fallback and `scalingModifiers`, as YAML.
 - `prediction` is present only in live mode. Its `times` start at `now`. `exceedsCurrentIn` and
   `exceedsMaxIn` are seconds from now, or null when the projection stays under them
   within the horizon.

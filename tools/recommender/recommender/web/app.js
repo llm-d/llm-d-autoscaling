@@ -752,19 +752,46 @@
       var det = el('details', { class: 'signals' });
       if (openSignals[r.name]) det.open = true;
       det.appendChild(el('summary', null, 'Raw signals ', el('span', { class: 'sub', text: '(' + sigs.length + ', each in its own unit)' })));
+      det.appendChild(el('p', { class: 'signals-intro', text: 'The values KEDA reads from Prometheus for ' + r.name + ', each in its own unit. The formula turns them into the replicas each signal asks for, in the chart above.' }));
+      if (r.scaling) det.appendChild(snippet(id + '-scaling', 'ScaledObject: bounds, fallback and formula', r.scaling));
       var mult = el('div', { class: 'multiples' });
       sigs.forEach(function (s, i) {
-        mult.appendChild(chartBlock({
+        var box = el('div', { class: 'signal' });
+        box.appendChild(chartBlock({
           id: id + '-sig-' + i, title: s.name, sub: s.says, height: 130, small: true,
           times: d.times, x: X, now: now, fmt: fmtSI, lazy: true,
           series: [{ label: capital(s.says || s.name), color: C_ACTUAL, values: s.values, width: 1.5, area: true }]
         }));
+        if (s.explain) box.appendChild(el('p', { class: 'signal-explain', text: s.explain }));
+        if (s.usage && s.usage.length) box.appendChild(el('p', { class: 'signal-usage', text: s.usage.join(' ') }));
+        if (s.yaml) box.appendChild(snippet(id + '-trigger-' + i, 'KEDA trigger', s.yaml));
+        mult.appendChild(box);
       });
       det.appendChild(mult);
       det.addEventListener('toggle', function () { openSignals[r.name] = det.open; if (det.open) redrawCharts(); });
       card.appendChild(det);
     }
     return card;
+  }
+
+  // A foldable YAML snippet with a copy button. Its open state survives refreshes.
+  var openSnippets = {};
+  function snippet(key, title, text) {
+    var det = el('details', { class: 'snippet' });
+    if (openSnippets[key]) det.open = true;
+    det.addEventListener('toggle', function () { openSnippets[key] = det.open; });
+    var copy = el('button', { type: 'button', class: 'btn btn-ghost btn-small', text: 'Copy', title: 'Copy the YAML' });
+    copy.addEventListener('click', function (e) {
+      e.preventDefault();
+      if (!navigator.clipboard) return;
+      navigator.clipboard.writeText(text).then(function () {
+        copy.textContent = 'Copied';
+        setTimeout(function () { copy.textContent = 'Copy'; }, 1500);
+      });
+    });
+    det.appendChild(el('summary', null, el('span', { text: title })));
+    det.appendChild(el('div', { class: 'snippet-body' }, copy, el('pre', null, el('code', { text: text }))));
+    return det;
   }
 
   function renderNotes(d) {

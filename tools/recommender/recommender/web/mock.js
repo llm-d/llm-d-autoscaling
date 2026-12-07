@@ -2,6 +2,14 @@
    It intercepts fetch('/api/...') and answers with synthetic data in the API's shape. */
 (function () {
   'use strict';
+
+  function mockSignal(name, says, explain, term, query, values) {
+    return { name: name, says: says, explain: explain,
+      usage: ['KEDA reads it every 15 seconds and the formula uses it for ' + term + '.', 'When Prometheus returns no value, KEDA reads zero.'],
+      yaml: '- type: prometheus\n  name: ' + name + '\n  metadata:\n    query: |\n      ' + query + '\n    threshold: "1"\n    activationThreshold: "0"\n    ignoreNullValues: "true"',
+      values: values };
+  }
+
   var realFetch = window.fetch.bind(window);
 
   var TEMPLATES = [
@@ -190,12 +198,16 @@
         { name: 'prefill', deployment: req.pool + '-prefill', min: pmin, max: pmax, gpusPerPod: 1, replicas: pCur, ready: pReady[last],
           actual: pAct, ready_series: pReady, recommended: pRec, need: pNeed,
           terms: [{ label: 'the uncached prompt work the router sends it', values: pT1 }, { label: 'the requests waiting', values: pT2 }],
-          signals: [{ name: 'tokens', says: 'uncached prompt tokens per second', values: pTok }, { name: 'queue', says: 'the requests waiting for prefill', values: pQ }],
+          signals: [mockSignal('tokens', 'uncached prompt tokens per second', 'The prompt tokens per second that miss the prefix cache and must be computed.', 'the uncached prompt work the router sends it', 'sum(rate(vllm:prompt_tokens_by_source_total{source="local_compute"}[5m]))', pTok),
+                    mockSignal('queue', 'the requests waiting for prefill', 'The requests queued on the prefill pods, waiting for a slot.', 'the requests waiting', 'sum(vllm:num_requests_waiting{role="prefill"})', pQ)],
+          scaling: 'minReplicaCount: 2\nmaxReplicaCount: 4\npollingInterval: 15\nadvanced:\n  scalingModifiers:\n    target: "1"\n    metricType: AverageValue\n    formula: "max(tokens / 37540, queue / 8)"',
           latest: { headline: headline(pCur, pFin), current: pCur, final: pFin, reasons: pReasons } },
         { name: 'decode', deployment: req.pool + '-decode', min: dmin, max: dmax, gpusPerPod: 2, replicas: dCur, ready: dReady[last],
           actual: dAct, ready_series: dReady, recommended: dRec, need: dNeed,
           terms: [{ label: 'the requests in progress', values: dT1 }, { label: 'the KV cache in use', values: dT2 }],
-          signals: [{ name: 'conc', says: 'the requests running and waiting on decode', values: dConc }, { name: 'kv', says: 'the share of KV cache in use', values: dKv }],
+          signals: [mockSignal('conc', 'the requests running and waiting on decode', 'The requests on the decode pods, running or waiting.', 'the requests in progress', 'sum(vllm:num_requests_running{role="decode"}) + sum(vllm:num_requests_waiting{role="decode"})', dConc),
+                    mockSignal('kv', 'the share of KV cache in use', 'The mean share of KV cache in use on the decode pods.', 'its KV cache use to stay under the limit', 'avg(vllm:kv_cache_usage_perc{role="decode"})', dKv)],
+          scaling: 'minReplicaCount: 2\nmaxReplicaCount: 6\npollingInterval: 15\nadvanced:\n  scalingModifiers:\n    target: "1"\n    metricType: AverageValue\n    formula: "max(conc / 510, pods * kv / 0.8)"',
           latest: { headline: headline(dCur, dFin), current: dCur, final: dFin, reasons: dReasons } }
       ]
     };

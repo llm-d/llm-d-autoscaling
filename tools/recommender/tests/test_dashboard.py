@@ -222,6 +222,17 @@ class Server(unittest.TestCase):
         self.assertEqual(itl["threshold"], 0.1)
         self.assertAlmostEqual(itl["latest"], 0.9)
         self.assertIn({"name": "slo.itl", "value": "0.1", "source": "set"}, d["values"])
+        conc = dec["signals"][0]
+        self.assertTrue(conc["explain"].startswith("The requests on the decode pods"))
+        self.assertIn("the formula uses it for the requests in progress", conc["usage"][0])
+        self.assertIn("KEDA falls back to 2 replicas, or the current size if larger",
+                      conc["usage"][1])
+        self.assertIn("  name: conc\n", conc["yaml"])
+        self.assertIn('ignoreNullValues: "false"', conc["yaml"])
+        self.assertIn('pod=~"ds-lite-decode-', conc["yaml"])
+        pods = dec["signals"][4]
+        self.assertIn("predictions keep its latest value", pods["usage"][-1])
+        self.assertIn("formula: \"max(conc / 510,", dec["scaling"])
 
     def test_historical_range_has_no_prediction(self):
         import time

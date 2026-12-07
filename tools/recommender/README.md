@@ -68,7 +68,9 @@ recommender dashboard --open                    # http://127.0.0.1:8787/
 - view a live range (the last 15 minutes to 24 hours, refreshed every few seconds) or a
   historical one;
 - see, per role, the requested, Ready and recommended replicas and GPUs, the replicas each
-  signal asks for, and each trigger's raw value, on SVG charts with a shared time axis;
+  signal asks for, and each trigger's raw value, on SVG charts with a shared time axis.
+  Each raw signal says what it measures and how KEDA uses it, with a foldable snippet of
+  its KEDA trigger, and each role shows its ScaledObject's bounds, fallback and formula;
 - read the latest recommendation's explanation, and predictions such as "If the recent
   trend continues, decode will need more than its maximum of 6 replicas in about 12
   minutes. From then on, the SLO is likely to be violated.";
@@ -141,7 +143,8 @@ Deployment it scales. Two fields feed the explanations:
   Each reads as "\<role\> needs N replicas for \<term\>", for example "the requests in
   progress".
 
-A trigger may also say `trend: hold` when it measures supply rather than demand, such as
+A trigger may also carry `explain`, a sentence or two on what the signal measures and why
+it is there, which the dashboard shows under its chart. It may say `trend: hold` when it measures supply rather than demand, such as
 the pods reporting metrics: predictions keep its latest value. A top-level `slos` section
 lists the latency histograms the dashboard reads attainment from, each with a `role`,
 `histogram`, `selector` and `threshold`, and the target share as `attainment`.

@@ -11,7 +11,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, List, Optional
 
-from . import collect, engine, explain, predict, slo
+from . import collect, describe, engine, explain, predict, slo
 from .engine import HPA_SYNC
 
 MAX_SPAN = 24 * 3600
@@ -85,9 +85,11 @@ def build(setup, start: float, end: Optional[float] = None, window: float = 600,
             "actual": [h.replicas[i] for i in at_idx],
             "ready_series": [h.ready[i] for i in at_idx] if h.ready else [None] * len(times),
             "recommended": recommended, "need": need, "terms": terms,
-            "signals": [{"name": tr.name, "says": tr.says,
+            "signals": [{"name": tr.name, "says": tr.says, "explain": tr.explain,
+                         "usage": describe.usage(sc, tr), "yaml": describe.trigger_yaml(tr),
                          "values": [_num(h.reads[tr.name][i]) for i in at_idx]}
                         for tr in sc.triggers],
+            "scaling": describe.scaling_yaml(sc),
             "latest": {"headline": e.headline, "current": e.current, "final": e.final,
                        "reasons": e.reasons},
             "prediction": None,

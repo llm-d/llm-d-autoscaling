@@ -14,7 +14,8 @@
 # fallback, advanced.horizontalPodAutoscalerConfig.behavior, advanced.scalingModifiers and
 # triggers. Two additions feed the explanations: `says` on each trigger, and `terms` under
 # scalingModifiers, one phrase per argument of the formula's outer max(), read as
-# "<role> needs N replicas for <term>". `trend: hold` marks a trigger that measures supply,
+# "<role> needs N replicas for <term>". `explain` on a trigger tells the dashboard's reader
+# what the signal measures and why it is there. `trend: hold` marks a trigger that measures supply,
 # not demand: predictions keep its latest value instead of extending its trend. `slos`
 # lists the latency histograms the dashboard reads attainment from.
 
@@ -106,6 +107,7 @@ scalers:
       - name: offered
         type: prometheus
         says: the prompt tokens the router sends to prefill
+        explain: The prompt tokens per second the router sends to the prefill pods, cached or not. The router counts them before sending, so the count keeps rising when prefill falls behind.
         metadata:
           query: |
             sum(rate(llm_d_epp_prefix_prompt_tokens_sum{${epp.selector},plugin_name="${epp.prefixProducer}",endpoint_role="prefill"}[1m]))
@@ -115,6 +117,7 @@ scalers:
       - name: comp
         type: prometheus
         says: the prompt tokens prefill pods compute
+        explain: The prompt tokens per second the prefill pods compute themselves. It leaves out the tokens found in a pod's prefix cache or received from another pod.
         metadata:
           query: |
             sum(rate(vllm:prompt_tokens_by_source_total{${prefill.selector},source="local_compute"}[5m]))
@@ -124,6 +127,7 @@ scalers:
       - name: done
         type: prometheus
         says: the prompt tokens prefill pods finish
+        explain: All the prompt tokens per second in the prefills the pods finish, cached or not. With the computed tokens, it gives the share of prompt work that misses the cache.
         metadata:
           query: |
             sum(rate(vllm:prompt_tokens_total{${prefill.selector}}[5m]))
@@ -173,6 +177,7 @@ scalers:
       - name: conc
         type: prometheus
         says: the requests running and waiting on decode
+        explain: The requests on the decode pods, running or waiting. It is decode's main signal: it follows the output length, so it needs no capacity figure per workload.
         metadata:
           query: |
             sum(vllm:num_requests_running{${decode.selector}}) + sum(vllm:num_requests_waiting{${decode.selector}})
@@ -182,6 +187,7 @@ scalers:
       - name: lam
         type: prometheus
         says: the requests per second reaching the router
+        explain: The requests per second reaching the router, including those it turns away because no pod can take them.
         metadata:
           query: |
             sum(rate(llm_d_epp_request_total{${epp.selector}}[1m])) + (sum(rate(llm_d_epp_request_error_total{${epp.selector},error_code="ServiceUnavailable"}[1m])) or vector(0))
@@ -191,6 +197,7 @@ scalers:
       - name: gen
         type: prometheus
         says: the output tokens decode produces
+        explain: The output tokens per second the decode pods produce. With the requests they finish, it gives the mean output length of recent requests.
         metadata:
           query: |
             sum(rate(vllm:generation_tokens_total{${decode.selector}}[5m])) or vector(0)
@@ -199,6 +206,7 @@ scalers:
       - name: ok
         type: prometheus
         says: the requests decode finishes
+        explain: The requests per second the decode pods finish.
         metadata:
           query: |
             sum(rate(vllm:request_success_total{${decode.selector}}[5m])) or vector(0)
@@ -207,6 +215,7 @@ scalers:
       - name: pods
         type: prometheus
         says: the decode pods reporting metrics
+        explain: The decode pods that report metrics. It turns the per-pod KV cache and latency readings into a need for the whole pool.
         trend: hold
         metadata:
           query: |
@@ -216,6 +225,7 @@ scalers:
       - name: kv
         type: prometheus
         says: the mean KV cache use on decode
+        explain: The mean share of KV cache in use on the decode pods. It guards against running out of cache before the requests in progress show it.
         metadata:
           query: |
             avg(vllm:kv_cache_usage_perc{${decode.selector}}) or vector(0)
@@ -224,6 +234,7 @@ scalers:
       - name: itl
         type: prometheus
         says: the decode inter-token latency
+        explain: The inter-token latency that the SLO's share of tokens stays under. It guards the SLO directly when the other signals underestimate the load.
         metadata:
           query: |
             (histogram_quantile(${slo.attainment}, sum by (le) (rate(vllm:inter_token_latency_seconds_bucket{${decode.selector}}[2m]))) > 0) or vector(0)

@@ -47,6 +47,7 @@ class Trigger:
     metric_type: str = "AverageValue"
     ignore_null: bool = True
     trend: str = "linear"          # linear | hold: how a prediction extends this signal
+    explain: str = ""              # what it measures and why, for the dashboard
 
 
 @dataclass
@@ -247,7 +248,8 @@ def _scaler(s: dict) -> Scaler:
             activation=_num(md.get("activationThreshold", 0), "activationThreshold"),
             metric_type=str(tr.get("metricType") or "AverageValue"),
             ignore_null=str(md.get("ignoreNullValues", "true")).lower() != "false",
-            trend=str(tr.get("trend") or "linear")))
+            trend=str(tr.get("trend") or "linear"),
+            explain=" ".join(str(tr.get("explain") or "").split())))
     if not triggers:
         raise TemplateError(f"{name}: no triggers")
     for tr in triggers:
