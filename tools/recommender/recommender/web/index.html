@@ -105,6 +105,15 @@
   </form>
 </aside>
 
+<div id="zoom-scrim" class="scrim zoom-scrim" hidden></div>
+<section id="zoom" class="zoom" role="dialog" aria-modal="true" aria-label="Chart, zoomed in" hidden>
+  <div class="zoom-head">
+    <span class="zoom-hint">Hover or use the arrow keys to read values. Esc closes.</span>
+    <button type="button" class="btn btn-ghost" id="zoom-close" aria-label="Close the zoomed chart">Close</button>
+  </div>
+  <div id="zoom-body" class="zoom-body"></div>
+</section>
+
 <dialog id="prom-dialog" aria-labelledby="prom-title">
   <form method="dialog" id="prom-form">
     <h2 id="prom-title">Choose a Prometheus</h2>

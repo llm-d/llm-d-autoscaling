@@ -406,7 +406,12 @@
     $('scrim').addEventListener('click', closeDrawer);
     $('settings-form').addEventListener('submit', applySettings);
     $('btn-reset-all').addEventListener('click', resetSettings);
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('drawer').hidden) closeDrawer(); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      if (zoomId) closeZoom(); else if (!$('drawer').hidden) closeDrawer();
+    });
+    $('zoom-close').addEventListener('click', closeZoom);
+    $('zoom-scrim').addEventListener('click', closeZoom);
     window.addEventListener('hashchange', function () {
       var before = state.context;
       applyHash(location.hash.slice(1));
@@ -586,6 +591,7 @@
     redrawCharts();
     if (!$('drawer').hidden) renderValuesTable();
     if (window.scrollX !== sx || window.scrollY !== sy) window.scrollTo(sx, sy);
+    if (zoomId) drawZoom();         // the zoomed chart follows the refresh
     restoreHover();
   }
 
@@ -870,11 +876,44 @@
     return el('span', { class: 'query-wrap' }, btn, pop);
   }
 
+  // ---------- zoom: one chart, large, in an overlay ----------
+  var zoomId = null, zoomFrom = null;
+  function openZoom(id, from) {
+    zoomId = id; zoomFrom = from || null;
+    $('zoom').hidden = false; $('zoom-scrim').hidden = false;
+    document.body.classList.add('zoom-open');
+    drawZoom();
+    $('zoom-close').focus();
+  }
+  function drawZoom() {
+    var src = charts.filter(function (c) { return c.spec.id === zoomId && !c.spec.zoomed; })[0];
+    var body = $('zoom-body');
+    charts = charts.filter(function (c) { return !c.spec.zoomed; });
+    clear(body);
+    if (!src) { closeZoom(); return; }
+    var h = Math.max(320, Math.round(window.innerHeight * 0.62));
+    body.appendChild(chartBlock(Object.assign({}, src.spec, { id: src.spec.id + '-zoom', zoomed: true, small: false, lazy: false, height: h })));
+    redrawCharts();
+  }
+  function closeZoom() {
+    if (!zoomId) return;
+    zoomId = null;
+    charts = charts.filter(function (c) { return !c.spec.zoomed; });
+    clear($('zoom-body'));
+    $('zoom').hidden = true; $('zoom-scrim').hidden = true;
+    document.body.classList.remove('zoom-open');
+    $('tooltip').hidden = true;
+    if (zoomFrom && zoomFrom.isConnected) zoomFrom.focus();
+  }
+
   function chartBlock(spec) {
     var block = el('div', { class: 'chart-block' });
     var tableBtn = el('button', { type: 'button', class: 'btn btn-ghost btn-small', 'aria-pressed': String(!!openTables[spec.id]), text: openTables[spec.id] ? 'Chart' : 'Table',
       title: 'Show the values as a table' });
-    block.appendChild(el('div', { class: 'chart-title' }, el('h3', { text: spec.title }), spec.sub ? el('span', { class: 'sub', text: spec.sub }) : null, queryInfo(spec), tableBtn));
+    var zoomBtn = spec.zoomed ? null : el('button', { type: 'button', class: 'btn btn-ghost btn-small btn-icon', title: 'Zoom in: show this chart large', 'aria-label': 'Zoom in on ' + spec.title },
+      sv('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' }, sv('path', { d: 'M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })));
+    if (zoomBtn) zoomBtn.addEventListener('click', function () { openZoom(spec.id, zoomBtn); });
+    block.appendChild(el('div', { class: 'chart-title' }, el('h3', { text: spec.title }), spec.sub ? el('span', { class: 'sub', text: spec.sub }) : null, queryInfo(spec), tableBtn, zoomBtn));
     var legendItems = spec.series.filter(function (s) { return s.legend !== false; });
     if (legendItems.length > 1 || spec.extraLegend) {
       var lg = el('div', { class: 'legend' });
