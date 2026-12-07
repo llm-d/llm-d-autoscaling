@@ -1,0 +1,24 @@
+kind: Scenario
+name: decode-signal-qwen3-14b
+engine: {kind: vllm}
+model: qwen3-14b
+coefficients: [cost-model-primitives, cost-model-collectives, cost-model-host-overheads, cost-model-attention, cost-model-recurrent, cost-model-memory]
+cluster:
+  hardware: h100
+  nodes: 1
+  gpus_per_node: 8
+---
+kind: Deployment
+name: decode-signal-qwen3-14b
+pools:
+  - role: colocated
+    nodes: 1
+    parallel: {tp: 2, pp: 1, dp: 1, enable_expert_parallel: false}
+    engine:
+      block_size: 16
+      max_num_batched_tokens: 8192
+      max_num_seqs: 64
+      max_model_len: 32768
+      gpu_memory_utilization: 0.90
+      enable_prefix_caching: true
+      compilation_config: {cudagraph_mode: PIECEWISE}
