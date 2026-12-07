@@ -100,6 +100,13 @@ occupancy. Official Step 3, live Step 2, and GPU Step 5 are pending. The officia
 [`blis-signal-lab` pin](../../3-blis-evaluation.md) `25f2dfb` returned HTTP 404
 through the GitHub API on 2026-12-06.
 
+## Sequence-capacity sensitivity
+
+The [32, 64 and 128-slot comparison](single-pool-capacity.md) reuses the retained
+trials and adds missing shared-prefix, cold-memory and overload cells. It
+separates scheduler capacity from scaling targets, uses independent calibration
+and paired held-out seeds, and reports latency, failures, cost and uncertainty.
+
 ## Reproduce representative substitute trials
 
 Build public [inference-sim](https://github.com/inference-sim/inference-sim)
