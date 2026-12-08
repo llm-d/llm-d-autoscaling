@@ -65,7 +65,7 @@ def _width() -> int:
 
 def _wrap(text: str, indent: int) -> str:
     width = _width()
-    return textwrap.fill(text, width=width, initial_indent=" " * indent,
+    return textwrap.fill(text, width=width, initial_indent=" " * indent, break_on_hyphens=False,
                          subsequent_indent=" " * indent)
 
 
@@ -276,7 +276,8 @@ def cmd_check(args, kube: Kube) -> int:
             area = r.area
             print(bold(f"\n{area}"))
         line = textwrap.fill(f"{marks[r.status]} {r.text}", width=_width(),
-                             initial_indent="  ", subsequent_indent="    ")
+                             initial_indent="  ", subsequent_indent="    ",
+                             break_on_hyphens=False)
         print(line if r.status == check.OK else paint[r.status](line))
         if r.fix:
             print(dim(_wrap(r.fix, 4)))

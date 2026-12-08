@@ -71,16 +71,19 @@ class Check(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("✗ offered: the query returns no series. With ignoreNullValues false, "
                       "KEDA counts that as an error and falls back.", out)
-        self.assertIn("✗ No series of llm_d_epp_prefix_prompt_tokens_sum in llm-d. The EPP "
-                      "needs a prefix producer plugin", out)
+        self.assertIn("✓ No series of llm_d_epp_prefix_prompt_tokens_sum yet: the EPP's "
+                      "configuration emits it", out)
         self.assertIn("not compatible", out)
 
-    def test_missing_flow_control_is_named(self):
-        code, out = self.run_("queue", missing=["llm_d_epp_flow_control_queue_size"])
+    def test_no_series_yet_is_expected_when_the_config_emits_it(self):
+        cfg = "featureGates:\n- flowControl\nplugins:\n- type: queue-scorer\n"
+        code, out = self.run_("queue", epp_config=cfg,
+                              missing=["llm_d_epp_flow_control_queue_size"])
         self.assertEqual(code, 0, out)       # ignoreNullValues defaults to true: it reads 0
         self.assertIn("! queued: the query returns no series, so KEDA reads zero.", out)
-        self.assertIn("No series of llm_d_epp_flow_control_queue_size in llm-d. The EPP needs "
-                      "Flow Control enabled.", out)
+        self.assertIn("✓ No series of llm_d_epp_flow_control_queue_size yet: the EPP's "
+                      "configuration emits it, and the EPP writes it on the first request, "
+                      "then drops it after 5 idle minutes.", out)
 
     def test_scaledobject_in_fallback_fails(self):
         so = [{"metadata": {"name": "so-decode"},
@@ -112,6 +115,54 @@ class Check(unittest.TestCase):
         code, out = self.run_("inflight")
         self.assertIn("! The pool also has prefill Deployments, which the template does not "
                       "scale.", out)
+
+    def test_flow_control_off_in_the_epp_config_fails(self):
+        code, out = self.run_("queue")
+        self.assertEqual(code, 1)
+        self.assertIn("✗ pool queued: llm_d_epp_flow_control_queue_size needs Flow Control, "
+                      "and the EPP does not enable it: the flowControl feature gate is off.", out)
+        self.assertIn("Add `- flowControl` under featureGates in key epp.yaml of ConfigMap "
+                      "ds-lite-router-epp (--config-file /config/epp.yaml)", out)
+        self.assertIn("✗ queued: the query returns no series, and cannot: the EPP does not "
+                      "emit llm_d_epp_flow_control_queue_size (see epp).", out)
+
+    def test_flow_control_gate_in_config_or_flag(self):
+        cfg = "featureGates:\n- flowControl\nplugins:\n- type: queue-scorer\n"
+        code, out = self.run_("queue", epp_config=cfg)
+        self.assertIn("Flow Control is on", out)
+        self.assertNotIn("needs Flow Control", out)
+        code, out = self.run_("queue", epp_args=["--config-file", "/config/epp.yaml",
+                                                 "--feature-gates=flowControl"])
+        self.assertIn("Flow Control is on", out)
+
+    def test_inflight_producer_created_for_a_scorer(self):
+        code, out = self.run_("inflight")
+        self.assertIn("✓ pool inflight: llm_d_epp_inflight_requests: the EPP runs an in-flight "
+                      "producer (inflight-load-producer).", out)
+        self.assertIn("in-flight series of a removed endpoint can come back below zero", out)
+        code, out = self.run_("inflight", epp_config="plugins:\n- type: queue-scorer\n")
+        self.assertEqual(code, 1)
+        self.assertIn("needs an inflight-load-producer, and the EPP runs none", out)
+
+    def test_producer_name_must_match(self):
+        cfg = "plugins:\n- type: inflight-load-producer\n  name: mine\n"
+        code, out = self.run_("inflight", epp_config=cfg)
+        self.assertEqual(code, 1)
+        self.assertIn('selects producer_name="inflight-load-producer", and the EPP\'s in-flight '
+                      'producer is named mine', out)
+
+    def test_prefill_role_needs_a_prefill_profile(self):
+        cfg = ("plugins:\n- type: approx-prefix-cache-producer\nschedulingProfiles:\n"
+               "- name: default\n")
+        code, out = self.run_("uncached-concurrency", epp_config=cfg)
+        self.assertEqual(code, 1)
+        self.assertIn('selects endpoint_role="prefill", which the EPP records only for a '
+                      'scheduling profile named prefill', out)
+
+    def test_built_in_default_configuration(self):
+        code, out = self.run_("inflight", epp_args=["--pool-name", "ds-lite"])
+        self.assertIn("configured by the EPP's built-in default configuration", out)
+        self.assertIn("needs an inflight-load-producer, and the EPP runs none", out)
 
     def test_no_pool_fails_early(self):
         code, out = self.run_("inflight", "-n", "elsewhere", "--pool", "nope")

@@ -22,7 +22,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
-from . import discover, formula, prom, template
+from . import discover, eppconfig, formula, prom, template
 from .kube import Kube, KubectlError
 
 OK, WARN, FAIL = "ok", "warn", "fail"
@@ -120,10 +120,17 @@ def _count(p: prom.Prom, expr: str) -> Optional[int]:
     return int(v) if v is not None else 0
 
 
+Verdicts = Dict[Tuple[str, str], bool]     # (metric, matchers): the EPP config emits it
+
+
 def _metrics(rep: Report, area: str, p: prom.Prom, query: str, namespace: str,
-             severity: str) -> None:
-    """For each metric the query selects: does it exist, and with the query's labels?"""
+             severity: str, verdicts: Verdicts) -> None:
+    """For each metric the query selects: does it exist, and with the query's labels?
+    For an EPP metric, the EPP's configuration says whether no series is expected."""
     for metric, matchers in selectors(query):
+        emitted = verdicts.get((metric, matchers))
+        if emitted is False:
+            continue                    # the epp section says why it cannot exist
         try:
             with_labels = _count(p, f"{metric}{{{matchers}}}")
             if with_labels:
@@ -131,6 +138,17 @@ def _metrics(rep: Report, area: str, p: prom.Prom, query: str, namespace: str,
             anywhere = _count(p, f'{metric}{{namespace="{namespace}"}}')
         except prom.PromError as e:
             rep.add(area, WARN, f"Cannot look up {metric}: {str(e).splitlines()[0][:120]}.")
+            continue
+        if emitted and not anywhere:
+            if "pool_saturation" in metric:
+                rep.add(area, severity, f"No series of {metric} in {namespace}, though the EPP "
+                                        f"enables Flow Control and writes it even at idle.",
+                        _hint("llm_d_epp_"))
+            else:
+                rep.add(area, OK, f"No series of {metric} yet: the EPP's configuration emits "
+                                  f"it, and the EPP writes it on the first request"
+                                  + (", then drops it after 5 idle minutes"
+                                     if "flow_control" in metric else "") + ".")
             continue
         if anywhere:
             rep.add(area, severity, f"{metric} exists in {namespace}, but no series carries "
@@ -142,7 +160,7 @@ def _metrics(rep: Report, area: str, p: prom.Prom, query: str, namespace: str,
 
 
 def _signal(rep: Report, area: str, p: prom.Prom, tr: template.Trigger, namespace: str,
-            keda: bool) -> None:
+            keda: bool, verdicts: Verdicts) -> None:
     try:
         rows = p.query(tr.query)
     except prom.PromError as e:
@@ -173,6 +191,13 @@ def _signal(rep: Report, area: str, p: prom.Prom, tr: template.Trigger, namespac
             return
         rep.add(area, OK, f"{tr.name}: {tr.says} reads {v}.")
         return
+    off = [m for m, sel in selectors(tr.query) if verdicts.get((m, sel)) is False]
+    if off:
+        rep.add(area, FAIL if keda else WARN,
+                f"{tr.name}: the query returns no series, and cannot: the EPP does not emit "
+                f"{', '.join(dict.fromkeys(off))} (see epp).")
+        _metrics(rep, area, p, tr.query, namespace, WARN, verdicts)
+        return
     if keda and not tr.ignore_null:
         rep.add(area, FAIL, f"{tr.name}: the query returns no series. With ignoreNullValues "
                             f"false, KEDA counts that as an error and falls back.",
@@ -182,7 +207,60 @@ def _signal(rep: Report, area: str, p: prom.Prom, tr: template.Trigger, namespac
         rep.add(area, WARN, f"{tr.name}: the query returns no series, so "
                             f"{'KEDA' if keda else 'the advisor'} reads zero. That is "
                             f"expected only while there is no load.")
-    _metrics(rep, area, p, tr.query, namespace, FAIL if keda and not tr.ignore_null else WARN)
+    _metrics(rep, area, p, tr.query, namespace, FAIL if keda and not tr.ignore_null else WARN,
+             verdicts)
+
+
+def _epp(rep: Report, kube: Kube, st: discover.Stack, service: str,
+         scalers: List[template.Scaler]) -> Verdicts:
+    """Does the EPP's configuration emit each EPP metric the template's signals use?"""
+    verdicts: Verdicts = {}
+    if not service:
+        rep.add("epp", WARN, "The InferencePool names no EPP, so its configuration cannot "
+                             "be read.")
+        return verdicts
+    cfg = eppconfig.read(kube, st.namespace, service)
+    if cfg.error:
+        rep.add("epp", WARN, f"Cannot read the EPP's configuration: {cfg.error}.",
+                "The signal checks below fall back to what Prometheus has now.")
+        return verdicts
+    infl = cfg.producers("inflight-load-producer")
+    pref = cfg.producers("prefix")
+    rep.add("epp", OK, f"Deployment {cfg.deployment} runs {cfg.image or 'an unknown image'}, "
+                       f"configured by {cfg.source}. Flow Control is "
+                       f"{'on' if cfg.flow_control else 'off'}; in-flight producer: "
+                       f"{', '.join(sorted(infl)) or 'none'}; prefix cache producer: "
+                       f"{', '.join(sorted(pref)) or 'none'}.")
+    seen = set()
+    for sc in scalers:
+        for tr in sc.triggers + sc.observed:
+            keda = tr not in sc.observed
+            for metric, matchers in selectors(tr.query):
+                if not metric.startswith("llm_d_epp_"):
+                    continue
+                req = eppconfig.requirement(cfg, metric, matchers)
+                if req is None:
+                    continue
+                emitted, why, fix = req
+                verdicts[(metric, matchers)] = emitted
+                key = (sc.name, tr.name, metric)
+                if key in seen:
+                    continue
+                seen.add(key)
+                if emitted:
+                    rep.add("epp", OK, f"{sc.name} {tr.name}: {metric}: {why}.")
+                else:
+                    rep.add("epp", FAIL if keda else WARN, f"{sc.name} {tr.name}: {metric} "
+                                                         f"{why}.", fix)
+                if emitted and metric.startswith("llm_d_epp_inflight_") and cfg.version \
+                        and cfg.version <= (1, 0, 0) and ("inflight", sc.name) not in seen:
+                    seen.add(("inflight", sc.name))
+                    rep.add("epp", WARN, f"{sc.name}: on {cfg.image}, the in-flight series of a "
+                                         f"removed endpoint can come back below zero and stay "
+                                         f"there, so their sum undercounts.",
+                            "Use an EPP built after v1.0.0 (llm-d-router#2577 prunes them), or "
+                            "restart the EPP after scaling down.")
+    return verdicts
 
 
 def _scaledobjects(rep: Report, kube: Kube, st: discover.Stack,
@@ -318,6 +396,8 @@ def check(kube: Kube, prom_: Optional[prom.Prom], tpl_ref: str, namespace: Optio
         return rep
     rep.add("template", OK, "Every placeholder has a value.")
 
+    verdicts = _epp(rep, kube, st, found["epp"], scalers)
+
     if prom_ is None:
         rep.add("prometheus", FAIL, "No Prometheus to read.",
                 "Pass --prom URL, or pick one with `scaling-advisor prom select`.")
@@ -330,9 +410,9 @@ def check(kube: Kube, prom_: Optional[prom.Prom], tpl_ref: str, namespace: Optio
     for sc in scalers:
         area = f"signals: {sc.name}"
         for tr in sc.triggers:
-            _signal(rep, area, prom_, tr, st.namespace, keda=True)
+            _signal(rep, area, prom_, tr, st.namespace, keda=True, verdicts=verdicts)
         for ob in sc.observed:
-            _signal(rep, area, prom_, ob, st.namespace, keda=False)
+            _signal(rep, area, prom_, ob, st.namespace, keda=False, verdicts=verdicts)
     for m in (slos.metrics if slos else []):
         expr = f"{m.histogram}_bucket{{{m.selector}}}"
         try:

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """A stand-in for kubectl: one P/D stack and a Prometheus behind the API server's service proxy.
 
-FAKE_MISSING (JSON list) names metrics Prometheus has no series of; FAKE_SCALEDOBJECTS (JSON
+FAKE_EPP_CONFIG (text) replaces the EPP's EndpointPickerConfig, and FAKE_EPP_ARGS (JSON
+list) its container args. FAKE_MISSING (JSON list) names metrics Prometheus has no series of; FAKE_SCALEDOBJECTS (JSON
 list) replaces the ScaledObjects in the namespace. FAKE_PROM_VALUES (JSON) sets the value
 each trigger reads, by name (offered, comp, done, conc,
 lam, gen, ok, pods, kv, itl); a value of null makes that query return nothing, and
@@ -44,6 +45,33 @@ def at(v, t):
         frac = min(1.0, max(0.0, (t - start) / v["over"]))
         return v["from"] + (v["to"] - v["from"]) * frac
     return v
+
+
+EPP_CONFIG = """apiVersion: llm-d.ai/v1
+kind: EndpointPickerConfig
+plugins:
+- type: approx-prefix-cache-producer
+- type: prefix-cache-scorer
+- type: active-request-scorer
+schedulingProfiles:
+- name: prefill
+- name: decode
+"""
+epp_config = json.loads(os.environ.get("FAKE_EPP_CONFIG") or "null") or EPP_CONFIG
+epp_args = json.loads(os.environ.get("FAKE_EPP_ARGS") or "null") or [
+    "--pool-name", STACK, "--config-file", "/config/epp.yaml"]
+
+
+def epp_deployment():
+    return {"metadata": {"name": f"{STACK}-router-epp", "namespace": NS},
+            "spec": {"replicas": 1, "template": {
+                "metadata": {"labels": {"app": f"{STACK}-router-epp"}},
+                "spec": {"containers": [{"name": "epp", "args": epp_args,
+                                         "image": "ghcr.io/llm-d/llm-d-router-endpoint-picker:v1.0.0",
+                                         "volumeMounts": [{"name": "plugins", "mountPath": "/config"}]}],
+                         "volumes": [{"name": "plugins",
+                                      "configMap": {"name": f"{STACK}-router-epp"}}]}}},
+            "status": {"readyReplicas": 1}}
 
 
 def out(obj):
@@ -151,7 +179,7 @@ def main(argv):
         if what == "prometheuses.monitoring.coreos.com":
             out({"items": [{"metadata": {"name": "k8s", "namespace": "monitoring"}}]})
         if what == "deployments":
-            out({"items": [deployment(r) for r in ("prefill", "decode")] + [
+            out({"items": [deployment(r) for r in ("prefill", "decode")] + [epp_deployment()] + [
                 {"metadata": {"name": "unrelated"}, "spec": {"replicas": 1, "template": {
                     "metadata": {"labels": {"app": "other"}}}}}]})
         if what == "deployment":
@@ -160,7 +188,10 @@ def main(argv):
         if what in ("services", "routes.route.openshift.io"):
             out({"items": []})
         if what == "service":
-            out({"metadata": {"name": argv[2]}})
+            out({"metadata": {"name": argv[2]},
+                 "spec": {"selector": {"app": f"{STACK}-router-epp"}}})
+        if what == "configmap":
+            out({"metadata": {"name": argv[2]}, "data": {"epp.yaml": epp_config}})
         if what == "scaledobjects.keda.sh":
             out({"items": scaledobjects})
     sys.stderr.write(f"fake kubectl: unsupported: {' '.join(argv)}")

@@ -414,10 +414,14 @@ class Server(unittest.TestCase):
         code, d = self.call("/api/check", {"context": "fake", "namespace": "llm-d",
                                            "pool": "ds-lite", "template": "queue"})
         self.assertEqual(code, 200, d)
-        self.assertEqual((d["template"], d["failed"]), ("queue", False))
-        self.assertIn(d["verdict"], ("compatible", "compatible, with warnings"))
+        # The fake EPP runs without Flow Control, which the queue template needs.
+        self.assertEqual((d["template"], d["failed"], d["verdict"]),
+                         ("queue", True, "not compatible"))
         areas = {r["area"] for r in d["results"]}
-        self.assertTrue({"template", "stack", "prometheus", "signals: pool", "keda"} <= areas)
+        self.assertTrue({"template", "stack", "epp", "prometheus", "signals: pool",
+                         "keda"} <= areas)
+        self.assertTrue(any(r["area"] == "epp" and r["status"] == "fail"
+                            and "needs Flow Control" in r["text"] for r in d["results"]))
         self.assertIn({"area": "stack", "status": "warn", "text": "The pool also has prefill "
                        "Deployments, which the template does not scale.",
                        "fix": "Check that the template is meant for this topology."},
