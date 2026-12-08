@@ -446,7 +446,7 @@ class Server(unittest.TestCase):
         self.assertTrue(any(r["area"] == "epp" and r["status"] == "fail"
                             and "needs Flow Control" in r["text"] for r in d["results"]))
         self.assertIn({"area": "stack", "status": "warn", "text": "The pool also has prefill "
-                       "Deployments, which the template does not scale.",
+                       "workloads, which the template does not scale.",
                        "fix": "Check that the template is meant for this topology."},
                       d["results"])
         code, d = self.call("/api/check", {"context": "fake"})

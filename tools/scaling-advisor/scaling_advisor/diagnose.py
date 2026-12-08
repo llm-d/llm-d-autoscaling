@@ -109,7 +109,7 @@ def diagnose(s: Scaler, says: str, attainment: List[Optional[float]], target: fl
             top = max(decisions[i].final for i in ix)
             out["title"] = "Check that KEDA acts on the configuration"
             out["text"] = (f"For {t}, the configuration would have set {role} to up to "
-                           f"{_n(top)}, but the Deployment did not grow. Check that the "
+                           f"{_n(top)}, but the workload did not grow. Check that the "
                            f"ScaledObject is Ready and not in fallback, for example because "
                            f"KEDA cannot read Prometheus with its own credentials.")
         elif cause == "capped":

@@ -20,7 +20,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
-from . import deployed, discover, eppconfig, prom, template
+from . import collect, deployed, discover, eppconfig, prom, template
 from .deployed import same_formula  # noqa: F401  (part of check's API)
 from .kube import Kube, KubectlError
 
@@ -321,11 +321,11 @@ def check(kube: Kube, prom_: Optional[prom.Prom], tpl_ref: str, namespace: Optio
         return rep
     others = sorted(set(discover.pool_roles(kube, found)) - set(tpl.roles()))
     if others:
-        rep.add("stack", WARN, f"The pool also has {', '.join(others)} Deployments, which the "
+        rep.add("stack", WARN, f"The pool also has {', '.join(others)} workloads, which the "
                                f"template does not scale.",
                 "Check that the template is meant for this topology.")
     for r in st.roles.values():
-        rep.add("stack", OK, f"{r.name}: Deployment {r.deployment}, {r.replicas} replicas, "
+        rep.add("stack", OK, f"{r.name}: {r.workload()}, {r.counted(r.replicas)}, "
                              f"{r.ready} ready.")
         if not r.gpus:
             rep.add("stack", WARN, f"{r.name}: the pods request no */gpu resource, so GPU "
@@ -399,17 +399,16 @@ def check(kube: Kube, prom_: Optional[prom.Prom], tpl_ref: str, namespace: Optio
 
     for sc in scalers:
         r = st.roles[sc.role]
-        q = (f'kube_deployment_spec_replicas{{namespace="{st.namespace}",'
-             f'deployment="{r.deployment}"}}')
+        rq = collect.replica_queries(st.namespace, r.deployment, r.kind)
         try:
-            n = _count(prom_, q)
+            n = _count(prom_, rq["requested"][len("max("):-1])
         except prom.PromError:
             n = 0
         if n:
             rep.add("history", OK, f"{sc.name}: Prometheus has {r.deployment}'s replica "
                                    f"history.")
         else:
-            rep.add("history", WARN, f"{sc.name}: no kube_deployment_spec_replicas for "
+            rep.add("history", WARN, f"{sc.name}: no {rq['metric']} for "
                                      f"{r.deployment}, so the replay assumes today's size "
                                      f"over the whole window.", _hint("kube_deployment_"))
 

@@ -210,10 +210,10 @@ def explain(d: Decision) -> Explanation:
                  f"this role to zero." if current else
                  "Every signal is idle, so KEDA keeps this role at zero.")
     elif lb == "current-above-max":
-        r.append(f"The Deployment runs more replicas than the maximum of {s.max_replicas}, "
+        r.append(f"The workload runs more replicas than the maximum of {s.max_replicas}, "
                  f"so the HPA brings it down to the maximum.")
     elif lb == "current-below-min":
-        r.append(f"The Deployment runs fewer replicas than the minimum of {hpa_min(s)}, "
+        r.append(f"The workload runs fewer replicas than the minimum of {hpa_min(s)}, "
                  f"so the HPA brings it up to the minimum.")
     elif lb == "error":
         r += _error(d)

@@ -118,15 +118,13 @@ class Setup:
                    use_deployed=not getattr(args, "no_deployed", False))
 
     def refresh(self, kube: Kube) -> None:
-        """Re-read each Deployment's size. A transient API error keeps the last one, with a
+        """Re-read each workload's size. A transient API error keeps the last one, with a
         note in `notes`."""
         for r in self.stack.roles.values():
             try:
-                d = kube.json(["get", "deployment", r.deployment, "-n", self.stack.namespace])
-                r.replicas = int(d.get("spec", {}).get("replicas", r.replicas))
-                r.ready = int(d.get("status", {}).get("readyReplicas", 0) or 0)
+                discover.refresh(kube, self.stack.namespace, r)
             except Exception as e:  # noqa: BLE001
-                self.notes.append(f"cannot read Deployment {r.deployment}: {e}")
+                self.notes.append(f"cannot read {r.workload()}: {e}")
 
     def source(self, name: str) -> str:
         """Where a value comes from: set, deployed, discovered or default."""
@@ -179,8 +177,9 @@ def cmd_discover(args, kube: Kube) -> int:
             print(f"  {e}")
             continue
         for r in st.roles.values():
-            print(f"  {r.name:<8} Deployment {r.deployment}: {r.replicas} replicas, "
-                  f"{r.ready} ready")
+            print(f"  {r.name:<8} {r.workload()}: {r.counted(r.replicas)}, "
+                  f"{r.ready} ready" + (f", {r.gpus} GPUs each" if r.kind != "Deployment"
+                                        else ""))
         print(dim("  values a template can use:"))
         for k, v in sorted(st.values().items()):
             print(f"    {k} = {v}")
@@ -202,8 +201,8 @@ def cmd_show(args, kube: Kube) -> int:
         print(f"  {k} = {v}  " + dim(src + (f", default {dflt}" if src == "deployed" and
                                               dflt is not None and dflt != v else "")))
     for sc in s.scalers:
-        print(bold(f"\n{sc.name}") + f"  role {sc.role}, Deployment "
-              f"{s.stack.roles[sc.role].deployment}")
+        print(bold(f"\n{sc.name}") + f"  role {sc.role}, "
+              f"{s.stack.roles[sc.role].workload()}")
         print(f"  replicas {sc.min_replicas} to {sc.max_replicas}; fallback "
               + (f"{sc.fallback_replicas} after more than {sc.fallback_failures} failures "
                  f"({sc.fallback_behavior})" if sc.fallback else "none"))
@@ -236,7 +235,9 @@ def _render(st: discover.Stack, tpl: template.Template, decisions: List[engine.D
         out.append("")
         mark = "⚠ " if e.severity == "warning" else ""
         out.append(f"  {bold(f'{e.role:<8}')}  {warn(mark + e.headline) if mark else bold(e.headline)}" +
-                   dim(f"  ({role.deployment}, {role.ready} ready)"))
+                   dim(f"  ({role.deployment}, {role.ready} ready"
+                       + (f"; a replica is a group of {role.size} pods)"
+                          if role.kind == "LeaderWorkerSet" else ")")))
         for r in e.reasons:
             out.append(_wrap(r, 4))
         if show_signals:

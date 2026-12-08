@@ -2,7 +2,7 @@
 SLO attainment and predictions, on one display grid.
 
 Each recommendation on the grid is the decision KEDA and the HPA would make at that point,
-from the history before it and the Deployment's size then.
+from the history before it and the workload's size then.
 """
 from __future__ import annotations
 
@@ -161,7 +161,8 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
                 tm["values"].append(p.needs[j] if j < len(p.needs) else None)
         e = explain.explain(decisions[-1])
         entry = {
-            "name": sc.name, "deployment": role.deployment,
+            "name": sc.name, "deployment": role.deployment, "kind": role.kind,
+            "groupSize": role.size, "owner": role.owner,
             "min": sc.min_replicas, "max": sc.max_replicas, "gpusPerPod": role.gpus,
             "replicas": h.replicas[-1] if not live else role.replicas,
             "ready": role.ready if live else (h.ready[-1] if h.ready else None),
@@ -169,7 +170,8 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
             "ready_series": [h.ready[i] for i in at_idx] if h.ready else [None] * len(times),
             "recommended": recommended, "asked": asked, "need": need, "terms": terms,
             "advice": _advice(setup, sc, h, decisions, asked, slo_out, role.gpus, live),
-            "queries": collect.replica_queries(st.namespace, role.deployment),
+            "queries": {k: v for k, v in collect.replica_queries(
+                st.namespace, role.deployment, role.kind).items() if k != "metric"},
             "formula": sc.formula or "",
             "signals": [{"name": tr.name, "says": tr.says, "explain": tr.explain,
                          "query": tr.query, "keda": tr not in sc.observed,

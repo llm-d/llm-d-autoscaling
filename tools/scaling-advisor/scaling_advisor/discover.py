@@ -1,5 +1,6 @@
-"""Find the llm-d stack a template scales: one InferencePool, its EPP and its Deployments by
-role, then the label selectors its metrics carry in Prometheus.
+"""Find the llm-d stack a template scales: one InferencePool, its EPP and its workloads by
+role (Deployments, or LeaderWorkerSets, which a DisaggregatedSet may own), then the label
+selectors its metrics carry in Prometheus.
 
 The values it fills, for templates to use:
   namespace, pool, epp.service, epp.job, epp.selector,
@@ -7,6 +8,7 @@ The values it fills, for templates to use:
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
@@ -15,7 +17,8 @@ from .prom import Prom, PromError
 
 POOL_RESOURCES = ("inferencepools.inference.networking.k8s.io",
                   "inferencepools.inference.networking.x-k8s.io")
-ROLE_LABELS = ("llm-d.ai/role", "llm-d.ai/llm-d-role")
+ROLE_LABELS = ("llm-d.ai/role", "llm-d.ai/llm-d-role", "disaggregatedset.x-k8s.io/role")
+LWS = "leaderworkersets.leaderworkerset.x-k8s.io"
 # Labels a scrape may stamp with the role: the benchmark PodMonitors' `role`, and the pod
 # label `llm-d.ai/role` as Prometheus names it.
 METRIC_ROLE_LABELS = ("role", "llm_d_ai_role")
@@ -25,10 +28,13 @@ class DiscoveryError(RuntimeError):
     pass
 
 
-def pod_regex(deployment: str) -> str:
-    """The pods of one Deployment: <deployment>-<pod-template-hash>-<5 characters>. Anchored
-    on the hash, so `x-decode` does not match the pods of `x-decode-canary`."""
-    return deployment.replace(".", "\\.") + "-[0-9a-z]+-[0-9a-z]{5}"
+def pod_regex(name: str, kind: str = "Deployment") -> str:
+    """The pods of one workload. A Deployment's are <name>-<pod-template-hash>-<5 characters>,
+    anchored on the hash, so `x-decode` does not match the pods of `x-decode-canary`. A
+    LeaderWorkerSet's are <name>-<group> (the leaders) and <name>-<group>-<worker>."""
+    if kind == "LeaderWorkerSet":
+        return name.replace(".", "\\.") + "-[0-9]+(-[0-9]+)?"
+    return name.replace(".", "\\.") + "-[0-9a-z]+-[0-9a-z]{5}"
 
 
 def q(v: str) -> str:
@@ -38,15 +44,44 @@ def q(v: str) -> str:
 @dataclass
 class Role:
     name: str
-    deployment: str
-    replicas: int
+    deployment: str        # the workload's name, a Deployment or a LeaderWorkerSet
+    replicas: int          # pods, or a LeaderWorkerSet's groups
     ready: int
     selector: str = ""
-    gpus: int = 0          # GPUs per pod: the pod template's */gpu limits
+    gpus: int = 0          # GPUs per replica: the pod's */gpu limits, or the whole group's
+    kind: str = "Deployment"
+    size: int = 1          # pods per replica: a LeaderWorkerSet's group size
+    owner: str = ""        # the DisaggregatedSet that owns the LeaderWorkerSet, if any
+
+    def workload(self) -> str:
+        """`Deployment x`, or `LeaderWorkerSet x of DisaggregatedSet y`."""
+        return f"{self.kind} {self.deployment}" + (
+            f" of DisaggregatedSet {self.owner}" if self.owner else "")
+
+    def counted(self, n: int) -> str:
+        """`n replicas`, or for a LeaderWorkerSet `n groups of 4 pods`."""
+        if self.kind == "LeaderWorkerSet":
+            return f"{n} group{'' if n == 1 else 's'} of {self.size} pods"
+        return f"{n} replica{'' if n == 1 else 's'}"
+
+
+@dataclass
+class Workload:
+    kind: str
+    name: str
+    labels: Dict[str, str]   # its pods' labels
+    replicas: int
+    ready: int
+    gpus: int
+    size: int = 1
+    owner: str = ""
 
 
 def gpus_per_pod(deployment: dict) -> int:
-    spec = ((deployment.get("spec", {}).get("template") or {}).get("spec") or {})
+    return _pod_gpus((deployment.get("spec", {}).get("template") or {}).get("spec") or {})
+
+
+def _pod_gpus(spec: dict) -> int:
     total = 0
     for c in spec.get("containers") or []:
         res = c.get("resources") or {}
@@ -66,6 +101,7 @@ class Stack:
     pool: str
     epp_service: str
     epp_job: str = ""
+    epp_deployment: str = ""   # the EPP's Deployment, when known
     roles: Dict[str, Role] = field(default_factory=dict)
     notes: List[str] = field(default_factory=list)
 
@@ -77,6 +113,59 @@ class Stack:
             v[f"{r.name}.deployment"] = r.deployment
             v[f"{r.name}.selector"] = r.selector
         return v
+
+
+def workloads(kube: Kube, ns: str) -> List[Workload]:
+    """The Deployments and LeaderWorkerSets in `ns`. Raises KubectlError when Deployments
+    cannot be listed; LeaderWorkerSets that cannot be (not installed, or not allowed) are
+    left out."""
+    out = []
+    for d in kube.json(["get", "deployments", "-n", ns], timeout=30).get("items", []):
+        out.append(Workload(
+            kind="Deployment", name=d["metadata"]["name"],
+            labels=((d.get("spec", {}).get("template") or {}).get("metadata") or {})
+            .get("labels") or {},
+            replicas=int(d.get("spec", {}).get("replicas", 1)),
+            ready=int(d.get("status", {}).get("readyReplicas", 0) or 0),
+            gpus=gpus_per_pod(d)))
+    try:
+        sets = kube.json(["get", LWS, "-n", ns], timeout=30).get("items", [])
+    except KubectlError:
+        sets = []
+    for w in sets:
+        out.append(_lws(w))
+    return out
+
+
+def _lws(w: dict) -> Workload:
+    """A LeaderWorkerSet as a workload: a replica is a group of `size` pods, a leader and
+    its workers, and the leader uses the worker template unless it has its own."""
+    lwt = (w.get("spec") or {}).get("leaderWorkerTemplate") or {}
+    worker = lwt.get("workerTemplate") or {}
+    leader = lwt.get("leaderTemplate") or worker
+    size = int(lwt.get("size", 1) or 1)
+    labels = {**((worker.get("metadata") or {}).get("labels") or {}),
+              **((leader.get("metadata") or {}).get("labels") or {})}
+    owner = next((r.get("name", "") for r in w["metadata"].get("ownerReferences") or []
+                  if r.get("kind") == "DisaggregatedSet"), "")
+    return Workload(kind="LeaderWorkerSet", name=w["metadata"]["name"], labels=labels,
+                    replicas=int((w.get("spec") or {}).get("replicas", 1)),
+                    ready=int((w.get("status") or {}).get("readyReplicas", 0) or 0),
+                    gpus=_pod_gpus(leader.get("spec") or {})
+                    + (size - 1) * _pod_gpus(worker.get("spec") or {}),
+                    size=size, owner=owner)
+
+
+def refresh(kube: Kube, ns: str, role: Role) -> None:
+    """Re-read one role's size from the API server."""
+    if role.kind == "LeaderWorkerSet":
+        w = _lws(kube.json(["get", LWS, role.deployment, "-n", ns]))
+    else:
+        d = kube.json(["get", "deployment", role.deployment, "-n", ns])
+        w = Workload("Deployment", role.deployment, {},
+                     int(d.get("spec", {}).get("replicas", role.replicas)),
+                     int(d.get("status", {}).get("readyReplicas", 0) or 0), role.gpus)
+    role.replicas, role.ready = w.replicas, w.ready
 
 
 def search_pools(kube: Kube, namespace: Optional[str]) -> Tuple[List[dict], str]:
@@ -171,9 +260,9 @@ def epp_stacks(kube: Kube, pods: List[dict]) -> List[dict]:
     """Stacks found from their EPP pods, for a user who cannot read InferencePools. Each pod's
     `epp` container names its pool (`--pool-name`, `--pool-namespace`) and, when it runs
     without one, the model servers' selector (`--endpoint-selector`). Otherwise the selector
-    is the labels the namespace's role Deployments share, which is only sure with one EPP
-    in the namespace."""
-    seen: Dict[Tuple[str, str], dict] = {}
+    is the labels the namespace's role workloads share, which is only sure with one EPP
+    in the namespace. When several EPP Deployments name one pool, `_route` picks one."""
+    cands: Dict[Tuple[str, str], Dict[str, dict]] = {}
     for p in pods:
         md = p.get("metadata", {})
         c = _epp_container(p.get("spec") or {})
@@ -183,39 +272,131 @@ def epp_stacks(kube: Kube, pods: List[dict]) -> List[dict]:
         ns = md.get("namespace", "")
         dep = _owner(p)
         pool = _flag(args, "--pool-name") or dep
-        sel_flag = _flag(args, "--endpoint-selector")
         key = (_flag(args, "--pool-namespace") or ns, pool)
-        if key in seen:
-            continue
-        seen[key] = {"namespace": key[0], "name": pool, "epp": dep, "epp_deployment": dep,
-                     "epp_labels": md.get("labels") or {}, "selector_flag": sel_flag,
-                     "from_epp": md.get("name", "")}
+        e = cands.setdefault(key, {}).setdefault(dep, {
+            "deployment": dep, "labels": md.get("labels") or {}, "pod": md.get("name", ""),
+            "selector_flag": _flag(args, "--endpoint-selector"), "ready": 0, "newest": ""})
+        e["ready"] += _pod_ready(p)
+        e["newest"] = max(e["newest"], md.get("creationTimestamp", ""))
+    routes: Dict[str, _Routes] = {}
     out = []
     by_ns: Dict[str, int] = {}
-    for st in seen.values():
-        by_ns[st["namespace"]] = by_ns.get(st["namespace"], 0) + 1
-    for st in seen.values():
-        ns = st["namespace"]
-        st["epp"] = _epp_service(kube, ns, st["epp_labels"]) or st["epp"]
-        if st["selector_flag"]:
-            st["selector"] = _equalities(st["selector_flag"])
+    for ns, _ in cands:
+        by_ns[ns] = by_ns.get(ns, 0) + 1
+    for (ns, pool), eps in sorted(cands.items()):
+        if ns not in routes:
+            routes[ns] = _Routes(kube, ns)
+        e, why = routes[ns].pick(list(eps.values()))
+        st = {"namespace": ns, "name": pool, "epp_deployment": e["deployment"],
+              "epp": routes[ns].service_of(e["labels"]) or e["deployment"]}
+        if e["selector_flag"]:
+            st["selector"] = _equalities(e["selector_flag"])
             st["models"] = (f"its model servers are the pods its --endpoint-selector "
-                            f"{st['selector_flag']} picks")
+                            f"{e['selector_flag']} picks")
         else:
             st["selector"] = _shared_role_labels(kube, ns)
-            st["models"] = (f"its model servers are taken to be the Deployments with a role "
+            st["models"] = (f"its model servers are taken to be the workloads with a role "
                             f"label in {ns}, which share "
                             + (", ".join(f"{k}={v}" for k, v in sorted(st["selector"].items()))
                                or "no label"))
             if by_ns[ns] > 1:
-                st["models"] += (f". {by_ns[ns]} EPPs run in {ns}, so pass --set "
-                                 f"<role>.deployment=NAME to pick this stack's Deployments")
+                st["models"] += (f". {by_ns[ns]} pools have EPPs in {ns}, so pass --set "
+                                 f"<role>.deployment=NAME to pick this stack's workloads")
         st["note"] = (f"InferencePools cannot be read, so the stack comes from EPP pod "
-                      f"{st['from_epp']}; {st['models']}")
-        for k in ("epp_labels", "selector_flag", "from_epp"):
-            st.pop(k)
+                      f"{e['pod']}; {st['models']}")
+        if why:
+            st["note"] += f". {why}"
         out.append(st)
-    return sorted(out, key=lambda x: (x["namespace"], x["name"]))
+    return out
+
+
+def _pod_ready(pod: dict) -> int:
+    return int(any(c.get("type") == "Ready" and c.get("status") == "True"
+                   for c in (pod.get("status") or {}).get("conditions") or []))
+
+
+class _Routes:
+    """What routes traffic in one namespace: its Services, and the Services a proxy names in
+    its configuration when a Service routes to that proxy. Anything it may not read counts
+    as absent."""
+
+    def __init__(self, kube: Kube, ns: str):
+        self.ns = ns
+        try:
+            self.services = kube.json(["get", "services", "-n", ns],
+                                      timeout=30).get("items", [])
+        except KubectlError:
+            self.services = []
+        self.routed_text = ""
+        try:
+            deps = kube.json(["get", "deployments", "-n", ns], timeout=30).get("items", [])
+        except KubectlError:
+            deps = []
+        maps = set()
+        for d in deps:
+            tpl = (d.get("spec") or {}).get("template") or {}
+            if not self.selecting(((tpl.get("metadata") or {}).get("labels") or {})):
+                continue
+            for v in (tpl.get("spec") or {}).get("volumes") or []:
+                if v.get("configMap"):
+                    maps.add(v["configMap"].get("name", ""))
+                for src in (v.get("projected") or {}).get("sources") or []:
+                    if src.get("configMap"):
+                        maps.add(src["configMap"].get("name", ""))
+        texts = []
+        for m in sorted(maps - {""}):
+            try:
+                cm = kube.json(["get", "configmap", m, "-n", ns], timeout=30)
+            except KubectlError:
+                continue
+            texts += [str(v) for v in (cm.get("data") or {}).values()]
+        self.routed_text = "\n".join(texts)
+
+    def selecting(self, labels: Dict[str, str]) -> List[dict]:
+        """The Services whose selector picks pods with `labels`."""
+        return [svc for svc in self.services
+                if (sel := (svc.get("spec") or {}).get("selector") or {})
+                and all(labels.get(k) == v for k, v in sel.items())]
+
+    def service_of(self, labels: Dict[str, str]) -> str:
+        """The EPP's Service: the one with a metrics port, as Prometheus scrapes it, else
+        the first. "" when none selects it."""
+        svcs = self.selecting(labels)
+        metrics = [s for s in svcs if any("metrics" in str(p.get("name", ""))
+                                          for p in (s.get("spec") or {}).get("ports") or [])]
+        return (metrics or svcs or [{"metadata": {"name": ""}}])[0]["metadata"]["name"]
+
+    def routed(self, labels: Dict[str, str]) -> str:
+        """A Service of the pods that a routed proxy's configuration names; "" if none."""
+        for svc in self.selecting(labels):
+            name = svc["metadata"]["name"]
+            if re.search(r"(?<![\w.-])" + re.escape(name) + r"(?![\w-])", self.routed_text):
+                return name
+        return ""
+
+    def pick(self, eps: List[dict]) -> Tuple[dict, str]:
+        """The EPP traffic reaches, and why it was chosen over the others ("" if alone):
+        first one whose Service a routed proxy names, then one a Service selects, then the
+        most Ready pods, then the newest."""
+        if len(eps) == 1:
+            return eps[0], ""
+        scored = sorted(eps, key=lambda e: (bool(self.routed(e["labels"])),
+                                            bool(self.selecting(e["labels"])),
+                                            e["ready"], e["newest"]), reverse=True)
+        best = scored[0]
+        names = [e["deployment"] for e in scored]
+        listed = ", ".join(names[:-1]) + " and " + names[-1]
+        svc = self.routed(best["labels"])
+        if svc:
+            why = f"a proxy that a Service routes to names its Service {svc}"
+        elif self.selecting(best["labels"]) and not self.selecting(scored[1]["labels"]):
+            why = "it is the only one a Service selects"
+        elif best["ready"] != scored[1]["ready"]:
+            why = f"it has the most Ready pods ({best['ready']})"
+        else:
+            why = "it is the newest"
+        return best, (f"EPP Deployments {listed} name the same pool; the advisor uses "
+                      f"{best['deployment']}, because {why}")
 
 
 def _equalities(selector: str) -> Dict[str, str]:
@@ -228,30 +409,16 @@ def _equalities(selector: str) -> Dict[str, str]:
     return out
 
 
-def _epp_service(kube: Kube, ns: str, labels: Dict[str, str]) -> str:
-    """The Service whose selector picks the EPP pod; "" when none can be read."""
-    try:
-        items = kube.json(["get", "services", "-n", ns], timeout=30).get("items", [])
-    except KubectlError:
-        return ""
-    for svc in items:
-        sel = (svc.get("spec") or {}).get("selector") or {}
-        if sel and all(labels.get(k) == v for k, v in sel.items()):
-            return svc["metadata"]["name"]
-    return ""
-
-
 def _shared_role_labels(kube: Kube, ns: str) -> Dict[str, str]:
-    """The pod-template labels every Deployment with a role label in `ns` carries, but the
-    role itself."""
+    """The pod labels every workload with a role label in `ns` carries, but the role
+    itself."""
     try:
-        items = kube.json(["get", "deployments", "-n", ns], timeout=30).get("items", [])
+        items = workloads(kube, ns)
     except KubectlError:
         return {}
     shared: Optional[Dict[str, str]] = None
-    for d in items:
-        labels = ((d.get("spec", {}).get("template") or {}).get("metadata") or {}) \
-            .get("labels") or {}
+    for w in items:
+        labels = w.labels
         if not any(labels.get(k) for k in ROLE_LABELS):
             continue
         mine = {k: v for k, v in labels.items() if k not in ROLE_LABELS}
@@ -306,84 +473,113 @@ def _role_of(labels: Dict[str, str], deployment: str, wanted: List[str]) -> Opti
     return None
 
 
-def pool_roles(kube: Kube, pool: dict, wanted: Optional[List[str]] = None) -> Dict[str, List[str]]:
-    """The pool's Deployments by role: those whose pod template carries the pool's
-    selector labels. A Deployment with no role label or suffix in `wanted` is left out."""
+def _members(kube: Kube, pool: dict, wanted: List[str]) -> Dict[str, List[Workload]]:
+    """The pool's workloads by role: those whose pods carry the pool's selector labels. A
+    workload with no role label or suffix in `wanted` is left out."""
     want = pool["selector"] or {}
+    out: Dict[str, List[Workload]] = {}
+    for w in workloads(kube, pool["namespace"]):
+        if not want or any(w.labels.get(k) != v for k, v in want.items()):
+            continue
+        role = _role_of(w.labels, w.name, wanted)
+        if role:
+            out.setdefault(role, []).append(w)
+    return out
+
+
+def pool_roles(kube: Kube, pool: dict, wanted: Optional[List[str]] = None) -> Dict[str, List[str]]:
+    """The names of the pool's workloads by role."""
     try:
-        items = kube.json(["get", "deployments", "-n", pool["namespace"]],
-                          timeout=30).get("items", [])
+        found = _members(kube, pool, wanted or ["prefill", "decode"])
     except KubectlError:
         return {}
-    out: Dict[str, List[str]] = {}
-    for d in items:
-        labels = ((d.get("spec", {}).get("template") or {}).get("metadata") or {}) \
-            .get("labels") or {}
-        if not want or any(labels.get(k) != v for k, v in want.items()):
-            continue
-        name = d["metadata"]["name"]
-        role = _role_of(labels, name, wanted or ["prefill", "decode"])
-        if role:
-            out.setdefault(role, []).append(name)
-    return out
+    return {r: [w.name for w in ws] for r, ws in found.items()}
 
 
 def stack(kube: Kube, prom: Optional[Prom], pool: dict, roles: List[str],
           given: Optional[Dict[str, str]] = None) -> Stack:
-    """Resolve the pool's roles to Deployments and their metrics' selectors. `given` holds
-    --set values: a `<role>.deployment` there skips the search for that role.
+    """Resolve the pool's roles to workloads and their metrics' selectors. `given` holds
+    --set values: a `<role>.deployment` there names the role's workload and skips the search.
 
-    A Deployment belongs to the pool when its pod template carries the pool's selector
-    labels, so a role scaled to zero is found too."""
+    A workload belongs to the pool when its pod template carries the pool's selector labels,
+    so a role scaled to zero is found too."""
     given = given or {}
     ns = pool["namespace"]
-    st = Stack(namespace=ns, pool=pool["name"], epp_service=pool["epp"])
+    st = Stack(namespace=ns, pool=pool["name"], epp_service=pool["epp"],
+               epp_deployment=pool.get("epp_deployment") or _epp_deployment(kube, ns,
+                                                                           pool["epp"]))
     if pool.get("note"):
         st.notes.append(pool["note"])
-    want = pool["selector"] or {}
     try:
-        items = kube.json(["get", "deployments", "-n", ns], timeout=30).get("items", [])
+        everything = workloads(kube, ns)
+        by_role = _members(kube, pool, roles)
     except KubectlError as e:
         raise DiscoveryError(f"cannot list Deployments in {ns}: {e.stderr or e}") from None
-    by_role: Dict[str, List[dict]] = {}
-    for d in items:
-        labels = ((d.get("spec", {}).get("template") or {}).get("metadata") or {}) \
-            .get("labels") or {}
-        if not want or any(labels.get(k) != v for k, v in want.items()):
-            continue
-        name = d["metadata"]["name"]
-        role = _role_of(labels, name, roles)
-        if role:
-            by_role.setdefault(role, []).append(d)
     for r in roles:
         deps = by_role.get(r, [])
         if given.get(f"{r}.deployment"):
-            deps = [d for d in items if d["metadata"]["name"] == given[f"{r}.deployment"]]
+            deps = [w for w in everything if w.name == given[f"{r}.deployment"]]
             if not deps:
-                raise DiscoveryError(f"no Deployment {ns}/{given[f'{r}.deployment']}")
+                raise DiscoveryError(f"no Deployment or LeaderWorkerSet "
+                                     f"{ns}/{given[f'{r}.deployment']}")
         if not deps:
             have = ", ".join(sorted(by_role)) or "none"
-            raise DiscoveryError(f"pool {ns}/{pool['name']} has no {r} Deployment (roles "
+            raise DiscoveryError(f"pool {ns}/{pool['name']} has no {r} workload (roles "
                                  f"found: {have}); pass --set {r}.deployment=NAME")
         if len(deps) > 1:
-            names = ", ".join(sorted(d["metadata"]["name"] for d in deps))
-            raise DiscoveryError(f"pool {ns}/{pool['name']} has {len(deps)} {r} Deployments "
-                                 f"({names}); pick one with --set {r}.deployment=NAME")
-        d = deps[0]
-        st.roles[r] = Role(name=r, deployment=d["metadata"]["name"],
-                           replicas=int(d.get("spec", {}).get("replicas", 1)),
-                           ready=int(d.get("status", {}).get("readyReplicas", 0) or 0),
-                           gpus=gpus_per_pod(d))
-    _metric_labels(prom, st)
+            owners = {w.owner for w in deps}
+            names = ", ".join(sorted(w.name for w in deps))
+            if len(owners) != 1 or "" in owners:
+                raise DiscoveryError(f"pool {ns}/{pool['name']} has {len(deps)} {r} workloads "
+                                     f"({names}); pick one with --set {r}.deployment=NAME")
+            # A DisaggregatedSet rolling out runs one LeaderWorkerSet per revision.
+            deps = sorted(deps, key=lambda w: (w.replicas, w.name), reverse=True)
+            st.notes.append(f"{r}: DisaggregatedSet {deps[0].owner} runs {len(deps)} "
+                            f"revisions ({names}); following {deps[0].name}, the largest. "
+                            f"Pass --set {r}.deployment=NAME for another")
+        w = deps[0]
+        st.roles[r] = Role(name=r, deployment=w.name, replicas=w.replicas, ready=w.ready,
+                           gpus=w.gpus, kind=w.kind, size=w.size, owner=w.owner)
+    _metric_labels(prom, st, given.get("epp.job", ""))
     return st
 
 
-def _metric_labels(prom: Optional[Prom], st: Stack) -> None:
+def _epp_deployment(kube: Kube, ns: str, service: str) -> str:
+    """The Deployment whose pods the EPP Service selects; "" when it cannot be read."""
+    if not service:
+        return ""
+    try:
+        sel = (kube.json(["get", "service", service, "-n", ns], timeout=30).get("spec") or {}) \
+            .get("selector") or {}
+        items = kube.json(["get", "deployments", "-n", ns], timeout=30).get("items", [])
+    except KubectlError:
+        return ""
+    for d in items:
+        labels = ((d.get("spec", {}).get("template") or {}).get("metadata") or {}) \
+            .get("labels") or {}
+        if sel and all(labels.get(k) == v for k, v in sel.items()):
+            return d["metadata"]["name"]
+    return ""
+
+
+def _jobs_of(prom: Prom, ns: str, deployment: str) -> List[str]:
+    """The jobs of the EPP series that `deployment`'s pods emit."""
+    if not deployment:
+        return []
+    try:
+        rows = prom.query(f'count by (job) ({{__name__=~"llm_d_epp_.*",namespace={ns},'
+                          f'pod=~{q(pod_regex(deployment))}}})')
+    except PromError:
+        return []
+    return sorted({r["metric"].get("job", "") for r in rows} - {""})
+
+
+def _metric_labels(prom: Optional[Prom], st: Stack, job: str = "") -> None:
     """Pick the EPP's `job` and each role's role matcher from what Prometheus holds."""
     ns = q(st.namespace)
     st.epp_job = st.epp_service
     for r in st.roles.values():
-        r.selector = f"namespace={ns},pod=~{q(pod_regex(r.deployment))}"
+        r.selector = f"namespace={ns},pod=~{q(pod_regex(r.deployment, r.kind))}"
     if prom is None:
         st.notes.append("no Prometheus: epp.job is the EPP Service name, and the vLLM selectors "
                         "carry no role label")
@@ -394,8 +590,16 @@ def _metric_labels(prom: Optional[Prom], st: Stack) -> None:
     except PromError as e:
         st.notes.append(f"cannot list the EPP's jobs: {e}")
         jobs = []
-    if st.epp_service in jobs:
+    mine = _jobs_of(prom, ns, st.epp_deployment) if len(jobs) > 1 else []
+    if job:
+        st.epp_job = job
+    elif st.epp_service in jobs:
         st.epp_job = st.epp_service
+    elif len(mine) == 1:
+        # The job is the scrape config's, a PodMonitor's say: the EPP's own pods tell it.
+        st.epp_job = mine[0]
+        st.notes.append(f"EPP metrics are scraped as job {mine[0]}, the job of "
+                        f"{st.epp_deployment}'s pods")
     elif len(jobs) == 1:
         st.epp_job = jobs[0]
         st.notes.append(f"EPP metrics are scraped as job {jobs[0]}, not the Service name "
@@ -411,7 +615,7 @@ def _metric_labels(prom: Optional[Prom], st: Stack) -> None:
         st.notes.append(f"no llm_d_epp_* series in {st.namespace} yet; using job "
                         f"{st.epp_service}")
     for r in st.roles.values():
-        base = f"namespace={ns},pod=~{q(pod_regex(r.deployment))}"
+        base = f"namespace={ns},pod=~{q(pod_regex(r.deployment, r.kind))}"
         try:
             rows = prom.query(f"vllm:num_requests_running{{{base}}}")
         except PromError as e:

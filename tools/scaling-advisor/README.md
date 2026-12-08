@@ -205,7 +205,19 @@ the EPP Service is the one that selects the EPP pod, if Services can be listed. 
 selector is then `--endpoint-selector`'s `key=value` terms when the EPP has one. Otherwise
 it is the pod-template labels that the namespace's role-labelled Deployments share, which
 is only sure with one EPP in the namespace; with more, pass `--set <role>.deployment=NAME`.
-`discover` and `check` say when a stack was found this way.
+`discover` and `check` say when a stack was found this way. When several EPP Deployments
+name one pool (an older generation left running, say), discovery uses the one traffic
+reaches: first the one whose Service a proxy's ConfigMap names, when a Service routes to
+that proxy; then one a Service selects; then the one with the most Ready pods; then the
+newest. Its note says which rule decided.
+
+A role's workload is a Deployment or a LeaderWorkerSet, which a DisaggregatedSet may own.
+For a LeaderWorkerSet a replica is a group: its size, Ready count and GPUs are the group's,
+its pods are `<name>-<group>` and `<name>-<group>-<worker>`, and its replica history is its
+leader StatefulSet's (`kube_statefulset_replicas`). A DisaggregatedSet that is rolling out
+runs one LeaderWorkerSet per revision; the advisor follows the largest and says so. The
+EPP's Prometheus `job` is taken from the series its own pods emit when the job names
+match no Service, as with a PodMonitor.
 
 From the InferencePool, discovery finds:
 

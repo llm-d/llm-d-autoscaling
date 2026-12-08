@@ -232,6 +232,14 @@
     items.forEach(function (it) { sel.appendChild(el('option', { value: it.value, text: it.label, title: it.title })); });
     sel.value = value;
   }
+  // A LeaderWorkerSet's replica is a group of pods, and its GPUs are the group's.
+  function gpuUnit(r) {
+    var g = r.gpusPerPod + ' GPU' + (r.gpusPerPod === 1 ? '' : 's');
+    return r.groupSize > 1 ? g + ' per group of ' + r.groupSize + ' pods' : g + ' per pod';
+  }
+  function workloadName(r) {
+    return (r.kind && r.kind !== 'Deployment' ? r.kind + ' ' : '') + r.deployment + (r.owner ? ' of DisaggregatedSet ' + r.owner : '');
+  }
   function poolKey(p) { return p.namespace + '/' + p.name; }
   function currentPool() { return pools.find(function (p) { return poolKey(p) === state.pool; }) || null; }
 
@@ -794,7 +802,7 @@
       var lt = r.latest || {};
       var ask = isNum(lt.asked) ? 'signals ask for ' + fmtInt(Math.max(0, lt.asked)) + (lt.bound === 'min' ? ', below the minimum of ' + r.min : lt.bound === 'max' ? ', above the maximum of ' + r.max : '') + ' · ' : '';
       box.appendChild(tile(capital(r.name) + ' replicas', arrowValue(cur, fin),
-        ask + fmtInt(r.ready) + ' ready · bounds ' + r.min + ' to ' + r.max + ' · ' + r.gpusPerPod + ' GPU' + (r.gpusPerPod === 1 ? '' : 's') + ' per pod', st));
+        ask + fmtInt(r.ready) + ' ready · bounds ' + r.min + ' to ' + r.max + ' · ' + gpuUnit(r), st));
     });
   }
   function capital(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
@@ -975,7 +983,7 @@
     var changing = isNum(latest.final) && isNum(latest.current) && latest.final !== latest.current;
     var head = el('div', { class: 'grow' },
       el('div', { class: 'role-name' }, el('span', { class: 'role-badge', text: r.name }),
-        el('span', { class: 'meta', text: r.deployment + ' · ' + fmtInt(r.replicas) + ' requested, ' + fmtInt(r.ready) + ' ready · bounds ' + r.min + ' to ' + r.max + ' · ' + r.gpusPerPod + ' GPU' + (r.gpusPerPod === 1 ? '' : 's') + ' per pod' })),
+        el('span', { class: 'meta', text: workloadName(r) + ' · ' + fmtInt(r.replicas) + ' requested, ' + fmtInt(r.ready) + ' ready · bounds ' + r.min + ' to ' + r.max + ' · ' + gpuUnit(r) })),
       // The headline names the bound; the strip below sets the two numbers side by side.
       el('h2', { class: 'headline' + (latest.severity === 'warning' ? ' warning' : changing ? ' change' : '') },
         latest.severity === 'warning' ? icon('warn') : null,

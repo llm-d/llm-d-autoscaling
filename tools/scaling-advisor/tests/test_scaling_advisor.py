@@ -532,6 +532,50 @@ class CLI(unittest.TestCase):
         self.assertIn("--endpoint-selector llm-d.ai/inference-serving=true,tier!=canary", err)
         self.assertIn("prefill  Deployment ds-lite-prefill", out)
 
+    def test_leaderworkersets(self):
+        # The roles run as LeaderWorkerSets: a replica is a group, its GPUs the group's.
+        code, out, _ = self.cli("discover", lws="1")
+        self.assertEqual(code, 0, out)
+        self.assertIn("decode   LeaderWorkerSet ds-lite-5a369303-decode of DisaggregatedSet "
+                      "ds-lite: 2 groups of 4 pods, 2 ready, 32 GPUs each", out)
+        self.assertIn('decode.selector = namespace="llm-d",pod=~"ds-lite-5a369303-decode-'
+                      '[0-9]+(-[0-9]+)?",role="decode"', out)
+        log = os.path.join(self.tmp.name, "kubectl.log")
+        code, out, err = self.cli("run", "uncached-concurrency", "--once", lws="rollout",
+                                  kubectl_log=log)
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("a replica is a group of 4 pods", out)
+        self.assertIn("DisaggregatedSet ds-lite runs 2 revisions (ds-lite-5a369303-decode, "
+                      "ds-lite-9c1e2f00-decode); following ds-lite-5a369303-decode", err)
+        with open(log) as f:
+            calls = f.read()
+        self.assertIn("kube_statefulset_replicas", calls)
+        self.assertNotIn("kube_deployment_spec_replicas", calls)
+
+    def test_the_routed_epp_wins(self):
+        code, out, err = self.cli("discover", "--no-prom", no_pool_access="1", epps="1")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Stack llm-d/ds-lite  EPP ds-lite-router-epp\n", out)
+        self.assertIn("EPP Deployments ds-lite-router-epp and ds-lite-epp-old name the same "
+                      "pool; the advisor uses ds-lite-router-epp, because a proxy that a "
+                      "Service routes to names its Service ds-lite-router-epp-headless", err)
+
+    def test_epp_order_without_a_routed_proxy(self):
+        class K:
+            def json(self, args, timeout=0):
+                if args[1] == "services":
+                    return {"items": [{"metadata": {"name": "b"},
+                                       "spec": {"selector": {"app": "b"}}}]}
+                return {"items": []}
+        r = discover._Routes(K(), "ns")
+        a = {"deployment": "a", "labels": {"app": "a"}, "ready": 3, "newest": "2"}
+        b = {"deployment": "b", "labels": {"app": "b"}, "ready": 1, "newest": "1"}
+        self.assertEqual(r.pick([a, b])[0]["deployment"], "b")     # a Service selects it
+        c = {"deployment": "c", "labels": {"app": "c"}, "ready": 3, "newest": "1"}
+        best, why = r.pick([a, c])
+        self.assertEqual(best["deployment"], "a")                  # the newest of equals
+        self.assertIn("because it is the newest", why)
+
     def test_selector_equalities(self):
         self.assertEqual(discover._equalities("a=1, b==2,c!=3,d in (x),e"),
                          {"a": "1", "b": "2"})

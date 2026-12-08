@@ -11,6 +11,10 @@ lam, gen, ok, pods, kv, itl); a value of null makes that query return nothing, a
 FAKE_NO_CLUSTER_SCOPE=1 forbids listing across namespaces and listing namespaces, as for a
 user with namespace-scoped RBAC, who still sees their OpenShift projects; FAKE_NAMESPACE
 sets the context's namespace. FAKE_NO_POOL_ACCESS=1 forbids reading InferencePools.
+FAKE_LWS=1 runs the roles as LeaderWorkerSets of 4-pod groups that a DisaggregatedSet owns
+("rollout": decode runs two revisions). FAKE_EPPS=1 adds a second EPP for the same pool
+behind its own Service, and a proxy, behind Service ds-lite-gw, whose config names the
+first EPP's Service.
 The latency histograms put 60 % of ITL observations under 50 ms and 97 % of TTFT
 observations under 2 s.
 """
@@ -81,14 +85,73 @@ def epp_deployment():
             "status": {"readyReplicas": 1}}
 
 
-def pod(dep, h):
+LWS_MODE = os.environ.get("FAKE_LWS", "")
+EPPS = os.environ.get("FAKE_EPPS") == "1"
+
+
+def lws(role, rev="5a369303", n=None):
+    """A LeaderWorkerSet of 4-pod groups, 8 GPUs a pod, owned by DisaggregatedSet ds-lite."""
+    n = replicas[role] if n is None else n
+    tpl = {"metadata": {"labels": {"llm-d.ai/inference-serving": "true",
+                                   "llm-d.ai/role": role,
+                                   "disaggregatedset.x-k8s.io/role": role}},
+           "spec": {"containers": [{"name": "vllm", "resources": {
+               "limits": {"nvidia.com/gpu": "8"}}}]}}
+    return {"metadata": {"name": f"{STACK}-{rev}-{role}", "namespace": NS,
+                         "ownerReferences": [{"kind": "DisaggregatedSet", "name": STACK}]},
+            "spec": {"replicas": n, "leaderWorkerTemplate": {"size": 4, "workerTemplate": tpl}},
+            "status": {"readyReplicas": n}}
+
+
+def all_lws():
+    out = [lws(r) for r in ("prefill", "decode")]
+    if LWS_MODE == "rollout":
+        out.append(lws("decode", "9c1e2f00", 1))
+    return out
+
+
+def plain(name, labels, volumes=(), containers=None):
+    return {"metadata": {"name": name, "namespace": NS},
+            "spec": {"replicas": 1, "template": {
+                "metadata": {"labels": labels},
+                "spec": {"containers": containers or [{"name": "main"}],
+                         "volumes": list(volumes)}}},
+            "status": {"readyReplicas": 1}}
+
+
+def old_epp():
+    return plain(f"{STACK}-epp-old", {"app": f"{STACK}-epp-old"}, containers=[
+        {"name": "epp", "args": ["--pool-name", STACK],
+         "image": "ghcr.io/llm-d/llm-d-router-endpoint-picker:v1.0.0"}])
+
+
+def proxy():
+    return plain(f"{STACK}-proxy", {"app": f"{STACK}-proxy"},
+                 [{"name": "cfg", "configMap": {"name": f"{STACK}-proxy"}}])
+
+
+def services():
+    def svc(name, app, metrics=True):
+        return {"metadata": {"name": name}, "spec": {"selector": {"app": app}, "ports": [
+            {"name": "grpc", "port": 9002}] + ([{"name": "metrics", "port": 9090}]
+                                               if metrics else [])}}
+    if not EPPS:
+        return []
+    return [svc(f"{STACK}-router-epp", f"{STACK}-router-epp"),
+            svc(f"{STACK}-router-epp-headless", f"{STACK}-router-epp", False),
+            svc(f"{STACK}-epp-old", f"{STACK}-epp-old"),
+            svc(f"{STACK}-gw", f"{STACK}-proxy", False)]
+
+
+def pod(dep, h, created="2026-11-01T00:00:00Z"):
     """A pod of Deployment `dep`, as its ReplicaSet with template hash `h` creates it."""
     tpl = dep["spec"]["template"]
     return {"metadata": {"name": f"{dep['metadata']['name']}-{h}-x7k2p", "namespace": NS,
                          "labels": {**tpl["metadata"]["labels"], "pod-template-hash": h},
                          "ownerReferences": [{"kind": "ReplicaSet",
-                                              "name": f"{dep['metadata']['name']}-{h}"}]},
-            "spec": tpl["spec"]}
+                                              "name": f"{dep['metadata']['name']}-{h}"}],
+                         "creationTimestamp": created},
+            "spec": tpl["spec"], "status": {"conditions": [{"type": "Ready", "status": "True"}]}}
 
 
 def out(obj):
@@ -108,7 +171,9 @@ def deployment(role):
 
 def trigger(expr):
     order = [("kube_deployment_spec_replicas", "replicas"),
-             ("kube_deployment_status_replicas_ready", "replicas"), ("count(count by (pod)", "pods"),
+             ("kube_deployment_status_replicas_ready", "replicas"),
+             ("kube_statefulset_replicas", "replicas"),
+             ("kube_statefulset_status_replicas_ready", "replicas"), ("count(count by (pod)", "pods"),
              ("prefix_prompt_tokens_sum", "offered"), ("local_compute", "comp"),
              ("prompt_tokens_total", "done"), ("num_requests_waiting", "conc"),
              ("llm_d_epp_request_total", "lam"), ("generation_tokens_total", "gen"),
@@ -202,7 +267,9 @@ def main(argv):
             if ns_arg not in (None, NS):
                 out({"items": []})
             out({"items": [pod(epp_deployment(), "7d9f8c6b5")]
-                 + [pod(deployment(r), "5f6d7c8b9") for r in ("prefill", "decode")]})
+                 + [pod(deployment(r), "5f6d7c8b9") for r in ("prefill", "decode")]
+                 + ([pod(old_epp(), "6c5b4a398", "2026-12-01T00:00:00Z"),
+                     pod(old_epp(), "6c5b4a398", "2026-12-01T00:00:00Z")] if EPPS else [])})
         if what == "namespaces":
             out({"items": [{"metadata": {"name": n}} for n in ("default", NS)]})
         if what == "projects.project.openshift.io":
@@ -220,17 +287,33 @@ def main(argv):
         if what == "prometheuses.monitoring.coreos.com":
             out({"items": [{"metadata": {"name": "k8s", "namespace": "monitoring"}}]})
         if what == "deployments":
-            out({"items": [deployment(r) for r in ("prefill", "decode")] + [epp_deployment()] + [
+            roles = [] if LWS_MODE else [deployment(r) for r in ("prefill", "decode")]
+            extra = [old_epp(), proxy()] if EPPS else []
+            out({"items": roles + [epp_deployment()] + extra + [
                 {"metadata": {"name": "unrelated"}, "spec": {"replicas": 1, "template": {
                     "metadata": {"labels": {"app": "other"}}}}}]})
         if what == "deployment":
             role = "prefill" if "prefill" in argv[2] else "decode"
             out(deployment(role))
-        if what in ("services", "routes.route.openshift.io"):
+        if what.startswith("leaderworkersets"):
+            if not LWS_MODE:
+                sys.stderr.write('error: the server doesn\'t have a resource type '
+                                 '"leaderworkersets"')
+                sys.exit(1)
+            if len(argv) > 2 and not argv[2].startswith("-"):
+                out(next(w for w in all_lws() if w["metadata"]["name"] == argv[2]))
+            out({"items": all_lws()})
+        if what == "services":
+            out({"items": services() if ns_arg in (None, NS) else []})
+        if what == "routes.route.openshift.io":
             out({"items": []})
         if what == "service":
             out({"metadata": {"name": argv[2]},
                  "spec": {"selector": {"app": f"{STACK}-router-epp"}}})
+        if what == "configmap" and argv[2] == f"{STACK}-proxy":
+            out({"metadata": {"name": argv[2]}, "data": {"envoy.yaml": (
+                f"clusters:\n- name: ext_proc\n  address: {STACK}-router-epp-headless.{NS}.svc\n"
+                f"  port_value: 9002\n")}})
         if what == "configmap":
             out({"metadata": {"name": argv[2]}, "data": {"epp.yaml": epp_config}})
         if what == "scaledobjects.keda.sh":

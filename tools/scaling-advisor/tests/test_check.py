@@ -156,7 +156,7 @@ class Check(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("! No InferencePool can be read, so the stack llm-d/ds-lite comes from "
                       "its EPP Deployment ds-lite-router-epp: its model servers are taken to be the "
-                      "Deployments with a role label in llm-d, which share "
+                      "workloads with a role label in llm-d, which share "
                       "llm-d.ai/inference-serving=true.", out)
         self.assertIn("✓ conc: the requests running and waiting on decode reads 600.", out)
 
@@ -214,7 +214,7 @@ class Check(unittest.TestCase):
 
     def test_roles_the_template_does_not_scale(self):
         code, out = self.run_("inflight")
-        self.assertIn("! The pool also has prefill Deployments, which the template does not "
+        self.assertIn("! The pool also has prefill workloads, which the template does not "
                       "scale.", out)
 
     def test_flow_control_off_in_the_epp_config_fails(self):

@@ -61,11 +61,18 @@ def _carried(raw: List[Sample]) -> List[Optional[int]]:
     return [first if r is None else r for r in out]
 
 
-def replica_queries(namespace: str, deployment: str) -> Dict[str, str]:
-    """The Deployment's requested and Ready replicas, from kube-state-metrics."""
-    dep = f"{{namespace={q(namespace)},deployment={q(deployment)}}}"
-    return {"requested": f"max(kube_deployment_spec_replicas{dep})",
-            "ready": f"max(kube_deployment_status_replicas_ready{dep})"}
+def replica_queries(namespace: str, name: str, kind: str = "Deployment") -> Dict[str, str]:
+    """The workload's requested and Ready replicas, from kube-state-metrics. A
+    LeaderWorkerSet's are its leader StatefulSet's, which has one pod per group."""
+    if kind == "LeaderWorkerSet":
+        sel = f"{{namespace={q(namespace)},statefulset={q(name)}}}"
+        return {"requested": f"max(kube_statefulset_replicas{sel})",
+                "ready": f"max(kube_statefulset_status_replicas_ready{sel})",
+                "metric": "kube_statefulset_replicas"}
+    sel = f"{{namespace={q(namespace)},deployment={q(name)}}}"
+    return {"requested": f"max(kube_deployment_spec_replicas{sel})",
+            "ready": f"max(kube_deployment_status_replicas_ready{sel})",
+            "metric": "kube_deployment_spec_replicas"}
 
 
 def history(prom: Prom, scaler: Scaler, role: Role, namespace: str,
@@ -78,7 +85,7 @@ def history(prom: Prom, scaler: Scaler, role: Role, namespace: str,
     span = lookback(scaler) + (int(end - start) if start is not None else 0)
     times = grid(span, end)
     exprs: List[Tuple[str, str]] = [(t.name, t.query) for t in scaler.triggers + scaler.observed]
-    rq = replica_queries(namespace, role.deployment)
+    rq = replica_queries(namespace, role.deployment, role.kind)
     exprs.append(("__replicas__", rq["requested"]))
     exprs.append(("__ready__", rq["ready"]))
     with ThreadPoolExecutor(min(8, len(exprs))) as ex:
@@ -88,14 +95,14 @@ def history(prom: Prom, scaler: Scaler, role: Role, namespace: str,
     ready = got.pop("__ready__")
     if all(not isinstance(v, float) for v in raw):
         if notes is not None:
-            notes.append(f"{scaler.name}: no kube_deployment_spec_replicas for "
+            notes.append(f"{scaler.name}: no {rq['metric']} for "
                          f"{role.deployment}; assuming it ran {role.replicas} replicas "
                          f"for the whole window")
         replicas = [role.replicas] * len(times)
     else:
         replicas = _carried(raw)
     if live if live is not None else now is None:
-        replicas[-1] = role.replicas      # the Deployment now, from the API server
+        replicas[-1] = role.replicas      # the workload now, from the API server
     return History(times=times, reads=got, replicas=replicas,
                    ready=[int(v) if isinstance(v, float) else None for v in ready]
                    if any(isinstance(v, float) for v in ready) else None)
