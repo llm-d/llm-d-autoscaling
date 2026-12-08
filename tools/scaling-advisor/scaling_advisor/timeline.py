@@ -11,7 +11,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, List, Optional
 
-from . import (collect, deployed, describe, diagnose, engine, explain, predict, slo, template,
+from . import (calibrate, collect, deployed, describe, diagnose, engine, explain, predict, slo, template,
                tune)
 from .engine import HPA_SYNC
 
@@ -211,6 +211,29 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
         roles.append(entry)
         seen[sc.role] = (sc, decisions, asked, entry["actual"],
                          [h.ready[i] if h.ready else None for i in at_idx], entry["advice"])
+
+    # How each calibrated capacity fares against the range: load per Ready replica against
+    # the attainment it protects.
+    by_name = {m["name"]: m for m in (slo_out or {}).get("metrics") or []}
+    for sc, entry in zip(setup.scalers, roles):
+        entry["calibration"] = None
+        m = by_name.get(sc.capacity.slo) if sc.capacity else None
+        if m is None:
+            continue
+        h = hists[setup.scalers.index(sc)]
+        index = {t: i for i, t in enumerate(h.times)}
+        idx = [index[t] for t in times]
+        ready = [h.ready[i] if h.ready and h.ready[i] is not None else h.replicas[i]
+                 for i in idx]
+        role = st.roles[sc.role]
+        entry["calibration"] = calibrate.assess(
+            sc.capacity, {**setup.tpl.parameters, **setup.values}, m["says"],
+            slo_out["target"], times, [_num(h.reads[sc.capacity.load][i]) for i in idx],
+            ready, m["values"], "group" if role.kind == "LeaderWorkerSet" else "replica")
+        if entry["calibration"]:
+            entry["calibration"].update(load=sc.capacity.load,
+                                        loadQuery=sc.signal(sc.capacity.load).query,
+                                        sloQuery=m["query"], threshold=m["threshold"])
 
     for m in (slo_out or {}).get("metrics") or []:
         m["diagnosis"] = None

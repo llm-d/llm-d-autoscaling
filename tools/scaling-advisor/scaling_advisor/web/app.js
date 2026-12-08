@@ -890,6 +890,121 @@
     };
   }
 
+  // ---------- calibration ----------
+  // How the template's calibrated capacity (prefill.knee, say) fares against the range: each
+  // point is the load one Ready replica carried and the attainment that capacity protects.
+  var CAL_ICONS = { 'too-high': 'warn', tight: 'warn', agrees: 'good', conservative: 'up', unproven: 'none', untested: 'none', 'no-data': 'none' };
+  function calibrationBlock(r) {
+    var c = r.calibration;
+    var box = el('div', { class: 'calibration' });
+    box.appendChild(adviceBox([{ title: c.title, text: c.text, set: c.set }],
+      { title: 'Calibration of ' + c.parameter, icon: CAL_ICONS[c.verdict] || 'none', cls: 'calibration-box' }));
+    if (!c.points.length) return box;
+    var unit = c.unit ? ' (' + c.unit + ')' : '';
+    box.appendChild(chartBlock({
+      id: 'role-' + r.name + '-cal', scatter: true, cal: c, height: 260,
+      title: capital(c.says) + ' attainment by load', sub: 'each point is one moment of the range; load per Ready ' + c.per + unit,
+      queries: [{ label: 'Load: trigger ' + c.load + ', divided by the Ready ' + c.per + 's at each moment', query: c.loadQuery },
+        { label: capital(c.says) + ' attainment: the share under ' + fmtLatency(c.threshold) + ', from the buckets of', query: c.sloQuery }],
+      series: [{ label: 'Moments of the range', color: 'var(--s7)' }],
+      fmt: function (v) { return fmtSI(v); }
+    }));
+    return box;
+  }
+  function calLines(c) {
+    var out = [{ x: c.value, label: c.parameter + ' ' + fmtSI(c.value), cls: 'refline solid' }];
+    if (c.scale !== 1) out.push({ x: c.sized, label: 'sized to ' + fmtSI(c.sized), cls: 'refline' });
+    if (isNum(c.knee)) out.push({ x: c.knee, label: 'misses begin ' + fmtSI(c.knee), cls: 'refline data-knee' });
+    return out;
+  }
+  function drawScatter(host, spec) {
+    var W = host.clientWidth;
+    if (!W) return;
+    var c = spec.cal, H = spec.height, m = { top: 40, right: 56, bottom: 34, left: 48 };
+    var pw = Math.max(40, W - m.left - m.right), ph = H - m.top - m.bottom;
+    var lines = calLines(c);
+    var xHi = Math.max.apply(null, c.points.map(function (p) { return p[1]; }).concat(lines.map(function (l) { return l.x; }))) * 1.05 || 1;
+    var xt = yTicks(0, xHi, Math.max(3, Math.floor(pw / 90)));
+    xHi = Math.max(xHi, xt[xt.length - 1]);
+    var yLo = Math.min(c.target, Math.min.apply(null, c.points.map(function (p) { return p[2]; })));
+    yLo = Math.max(0, Math.floor((yLo - Math.max(0.02, (1 - yLo) * 0.1)) * 20) / 20);
+    var x = function (v) { return m.left + v / xHi * pw; };
+    var y = function (v) { return m.top + ph - (v - yLo) / (1 - yLo || 1) * ph; };
+    var svg = sv('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': spec.title + ', ' + spec.sub });
+    svg.appendChild(sv('title', { text: spec.title + ': ' + spec.sub }));
+    svg.appendChild(sv('rect', { class: 'miss-wash', x: m.left, y: y(c.target), width: pw, height: m.top + ph - y(c.target) }));
+    var gAxis = sv('g', { class: 'axis' });
+    yTicks(yLo, 1, 4).forEach(function (v) {
+      var py = Math.round(y(v)) + 0.5;
+      gAxis.appendChild(sv('line', { class: v === yLo ? 'baseline' : 'gridline', x1: m.left, x2: m.left + pw, y1: py, y2: py }));
+      gAxis.appendChild(sv('text', { x: m.left - 8, y: py + 3.5, 'text-anchor': 'end', text: trimNum((v * 100).toFixed(0)) + '%' }));
+    });
+    xt.forEach(function (v) {
+      var px = Math.round(x(v)) + 0.5;
+      gAxis.appendChild(sv('line', { class: 'baseline', x1: px, x2: px, y1: m.top + ph, y2: m.top + ph + 4 }));
+      gAxis.appendChild(sv('text', { x: px, y: m.top + ph + 16, 'text-anchor': 'middle', text: fmtSI(v) }));
+    });
+    gAxis.appendChild(sv('text', { class: 'axis-title', x: m.left + pw, y: m.top + ph + 30, 'text-anchor': 'end', text: 'load per Ready ' + c.per + (c.unit ? ', ' + c.unit : '') }));
+    svg.appendChild(gAxis);
+    var ty = Math.round(y(c.target)) + 0.5;
+    svg.appendChild(sv('line', { class: 'refline', x1: m.left, x2: m.left + pw, y1: ty, y2: ty }));
+    svg.appendChild(sv('text', { class: 'ref-label', x: m.left + pw + 6, y: ty + 3.5, text: 'target ' + fmtPct(c.target) }));
+    // Vertical lines: the parameter, the load each replica is sized to, where misses begin.
+    var used = [];
+    lines.slice().sort(function (a, b) { return a.x - b.x; }).forEach(function (l) {
+      var px = Math.round(x(l.x)) + 0.5;
+      svg.appendChild(sv('line', { class: l.cls, x1: px, x2: px, y1: m.top, y2: m.top + ph }));
+      // Labels that would overlap stack upward.
+      var ly = m.top - 6;
+      while (used.some(function (u) { return Math.abs(u.x - px) < 120 && u.y === ly; })) ly -= 12;
+      used.push({ x: px, y: ly });
+      svg.appendChild(sv('text', { class: 'ref-label', x: px, y: ly, 'text-anchor': px > m.left + pw - 60 ? 'end' : 'middle', text: l.label }));
+    });
+    var gDots = sv('g', { class: 'dots' });
+    var dots = c.points.map(function (p) {
+      var d = { cx: x(p[1]), cy: y(p[2]), p: p };
+      var dot = sv('circle', { cx: d.cx.toFixed(1), cy: d.cy.toFixed(1), r: 4, class: 'cal-dot' });
+      gDots.appendChild(dot);
+      return d;
+    });
+    svg.appendChild(gDots);
+    var hover = sv('circle', { r: 6, class: 'cal-hover', visibility: 'hidden' });
+    svg.appendChild(hover);
+    var hit = sv('rect', { class: 'hit', x: m.left, y: m.top, width: pw, height: ph });
+    svg.appendChild(hit);
+    function near(ev) {
+      var b = svg.getBoundingClientRect(), mx = ev.clientX - b.left, my = ev.clientY - b.top, best = null, bd = 196;
+      dots.forEach(function (d) { var dd = (d.cx - mx) * (d.cx - mx) + (d.cy - my) * (d.cy - my); if (dd < bd) { bd = dd; best = d; } });
+      return best;
+    }
+    hit.addEventListener('mousemove', function (ev) {
+      var d = near(ev), tt = $('tooltip');
+      if (!d) { hover.setAttribute('visibility', 'hidden'); tt.hidden = true; return; }
+      hover.setAttribute('cx', d.cx); hover.setAttribute('cy', d.cy); hover.setAttribute('visibility', 'visible');
+      clear(tt);
+      tt.appendChild(el('div', { class: 'tt-time', text: fmtDateTime(d.p[0]) }));
+      tt.appendChild(el('div', { class: 'tt-row' }, el('span'), el('span', { class: 'tt-val', text: fmtSI(d.p[1]) }), el('span', { class: 'tt-lab', text: 'per Ready ' + c.per + (c.unit ? ', ' + c.unit : '') })));
+      tt.appendChild(el('div', { class: 'tt-row' }, el('span'), el('span', { class: 'tt-val', text: fmtPct(d.p[2]) }), el('span', { class: 'tt-lab', text: c.says + ' attainment' })));
+      tt.hidden = false;
+      var w = tt.offsetWidth, h = tt.offsetHeight, left = ev.clientX + 14, top = ev.clientY + 14;
+      if (left + w > window.innerWidth - 8) left = ev.clientX - w - 14;
+      if (top + h > window.innerHeight - 8) top = ev.clientY - h - 14;
+      tt.style.left = Math.max(8, left) + 'px'; tt.style.top = Math.max(8, top) + 'px';
+    });
+    hit.addEventListener('mouseleave', function () { hover.setAttribute('visibility', 'hidden'); $('tooltip').hidden = true; });
+    clear(host);
+    host.appendChild(svg);
+  }
+  function scatterTable(spec) {
+    var c = spec.cal;
+    var tb = el('tbody');
+    c.points.forEach(function (p) {
+      tb.appendChild(el('tr', null, el('td', { text: fmtDateTime(p[0]) }), el('td', { text: fmtSI(p[1]) }), el('td', { text: fmtPct(p[2]) })));
+    });
+    return el('table', null, el('thead', null, el('tr', null, el('th', { text: 'Time' }),
+      el('th', { text: 'Load per Ready ' + c.per + (c.unit ? ', ' + c.unit : '') }), el('th', { text: capital(c.says) + ' attainment' }))), tb);
+  }
+
   // What the signals ask for next to what the configuration sets, and the bound between.
   function verdict(r, latest) {
     if (!isNum(latest.final)) return null;
@@ -1079,6 +1194,7 @@
       series: needSeries
     }));
     card.appendChild(grid);
+    if (r.calibration) card.appendChild(calibrationBlock(r));
 
     var sigs = r.signals || [];
     if (sigs.length) {
@@ -1234,6 +1350,7 @@
   }
 
   function buildTable(spec) {
+    if (spec.scatter) return scatterTable(spec);
     var times = {};
     spec.series.forEach(function (s) { (s.times || spec.times).forEach(function (t) { times[t] = 1; }); });
     var ts = Object.keys(times).map(Number).sort(function (a, b) { return a - b; });
@@ -1321,6 +1438,7 @@
   }
 
   function drawChart(host, spec) {
+    if (spec.scatter) { drawScatter(host, spec); return; }
     var W = host.clientWidth;
     if (!W) return;
     var H = spec.height;

@@ -175,6 +175,30 @@ target gets the first cause that holds there; the causes are added up, the one n
 
 Settings that are template parameters come with **Try it**.
 
+**Calibration.** A scaler whose `tuning.capacity` names a calibrated parameter, such as
+`prefill.knee` or `decode.concurrency`, gets a Calibration panel judging that value
+against the chosen range. Each moment of the range is a point: the load each Ready replica
+(or LeaderWorkerSet group) carried, from the capacity's `load` trigger, against the
+attainment of the SLO it protects (`slo`: prefill queueing for `prefill.knee`, ITL for
+`decode.concurrency`). Sorted by load into 12 bins, the lowest bin whose median attainment
+is below the target is where misses begin, the knee this data shows. The panel draws the
+points with the parameter, the load each replica is sized to (the parameter times
+`scale`) and that knee, and says which holds:
+
+| Verdict | When | Try it |
+|---|---|---|
+| Too high | Misses begin below the load each replica is sized to | The load where they begin |
+| A little high | They begin between that load and the parameter | The same |
+| Agrees | They begin at or above the parameter | |
+| May be conservative | No misses, at loads above the parameter | The highest load seen |
+| Consistent so far | No misses, past the sized load but short of the parameter | |
+| Not loaded enough | No misses, and never loaded to the sized load | |
+
+The verdict is only as good as the SLO thresholds, and it counts every miss, whatever its
+cause: a cold start or a long prompt that waits counts against the load at that moment.
+Pick a range that loads the pods steadily, such as a knee run, and set the thresholds for
+the model first.
+
 **Tuning recommendations** read only what the configuration does now and attainment now,
 never a pattern over the range, and appear in live mode only:
 
@@ -272,8 +296,8 @@ it is there, which the dashboard shows under its chart. A scaler may carry `flow
 predictions compare: `incoming` and `outgoing`, the work arriving and leaving in the same
 unit per second, and either `backlog` and `perReplica` (the work in the role now, and how
 much of it one replica is sized to) or `wait` (the seconds a queue must clear within). A
-scaler may also carry `tuning.capacity` (`parameter`, `load`, `slo` and an optional
-`scale`) for the capacity recommendation. A top-level `slos` section
+scaler may also carry `tuning.capacity` (`parameter`, `load`, `slo`, and an optional
+`scale` and `unit`) for the capacity recommendation and the calibration panel. A top-level `slos` section
 lists the histograms the dashboard reads, each with a `role`, `histogram` and `selector`,
 and the target share as `attainment`. A metric's `kind` is `attainment` (the default),
 which needs a `threshold`, or `distribution`, shown as quantiles; `unit` is `s` (the

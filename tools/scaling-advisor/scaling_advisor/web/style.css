@@ -470,3 +470,10 @@ body.zoom-open { overflow: hidden; }
 .kpill.icon-only .match-icon { width: 26px; height: 26px; transition: transform 0.15s; }
 .kpill.icon-only:hover .match-icon, .kpill.icon-only:focus-visible .match-icon { transform: rotate(-6deg) scale(1.08); }
 @media (prefers-reduced-motion: reduce) { .kpill.icon-only .match-icon { transition: none; } }
+
+/* Calibration: load per Ready replica against attainment, one dot per moment. */
+.calibration { margin-top: 12px; }
+.cal-dot { fill: var(--s7); fill-opacity: 0.45; stroke: var(--surface); stroke-width: 1; }
+.cal-hover { fill: none; stroke: var(--ink); stroke-width: 1.5; pointer-events: none; }
+.refline.data-knee { stroke: var(--s2); stroke-dasharray: 5 3; stroke-width: 1.5; }
+.axis-title { fill: var(--muted); font-size: 11px; }

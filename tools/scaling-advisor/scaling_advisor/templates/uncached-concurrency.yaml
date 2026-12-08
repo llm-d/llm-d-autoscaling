@@ -113,11 +113,12 @@ scalers:
       outgoing: done
       wait: ${slo.queue}
     # Tuning: prefill.knee times prefill.target is the computed prompt tokens/s one pod is
-    # sized to; TTFT attainment says whether pods hold that much.
+    # sized to; prefill queueing attainment says whether pods hold that much.
     tuning:
       capacity:
         parameter: prefill.knee
         load: comp
+        unit: prompt tokens/s
         scale: ${prefill.target}
         slo: queue-prefill
     triggers:
@@ -203,6 +204,7 @@ scalers:
       capacity:
         parameter: decode.concurrency
         load: conc
+        unit: requests
         slo: itl
     triggers:
       - name: conc

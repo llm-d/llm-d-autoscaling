@@ -65,11 +65,13 @@ class Flow:
 class Capacity:
     """What one replica holds, for tuning: the parameter that sets it, the trigger that
     measures the role's load in its unit, and the SLO it protects. The parameter times
-    `scale` is the load one replica is sized to."""
+    `scale` is the load one replica is sized to. The load is the role's total; per replica,
+    it is divided by the Ready replicas."""
     parameter: str
     load: str
     slo: str
     scale: float = 1.0
+    unit: str = ""         # the load's unit, for the text: "prompt tokens/s"
 
 
 @dataclass
@@ -422,7 +424,8 @@ def _scaler(s: dict) -> Scaler:
             raise TemplateError(f"{name}: tuning capacity load {cap['load']} is not a signal")
         sc.capacity = Capacity(parameter=str(cap["parameter"]), load=str(cap["load"]),
                                slo=str(cap["slo"]),
-                               scale=_positive(cap.get("scale", 1), "tuning capacity scale"))
+                               scale=_positive(cap.get("scale", 1), "tuning capacity scale"),
+                               unit=str(cap.get("unit") or ""))
     if sc.min_replicas > sc.max_replicas:
         raise TemplateError(f"{name}: minReplicaCount {sc.min_replicas} > maxReplicaCount "
                             f"{sc.max_replicas}")
