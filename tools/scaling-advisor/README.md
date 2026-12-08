@@ -50,7 +50,8 @@ scaling-advisor run uncached-concurrency -n llm-d --once --show-signals
 |---|---|
 | `TEMPLATE` | A built-in template name or a template file |
 | `-n`, `--namespace` / `--pool` | The InferencePool. You can omit them when only one pool is visible |
-| `--set NAME=VALUE` | Override a template parameter or a discovered value. Repeatable |
+| `--set NAME=VALUE` | Override a template parameter, a discovered or a deployed value. Repeatable |
+| `--no-deployed` | Use the template's defaults, not the values the deployed ScaledObjects set |
 | `-i`, `--interval` | Time between recommendations. Defaults to the template's `pollingInterval` |
 | `--once`, `--count N` | Stop after one, or after N, recommendations |
 | `--show-signals` | Also print each trigger's latest value |
@@ -235,6 +236,16 @@ scaler may also carry `tuning.capacity` (`parameter`, `load`, `slo` and an optio
 `scale`) for the capacity recommendation. A top-level `slos` section
 lists the latency histograms the dashboard reads attainment from, each with a `role`,
 `histogram`, `selector` and `threshold`, and the target share as `attainment`.
+
+**Deployed values.** When a ScaledObject on the cluster scales a role's Deployment, each
+template field that is a lone placeholder (`minReplicaCount: ${minReplicas}`, a trigger's
+`threshold: ${inflight.target}`, a window or policy value) takes the deployed value.
+Triggers pair by name and policies by type; a field the ScaledObject leaves out has KEDA's
+default. A parameter two ScaledObjects disagree on keeps the template's default, with a
+note. Values come, last wins, from the template's defaults, discovery, the deployed
+ScaledObjects and `--set`; `--no-deployed` skips the deployed ones. A parameter inside a
+formula, such as `(${prefill.target} * ${prefill.knee})`, cannot be read back from one
+deployed number and keeps its default; the formulas are compared by value instead.
 
 `${name}` placeholders can appear anywhere, such as a query, a formula or a replica bound.
 The `parameters` section gives defaults. Discovery fills the stack's names, and `--set`

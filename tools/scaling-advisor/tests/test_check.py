@@ -81,6 +81,44 @@ class Deployed(unittest.TestCase):
         self.assertEqual((engine.decide(sc, h).final, engine.decide(mine, h).final), (6, 8))
 
 
+class DeployedValues(unittest.TestCase):
+    """A lone ${parameter} field takes the value the deployed ScaledObject runs."""
+
+    def values(self, name, objs, deployments):
+        from scaling_advisor import deployed, template
+        return deployed.parameter_values(template.load(name), objs, deployments)
+
+    def so(self, target, **spec):
+        return {"metadata": {"name": target}, "spec": {"scaleTargetRef": {"name": target},
+                                                      **spec}}
+
+    def test_bounds_thresholds_and_behavior(self):
+        so = self.so("d", minReplicaCount=2, maxReplicaCount=6, triggers=[
+            {"name": "inflight", "metadata": {"threshold": "20"}}],
+            advanced={"horizontalPodAutoscalerConfig": {"behavior": {"scaleUp": {
+                "stabilizationWindowSeconds": 60,
+                "policies": [{"type": "Percent", "value": 50, "periodSeconds": 30}]}}}})
+        v, notes = self.values("inflight", [so], {"decode": "d"})
+        self.assertEqual(notes, [])
+        self.assertEqual({k: v[k] for k in ("minReplicas", "maxReplicas", "inflight.target",
+                                             "scaleUpWindow", "scaleUpPercent", "scaleUpPeriod")},
+                         {"minReplicas": "2", "maxReplicas": "6", "inflight.target": "20",
+                          "scaleUpWindow": "60", "scaleUpPercent": "50", "scaleUpPeriod": "30"})
+        # Fields the ScaledObject leaves out have KEDA's defaults.
+        self.assertEqual((v["pollingInterval"], v["cooldownPeriod"]), ("30", "300"))
+        self.assertNotIn("scaleDownWindow", v)       # no deployed behavior to read
+
+    def test_shared_parameters_that_disagree_keep_the_default(self):
+        objs = [self.so("p", pollingInterval=15), self.so("d", pollingInterval=30)]
+        v, notes = self.values("token-aware-pd", objs, {"prefill": "p", "decode": "d"})
+        self.assertNotIn("pollingInterval", v)
+        self.assertEqual(notes, ["the deployed ScaledObjects disagree on pollingInterval (15, "
+                                 "30); using the template's default"])
+
+    def test_no_scaledobject_no_values(self):
+        self.assertEqual(self.values("inflight", [], {"decode": "d"}), ({}, []))
+
+
 class Check(unittest.TestCase):
     """End to end against the fake cluster."""
 
@@ -147,7 +185,7 @@ class Check(unittest.TestCase):
         code, out = self.run_("uncached-concurrency", scaledobjects=so)
         self.assertEqual(code, 1)
         self.assertIn("✗ decode: so-decode is in fallback", out)
-        self.assertIn("maxReplicaCount 8 (the template says 6)", out)
+        self.assertIn("decode.maxReplicas 8 (default 6)", out)    # a value, not a difference
         self.assertIn("! prefill: no ScaledObject scales ds-lite-prefill", out)
 
     def test_two_scaledobjects_on_one_deployment_fail(self):
@@ -216,6 +254,13 @@ class Check(unittest.TestCase):
         code, out = self.run_("inflight", epp_args=["--pool-name", "ds-lite"])
         self.assertIn("configured by the EPP's built-in default configuration", out)
         self.assertIn("needs an inflight-load-producer, and the EPP runs none", out)
+
+    def test_deployed_values_are_not_differences(self):
+        code, out = self.run_("uncached-concurrency")
+        self.assertIn("decode.maxReplicas 8 (default 6)", out)
+        self.assertNotIn("maxReplicaCount 8 (the template says 6)", out)
+        code, out = self.run_("uncached-concurrency", "--no-deployed")
+        self.assertIn("maxReplicaCount 8 (the template says 6)", out)
 
     def test_no_pool_fails_early(self):
         code, out = self.run_("inflight", "-n", "elsewhere", "--pool", "nope")

@@ -13,7 +13,7 @@ import math
 import random
 from typing import Dict, List, Optional
 
-from . import formula, template
+from . import formula, template, yamlsub
 from .kube import Kube, KubectlError
 
 
@@ -122,6 +122,66 @@ def to_scaler(obj: dict, like: template.Scaler) -> template.Scaler:
             sm["terms"] = like.terms
         spec["advanced"] = {**spec["advanced"], "scalingModifiers": sm}
     return template._scaler(spec)
+
+
+KEDA_DEFAULTS = {"minReplicaCount": 0, "maxReplicaCount": 100, "pollingInterval": 30,
+                 "cooldownPeriod": 300}
+# Template fields that are the advisor's own, with nothing to read on a ScaledObject.
+NOT_KEDA = {"name", "role", "says", "explain", "terms", "flow", "tuning", "observe", "query",
+            "formula"}
+
+
+def _text(v) -> str:
+    """A deployed scalar as a parameter value: 2, not 2.0 or "2"."""
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return str(v)
+    return str(int(x)) if x.is_integer() else f"{x:g}"
+
+
+def _walk(tnode, dnode, found: Dict[str, List[str]]) -> None:
+    """Pair the template's raw scaler with the deployed spec: each lone `${name}` takes the
+    deployed value at the same place. Triggers pair by name, policies by type."""
+    if isinstance(tnode, str):
+        m = template.PLACEHOLDER.fullmatch(tnode.strip())
+        if m and dnode is not None and not isinstance(dnode, (dict, list)):
+            found.setdefault(m.group(1), []).append(_text(dnode))
+        return
+    if isinstance(tnode, dict) and isinstance(dnode, dict):
+        for k, v in tnode.items():
+            if k in NOT_KEDA:
+                continue
+            if k in ("triggers", "policies") and isinstance(v, list):
+                key = "name" if k == "triggers" else "type"
+                theirs = {d.get(key): d for d in dnode.get(k) or [] if isinstance(d, dict)}
+                for t in v:
+                    if isinstance(t, dict) and t.get(key) in theirs:
+                        _walk(t, theirs[t.get(key)], found)
+            else:
+                _walk(v, dnode.get(k), found)
+
+
+def parameter_values(t: template.Template, items: List[dict],
+                     deployments: Dict[str, str]) -> "tuple[Dict[str, str], List[str]]":
+    """The template parameters the deployed ScaledObjects set: each lone `${name}` field
+    takes the deployed value. A parameter the ScaledObjects disagree on keeps its default,
+    with a note. Returns (values, notes)."""
+    found: Dict[str, List[str]] = {}
+    for raw in yamlsub.load(t.body).get("scalers") or []:
+        role = str(raw.get("role") or raw.get("name") or "")
+        obj = (targeting(items, deployments.get(role, "")) or [None])[0]
+        if obj is not None:
+            # A field the ScaledObject leaves out has KEDA's default, which is its value.
+            _walk(raw, {**KEDA_DEFAULTS, **(obj.get("spec") or {})}, found)
+    values, notes = {}, []
+    for name, vs in found.items():
+        if len(set(vs)) == 1:
+            values[name] = vs[0]
+        else:
+            notes.append(f"the deployed ScaledObjects disagree on {name} "
+                         f"({', '.join(sorted(set(vs)))}); using the template's default")
+    return values, notes
 
 
 def for_roles(kube: Kube, namespace: str, scalers: List[template.Scaler],

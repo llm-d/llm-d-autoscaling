@@ -116,9 +116,13 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
         hists = list(ex.map(fetch, setup.scalers))
     # The ScaledObjects KEDA runs, when the page can read them: each role's is compared
     # with the template, and replayed too when it differs.
-    live_so = deployed.for_roles(kube, st.namespace, setup.scalers,
-                                 {r.name: r.deployment for r in st.roles.values()}) \
-        if kube is not None else {}
+    deps = {r.name: r.deployment for r in st.roles.values()}
+    if getattr(setup, "scaledobjects", None) is not None:      # read once, by Setup
+        live_so = {sc.name: (deployed.targeting(setup.scaledobjects, deps[sc.role]) or [None])[0]
+                   for sc in setup.scalers}
+    else:
+        live_so = deployed.for_roles(kube, st.namespace, setup.scalers, deps) \
+            if kube is not None else {}
 
     h0 = hists[0]
     times = [t for t in h0.times[::-1][::k] if t >= start_t][::-1]
@@ -210,7 +214,8 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
                   "prometheus": setup.prom.ep.describe() if setup.prom else ""},
         "template": {"name": t.name, "description": t.description},
         "values": [{"name": n, "value": setup.values.get(n, t.parameters.get(n, "")),
-                    "source": setup.source(n)} for n in t.placeholders()],
+                    "source": setup.source(n), "default": t.parameters.get(n)}
+                   for n in t.placeholders()],
         "notes": sorted(set(notes)),
         "slo": slo_out,
         "roles": roles,

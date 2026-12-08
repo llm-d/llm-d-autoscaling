@@ -16,8 +16,8 @@ import time
 from datetime import datetime
 from typing import Dict, List, Optional
 
-from . import collect, config, discover, engine, explain, prom, template
-from .kube import Kube
+from . import collect, config, deployed, discover, engine, explain, prom, template
+from .kube import Kube, KubectlError
 
 DUR_RE = re.compile(r"(\d+(?:\.\d+)?)(s|m|h)")
 DUR_UNITS = {"s": 1, "m": 60, "h": 3600}
@@ -76,8 +76,10 @@ class Setup:
 
     def __init__(self, kube: Kube, tpl: str, namespace: Optional[str], pool: Optional[str],
                  given: Dict[str, str], prom_: Optional[prom.Prom],
-                 stack: Optional[discover.Stack] = None):
-        """`stack` reuses an earlier discovery of the same pool."""
+                 stack: Optional[discover.Stack] = None, use_deployed: bool = True):
+        """`stack` reuses an earlier discovery of the same pool. With `use_deployed`, the
+        template's parameters take the values the deployed ScaledObjects run, where a field
+        is a lone parameter; --set still overrides them."""
         self.tpl = template.load(tpl)
         self.given = given
         self.prom = prom_
@@ -87,7 +89,21 @@ class Setup:
             found = discover.pick_pool(kube, namespace, pool)
             stack = discover.stack(kube, self.prom, found, self.tpl.roles(), self.given)
         self.stack = stack
-        self.values = {**self.stack.values(), **self.given}
+        # The ScaledObjects on the cluster (None when they cannot be listed), and the
+        # parameter values they set.
+        self.scaledobjects: Optional[List[dict]] = None
+        self.deployed_values: Dict[str, str] = {}
+        if use_deployed:
+            try:
+                self.scaledobjects = deployed.scaledobjects(kube, self.stack.namespace)
+            except KubectlError:
+                pass
+            if self.scaledobjects is not None:
+                self.deployed_values, notes = deployed.parameter_values(
+                    self.tpl, self.scaledobjects,
+                    {r.name: r.deployment for r in self.stack.roles.values()})
+                self.notes += notes
+        self.values = {**self.stack.values(), **self.deployed_values, **self.given}
         unknown = sorted(set(self.given) - set(self.tpl.placeholders()))
         if unknown:
             raise template.TemplateError(f"--set {', '.join(unknown)}: the template does not "
@@ -98,7 +114,8 @@ class Setup:
     @classmethod
     def from_args(cls, args, kube: Kube, need_prom: bool = True) -> "Setup":
         p = prom.resolve(kube, args.prom, args.prom_token, args.insecure) if need_prom else None
-        return cls(kube, args.template, args.namespace, args.pool, parse_set(args.set), p)
+        return cls(kube, args.template, args.namespace, args.pool, parse_set(args.set), p,
+                   use_deployed=not getattr(args, "no_deployed", False))
 
     def refresh(self, kube: Kube) -> None:
         """Re-read each Deployment's size. A transient API error keeps the last one, with a
@@ -112,10 +129,16 @@ class Setup:
                 self.notes.append(f"cannot read Deployment {r.deployment}: {e}")
 
     def source(self, name: str) -> str:
-        """Where a value comes from: set, discovered or default."""
+        """Where a value comes from: set, deployed, discovered or default."""
         if name in self.given:
             return "set"
+        if name in self.deployed_values:
+            return "deployed"
         return "discovered" if name in self.stack.values() else "default"
+
+    def default(self, name: str) -> Optional[str]:
+        """The template's default for a parameter, or None when it has none."""
+        return self.tpl.parameters.get(name)
 
 
 def _notes(notes: List[str]) -> None:
@@ -171,7 +194,9 @@ def cmd_show(args, kube: Kube) -> int:
     for k in t.placeholders():
         src = s.source(k)
         v = s.values.get(k, t.parameters.get(k, ""))
-        print(f"  {k} = {v}  " + dim(src))
+        dflt = s.default(k)
+        print(f"  {k} = {v}  " + dim(src + (f", default {dflt}" if src == "deployed" and
+                                              dflt is not None and dflt != v else "")))
     for sc in s.scalers:
         print(bold(f"\n{sc.name}") + f"  role {sc.role}, Deployment "
               f"{s.stack.roles[sc.role].deployment}")
@@ -267,7 +292,8 @@ def cmd_check(args, kube: Kube) -> int:
     except SystemExit as e:             # several candidates and none chosen, or none found
         print(dim(str(e.code)), file=sys.stderr)
         p = None
-    rep = check.check(kube, p, args.template, args.namespace, args.pool, parse_set(args.set))
+    rep = check.check(kube, p, args.template, args.namespace, args.pool, parse_set(args.set),
+                      use_deployed=not args.no_deployed)
     marks = {check.OK: "✓", check.WARN: "!", check.FAIL: "✗"}
     paint = {check.OK: dim, check.WARN: warn, check.FAIL: bold}
     area = None
@@ -367,6 +393,9 @@ def _stack_args(p: argparse.ArgumentParser, template_required: bool = True) -> N
     if template_required:
         g.add_argument("--set", action="append", metavar="NAME=VALUE",
                        help="override a template parameter or a discovered value; repeatable")
+        g.add_argument("--no-deployed", action="store_true",
+                       help="use the template's defaults, not the values the deployed "
+                            "ScaledObjects set")
 
 
 def build_parser() -> argparse.ArgumentParser:

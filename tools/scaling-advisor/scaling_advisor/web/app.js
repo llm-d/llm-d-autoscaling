@@ -453,6 +453,12 @@
     $('in-ttft').focus();
   }
   function closeDrawer() { $('drawer').hidden = true; $('scrim').hidden = true; }
+  var SOURCES = {
+    deployed: 'Read from the ScaledObject KEDA runs on the cluster.',
+    discovered: 'Found on the stack: names and label selectors.',
+    set: 'Your override, from this panel or Try it.',
+    'default': 'The template\'s default: nothing on the cluster sets it.'
+  };
   function renderValuesTable() {
     var box = $('values-table');
     clear(box);
@@ -467,12 +473,13 @@
       var input = el('input', { type: 'text', value: v.value, 'data-name': v.name, 'data-server': v.value,
         'aria-label': v.name, disabled: isSlo, title: isSlo ? 'Set in the Service level objective section above.' : v.value,
         oninput: function () { input.classList.toggle('changed', input.value !== v.value); } });
-      var reset = overridden && !isSlo ? el('button', { type: 'button', class: 'btn btn-ghost btn-small', title: 'Go back to the ' + (templateParam(v.name) !== undefined ? 'template default' : 'discovered value'), 'aria-label': 'Reset ' + v.name, text: 'Reset',
+      var reset = overridden && !isSlo ? el('button', { type: 'button', class: 'btn btn-ghost btn-small', title: 'Go back to the value without the override: deployed, discovered or the template default', 'aria-label': 'Reset ' + v.name, text: 'Reset',
         onclick: function () { pendingReset[v.name] = true; renderValuesTable(); } }) : null;
       tb.appendChild(el('tr', null,
         el('td', { class: 'name', text: v.name }),
         el('td', null, input),
-        el('td', null, el('span', { class: 'badge ' + source, text: source === 'reset' ? 'reset on apply' : source })),
+        el('td', { class: 'src' }, el('span', { class: 'badge ' + source, title: SOURCES[source] || '', text: source === 'reset' ? 'reset on apply' : source }),
+          v.default != null && v.default !== v.value && source !== 'reset' ? el('div', { class: 'default', text: 'default ' + v.default }) : null),
         el('td', { class: 'act' }, reset)));
     });
     box.appendChild(el('table', { class: 'values' }, tb));

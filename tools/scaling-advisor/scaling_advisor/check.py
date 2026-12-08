@@ -282,7 +282,7 @@ def _scaledobjects(rep: Report, kube: Kube, st: discover.Stack,
 
 
 def check(kube: Kube, prom_: Optional[prom.Prom], tpl_ref: str, namespace: Optional[str],
-          pool: Optional[str], given: Dict[str, str]) -> Report:
+          pool: Optional[str], given: Dict[str, str], use_deployed: bool = True) -> Report:
     rep = Report()
     try:
         tpl = template.load(tpl_ref)
@@ -324,7 +324,28 @@ def check(kube: Kube, prom_: Optional[prom.Prom], tpl_ref: str, namespace: Optio
     for n in st.notes:
         rep.add("stack", WARN, n[:1].upper() + n[1:] + ".")
 
-    values = {**st.values(), **given}
+    # The deployed ScaledObjects set the template's parameters where a field is one.
+    items: Optional[List[dict]] = None
+    dv: Dict[str, str] = {}
+    if use_deployed:
+        try:
+            items = deployed.scaledobjects(kube, st.namespace)
+        except KubectlError:
+            items = None
+        if items is not None:
+            dv, conflicts = deployed.parameter_values(
+                tpl, items, {r.name: r.deployment for r in st.roles.values()})
+            for c in conflicts:
+                rep.add("template", WARN, c[:1].upper() + c[1:] + ".")
+            changed = [f"{k} {v} (default {tpl.parameters[k]})" for k, v in sorted(dv.items())
+                       if k in tpl.parameters and tpl.parameters[k] != v and k not in given]
+            if dv:
+                rep.add("template", OK, f"{len(dv)} parameters take the deployed ScaledObjects' "
+                                        f"values" + (f"; these differ from the template's "
+                                                     f"defaults: {', '.join(changed)}"
+                                                     if changed else ", all the template's "
+                                                                     "defaults") + ".")
+    values = {**st.values(), **dv, **given}
     try:
         unknown = sorted(set(given) - set(tpl.placeholders()))
         if unknown:

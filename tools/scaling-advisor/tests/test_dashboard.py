@@ -385,11 +385,18 @@ class Server(unittest.TestCase):
         itl = d["slo"]["metrics"][1]
         self.assertEqual(itl["threshold"], 0.1)
         self.assertAlmostEqual(itl["latest"], 0.9)
-        self.assertIn({"name": "slo.itl", "value": "0.1", "source": "set"}, d["values"])
+        self.assertIn({"name": "slo.itl", "value": "0.1", "source": "set", "default": "0.05"},
+                      d["values"])
+        # The deployed ScaledObject sets decode.maxReplicas: a value, not a difference.
+        self.assertIn({"name": "decode.maxReplicas", "value": "8", "source": "deployed",
+                       "default": "6"}, d["values"])
+        self.assertEqual(dec["max"], 8)
         # The fake's decode ScaledObject differs from the template, so it is replayed too.
         dep = dec["deployed"]
         self.assertEqual((dep["name"], dep["matches"], dep["max"]), ("ds-lite-decode", False, 8))
-        self.assertIn("maxReplicaCount 8 (the template says 6)", dep["diffs"])
+        self.assertFalse(any("maxReplicaCount" in x for x in dep["diffs"]))
+        self.assertIn("triggers conc (the template has conc, lam, gen, ok, pods, kv, itl)",
+                      dep["diffs"])
         self.assertEqual(len(dep["recommended"]), n)
         self.assertEqual(dep["recommended"][-1], 6)       # 1,400 requests at 250 per replica
         self.assertEqual(d["roles"][0]["deployed"], {"name": None, "matches": None,

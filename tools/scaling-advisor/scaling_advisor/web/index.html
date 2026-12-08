@@ -97,7 +97,7 @@
       </fieldset>
       <details id="advanced" class="advanced">
         <summary>Advanced: template values</summary>
-        <p class="hint">Every value the template uses. Change one to override it. <em>Default</em> comes from the template, <em>discovered</em> from the cluster, and <em>set</em> from you.</p>
+        <p class="hint">Every value the template uses. Change one to override it. <em>Deployed</em> is read from the ScaledObject KEDA runs, <em>discovered</em> from the stack's names and labels, <em>set</em> is your override, and <em>default</em> is the template's own value. When a value is not the template's default, the default shows under it.</p>
         <div id="values-table"></div>
       </details>
     </div>

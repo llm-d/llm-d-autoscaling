@@ -98,9 +98,10 @@ Response:
   "stack": {"context": "C", "namespace": "llm-d", "pool": "ds-lite", "epp": "ds-lite-router-epp",
             "prometheus": "service monitoring/prometheus-k8s:9090"},
   "template": {"name": "uncached-concurrency", "description": "..."},
-  "values": [{"name": "decode.concurrency", "value": "510", "source": "default"},
-             {"name": "decode.selector", "value": "namespace=\"llm-d\",...", "source": "discovered"},
-             {"name": "slo.itl", "value": "0.04", "source": "set"}],
+  "values": [{"name": "decode.concurrency", "value": "510", "source": "default", "default": "510"},
+             {"name": "decode.maxReplicas", "value": "8", "source": "deployed", "default": "6"},
+             {"name": "decode.selector", "value": "namespace=\"llm-d\",...", "source": "discovered", "default": null},
+             {"name": "slo.itl", "value": "0.04", "source": "set", "default": "0.05"}],
   "notes": ["decode: some pods have more than one vllm series ..."],
   "slo": {
     "target": 0.95,
@@ -141,6 +142,9 @@ Response:
 }
 ```
 
+- `values` lists every template value: `source` is `set`, `deployed` (read from the
+  ScaledObject KEDA runs, where the template field is a lone parameter), `discovered` or
+  `default`, and `default` is the template's own value, or null for a discovered one.
 - `times` is the display grid: at most 720 points, all roles on the same grid, at a step that is a multiple of 15 s.
   Every per-point array has the same length as `times`. `null` is a gap.
 - `actual` is the Deployment's requested replicas (`kube_deployment_spec_replicas`).
