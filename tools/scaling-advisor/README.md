@@ -73,7 +73,9 @@ each result ✓ (passes), ! (warns) or ✗ (fails), with a fix:
 | history | `kube_deployment_spec_replicas` exists for each role |
 | keda | The ScaledObjects that target the role Deployments, against the template: bounds, trigger names, thresholds, metric types and formula (compared by value, so `0.7 * 53628` matches `37540`). Fails when two scale one Deployment, or when KEDA reports one not Ready or in fallback |
 
-It exits 1 when a check fails, 0 otherwise, so a script can gate on it.
+It exits 1 when a check fails, 0 otherwise, so a script can gate on it. The dashboard
+runs the same check each time a template, stack or cluster is selected, and shows it at
+the top of the page: folded when compatible, open on the failures when not.
 
 ### Dashboard
 

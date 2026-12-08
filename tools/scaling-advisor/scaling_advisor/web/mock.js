@@ -79,6 +79,15 @@
           PROM[ctx] = { describe: c.describe, source: c.source };
         }
         return reply(200, promShape(ctx));
+      case 'POST /api/check':
+        return reply(200, { template: body.template, failed: false, warned: true, verdict: 'compatible, with warnings',
+          results: [
+            { area: 'stack', status: 'ok', text: 'InferencePool ' + body.namespace + '/' + body.pool + ', EPP ' + body.pool + '-epp.', fix: '' },
+            { area: 'prometheus', status: 'ok', text: 'svc/monitoring/prometheus-k8s:9090: reachable.', fix: '' },
+            { area: 'signals: decode', status: 'ok', text: 'conc: the requests running and waiting on decode reads 612.', fix: '' },
+            { area: 'signals: decode', status: 'warn', text: 'gen: the query returns no series, so KEDA reads zero. That is expected only while there is no load.', fix: '' },
+            { area: 'keda', status: 'warn', text: 'decode: ScaledObject ' + body.pool + '-decode differs from the template: maxReplicaCount 8 (the template says 6).', fix: 'The advisor replays the template, not the ScaledObject: its recommendations differ from what KEDA does.' }
+          ] }, 1200);
       case 'POST /api/timeline':
         try { return reply(200, timeline(body), 450); } catch (e) { return reply(400, { error: e.message }); }
     }

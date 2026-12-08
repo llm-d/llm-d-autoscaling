@@ -513,8 +513,70 @@
       predict: { horizon: state.horizon * 60 }
     };
   }
+  // ---------- compatibility: `scaling-advisor check`, once per stack and template ----------
+  var compat = null, compatKey = null, compatSeq = 0, compatOpen = false, compatPassed = false;
+  function runCheck(force) {
+    var p = currentPool();
+    if (!p || !state.template || !state.context) return;
+    var key = [state.context, poolKey(p), state.template].join('|');
+    if (!force && key === compatKey) return;
+    compatKey = key;
+    var my = ++compatSeq;
+    compat = { pending: true, template: state.template, pool: poolKey(p) };
+    renderCompat();
+    api('/api/check', { context: state.context, namespace: p.namespace, pool: p.name, template: state.template, set: requestBody().set })
+      .then(function (r) { if (my !== compatSeq) return; compat = r; compat.pool = poolKey(p); compatOpen = !!r.failed; renderCompat(); })
+      .catch(function (e) { if (my !== compatSeq) return; compat = { error: e.message, template: state.template, pool: poolKey(p) }; renderCompat(); });
+  }
+  function renderCompat() {
+    var box = $('compat');
+    clear(box);
+    if (!compat) { box.hidden = true; return; }
+    box.hidden = false;
+    box.className = 'compat';
+    if (compat.pending) {
+      box.classList.add('pending');
+      box.appendChild(el('div', { class: 'compat-head' }, el('span', { class: 'compat-spin', 'aria-hidden': 'true' }),
+        el('span', { text: 'Checking that ' + compat.pool + ' is compatible with ' + compat.template + '…' })));
+      return;
+    }
+    var recheck = el('button', { type: 'button', class: 'btn btn-ghost btn-small', text: 'Re-check', title: 'Run the compatibility check again' });
+    recheck.addEventListener('click', function () { runCheck(true); });
+    if (compat.error) {
+      box.classList.add('warn');
+      box.appendChild(el('div', { class: 'compat-head' }, icon('warn'), el('span', { class: 'grow', text: 'Could not check compatibility: ' + compat.error }), recheck));
+      return;
+    }
+    var res = compat.results || [];
+    var n = { fail: 0, warn: 0, ok: 0 };
+    res.forEach(function (r) { n[r.status] = (n[r.status] || 0) + 1; });
+    var kind = compat.failed ? 'fail' : compat.warned ? 'warn' : 'ok';
+    box.classList.add(kind);
+    var counts = [n.fail ? n.fail + ' failed' : null, n.warn ? n.warn + ' warning' + (n.warn === 1 ? '' : 's') : null, n.ok + ' passed'].filter(Boolean).join(' · ');
+    var toggle = el('button', { type: 'button', class: 'btn btn-ghost btn-small', 'aria-expanded': String(compatOpen), text: compatOpen ? 'Hide details' : 'Details' });
+    toggle.addEventListener('click', function () { compatOpen = !compatOpen; renderCompat(); });
+    box.appendChild(el('div', { class: 'compat-head' },
+      icon(kind === 'fail' ? 'bad' : kind === 'warn' ? 'warn' : 'good'),
+      el('span', { class: 'grow' }, compat.pool + ' and ' + compat.template + ': ', el('b', { text: compat.verdict + '.' }), ' ', el('span', { class: 'meta', text: counts })),
+      toggle, recheck));
+    if (!compatOpen) return;
+    var list = el('div', { class: 'compat-list' });
+    var area = null;
+    res.forEach(function (r) {
+      if (r.status === 'ok' && !compatPassed) return;
+      if (r.area !== area) { area = r.area; list.appendChild(el('div', { class: 'compat-area', text: capital(area) })); }
+      list.appendChild(el('div', { class: 'compat-item ' + r.status }, icon(r.status === 'fail' ? 'bad' : r.status === 'warn' ? 'warn' : 'good'),
+        el('div', null, el('div', { text: r.text }), r.fix ? el('div', { class: 'compat-fix', text: r.fix }) : null)));
+    });
+    var more = el('button', { type: 'button', class: 'btn btn-ghost btn-small', text: compatPassed ? 'Hide passed checks' : 'Show the ' + n.ok + ' passed checks' });
+    more.addEventListener('click', function () { compatPassed = !compatPassed; renderCompat(); });
+    list.appendChild(more);
+    box.appendChild(list);
+  }
+
   function loadTimeline(opts) {
     var background = !!(opts && opts.background);
+    runCheck();                     // a no-op unless the stack or the template changed
     clearTimeout(refreshTimer);
     if (background && inflight) return;   // a load the user asked for is on its way
     if (!currentPool() || !state.template || !promReady) return;

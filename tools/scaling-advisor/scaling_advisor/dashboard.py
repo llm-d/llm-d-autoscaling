@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from . import config, discover, prom, template, timeline
+from . import check, config, discover, prom, template, timeline
 from .cli import Setup
 from .kube import Kube, KubectlError
 
@@ -147,6 +147,26 @@ class State:
                 self.stacks[key] = (time.time(), s.stack)
         return s, lock
 
+    def check(self, body: dict) -> dict:
+        """`scaling-advisor check` for the page: is the stack compatible with the template?"""
+        ctx = str(body.get("context") or self.context or self.kube(None).current_context())
+        tpl = str(body.get("template") or "")
+        if not tpl:
+            raise ApiError(400, "No template given.")
+        given = {str(k): str(v) for k, v in (body.get("set") or {}).items()
+                 if v is not None and str(v) != ""}
+        try:
+            p = self.prom_for(ctx)
+        except ApiError:
+            p = None                        # check reports the missing Prometheus itself
+        rep = check.check(self.kube(ctx), p, tpl, body.get("namespace") or None,
+                          body.get("pool") or None, given)
+        return {"template": tpl, "failed": rep.failed, "warned": rep.warned,
+                "verdict": "not compatible" if rep.failed else
+                           "compatible, with warnings" if rep.warned else "compatible",
+                "results": [{"area": r.area, "status": r.status, "text": r.text,
+                             "fix": r.fix} for r in rep.results]}
+
     def timeline(self, body: dict) -> dict:
         s, lock = self.setup(body)
         pred = body.get("predict") or {}
@@ -229,6 +249,8 @@ class Handler(BaseHTTPRequestHandler):
                 out = st.set_prom(body)
             elif method == "POST" and path == "/api/timeline":
                 out = st.timeline(body)
+            elif method == "POST" and path == "/api/check":
+                out = st.check(body)
             else:
                 raise ApiError(404, "Not found.")
         except ApiError as e:

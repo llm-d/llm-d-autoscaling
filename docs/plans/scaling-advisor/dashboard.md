@@ -60,6 +60,21 @@ Body `{"context": "C", "index": 2}` picks a discovered candidate, or
 `{"context": "C", "url": "https://...", "token": true, "insecure": false}` sets a URL.
 Returns the `GET` shape.
 
+### `POST /api/check`
+
+`scaling-advisor check` for the page. Body `{"context", "namespace", "pool", "template",
+"set"}`. Returns:
+
+```json
+{"template": "inflight", "failed": true, "warned": true, "verdict": "not compatible",
+ "results": [{"area": "signals: pool", "status": "fail",
+              "text": "inflight: the requests in flight across the pool reads -940, below zero: ...",
+              "fix": "Find which series are negative, ..."}]}
+```
+
+`status` is `ok`, `warn` or `fail`. The page calls it once per context, pool and
+template, when one of them changes, not on each refresh; Re-check calls it again.
+
 ### `POST /api/timeline`
 
 The dashboard's main call. Body:

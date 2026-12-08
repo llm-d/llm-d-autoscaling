@@ -423,3 +423,27 @@ body.zoom-open { overflow: hidden; }
 .headline.warning svg { width: 18px; height: 18px; flex: none; }
 .verdict.warning { border-color: var(--warning); background: var(--warning-wash); }
 .verdict.warning .verdict-note { color: var(--warning-ink); font-weight: 600; }
+
+/* Compatibility: scaling-advisor check for the selected stack and template. */
+.compat { margin: 0 0 14px; padding: 10px 14px; border: 1px solid var(--border); border-left-width: 3px; border-radius: 8px; background: var(--surface); }
+.compat.ok { border-left-color: var(--good); }
+.compat.warn { border-left-color: var(--warning); background: var(--warning-wash); }
+.compat.fail { border-left-color: var(--critical); background: var(--miss-wash); }
+.compat.pending { border-left-color: var(--border-strong); color: var(--muted); }
+.compat-head { display: flex; align-items: center; gap: 10px; font-size: 13.5px; }
+.compat-head > svg { width: 16px; height: 16px; flex: none; }
+.compat.ok .compat-head > svg { color: var(--good-ink); }
+.compat.warn .compat-head > svg { color: var(--warning-ink); }
+.compat.fail .compat-head > svg { color: var(--critical-ink); }
+.compat-head .grow { flex: 1; }
+.compat-spin { width: 12px; height: 12px; border: 2px solid var(--border-strong); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.9s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .compat-spin { animation: none; } }
+.compat-list { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.compat-area { margin-top: 6px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-2); }
+.compat-item { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 1.45; }
+.compat-item > svg { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+.compat-item.ok > svg { color: var(--good-ink); }
+.compat-item.warn > svg { color: var(--warning-ink); }
+.compat-item.fail > svg { color: var(--critical-ink); }
+.compat-fix { color: var(--muted); font-size: 12.5px; }
+.compat-list > .btn { align-self: flex-start; margin-top: 4px; }

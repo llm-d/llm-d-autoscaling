@@ -410,6 +410,21 @@ class Server(unittest.TestCase):
             dec["prediction"]["sentences"]))
         self.assertIn("formula: \"max(conc / 510,", dec["scaling"])
 
+    def test_check(self):
+        code, d = self.call("/api/check", {"context": "fake", "namespace": "llm-d",
+                                           "pool": "ds-lite", "template": "queue"})
+        self.assertEqual(code, 200, d)
+        self.assertEqual((d["template"], d["failed"]), ("queue", False))
+        self.assertIn(d["verdict"], ("compatible", "compatible, with warnings"))
+        areas = {r["area"] for r in d["results"]}
+        self.assertTrue({"template", "stack", "prometheus", "signals: pool", "keda"} <= areas)
+        self.assertIn({"area": "stack", "status": "warn", "text": "The pool also has prefill "
+                       "Deployments, which the template does not scale.",
+                       "fix": "Check that the template is meant for this topology."},
+                      d["results"])
+        code, d = self.call("/api/check", {"context": "fake"})
+        self.assertEqual(code, 400)
+
     def test_historical_range_has_no_prediction(self):
         import time
         end = time.time() - 600
