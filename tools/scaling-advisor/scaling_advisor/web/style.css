@@ -186,7 +186,8 @@ main { padding: 16px 24px 48px; max-width: 1680px; margin: 0 auto; }
 .stackline .desc { color: var(--muted); flex-basis: 100%; }
 
 /* KPI tiles */
-.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.kpis { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
+.kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
 .tile {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
   padding: 14px 16px 13px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 4px; min-width: 0;

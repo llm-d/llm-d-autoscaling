@@ -768,13 +768,16 @@
   function renderKpis(d) {
     var box = $('kpis');
     clear(box);
+    // Two rows: the service level, then the GPUs and each role's replicas.
+    var sloRow = el('div', { class: 'kpi-row', role: 'group', 'aria-label': 'Service level' });
+    var capRow = el('div', { class: 'kpi-row', role: 'group', 'aria-label': 'GPUs and replicas' });
     var target = d.slo ? d.slo.target : null;
     ((d.slo && d.slo.metrics) || []).forEach(function (m) {
       var ok = isNum(m.latest) && isNum(target) ? m.latest >= target : null;
       var label = capital(m.says || m.name) + ' attainment';
       var status = ok == null ? statusEl('none', 'No recent requests') : ok ? statusEl('good', 'Meets the target') : statusEl('bad', 'Below the target');
       var why = m.diagnosis && m.diagnosis.causes && m.diagnosis.causes[0];
-      box.appendChild(tile(label, [el('span', { text: fmtPct(m.latest) })],
+      sloRow.appendChild(tile(label, [el('span', { text: fmtPct(m.latest) })],
         'Target ' + fmtPct(target) + ' of requests under ' + fmtLatency(m.threshold, m.unit) + (ok === false && why ? ' · why: ' + why.title.charAt(0).toLowerCase() + why.title.slice(1) : ''), status));
     });
     // TTFT has no fixed target, since it grows with the prompt: its quantiles, next to the
@@ -783,7 +786,7 @@
     var ttft = dists.find(function (x) { return x.name === 'ttft'; });
     var prompt = dists.find(function (x) { return x.unit === 'tokens'; });
     if (ttft) {
-      box.appendChild(tile(capital(ttft.says) + ', p90', [el('span', { text: fmtQ(ttft, qLatest(ttft, 1)) })],
+      sloRow.appendChild(tile(capital(ttft.says) + ', p90', [el('span', { text: fmtQ(ttft, qLatest(ttft, 1)) })],
         'p50 ' + fmtQ(ttft, qLatest(ttft, 0)) + ' · p99 ' + fmtQ(ttft, qLatest(ttft, 2)) +
         (prompt ? ' · prompts p50 ' + fmtQ(prompt, qLatest(prompt, 0)) + ', p90 ' + fmtQ(prompt, qLatest(prompt, 1)) : ''),
         statusEl('none', 'No fixed target: it grows with the prompt')));
@@ -808,7 +811,7 @@
       : short > 0 ? statusEl('warn', 'The signals ask for ' + short + ' more GPU' + (short === 1 ? '' : 's') + ' than the maximums allow')
       : diff > 0 ? statusEl('up', 'Add ' + diff + ' GPU' + (diff === 1 ? '' : 's'))
       : diff < 0 ? el('span', { class: 'status none' }, icon('down'), 'Free ' + (-diff) + ' GPU' + (diff === -1 ? '' : 's')) : statusEl('good', 'Sized right');
-    box.appendChild(tile('GPUs, actual → recommended', arrowValue(gAct, gRec), parts.join(' · '), gStatus));
+    capRow.appendChild(tile('GPUs, actual → recommended', arrowValue(gAct, gRec), parts.join(' · '), gStatus));
     roles.forEach(function (r) {
       var cur = r.latest && isNum(r.latest.current) ? r.latest.current : r.replicas;
       var fin = r.latest ? r.latest.final : null;
@@ -819,10 +822,13 @@
         : dd == null ? statusEl('none', 'No recommendation') : dd > 0 ? statusEl('up', 'Add ' + dd) : dd < 0 ? el('span', { class: 'status none' }, icon('down'), 'Remove ' + (-dd)) : statusEl('good', 'Keep');
       var lt = r.latest || {};
       var ask = isNum(lt.asked) ? 'signals ask for ' + fmtInt(Math.max(0, lt.asked)) + (lt.bound === 'min' ? ', below the minimum of ' + r.min : lt.bound === 'max' ? ', above the maximum of ' + r.max : '') + ' · ' : '';
-      box.appendChild(tile(capital(r.name) + ' replicas', arrowValue(cur, fin),
+      capRow.appendChild(tile(capital(r.name) + ' replicas', arrowValue(cur, fin),
         ask + fmtInt(r.ready) + ' ready · bounds ' + r.min + ' to ' + r.max + ' · ' + gpuUnit(r), st));
     });
+    if (sloRow.childNodes.length) box.appendChild(sloRow);
+    box.appendChild(capRow);
   }
+
   function capital(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
 
   function xDomain(d) {
