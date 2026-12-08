@@ -28,6 +28,59 @@ class Selectors(unittest.TestCase):
         self.assertFalse(check.same_formula("a / 510", ""))
 
 
+class Deployed(unittest.TestCase):
+    """The deployed ScaledObject against the template."""
+
+    def decode(self):
+        from scaling_advisor import template
+        t = template.load("uncached-concurrency")
+        v = {k: "X" for k in t.needs()}
+        return {s.name: s for s in template.instantiate(t, v)}["decode"]
+
+    def so(self, **spec):
+        sc = self.decode()
+        base = {"minReplicaCount": sc.min_replicas, "maxReplicaCount": sc.max_replicas,
+                "triggers": [{"type": "prometheus", "name": t.name,
+                              "metadata": {"query": t.query, "threshold": f"{t.threshold:g}"}}
+                             for t in sc.triggers],
+                "advanced": {"scalingModifiers": {"formula": sc.formula.replace(
+                                 "(8.4 * 2133)", "17917.2"), "target": "1"},
+                             "horizontalPodAutoscalerConfig": {"behavior": {
+                                 "scaleUp": {"stabilizationWindowSeconds": 0, "policies": [
+                                     {"type": "Pods", "value": 4, "periodSeconds": 15},
+                                     {"type": "Percent", "value": 100, "periodSeconds": 15}]},
+                                 "scaleDown": {"stabilizationWindowSeconds": 300, "policies": [
+                                     {"type": "Pods", "value": 1, "periodSeconds": 120}]}}}}}
+        base.update(spec)
+        return {"metadata": {"name": "so"}, "spec": base}
+
+    def test_the_same_configuration_written_otherwise_matches(self):
+        from scaling_advisor import deployed
+        self.assertEqual(deployed.compare(self.decode(), self.so()), [])
+
+    def test_differences_are_named(self):
+        from scaling_advisor import deployed
+        so = self.so(maxReplicaCount=8)
+        so["spec"]["advanced"]["horizontalPodAutoscalerConfig"]["behavior"]["scaleDown"][
+            "stabilizationWindowSeconds"] = 600
+        d = deployed.compare(self.decode(), so)
+        self.assertEqual(d[0], "maxReplicaCount 8 (the template says 6)")
+        self.assertIn("scale-down window 600 s", d[1])
+
+    def test_a_deployed_scaledobject_replays_like_a_template(self):
+        from scaling_advisor import deployed, engine
+        sc = self.decode()
+        mine = deployed.to_scaler(self.so(maxReplicaCount=8), sc)
+        self.assertEqual((mine.name, mine.role, mine.max_replicas), ("decode", "decode", 8))
+        self.assertEqual(mine.terms, sc.terms)            # same formula: the template's terms
+        self.assertEqual(mine.triggers[0].says, sc.triggers[0].says)
+        n = engine.lookback(mine) // 15 + 1
+        reads = {"conc": 4000, "lam": 3, "gen": 6000, "ok": 3, "pods": 2, "kv": 0.3, "itl": 0.02}
+        h = engine.History([1e6 + 15 * i for i in range(n)],
+                           {k: [v] * n for k, v in reads.items()}, [6] * n)
+        self.assertEqual((engine.decide(sc, h).final, engine.decide(mine, h).final), (6, 8))
+
+
 class Check(unittest.TestCase):
     """End to end against the fake cluster."""
 

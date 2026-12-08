@@ -16,13 +16,12 @@ this template, cannot work on the stack as it is.
 """
 from __future__ import annotations
 
-import math
-import random
 import re
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
-from . import discover, eppconfig, formula, prom, template
+from . import deployed, discover, eppconfig, prom, template
+from .deployed import same_formula  # noqa: F401  (part of check's API)
 from .kube import Kube, KubectlError
 
 OK, WARN, FAIL = "ok", "warn", "fail"
@@ -84,31 +83,6 @@ def selectors(query: str) -> List[Tuple[str, str]]:
             i += 1
         out.append((m.group(1), query[m.end():i]))
     return list(dict.fromkeys(out))
-
-
-def same_formula(a: str, b: str) -> bool:
-    """Whether two scalingModifiers formulas compute the same thing: written alike, or
-    within 0.1 percent of each other on the same inputs (`0.7 * 53628` against its rounded
-    `37540`, for example)."""
-    if " ".join(a.split()) == " ".join(b.split()):
-        return True
-    if not a or not b:
-        return False
-    try:
-        fa, fb = formula.parse(a), formula.parse(b)
-    except formula.FormulaError:
-        return False
-    names = sorted(set(formula.names(fa)) | set(formula.names(fb)))
-    rng = random.Random(0)
-    for _ in range(20):
-        env = {n: rng.choice([0.0, rng.uniform(0.1, 10), rng.uniform(10, 1e5)]) for n in names}
-        x, y = formula.evaluate(fa, env), formula.evaluate(fb, env)
-        if math.isnan(x) and math.isnan(y) or x == y:
-            continue
-        if not (math.isfinite(x) and math.isfinite(y)) or \
-                abs(x - y) > 1e-3 * max(abs(x), abs(y)):
-            return False
-    return True
 
 
 def _hint(metric: str) -> str:
@@ -266,8 +240,7 @@ def _epp(rep: Report, kube: Kube, st: discover.Stack, service: str,
 def _scaledobjects(rep: Report, kube: Kube, st: discover.Stack,
                    scalers: List[template.Scaler]) -> None:
     try:
-        items = kube.json(["get", "scaledobjects.keda.sh", "-n", st.namespace],
-                          timeout=30).get("items", [])
+        items = deployed.scaledobjects(kube, st.namespace)
     except KubectlError as e:
         if e.not_found:
             rep.add("keda", WARN, "KEDA is not installed: the cluster has no ScaledObject "
@@ -277,8 +250,7 @@ def _scaledobjects(rep: Report, kube: Kube, st: discover.Stack,
         return
     for sc in scalers:
         dep = st.roles[sc.role].deployment
-        mine = [o for o in items
-                if (o.get("spec", {}).get("scaleTargetRef") or {}).get("name") == dep]
+        mine = deployed.targeting(items, dep)
         if not mine:
             rep.add("keda", WARN, f"{sc.name}: no ScaledObject scales {dep}, so nothing acts on "
                                   f"the recommendations.",
@@ -289,43 +261,12 @@ def _scaledobjects(rep: Report, kube: Kube, st: discover.Stack,
                                   f"fight over its replicas.", "Keep one.")
         for o in mine:
             name = o["metadata"]["name"]
-            spec = o.get("spec", {})
-            diffs = []
-            for field_, mine_v, want in (("minReplicaCount", spec.get("minReplicaCount", 0),
-                                          sc.min_replicas),
-                                         ("maxReplicaCount", spec.get("maxReplicaCount", 100),
-                                          sc.max_replicas)):
-                if int(mine_v) != want:
-                    diffs.append(f"{field_} {mine_v} (the template says {want})")
-            trig = {t.get("name") or f"#{i}": t for i, t in enumerate(spec.get("triggers") or [])}
-            want_names = [t.name for t in sc.triggers]
-            if sorted(trig) != sorted(want_names):
-                diffs.append(f"triggers {', '.join(sorted(trig)) or 'none'} (the template has "
-                             f"{', '.join(want_names)})")
-            else:
-                for t in sc.triggers:
-                    md = trig[t.name].get("metadata") or {}
-                    try:
-                        th = float(md.get("threshold", 1))
-                    except ValueError:
-                        th = None
-                    if th is not None and abs(th - t.threshold) > 1e-9 * max(1, abs(th)):
-                        diffs.append(f"{t.name} threshold {md.get('threshold')} (the template "
-                                     f"says {t.threshold:g})")
-                    mt = trig[t.name].get("metricType") or "AverageValue"
-                    if mt != t.metric_type:
-                        diffs.append(f"{t.name} metricType {mt} (the template says "
-                                     f"{t.metric_type})")
-            sm = ((spec.get("advanced") or {}).get("scalingModifiers") or {})
-            have_f = " ".join(str(sm.get("formula") or "").split())
-            if not same_formula(have_f, sc.formula or ""):
-                diffs.append(f"its formula is {have_f or 'none'} (the template's is "
-                             f"{sc.formula or 'none'})")
+            diffs = deployed.compare(sc, o)
             if diffs:
                 rep.add("keda", WARN, f"{sc.name}: ScaledObject {name} differs from the "
                                       f"template: {'; '.join(diffs)}.",
-                        "The advisor replays the template, not the ScaledObject: its "
-                        "recommendations differ from what KEDA does.")
+                        "The dashboard replays both and shows what each would set; the "
+                        "recommendations follow the template.")
             else:
                 rep.add("keda", OK, f"{sc.name}: ScaledObject {name} matches the template's "
                                     f"bounds and triggers.")

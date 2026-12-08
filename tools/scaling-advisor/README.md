@@ -72,7 +72,7 @@ each result ✓ (passes), ! (warns) or ✗ (fails), with a fix:
 | signals | Each trigger's query returns the one series KEDA needs. No series fails when `ignoreNullValues` is false (KEDA errors, then falls back) and warns otherwise (it reads zero); several series, or a value below zero, fails. For each metric a query uses, it says whether the metric is missing or only lacks the query's labels. Most EPP series appear only after the first request (and Flow Control's go again after 5 idle minutes), so an EPP metric the configuration emits but Prometheus does not have yet passes; one it does not emit is explained in `epp`. For other metrics it gives a hint: a ServiceMonitor, a PodMonitor or kube-state-metrics. Observed signals warn instead of failing |
 | slos | The latency histograms have buckets |
 | history | `kube_deployment_spec_replicas` exists for each role |
-| keda | The ScaledObjects that target the role Deployments, against the template: bounds, trigger names, thresholds, metric types and formula (compared by value, so `0.7 * 53628` matches `37540`). Fails when two scale one Deployment, or when KEDA reports one not Ready or in fallback |
+| keda | The ScaledObjects that target the role Deployments, against the template: bounds, trigger names, thresholds, metric types, formula (compared by value, so `0.7 * 53628` matches `37540`) and scaling behavior. Queries are not compared, since discovery fills their selectors. Fails when two scale one Deployment, or when KEDA reports one not Ready or in fallback |
 
 It exits 1 when a check fails, 0 otherwise, so a script can gate on it. The dashboard
 runs the same check each time a template, stack or cluster is selected, and shows it at
@@ -97,6 +97,11 @@ scaling-advisor dashboard --open                    # http://127.0.0.1:8787/
   for the replicas each signal asks for. Each raw signal says what it measures and how
   KEDA uses it, with a foldable snippet of
   its KEDA trigger, and each role shows its ScaledObject's bounds, fallback and formula;
+- see whether the ScaledObjects KEDA runs on the cluster match the template, by the
+  template selector: "Deployed KEDA matches", or "Deployed KEDA differs" with the
+  differences per role. Where a role's ScaledObject differs, the advisor replays it too,
+  and the replicas chart draws it as "Deployed KEDA would set" beside the template's
+  recommendation;
 - see what the signals ask for next to what the configuration sets. When a replica bound
   holds the role, the page says which one and what the configuration would do without it.
   At the maximum, or when a signal is missing, the result is a warning, never "keep";

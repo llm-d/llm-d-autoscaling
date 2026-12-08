@@ -371,6 +371,15 @@
     $('sel-pool').addEventListener('change', function (e) { state.pool = e.target.value; saveState(); loadTimeline(); });
     $('sel-template').addEventListener('change', function (e) { state.template = e.target.value; saveState(); loadTimeline(); });
     $('prom-pill').addEventListener('click', openProm);
+    $('deployed-pill').addEventListener('click', function (e) {
+      e.stopPropagation();
+      var pop = $('deployed-pop'), open = pop.hidden;
+      pop.hidden = !open;
+      $('deployed-pill').setAttribute('aria-expanded', String(open));
+    });
+    document.addEventListener('click', function (e) {
+      if (!$('deployed-pop').hidden && !$('deployed-pop').contains(e.target)) { $('deployed-pop').hidden = true; $('deployed-pill').setAttribute('aria-expanded', 'false'); }
+    });
     $('prom-form').addEventListener('submit', submitProm);
     $('prom-cancel').addEventListener('click', function () { $('prom-dialog').close(); });
     document.querySelectorAll('[data-mode]').forEach(function (b) {
@@ -408,7 +417,8 @@
     $('btn-reset-all').addEventListener('click', resetSettings);
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;
-      if (zoomId) closeZoom(); else if (!$('drawer').hidden) closeDrawer();
+      if (!$('deployed-pop').hidden) { $('deployed-pop').hidden = true; $('deployed-pill').setAttribute('aria-expanded', 'false'); }
+      else if (zoomId) closeZoom(); else if (!$('drawer').hidden) closeDrawer();
     });
     $('zoom-close').addEventListener('click', closeZoom);
     $('zoom-scrim').addEventListener('click', closeZoom);
@@ -588,6 +598,7 @@
     var body = requestBody();
     var key = [body.context, body.namespace, body.pool, body.template].join('|');
     background = background && !!data && dataKey === key;
+    if (dataKey !== key) { $('deployed-pill').hidden = true; $('deployed-pop').hidden = true; }
     setLoading(true, background);
     api('/api/timeline', body, ctrl ? ctrl.signal : undefined).then(function (d) {
       if (my !== seq) return;
@@ -617,7 +628,7 @@
 
   // ---------- rendering ----------
   var COLORS = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s5)', 'var(--s6)', 'var(--s7)', 'var(--s8)'];
-  var C_ACTUAL = 'var(--s1)', C_REC = 'var(--s2)', C_NEED = 'var(--ink-2)', C_ASK = 'var(--ink)';
+  var C_ACTUAL = 'var(--s1)', C_REC = 'var(--s2)', C_NEED = 'var(--ink-2)', C_ASK = 'var(--ink)', C_DEPLOYED = 'var(--s7)';
   var TERM_COLORS = ['var(--s3)', 'var(--s4)', 'var(--s5)', 'var(--s6)', 'var(--s7)', 'var(--s8)'];
   var SLO_COLORS = ['var(--s7)', 'var(--s3)', 'var(--s5)', 'var(--s4)'];
   var charts = [];            // {host, spec, legendHost}
@@ -645,6 +656,7 @@
     $('content').hidden = false;
     charts = [];
     renderStackline(d);
+    renderDeployed(d);
     renderKpis(d);
     renderSlo(d);
     var roles = $('roles');
@@ -829,6 +841,63 @@
     return adviceBox(items, { title: 'Why ' + (m.says || m.name) + ' attainment is below the target', intro: dg.summary, icon: 'bad', cls: 'diagnosis' });
   }
 
+  // ---------- the deployed ScaledObjects against the template ----------
+  function deployedState(d) {
+    var roles = (d && d.roles) || [];
+    var known = roles.filter(function (r) { return r.deployed; });
+    if (!known.length) return null;
+    return {
+      differ: known.filter(function (r) { return r.deployed.matches === false; }),
+      match: known.filter(function (r) { return r.deployed.matches === true; }),
+      none: known.filter(function (r) { return !r.deployed.name; })
+    };
+  }
+  function renderDeployed(d) {
+    var pill = $('deployed-pill'), pop = $('deployed-pop');
+    var st = deployedState(d);
+    clear(pill);
+    if (!st) { pill.hidden = true; pop.hidden = true; return; }
+    pill.hidden = false;
+    pill.className = 'kpill';
+    var names = function (rs) { return rs.map(function (r) { return r.name; }).join(', '); };
+    if (st.differ.length) {
+      pill.classList.add('warn');
+      append(pill, [icon('warn'), el('span', { text: 'Deployed KEDA differs: ' + names(st.differ) })]);
+    } else if (st.match.length) {
+      pill.classList.add('ok');
+      append(pill, [icon('good'), el('span', { text: 'Deployed KEDA matches' + (st.none.length ? ' · ' + names(st.none) + ' not deployed' : '') })]);
+    } else {
+      append(pill, [el('span', { text: 'No ScaledObject deployed' })]);
+    }
+    pill.title = 'The ScaledObjects KEDA runs on the cluster, against the template. Click for the details.';
+    clear(pop);
+    pop.appendChild(el('div', { class: 'deployed-pop-title', text: 'Deployed KEDA against ' + (d.template && d.template.name) }));
+    (d.roles || []).forEach(function (r) {
+      var dp = r.deployed;
+      if (!dp) return;
+      var row = el('div', { class: 'deployed-row' });
+      row.appendChild(el('div', { class: 'deployed-role' }, el('b', { text: capital(r.name) }),
+        el('span', { class: 'meta', text: dp.name ? ' ScaledObject ' + dp.name : ' no ScaledObject scales ' + r.deployment })));
+      if (dp.matches === true) row.appendChild(el('div', { class: 'status good' }, icon('good'), 'Matches the template'));
+      if (dp.matches === false) {
+        row.appendChild(el('div', { class: 'status warn' }, icon('warn'), 'Differs from the template'));
+        row.appendChild(el('ul', null, dp.diffs.map(function (x) { return el('li', { text: x }); })));
+        if (dp.latest) row.appendChild(el('p', { class: 'meta', text: 'Replayed on the same history, it would ' + dp.latest.headline + ' now. The charts draw it as “Deployed KEDA would set”.' }));
+        if (dp.error) row.appendChild(el('p', { class: 'meta', text: dp.error }));
+      }
+      pop.appendChild(row);
+    });
+  }
+  function deployedNote(r) {
+    var dp = r.deployed;
+    var body = el('div', null, el('div', { class: 'callout-title', text: 'Deployed KEDA differs from the template' }),
+      el('p', { text: 'ScaledObject ' + dp.name + ' differs: ' + dp.diffs.join('; ') + '.' }));
+    if (dp.latest) body.appendChild(el('p', null, 'Replayed on the same history, it would ', el('b', { text: dp.latest.headline }),
+      ' now, where the template would ', el('b', { text: (r.latest && r.latest.headline) || 'decide nothing' }), '.'));
+    if (dp.error) body.appendChild(el('p', { text: dp.error }));
+    return el('div', { class: 'callout deployed-note' }, icon('warn'), body);
+  }
+
   function renderRole(d, r) {
     var card = el('section', { class: 'card role', 'aria-label': r.name });
     var latest = r.latest || {};
@@ -853,6 +922,9 @@
       var sent = p.sentences && p.sentences.length ? p.sentences : ['The projection stays within the current ' + fmtInt(r.replicas) + ' replicas for the next ' + fmtDuration(state.horizon * 60) + '.'];
       card.appendChild(callout('Outlook', sent, chips, !(p.sentences && p.sentences.length)));
     }
+    // The deployed ScaledObject, when it differs from the template and the advisor replays it.
+    var dep2 = r.deployed && r.deployed.matches === false && r.deployed.recommended ? r.deployed : null;
+    if (r.deployed && r.deployed.matches === false) card.appendChild(deployedNote(r));
     var grid = el('div', { class: 'chart-grid' });
     var X = xDomain(d), now = d.live ? d.now : null;
     var id = 'role-' + r.name;
@@ -862,13 +934,14 @@
         { label: 'Recommended', text: 'Not a query: the advisor replays KEDA and the HPA over the triggers at each point, within the bounds.' },
         { label: 'Signals ask', text: 'Not a query: the replicas the scaling formula asks for at each point, before the bounds and the scaling behavior.' }] : null,
       times: d.times, x: X, now: now, integer: true, yMin: 0, fmt: fmtInt,
-      refs: [{ y: r.max, label: 'max ' + r.max, solid: true }, { y: r.min, label: 'min ' + r.min, solid: true }],
+      refs: [{ y: r.max, label: 'max ' + r.max, solid: true }, { y: r.min, label: 'min ' + r.min, solid: true }]
+        .concat(dep2 && dep2.max !== r.max ? [{ y: dep2.max, label: 'deployed max ' + dep2.max }] : []),
       series: [
         { label: 'Ready', color: C_ACTUAL, values: r.ready_series, step: true, width: 4, opacity: 0.28 },
         { label: 'Requested', color: C_ACTUAL, values: r.actual, step: true, width: 3.5 },
-        { label: 'Recommended', color: C_REC, values: r.recommended, step: true, width: 1.75 },
+        { label: dep2 ? 'Recommended (template)' : 'Recommended', color: C_REC, values: r.recommended, step: true, width: 1.75 },
         { label: 'Signals ask', color: C_ASK, values: r.asked, step: true, width: 1.5, dash: '2 3' }
-      ]
+      ].concat(dep2 ? [{ label: 'Deployed KEDA would set', color: C_DEPLOYED, values: dep2.recommended, step: true, width: 2.25, dash: '7 4' }] : [])
     }));
     // The need is the largest term: a wide band behind the terms, so the term that drives it shows.
     var hasForecast = d.live && p && p.times && p.times.length;

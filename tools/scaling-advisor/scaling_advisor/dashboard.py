@@ -178,7 +178,7 @@ class State:
         except (TypeError, ValueError):
             raise ApiError(400, "start, end and horizon must be numbers.") from None
         with lock:
-            return timeline.build(s, start, end, horizon)
+            return timeline.build(s, start, end, horizon, kube=self.kube(s.context))
 
 
 def _templates() -> dict:

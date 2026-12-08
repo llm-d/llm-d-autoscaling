@@ -11,7 +11,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, List, Optional
 
-from . import collect, describe, diagnose, engine, explain, predict, slo, template, tune
+from . import (collect, deployed, describe, diagnose, engine, explain, predict, slo, template,
+               tune)
 from .engine import HPA_SYNC
 
 MAX_SPAN = 24 * 3600
@@ -24,6 +25,35 @@ class RangeError(ValueError):
 
 def _num(v) -> Optional[float]:
     return v if isinstance(v, float) and math.isfinite(v) else None
+
+
+def _deployed(setup, sc, obj, st, times, start_t, end_t, live, notes) -> Optional[dict]:
+    """The role's deployed ScaledObject against the template: whether it matches, where it
+    differs, and when it does, its own replay on the same grid. None when none is deployed."""
+    if obj is None:
+        return {"name": None, "matches": None, "diffs": []}
+    diffs = deployed.compare(sc, obj)
+    out = {"name": obj["metadata"]["name"], "matches": not diffs, "diffs": diffs}
+    if not diffs:
+        return out
+    try:
+        dsc = deployed.to_scaler(obj, sc)
+    except template.TemplateError as e:
+        out["error"] = f"The advisor cannot replay it: {e}."
+        return out
+    h = collect.history(setup.prom, dsc, st.roles[sc.role], st.namespace, end_t, notes,
+                        start=start_t, live=live)
+    index = {t: i for i, t in enumerate(h.times)}
+    decisions = engine.replay(dsc, h, [index[t] for t in times])
+    e = explain.explain(decisions[-1])
+    out.update({
+        "recommended": [d.final for d in decisions],
+        "asked": [d.now.ask if d.now.ask is not None and not d.now.fallback else None
+                  for d in decisions],
+        "min": dsc.min_replicas, "max": dsc.max_replicas,
+        "latest": {"headline": e.headline, "current": e.current, "final": e.final,
+                   "reasons": e.reasons, "severity": e.severity or None}})
+    return out
 
 
 def _idle(sc, h) -> bool:
@@ -53,7 +83,8 @@ def _advice(setup, sc, h, decisions, asked, slo_out, gpus, live):
                        gpus)
 
 
-def build(setup, start: float, end: Optional[float] = None, horizon: float = 1800) -> dict:
+def build(setup, start: float, end: Optional[float] = None, horizon: float = 1800,
+          kube=None) -> dict:
     """`setup` is a cli.Setup. `end` None is now (live). A negative `start` counts back
     from `end`."""
     now = time.time()
@@ -83,6 +114,11 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
 
     with ThreadPoolExecutor(len(setup.scalers)) as ex:
         hists = list(ex.map(fetch, setup.scalers))
+    # The ScaledObjects KEDA runs, when the page can read them: each role's is compared
+    # with the template, and replayed too when it differs.
+    live_so = deployed.for_roles(kube, st.namespace, setup.scalers,
+                                 {r.name: r.deployment for r in st.roles.values()}) \
+        if kube is not None else {}
 
     h0 = hists[0]
     times = [t for t in h0.times[::-1][::k] if t >= start_t][::-1]
@@ -150,6 +186,8 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
                 "sentences": pr.sentences, "times": pr.times, "need": pr.need, "terms": [],
                 "exceedsCurrentIn": pr.exceeds_current_in, "exceedsMaxIn": pr.exceeds_max_in,
                 "violatesIn": pr.violates_in}
+        entry["deployed"] = _deployed(setup, sc, live_so.get(sc.name), st, times, start_t,
+                                      end_t, live, notes) if sc.name in live_so else None
         roles.append(entry)
         seen[sc.role] = (sc, decisions, asked, entry["actual"],
                          [h.ready[i] if h.ready else None for i in at_idx], entry["advice"])

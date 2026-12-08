@@ -159,6 +159,11 @@ Response:
   and each past cause give that time, and the summary says so when no work arrives at
   the role now. `cause` is `signals`, `cold-start`, `not-applied`, `capped`,
   `window`, `rate` or `capacity`; causes are ranked with the one now first, then by time.
+- `deployed` is the role's ScaledObject on the cluster against the template, or null when
+  the page cannot list ScaledObjects: `{"name", "matches", "diffs"}`, with `name` null when
+  none targets the role's Deployment. When it differs and the advisor can replay it, it
+  adds `recommended` and `asked` on the same grid, its `min` and `max`, and `latest`
+  (`headline`, `reasons`, `final`, `severity`).
 - `advice` lists tuning recommendations from the decision and attainment now (empty in a
   historical range), each
   `{"kind", "category", "title", "text", "set"}`. `kind` is `lower-min`, `raise-max`,

@@ -16,6 +16,10 @@
     <label class="field"><span class="field-label">Cluster</span><select id="sel-context" aria-label="Kube context"></select></label>
     <label class="field"><span class="field-label">Stack</span><select id="sel-pool" aria-label="InferencePool"></select></label>
     <label class="field"><span class="field-label">Scaling template</span><select id="sel-template" aria-label="KEDA scaling template"></select></label>
+    <div class="deployed-wrap">
+      <button type="button" id="deployed-pill" class="kpill" aria-haspopup="dialog" aria-expanded="false" hidden></button>
+      <div id="deployed-pop" class="deployed-pop" role="dialog" aria-label="Deployed KEDA against the template" hidden></div>
+    </div>
   </div>
   <button type="button" id="prom-pill" class="pill" title="Prometheus in use. Click to change.">
     <span class="pill-dot" aria-hidden="true"></span><span class="pill-text">Prometheus</span>

@@ -24,13 +24,17 @@ DEFAULT = {"offered": 30000, "comp": 30000, "done": 30000, "conc": 600, "lam": 3
 values = {**DEFAULT, **json.loads(os.environ.get("FAKE_PROM_VALUES") or "{}")}
 replicas = {"prefill": 2, "decode": 2, **json.loads(os.environ.get("FAKE_REPLICAS") or "{}")}
 missing = json.loads(os.environ.get("FAKE_MISSING") or "[]")
-DEFAULT_SO = [{"metadata": {"name": f"{STACK}-{r}"},
-               "spec": {"scaleTargetRef": {"name": f"{STACK}-{r}"},
-                        "minReplicaCount": 2, "maxReplicaCount": 4 if r == "prefill" else 6,
-                        "triggers": []},
+# Decode's deployed ScaledObject differs from uncached-concurrency: one trigger, a lower
+# threshold, a higher maximum. Prefill has none.
+DEFAULT_SO = [{"metadata": {"name": f"{STACK}-decode"},
+               "spec": {"scaleTargetRef": {"name": f"{STACK}-decode"},
+                        "minReplicaCount": 2, "maxReplicaCount": 8,
+                        "triggers": [{"type": "prometheus", "name": "conc", "metadata": {
+                            "query": 'sum(vllm:num_requests_running{namespace="llm-d"}) + '
+                                     'sum(vllm:num_requests_waiting{namespace="llm-d"})',
+                            "threshold": "250"}}]},
                "status": {"conditions": [{"type": "Ready", "status": "True"},
-                                         {"type": "Fallback", "status": "False"}]}}
-              for r in ("prefill", "decode")]
+                                         {"type": "Fallback", "status": "False"}]}}]
 scaledobjects = json.loads(os.environ.get("FAKE_SCALEDOBJECTS") or "null") or DEFAULT_SO
 
 
