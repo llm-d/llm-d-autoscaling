@@ -14,6 +14,7 @@
   </div>
   <div class="selectors">
     <label class="field"><span class="field-label">Cluster</span><select id="sel-context" aria-label="Kube context"></select></label>
+    <label class="field field-ns"><span class="field-label">Namespace</span><input type="text" id="in-ns" list="ns-list" placeholder="All namespaces" aria-label="Namespace to search for stacks" autocomplete="off" spellcheck="false"><datalist id="ns-list"></datalist></label>
     <label class="field"><span class="field-label">Stack</span><select id="sel-pool" aria-label="InferencePool"></select></label>
     <label class="field"><span class="field-label">Scaling template</span><select id="sel-template" aria-label="KEDA scaling template"></select></label>
     <div class="deployed-wrap">

@@ -8,7 +8,7 @@ The values it fills, for templates to use:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from .kube import Kube, KubectlError
 from .prom import Prom, PromError
@@ -79,19 +79,26 @@ class Stack:
         return v
 
 
-def pools(kube: Kube, namespace: Optional[str]) -> List[dict]:
-    """InferencePools the user can see, in `namespace` or everywhere."""
+def search_pools(kube: Kube, namespace: Optional[str]) -> Tuple[List[dict], str]:
+    """InferencePools the user can see, in `namespace` or everywhere, and where it looked:
+    the namespace, or "" for all of them. A user who may not list across namespaces gets
+    the context's namespace instead."""
+    scope, denied = namespace or "", ""
     for res in POOL_RESOURCES:
-        args = ["get", res] + (["-n", namespace] if namespace else ["-A"])
         try:
-            items = kube.json(args, timeout=30).get("items", [])
+            items = kube.json(["get", res] + (["-n", scope] if scope else ["-A"]),
+                              timeout=30).get("items", [])
         except KubectlError as e:
-            if e.forbidden and not namespace:
-                try:
-                    items = kube.json(["get", res], timeout=30).get("items", [])
-                except KubectlError:
-                    continue
-            else:
+            if not e.forbidden:
+                continue
+            if scope:
+                denied = scope
+                continue
+            scope = kube.current_namespace()
+            try:
+                items = kube.json(["get", res, "-n", scope], timeout=30).get("items", [])
+            except KubectlError as e2:
+                denied = scope if e2.forbidden else denied
                 continue
         out = []
         for it in items:
@@ -102,13 +109,36 @@ def pools(kube: Kube, namespace: Optional[str]) -> List[dict]:
             out.append({"namespace": md.get("namespace", ""), "name": md.get("name", ""),
                         "selector": sel, "epp": ext.get("name", "")})
         if out:
-            return out
+            return out, scope
+    if denied:
+        raise DiscoveryError(f"you may not list InferencePools in namespace {denied}; "
+                             f"enter a namespace you have access to")
+    return [], scope
+
+
+def pools(kube: Kube, namespace: Optional[str]) -> List[dict]:
+    """InferencePools the user can see, in `namespace` or everywhere."""
+    return search_pools(kube, namespace)[0]
+
+
+def namespaces(kube: Kube) -> List[str]:
+    """The namespaces the user may list: all of them, or on OpenShift their projects. Empty
+    when neither is allowed; the user then enters one."""
+    for res in ("namespaces", "projects.project.openshift.io"):
+        try:
+            items = kube.json(["get", res], timeout=30).get("items", [])
+        except KubectlError:
+            continue
+        return sorted(it.get("metadata", {}).get("name", "") for it in items
+                      if it.get("metadata", {}).get("name"))
     return []
 
 
 def pick_pool(kube: Kube, namespace: Optional[str], name: Optional[str]) -> dict:
-    found = pools(kube, namespace)
-    where = f"namespace {namespace}" if namespace else "any namespace"
+    found, scope = search_pools(kube, namespace)
+    where = f"namespace {scope}" if scope else "any namespace"
+    if scope and not namespace:
+        where += " (you may not list them in every namespace; pass -n)"
     if name:
         found = [p for p in found if p["name"] == name]
     if not found:

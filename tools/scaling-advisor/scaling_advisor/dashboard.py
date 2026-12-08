@@ -238,9 +238,14 @@ class Handler(BaseHTTPRequestHandler):
             if method == "GET" and path == "/api/contexts":
                 out = st.contexts()
             elif method == "GET" and path == "/api/pools":
+                ns = ((query.get("namespace") or [""])[0] or "").strip() or None
+                found, scope = discover.search_pools(st.kube(ctx), ns)
                 out = {"pools": [{"namespace": x["namespace"], "name": x["name"],
-                                  "epp": x["epp"]}
-                                 for x in discover.pools(st.kube(ctx), None)]}
+                                  "epp": x["epp"]} for x in found],
+                       "namespace": scope}
+            elif method == "GET" and path == "/api/namespaces":
+                k = st.kube(ctx)
+                out = {"namespaces": discover.namespaces(k), "current": k.current_namespace()}
             elif method == "GET" and path == "/api/templates":
                 out = _templates()
             elif method == "GET" and path == "/api/prom":

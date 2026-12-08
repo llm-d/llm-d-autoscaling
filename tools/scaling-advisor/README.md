@@ -88,8 +88,9 @@ scaling-advisor dashboard --open                    # http://127.0.0.1:8787/
 `scaling-advisor dashboard` serves a local web page backed by the same replay. It runs on
 127.0.0.1 only and reads the cluster with your kubectl credentials. The page lets you:
 
-- pick the kube context, the InferencePool and the template, and the Prometheus when the
-  context has none saved;
+- pick the kube context, the namespace to search (empty for all, with suggestions from the
+  namespaces or OpenShift projects you may list), the InferencePool and the template, and
+  the Prometheus when the context has none saved;
 - view a live range (the last 15 minutes to 24 hours, refreshed every few seconds) or a
   historical one;
 - see, per role, the requested, Ready and recommended replicas and GPUs, the replicas each
@@ -192,6 +193,10 @@ plain URL works too, with the kubeconfig bearer token behind an auth proxy.
 `scaling-advisor prom list|select|show|set|forget` manages the choice.
 
 ### Discovery
+
+Discovery lists the InferencePools in every namespace, or in the one `-n` names. If you may
+not list them across namespaces, it searches the kube context's namespace and says so;
+pass `-n` to search another.
 
 From the InferencePool, discovery finds:
 

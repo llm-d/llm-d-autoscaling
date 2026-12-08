@@ -111,6 +111,7 @@ select, input[type="number"], input[type="text"], input[type="url"], input[type=
   min-height: 32px;
 }
 select { padding-right: 24px; max-width: 280px; }
+.field-ns input { width: 170px; }
 select:disabled { opacity: 0.6; }
 
 .pill {

@@ -160,7 +160,10 @@ def cmd_templates(args, kube: Kube) -> int:
 
 def cmd_discover(args, kube: Kube) -> int:
     p = None if args.no_prom else prom.resolve(kube, args.prom, args.prom_token, args.insecure)
-    found = discover.pools(kube, args.namespace)
+    found, scope = discover.search_pools(kube, args.namespace)
+    if scope and not args.namespace:
+        print(dim(f"you may not list InferencePools in every namespace; searched {scope}. "
+                  f"Pass -n NAMESPACE to search another"))
     if args.pool:
         found = [x for x in found if x["name"] == args.pool]
     if not found:

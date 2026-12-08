@@ -67,7 +67,11 @@
       case 'GET /api/templates': return reply(200, { templates: TEMPLATES });
       case 'GET /api/pools':
         if (!POOLS[ctx]) return reply(400, { error: 'There is no kube context named ' + ctx + '.' });
-        return reply(200, { pools: POOLS[ctx] });
+        var ns = u.searchParams.get('namespace') || '';
+        return reply(200, { pools: POOLS[ctx].filter(function (p) { return !ns || p.namespace === ns; }), namespace: ns });
+      case 'GET /api/namespaces':
+        if (!POOLS[ctx]) return reply(400, { error: 'There is no kube context named ' + ctx + '.' });
+        return reply(200, { namespaces: POOLS[ctx].map(function (p) { return p.namespace; }).concat(['default']).sort(), current: 'default' });
       case 'GET /api/prom': return reply(200, promShape(ctx), PROM[ctx] ? 150 : 900);
       case 'POST /api/prom':
         if (body.url) {

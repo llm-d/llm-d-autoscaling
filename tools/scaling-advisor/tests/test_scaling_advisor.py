@@ -12,6 +12,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
+from scaling_advisor.kube import Kube  # noqa: E402
 from scaling_advisor import cli, discover, engine, explain, formula, template, yamlsub  # noqa: E402
 
 UNCACHED = template.load("uncached-concurrency")
@@ -478,7 +479,8 @@ class CLI(unittest.TestCase):
 
     def cli(self, *argv, **fake):
         env = dict(self.env)
-        env.update({f"FAKE_{k.upper()}": json.dumps(v) for k, v in fake.items()})
+        env.update({f"FAKE_{k.upper()}": v if isinstance(v, str) else json.dumps(v)
+                    for k, v in fake.items()})
         old = {k: os.environ.get(k) for k in env}
         os.environ.update(env)
         out, err = io.StringIO(), io.StringIO()
@@ -492,6 +494,32 @@ class CLI(unittest.TestCase):
                 else:
                     os.environ[k] = v
         return code, out.getvalue(), err.getvalue()
+
+    def test_discover_without_cluster_scope(self):
+        # Not allowed to list across namespaces: it searches the context's namespace.
+        code, out, _ = self.cli("discover", no_cluster_scope="1", namespace="llm-d")
+        self.assertEqual(code, 0, out)
+        self.assertIn("searched llm-d", out)
+        self.assertIn("InferencePool llm-d/ds-lite", out)
+        code, out, _ = self.cli("discover", "-n", "llm-d", no_cluster_scope="1")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("searched", out)
+        code, _, err = self.cli("show", "uncached-concurrency", "--no-prom",
+                                no_cluster_scope="1", namespace="team-a")
+        self.assertNotEqual(code, 0)
+        self.assertIn("no InferencePool in namespace team-a", err)
+        self.assertIn("pass -n", err)
+
+    def test_namespaces(self):
+        os.environ.update(self.env)
+        try:
+            k = Kube()
+            self.assertEqual(discover.namespaces(k), ["default", "llm-d"])
+            os.environ["FAKE_NO_CLUSTER_SCOPE"] = "1"
+            self.assertEqual(discover.namespaces(k), ["llm-d"])   # the user's projects
+        finally:
+            for key in list(self.env) + ["FAKE_NO_CLUSTER_SCOPE"]:
+                os.environ.pop(key, None)
 
     def test_discover(self):
         code, out, _ = self.cli("discover")

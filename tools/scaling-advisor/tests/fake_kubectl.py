@@ -8,6 +8,9 @@ each trigger reads, by name (offered, comp, done, conc,
 lam, gen, ok, pods, kv, itl); a value of null makes that query return nothing, and
 {"from": a, "to": b, "over": s} ramps it from a to b over the last s seconds. FAKE_REPLICAS
 (JSON) sets each Deployment's replicas, by role. FAKE_KUBECTL_LOG records each call.
+FAKE_NO_CLUSTER_SCOPE=1 forbids listing across namespaces and listing namespaces, as for a
+user with namespace-scoped RBAC, who still sees their OpenShift projects; FAKE_NAMESPACE
+sets the context's namespace.
 The latency histograms put 60 % of ITL observations under 50 ms and 97 % of TTFT
 observations under 2 s.
 """
@@ -163,8 +166,17 @@ def main(argv):
     if argv[:2] == ["config", "get-contexts"]:
         print("fake\nother")
         return
+    if argv[:2] == ["config", "view"] and any("context.namespace" in a for a in argv):
+        print(os.environ.get("FAKE_NAMESPACE", ""))
+        return
     if argv[:1] in (["config"], ["api-resources"]):
         return
+    scoped = os.environ.get("FAKE_NO_CLUSTER_SCOPE") == "1"
+    if argv[:1] == ["get"] and scoped and ("-A" in argv or argv[1] == "namespaces"):
+        sys.stderr.write(f'Error from server (Forbidden): {argv[1]} is forbidden: User "u" '
+                         f'cannot list resource "{argv[1]}" at the cluster scope')
+        sys.exit(1)
+    ns_arg = argv[argv.index("-n") + 1] if "-n" in argv else None
     if argv[:2] == ["get", "--raw"]:
         path, _, qs = argv[2].partition("?")
         if "/proxy/api/v1/" not in path:
@@ -172,7 +184,13 @@ def main(argv):
         prom(path.rsplit("/", 1)[1], qs)
     if argv[:1] == ["get"]:
         what = argv[1]
+        if what == "namespaces":
+            out({"items": [{"metadata": {"name": n}} for n in ("default", NS)]})
+        if what == "projects.project.openshift.io":
+            out({"items": [{"metadata": {"name": NS}}]})
         if what.startswith("inferencepools.inference.networking.k8s.io"):
+            if ns_arg not in (None, NS):
+                out({"items": []})
             out({"items": [{"metadata": {"name": STACK, "namespace": NS},
                             "spec": {"selector": {"matchLabels":
                                                   {"llm-d.ai/inference-serving": "true"}},

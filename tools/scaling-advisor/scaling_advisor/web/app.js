@@ -116,6 +116,7 @@
   var RANGES = [[900, '15m'], [3600, '1h'], [10800, '3h'], [21600, '6h'], [43200, '12h'], [86400, '24h']];
   var state = {
     context: null, pool: null, template: null,
+    ns: {},       // context -> the namespace to search, '' for all
     mode: 'live', range: 3600, from: null, to: null, refresh: 30, paused: false,
     ttft: null, itlMs: null, attPct: null, horizon: 30,
     overrides: {} // template name -> {param: value}
@@ -129,12 +130,14 @@
     } catch (e) { /* ignore */ }
     if (location.hash.length > 1) applyHash(location.hash.slice(1));
     if (typeof state.overrides !== 'object' || !state.overrides) state.overrides = {};
+    if (typeof state.ns !== 'object' || !state.ns) state.ns = {};
   }
   function applyHash(h) {
     var p = new URLSearchParams(h);
     var num = function (k) { var v = p.get(k); return v != null && v !== '' && isFinite(+v) ? +v : null; };
     if (p.get('ctx')) state.context = p.get('ctx');
     if (p.get('pool')) state.pool = p.get('pool');
+    if (p.has('ns') && state.context) { if (typeof state.ns !== 'object' || !state.ns) state.ns = {}; state.ns[state.context] = p.get('ns'); }
     if (p.get('tpl')) state.template = p.get('tpl');
     if (p.get('mode') === 'hist' || p.get('mode') === 'live') state.mode = p.get('mode');
     if (num('range')) state.range = num('range');
@@ -154,6 +157,7 @@
     var p = new URLSearchParams();
     if (state.context) p.set('ctx', state.context);
     if (state.pool) p.set('pool', state.pool);
+    if (state.context && state.ns[state.context]) p.set('ns', state.ns[state.context]);
     if (state.template) p.set('tpl', state.template);
     p.set('mode', state.mode);
     if (state.mode === 'live') { p.set('range', state.range); p.set('every', state.refresh); }
@@ -170,6 +174,7 @@
 
   // Server-side lists and the latest data.
   var contexts = [], pools = [], templates = [], prom = null;
+  var poolScope = '';          // where the last pool search looked: a namespace, or '' for all
   var data = null;             // the last good /api/timeline answer
   var dataKey = null;          // the stack it belongs to
   var inflight = null, seq = 0, refreshTimer = null, promReady = false;
@@ -255,12 +260,8 @@
     fillSelect($('sel-pool'), [], '', 'Loading stacks');
     renderProm();
     setLoading(true);
-    var poolsP = api('/api/pools?context=' + encodeURIComponent(ctx)).then(function (r) {
-      if (ctx !== state.context) return;
-      pools = r.pools || [];
-      if (!currentPool()) state.pool = pools.length ? poolKey(pools[0]) : null;
-      fillSelect($('sel-pool'), pools.map(function (p) { return { value: poolKey(p), label: poolKey(p), title: 'EPP ' + p.epp }; }), state.pool, 'No InferencePool');
-    });
+    loadNamespaces(ctx);
+    var poolsP = loadPools(ctx);
     var promP = api('/api/prom?context=' + encodeURIComponent(ctx)).then(function (r) {
       if (ctx !== state.context) return;
       prom = r; promReady = !!r.selected;
@@ -269,10 +270,59 @@
     return Promise.all([poolsP, promP]).then(function () {
       if (ctx !== state.context) return;
       saveState();
-      if (!pools.length) { setLoading(false); showEmpty('No llm-d stack in ' + ctx, 'No InferencePool is visible in this context.'); return; }
+      if (!pools.length) { setLoading(false); showNoPools(ctx); return; }
       if (!promReady) { setLoading(false); showEmpty('Choose a Prometheus', 'The advisor needs a Prometheus to read the signals from.'); openProm(); return; }
       loadTimeline();
     }).catch(function (e) { setLoading(false); showError(e); if (!data) showEmpty('Cannot read the cluster', 'See the message above.'); });
+  }
+
+  // The namespaces the user may list feed the field's suggestions; any other can be typed.
+  function loadNamespaces(ctx) {
+    var list = $('ns-list');
+    clear(list);
+    api('/api/namespaces?context=' + encodeURIComponent(ctx)).then(function (r) {
+      if (ctx !== state.context) return;
+      (r.namespaces || []).forEach(function (n) { list.appendChild(el('option', { value: n })); });
+    }).catch(function () { /* suggestions only: the field still takes a typed namespace */ });
+  }
+  function loadPools(ctx) {
+    var asked = state.ns[ctx] || '';
+    $('in-ns').value = asked;
+    return api('/api/pools?context=' + encodeURIComponent(ctx) + '&namespace=' + encodeURIComponent(asked)).then(function (r) {
+      if (ctx !== state.context) return;
+      pools = r.pools || [];
+      poolScope = r.namespace || '';
+      // Not allowed to search every namespace: the server looked in the context's own.
+      var fellBack = !asked && poolScope;
+      $('in-ns').value = asked || poolScope;
+      $('in-ns').title = fellBack
+        ? 'You may not list stacks in every namespace, so the advisor searched ' + poolScope + ', the context\'s namespace. Enter another to search it.'
+        : 'The namespace to search for stacks. Leave it empty to search all of them.';
+      if (!currentPool()) state.pool = pools.length ? poolKey(pools[0]) : null;
+      fillSelect($('sel-pool'), pools.map(function (p) { return { value: poolKey(p), label: poolKey(p), title: 'EPP ' + p.epp }; }), state.pool, 'No InferencePool');
+    });
+  }
+  function showNoPools(ctx) {
+    var asked = state.ns[ctx] || '';
+    if (asked) showEmpty('No llm-d stack in ' + asked, 'No InferencePool is visible in namespace ' + asked + '. Check the name, or enter another namespace.');
+    else if (poolScope) showEmpty('No llm-d stack in ' + poolScope, 'You may not list stacks in every namespace, so the advisor searched ' + poolScope + ', the namespace of context ' + ctx + '. Enter the namespace of your stack above.');
+    else showEmpty('No llm-d stack in ' + ctx, 'No InferencePool is visible in this context. Enter a namespace above to search only that one.');
+  }
+  function namespaceChanged() {
+    var ctx = state.context, v = $('in-ns').value.trim();
+    var asked = state.ns[ctx] || '';
+    if (v === asked || (!asked && v === poolScope)) return;   // unchanged, or the fallback shown
+    state.ns[ctx] = v; state.pool = null; data = null;
+    fillSelect($('sel-pool'), [], '', 'Loading stacks');
+    setLoading(true);
+    loadPools(ctx).then(function () {
+      if (ctx !== state.context) return;
+      saveState();
+      if (!pools.length) { setLoading(false); showNoPools(ctx); return; }
+      if (!promReady) { setLoading(false); showEmpty('Choose a Prometheus', 'The advisor needs a Prometheus to read the signals from.'); openProm(); return; }
+      hideError();
+      loadTimeline();
+    }).catch(function (e) { setLoading(false); showError(e); showEmpty('Cannot list the stacks', 'See the message above.'); });
   }
 
   function renderProm() {
@@ -368,6 +418,8 @@
 
   function bindUI() {
     $('sel-context').addEventListener('change', function (e) { state.context = e.target.value; state.pool = null; data = null; saveState(); contextChanged(); });
+    $('in-ns').addEventListener('change', namespaceChanged);
+    $('in-ns').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); namespaceChanged(); } });
     $('sel-pool').addEventListener('change', function (e) { state.pool = e.target.value; saveState(); loadTimeline(); });
     $('sel-template').addEventListener('change', function (e) { state.template = e.target.value; saveState(); loadTimeline(); });
     $('prom-pill').addEventListener('click', openProm);

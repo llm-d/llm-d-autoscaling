@@ -357,6 +357,13 @@ class Server(unittest.TestCase):
         self.assertEqual(self.call("/api/contexts")[1], {"contexts": ["fake", "other"],
                                                          "current": "fake"})
         self.assertEqual(self.call("/api/pools?context=fake")[1]["pools"][0]["name"], "ds-lite")
+        self.assertEqual(self.call("/api/pools?context=fake&namespace=llm-d")[1],
+                         {"pools": [{"namespace": "llm-d", "name": "ds-lite",
+                                     "epp": "ds-lite-router-epp"}], "namespace": "llm-d"})
+        self.assertEqual(self.call("/api/pools?context=fake&namespace=other")[1],
+                         {"pools": [], "namespace": "other"})
+        self.assertEqual(self.call("/api/namespaces?context=fake")[1],
+                         {"namespaces": ["default", "llm-d"], "current": "default"})
         names = [t["name"] for t in self.call("/api/templates")[1]["templates"]]
         self.assertIn("uncached-concurrency", names)
 
