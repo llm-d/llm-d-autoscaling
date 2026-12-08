@@ -391,11 +391,15 @@ def check(kube: Kube, prom_: Optional[prom.Prom], tpl_ref: str, namespace: Optio
         except prom.PromError as e:
             rep.add("slos", WARN, f"{m.name}: cannot read {m.histogram}: {e}.")
             continue
+        what = "distribution" if m.kind == "distribution" else "attainment"
         if n:
             rep.add("slos", OK, f"{m.name}: {m.histogram} has {n} bucket series.")
+        elif m.optional:
+            rep.add("slos", OK, f"{m.name}: no {m.histogram} buckets, so the dashboard leaves "
+                                f"its {what} out. That is expected while the feature is off.")
         else:
             rep.add("slos", WARN, f"{m.name}: no {m.histogram} buckets for {m.role}, so its "
-                                  f"attainment has no data.", _hint(m.histogram))
+                                  f"{what} has no data.", _hint(m.histogram))
 
     for sc in scalers:
         r = st.roles[sc.role]

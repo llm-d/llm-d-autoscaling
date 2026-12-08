@@ -46,7 +46,11 @@ parameters:
   scaleDownPods: 1
   scaleDownPeriod: 300
   pollingInterval: 15
-  slo.ttft: 2
+  # SLOs for the dashboard's attainment, seconds, met by this share of requests. slo.queue
+  # is the time a request may wait in a queue, at the model servers or in the EPP's Flow
+  # Control; the prefill backlog prediction measures its wait against it. TTFT has no
+  # fixed SLO, since it grows with the prompt, so the dashboard shows its distribution.
+  slo.queue: 0.5
   slo.itl: 0.05
   slo.attainment: 0.9
 
@@ -98,12 +102,12 @@ scalers:
     flow:
       incoming: arriving
       outgoing: finishing
-      wait: ${slo.ttft}
+      wait: ${slo.queue}
     tuning:
       capacity:
         parameter: prefill.backlogSeconds
         load: backlog
-        slo: ttft
+        slo: queue-prefill
 
   - name: decode
     role: decode
@@ -145,15 +149,45 @@ scalers:
 slos:
   attainment: ${slo.attainment}
   metrics:
+    # Time to first token grows with the prompt, so it has no fixed threshold: the dashboard
+    # shows its distribution, next to the prompts'. In P/D, the prefill pods' TTFT leaves out
+    # the KV transfer and the decode step.
     - name: ttft
+      kind: distribution
       says: time to first token
       role: prefill
       histogram: vllm:time_to_first_token_seconds
       selector: ${prefill.selector}
-      threshold: ${slo.ttft}
+    - name: prompt
+      kind: distribution
+      says: prompt length
+      unit: tokens
+      role: prefill
+      histogram: vllm:request_prompt_tokens
+      selector: ${prefill.selector}
     - name: itl
       says: inter-token latency
       role: decode
       histogram: vllm:inter_token_latency_seconds
       selector: ${decode.selector}
       threshold: ${slo.itl}
+    # Queueing is the part of TTFT that more replicas shorten.
+    - name: queue-prefill
+      says: prefill queueing
+      role: prefill
+      histogram: vllm:request_queue_time_seconds
+      selector: ${prefill.selector}
+      threshold: ${slo.queue}
+    - name: queue-decode
+      says: decode queueing
+      role: decode
+      histogram: vllm:request_queue_time_seconds
+      selector: ${decode.selector}
+      threshold: ${slo.queue}
+    # Only with Flow Control on: the time from enqueue to dispatch, or to rejection.
+    - name: queue-flow-control
+      says: Flow Control queueing
+      optional: true
+      histogram: llm_d_epp_flow_control_request_queue_duration_seconds
+      selector: ${epp.selector}
+      threshold: ${slo.queue}

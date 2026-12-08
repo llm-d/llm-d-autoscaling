@@ -128,19 +128,33 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
     times = [t for t in h0.times[::-1][::k] if t >= start_t][::-1]
     slo_out = None
     if setup.slos:
-        metrics, sentences = [], []
+        metrics, dists, sentences = [], [], []
+
+        def read(m):
+            if m.kind == "distribution":
+                return slo.quantiles(setup.prom, m, times, step)
+            return slo.series(setup.prom, m, times, step)
         with ThreadPoolExecutor(max(1, len(setup.slos.metrics))) as ex:
-            got = list(ex.map(lambda m: slo.series(setup.prom, m, times, step),
-                              setup.slos.metrics))
+            got = list(ex.map(read, setup.slos.metrics))
         for m, vals in zip(setup.slos.metrics, got):
+            base = {"name": m.name, "says": m.says, "unit": m.unit, "role": m.role,
+                    "query": slo.query(m)}
+            if m.kind == "distribution":
+                dists.append({**base, "quantiles": [
+                    {"q": q, "values": v,
+                     "latest": next((x for x in reversed(v) if x is not None), None)}
+                    for q, v in zip(slo.QUANTILES, vals)]})
+                continue
+            # An optional metric with no data at all is a feature that is off, not a miss.
+            if m.optional and all(v is None for v in vals):
+                continue
             latest = next((v for v in reversed(vals) if v is not None), None)
-            metrics.append({"name": m.name, "says": m.says, "threshold": m.threshold,
-                            "unit": "s", "role": m.role, "query": slo.query(m),
-                            "values": vals, "latest": latest})
+            metrics.append({**base, "threshold": m.threshold, "values": vals,
+                            "latest": latest})
             if live:
                 sentences += predict.attainment(m.says, vals, setup.slos.attainment)
         slo_out = {"target": setup.slos.attainment, "metrics": metrics,
-                   "prediction": sentences}
+                   "distributions": dists, "prediction": sentences}
 
     roles = []
     seen: Dict[str, tuple] = {}      # role: what the SLO diagnosis needs from its replay

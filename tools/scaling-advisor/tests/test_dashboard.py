@@ -38,12 +38,25 @@ class Attainment(unittest.TestCase):
         self.assertIsNone(slo.share_under([(0.1, 0.0), (math.inf, 0.0)], 0.05))
         self.assertIsNone(slo.share_under([], 0.05))
 
+    def test_quantiles_as_histogram_quantile(self):
+        self.assertAlmostEqual(slo.quantile(self.BUCKETS, 0.6), 0.05)      # on a bound
+        self.assertAlmostEqual(slo.quantile(self.BUCKETS, 0.75), 0.075)    # inside one
+        self.assertAlmostEqual(slo.quantile(self.BUCKETS, 0.03), 0.006)    # the first
+        # In the +Inf bucket: the last finite bound, as histogram_quantile() returns.
+        self.assertAlmostEqual(slo.quantile(self.BUCKETS, 0.99), 0.1)
+        self.assertIsNone(slo.quantile([(0.1, 0.0), (math.inf, 0.0)], 0.5))
+
     def test_template_slos_follow_the_parameters(self):
         v = {k: "X" for k in UNCACHED.needs()}
         s = template.slos(UNCACHED, {**v, "slo.itl": "0.04", "slo.attainment": "0.95"})
         self.assertEqual(s.attainment, 0.95)
-        self.assertEqual([(m.name, m.threshold) for m in s.metrics],
-                         [("ttft", 2.0), ("itl", 0.04)])
+        self.assertEqual([(m.name, m.kind, m.threshold) for m in s.metrics],
+                         [("ttft", "distribution", None), ("prompt", "distribution", None),
+                          ("itl", "attainment", 0.04), ("queue-prefill", "attainment", 0.5),
+                          ("queue-decode", "attainment", 0.5),
+                          ("queue-flow-control", "attainment", 0.5)])
+        self.assertEqual(s.metrics[1].unit, "tokens")
+        self.assertTrue(s.metrics[-1].optional)
         itl = scalers(**{"slo.attainment": "0.95"})["decode"].triggers[-1]
         self.assertIn("histogram_quantile(0.95,", itl.query)
 
@@ -111,14 +124,13 @@ class Predict(unittest.TestCase):
             "The requests per second reaching the router (2) are below the requests decode "
             "finishes (3), so that backlog drains."])
 
-    def test_queue_wait_against_the_ttft_slo(self):
+    def test_queue_wait_against_the_queueing_slo(self):
         # 1,000 more prompt tokens/s arrive than prefill finishes (20,000/s): the queue
-        # takes more than 2 s to clear after 40 s.
+        # takes more than slo.queue, 0.5 s, to clear after 10 s.
         p = predict.role(self.prefill, self.now(self.prefill, offered=21000, done=20000),
                          2, 1800)
-        self.assertAlmostEqual(p.violates_in, 40)
-        self.assertIn("the work queued for prefill takes more than 2 seconds to clear in "
-                      "less than a minute", p.sentences[1])
+        self.assertAlmostEqual(p.violates_in, 10)
+        self.assertIn("the work queued for prefill takes more than", p.sentences[1])
         self.assertIn("only after 15 minutes of sustained demand", p.sentences[1])
         self.assertEqual(p.need, [])
 
@@ -390,7 +402,17 @@ class Server(unittest.TestCase):
                          ("lower-min", "Bounds"))
         self.assertEqual(len(dec["terms"]), 4)
         self.assertTrue(dec["prediction"]["sentences"])
-        itl = d["slo"]["metrics"][1]
+        # TTFT and the prompts are distributions; the Flow Control queue, which the fake
+        # EPP does not run, is left out.
+        self.assertEqual([m["name"] for m in d["slo"]["metrics"]],
+                         ["itl", "queue-prefill", "queue-decode"])
+        ttft, prompt = d["slo"]["distributions"]
+        self.assertEqual([q["q"] for q in ttft["quantiles"]], [0.5, 0.9, 0.99])
+        self.assertAlmostEqual(ttft["quantiles"][0]["latest"], 0.5)
+        self.assertAlmostEqual(prompt["quantiles"][0]["latest"], 416)
+        self.assertEqual(prompt["unit"], "tokens")
+        self.assertAlmostEqual(d["slo"]["metrics"][1]["latest"], 0.92)
+        itl = d["slo"]["metrics"][0]
         self.assertEqual(itl["threshold"], 0.1)
         self.assertAlmostEqual(itl["latest"], 0.9)
         self.assertIn({"name": "slo.itl", "value": "0.1", "source": "set", "default": "0.05"},
@@ -499,7 +521,7 @@ class Server(unittest.TestCase):
         self.assertEqual(code, 400)
         code, d = self.call("/api/timeline", {"context": "fake",
                                               "template": "uncached-concurrency",
-                                              "set": {"slo.ttft": "inf"}})
+                                              "set": {"slo.queue": "inf"}})
         self.assertEqual(code, 400, d)
         self.assertIn("finite", d["error"])
         req = urllib.request.Request(self.base + "/api/timeline", data=b"[1]", headers={

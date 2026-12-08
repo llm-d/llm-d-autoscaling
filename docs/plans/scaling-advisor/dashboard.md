@@ -9,8 +9,8 @@ SLO attainment and predictions, over a live or historical time range.
 | Question | Decision |
 |---|---|
 | Serving | `scaling-advisor dashboard` runs a standard-library HTTP server on 127.0.0.1 with a JSON API. It serves one page of plain HTML, CSS and JavaScript with hand-drawn SVG charts. There is no build step and no CDN |
-| SLOs | Time to first token and inter-token latency. Attainment is the share of requests under the threshold, read from vLLM's histograms |
-| SLO settings | The dashboard sets each threshold and the target share. They are template parameters (`slo.ttft`, `slo.itl`, `slo.attainment`), so the recommendation follows them |
+| SLOs | Inter-token latency and queueing (at the vLLM pods, and in Flow Control when it is on). Attainment is the share of requests under the threshold, read from the histograms. Time to first token has no threshold, since its target grows with the prompt: it is shown as p50, p90 and p99, next to the prompt length's |
+| SLO settings | The dashboard sets each threshold and the target share. They are template parameters (`slo.queue`, `slo.itl`, `slo.attainment`), so the recommendation follows them |
 | Predictions | No history. Each scaler's `flow` names the triggers for the work arriving and leaving; only their latest reads count. A surplus builds up at their difference: the prediction reports when the backlog passes what the current replicas, then the maximum, are sized for, or when a queue takes longer than the SLO to clear. Attainment is reported as it is now |
 
 ## API
@@ -81,7 +81,7 @@ The dashboard's main call. Body:
 
 ```json
 {"context": "C", "namespace": "llm-d", "pool": "ds-lite", "template": "uncached-concurrency",
- "set": {"slo.itl": "0.04", "slo.ttft": "2", "slo.attainment": "0.95"},
+ "set": {"slo.itl": "0.04", "slo.queue": "0.5", "slo.attainment": "0.95"},
  "start": 1765000000, "end": null,
  "predict": {"horizon": 1800}}
 ```
@@ -106,10 +106,17 @@ Response:
   "slo": {
     "target": 0.95,
     "metrics": [
-      {"name": "ttft", "says": "time to first token", "threshold": 2.0, "unit": "s",
-       "role": "prefill",
+      {"name": "queue-prefill", "says": "prefill queueing", "threshold": 0.5, "unit": "s",
+       "role": "prefill", "query": "sum by (le) (rate(vllm:request_queue_time_seconds_bucket{...}[2m]))",
        "values": [0.99, null, "..."],
        "latest": 0.97}
+    ],
+    "distributions": [
+      {"name": "ttft", "says": "time to first token", "unit": "s", "role": "prefill",
+       "query": "...",
+       "quantiles": [{"q": 0.5, "values": [0.4, null, "..."], "latest": 0.5},
+                     {"q": 0.9, "values": ["..."], "latest": 1.6},
+                     {"q": 0.99, "values": ["..."], "latest": 4.0}]}
     ],
     "prediction": ["Inter-token latency attainment is 93 percent, below the 95 percent target."]
   },

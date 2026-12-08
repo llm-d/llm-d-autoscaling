@@ -86,8 +86,8 @@
     <div class="drawer-body">
       <fieldset>
         <legend>Service level objective</legend>
-        <p class="hint">A request meets the objective when its latency is under the threshold. The target is the share of requests that must meet it.</p>
-        <label class="form-row"><span>Time to first token under</span><span class="unit-input"><input type="number" id="in-ttft" min="0.01" step="any" required><span>s</span></span></label>
+        <p class="hint">A request meets the objective when its latency is under the threshold. The target is the share of requests that must meet it. Time to first token has no threshold, since its target grows with the prompt: the dashboard shows its distribution instead.</p>
+        <label class="form-row"><span>Time waiting in a queue under</span><span class="unit-input"><input type="number" id="in-queue" min="0.001" step="any" required><span>s</span></span></label>
         <label class="form-row"><span>Inter-token latency under</span><span class="unit-input"><input type="number" id="in-itl" min="1" step="any" required><span>ms</span></span></label>
         <label class="form-row"><span>Target share of requests</span><span class="unit-input"><input type="number" id="in-att" min="1" max="100" step="any" required><span>%</span></span></label>
       </fieldset>

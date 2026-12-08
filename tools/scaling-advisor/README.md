@@ -114,8 +114,9 @@ scaling-advisor dashboard --open                    # http://127.0.0.1:8787/
   builds up. At this pace, decode needs more than its current 2 replicas in about 4
   minutes, and more than its maximum of 6 replicas in about 20 minutes. From then on, the
   SLO is likely to be violated.";
-- see TTFT and ITL attainment against the target, and set the thresholds, the target share
-  and any other template value. They are template parameters, so the recommendations follow.
+- see ITL and queueing attainment against the target, and the distribution of TTFT next to
+  the prompts'; set the thresholds, the target share and any other template value. They
+  are template parameters, so the recommendations follow.
 
 Each point on a chart is the decision KEDA and the HPA would make then, from the history
 before it and the Deployment's size at that time. GPUs are replicas times the pod
@@ -123,9 +124,21 @@ template's `*/gpu` limits.
 
 **Attainment** is the share of requests under the threshold over the last 2 minutes. It is
 read from the histogram named under the template's `slos`, interpolated inside the
-threshold's bucket as `histogram_quantile` does. In `uncached-concurrency`, TTFT comes from
-the prefill pods and ITL from the decode pods. In P/D the prefill pods' TTFT is the prompt's
-share of the first token's latency: it leaves out the KV transfer and the decode step.
+threshold's bucket as `histogram_quantile` does. The templates measure two:
+
+- inter-token latency on the decode pods, under `slo.itl`;
+- queueing, the time a request waits before it runs, under `slo.queue`: at each role's
+  vLLM pods (`vllm:request_queue_time_seconds`) and, when Flow Control is on, in the EPP
+  (`llm_d_epp_flow_control_request_queue_duration_seconds`, from enqueue to dispatch or
+  rejection). Queueing is the part of TTFT that more replicas shorten. A metric marked
+  `optional`, as the Flow Control one, is left out when it has no series at all.
+
+**Time to first token has no threshold.** A real TTFT target grows with the prompt, and a
+Prometheus histogram cannot tell which request had which prompt, so one threshold would
+judge long prompts as misses and hide short ones that waited. The dashboard shows TTFT as
+its p50, p90 and p99 over time instead, next to the same quantiles of the prompt length
+(`vllm:request_prompt_tokens`). Each quantile is interpolated as `histogram_quantile` does.
+In P/D the prefill pods' TTFT leaves out the KV transfer and the decode step.
 
 **Predictions** read no history. They compare two rates now, from the latest reads of the
 triggers a scaler's `flow` names: the work arriving at the role and the work it finishes.
@@ -136,7 +149,8 @@ horizon (30 minutes by default):
   they pass what the current replicas, then the maximum, are sized for (`decode.concurrency`
   each). Past the maximum, the SLO is likely to be violated.
 - Prefill's surplus prompt tokens queue from empty. The prediction says when that queue
-  takes longer than the TTFT SLO to clear at the rate prefill finishes prompt tokens.
+  takes longer than the queueing SLO, `slo.queue`, to clear at the rate prefill finishes
+  prompt tokens.
 
 Each says when the scale-up stabilization window delays the new replicas. Rates within 2
 percent of each other count as equal. The prediction assumes both rates hold, so it says
@@ -260,8 +274,10 @@ unit per second, and either `backlog` and `perReplica` (the work in the role now
 much of it one replica is sized to) or `wait` (the seconds a queue must clear within). A
 scaler may also carry `tuning.capacity` (`parameter`, `load`, `slo` and an optional
 `scale`) for the capacity recommendation. A top-level `slos` section
-lists the latency histograms the dashboard reads attainment from, each with a `role`,
-`histogram`, `selector` and `threshold`, and the target share as `attainment`.
+lists the histograms the dashboard reads, each with a `role`, `histogram` and `selector`,
+and the target share as `attainment`. A metric's `kind` is `attainment` (the default),
+which needs a `threshold`, or `distribution`, shown as quantiles; `unit` is `s` (the
+default) or `tokens`, and `optional: true` leaves out a metric with no series.
 
 **Deployed values.** When a ScaledObject on the cluster scales a role's Deployment, each
 template field that is a lone placeholder (`minReplicaCount: ${minReplicas}`, a trigger's
@@ -294,8 +310,8 @@ defaults. Where a guide pins a query to `namespace` (or to the EPP's `service` a
 so a second stack in the namespace is not summed in. The optimized-baseline model servers
 are the pool's `decode` role. The token-aware P/D guide scales `DisaggregatedSetRoleScaler`
 targets; the advisor reads Deployments, so it replays that template against a stack whose
-roles are Deployments. The guide templates' SLOs are TTFT 2 s and ITL 50 ms at 90 percent;
-they drive only the dashboard's attainment. Their predictions compare the requests
+roles are Deployments. The guide templates' SLOs are ITL 50 ms and queueing 0.5 s at 90
+percent; they drive only the dashboard's attainment. Their predictions compare the requests
 reaching the router with those the model servers finish, both over 1 minute, from two
 signals the advisor reads and KEDA does not (`observe`). Token-aware decode has no
 prediction: it scales on KV cache only.
@@ -318,7 +334,7 @@ Its defaults are the scenario's DeepSeek-V2-Lite H100 constants. Its parameters 
 | `decode.outputLength` | 2133 | Mean output tokens, used before the first completion |
 | `decode.kvLimit` | 0.8 | Mean KV cache use a decode pod is sized to |
 | `slo.itl` | 0.05 | Inter-token latency SLO, seconds |
-| `slo.ttft` | 2 | Time-to-first-token SLO, seconds. Only the dashboard's attainment reads it |
+| `slo.queue` | 0.5 | Queueing SLO, seconds: the time a request may wait, at the model servers or in Flow Control. The dashboard's attainment and the prefill backlog prediction read it |
 | `slo.attainment` | 0.9 | Share of requests that must meet each SLO. The ITL trigger reads this quantile (p90 in the scenario) |
 | `decode.scaleUp*`, `decode.scaleDown*` | 0, 4 pods or 100 % / 15 s; 300, 1 / 120 s | Decode behavior |
 | `prefill.fallbackReplicas`, `decode.fallbackReplicas` | 2, 2 | Fallback size |

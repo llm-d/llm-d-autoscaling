@@ -61,6 +61,13 @@
     var d = digits != null ? digits : (p >= 99.95 || p <= 0.05 ? 0 : 1);
     return trimNum(p.toFixed(d)) + '%';
   }
+  // A quantile of a distribution, in its unit: seconds or tokens.
+  function fmtQ(m, v) {
+    if (!isNum(v)) return 'no data';
+    if (m.unit === 'tokens') return v >= 10000 ? trimNum((v / 1000).toPrecision(3)) + 'k tokens' : Math.round(v) + ' tokens';
+    return fmtLatency(v);
+  }
+  function qLatest(m, i) { return m && m.quantiles && m.quantiles[i] ? m.quantiles[i].latest : null; }
   function fmtLatency(seconds, unit) {
     if (!isNum(seconds)) return '';
     if (unit === 'ms' || seconds < 1) return trimNum((seconds * 1000).toPrecision(3)) + ' ms';
@@ -118,10 +125,10 @@
     context: null, pool: null, template: null,
     ns: {},       // context -> the namespace to search, '' for all
     mode: 'live', range: 3600, from: null, to: null, refresh: 30, paused: false,
-    ttft: null, itlMs: null, attPct: null, horizon: 30,
+    queue: null, itlMs: null, attPct: null, horizon: 30,
     overrides: {} // template name -> {param: value}
   };
-  var SLO_KEYS = { 'slo.ttft': 1, 'slo.itl': 1, 'slo.attainment': 1 };
+  var SLO_KEYS = { 'slo.queue': 1, 'slo.itl': 1, 'slo.attainment': 1 };
 
   function loadState() {
     try {
@@ -144,7 +151,7 @@
     if (num('from')) state.from = num('from');
     if (num('to')) state.to = num('to');
     if (num('every')) state.refresh = num('every');
-    if (p.has('ttft')) state.ttft = num('ttft');
+    if (p.has('queue')) state.queue = num('queue');
     if (p.has('itl')) state.itlMs = num('itl');
     if (p.has('att')) state.attPct = num('att');
     if (num('ahead')) state.horizon = num('ahead');
@@ -162,7 +169,7 @@
     p.set('mode', state.mode);
     if (state.mode === 'live') { p.set('range', state.range); p.set('every', state.refresh); }
     else { if (state.from) p.set('from', state.from); if (state.to) p.set('to', state.to); }
-    if (state.ttft != null) p.set('ttft', state.ttft);
+    if (state.queue != null) p.set('queue', state.queue);
     if (state.itlMs != null) p.set('itl', state.itlMs);
     if (state.attPct != null) p.set('att', state.attPct);
     p.set('ahead', state.horizon);
@@ -194,7 +201,7 @@
   function slo() {
     var num = function (v, d) { var n = parseFloat(v); return isFinite(n) ? n : d; };
     return {
-      ttft: state.ttft != null ? state.ttft : num(templateParam('slo.ttft'), 2),
+      queue: state.queue != null ? state.queue : num(templateParam('slo.queue'), 0.5),
       itlMs: state.itlMs != null ? state.itlMs : num(templateParam('slo.itl'), 0.05) * 1000,
       attPct: state.attPct != null ? state.attPct : num(templateParam('slo.attainment'), 0.95) * 100
     };
@@ -503,14 +510,14 @@
   var pendingReset = {};
   function openDrawer() {
     var s = slo();
-    $('in-ttft').value = s.ttft;
+    $('in-queue').value = s.queue;
     $('in-itl').value = cleanFloat(s.itlMs);
     $('in-att').value = cleanFloat(s.attPct);
     $('in-horizon').value = state.horizon;
     pendingReset = {};
     renderValuesTable();
     $('drawer').hidden = false; $('scrim').hidden = false;
-    $('in-ttft').focus();
+    $('in-queue').focus();
   }
   function closeDrawer() { $('drawer').hidden = true; $('scrim').hidden = true; }
   var SOURCES = {
@@ -546,10 +553,10 @@
   }
   function applySettings(e) {
     e.preventDefault();
-    var ttft = parseFloat($('in-ttft').value), itl = parseFloat($('in-itl').value), att = parseFloat($('in-att').value);
+    var queue = parseFloat($('in-queue').value), itl = parseFloat($('in-itl').value), att = parseFloat($('in-att').value);
     var hz = parseInt($('in-horizon').value, 10);
-    if (!(ttft > 0) || !(itl > 0) || !(att > 0 && att <= 100) || !(hz > 0)) { showError('Check the settings: every number must be positive and the target at most 100 percent.'); return; }
-    state.ttft = ttft; state.itlMs = itl; state.attPct = att; state.horizon = hz;
+    if (!(queue > 0) || !(itl > 0) || !(att > 0 && att <= 100) || !(hz > 0)) { showError('Check the settings: every number must be positive and the target at most 100 percent.'); return; }
+    state.queue = queue; state.itlMs = itl; state.attPct = att; state.horizon = hz;
     if (state.template) {
       var ov = Object.assign({}, currentOverrides());
       Object.keys(pendingReset).forEach(function (k) { delete ov[k]; });
@@ -563,7 +570,7 @@
     saveState(); closeDrawer(); loadTimeline();
   }
   function resetSettings() {
-    state.ttft = state.itlMs = state.attPct = null;
+    state.queue = state.itlMs = state.attPct = null;
     state.horizon = 30;
     if (state.template) state.overrides[state.template] = {};
     saveState(); closeDrawer(); loadTimeline();
@@ -580,7 +587,7 @@
     var s = slo();
     var set = Object.assign({}, currentOverrides());
     // Only the SLO parameters the template has: the server refuses a value it does not use.
-    if (templateParam('slo.ttft') !== undefined) set['slo.ttft'] = cleanFloat(s.ttft);
+    if (templateParam('slo.queue') !== undefined) set['slo.queue'] = cleanFloat(s.queue);
     if (templateParam('slo.itl') !== undefined) set['slo.itl'] = cleanFloat(s.itlMs / 1000);
     if (templateParam('slo.attainment') !== undefined) set['slo.attainment'] = cleanFloat(s.attPct / 100);
     var live = state.mode === 'live';
@@ -770,6 +777,17 @@
       box.appendChild(tile(label, [el('span', { text: fmtPct(m.latest) })],
         'Target ' + fmtPct(target) + ' of requests under ' + fmtLatency(m.threshold, m.unit) + (ok === false && why ? ' · why: ' + why.title.charAt(0).toLowerCase() + why.title.slice(1) : ''), status));
     });
+    // TTFT has no fixed target, since it grows with the prompt: its quantiles, next to the
+    // prompts'.
+    var dists = (d.slo && d.slo.distributions) || [];
+    var ttft = dists.find(function (x) { return x.name === 'ttft'; });
+    var prompt = dists.find(function (x) { return x.unit === 'tokens'; });
+    if (ttft) {
+      box.appendChild(tile(capital(ttft.says) + ', p90', [el('span', { text: fmtQ(ttft, qLatest(ttft, 1)) })],
+        'p50 ' + fmtQ(ttft, qLatest(ttft, 0)) + ' · p99 ' + fmtQ(ttft, qLatest(ttft, 2)) +
+        (prompt ? ' · prompts p50 ' + fmtQ(prompt, qLatest(prompt, 0)) + ', p90 ' + fmtQ(prompt, qLatest(prompt, 1)) : ''),
+        statusEl('none', 'No fixed target: it grows with the prompt')));
+    }
     var roles = d.roles || [];
     var gAct = 0, gRec = 0, gOk = true, parts = [];
     roles.forEach(function (r) {
@@ -832,7 +850,7 @@
     var metrics = s.metrics || [];
     box.appendChild(el('div', { class: 'card-head' },
       el('div', { class: 'grow' }, el('h2', { id: 'slo-title', text: 'Service level' }),
-        el('div', { class: 'meta', text: 'Share of requests under each latency threshold, against the ' + fmtPct(s.target) + ' target.' })),
+        el('div', { class: 'meta', text: 'Share of requests under each latency threshold, against the ' + fmtPct(s.target) + ' target. Time to first token has no threshold, since it grows with the prompt: its distribution follows, next to the prompts\'.' })),
       el('div', { class: 'slo-targets' }, metrics.map(function (m) { return el('span', { class: 'chip', text: (m.says ? capital(m.says) : m.name) + ' under ' + fmtLatency(m.threshold, m.unit) }); }),
         el('button', { type: 'button', class: 'btn btn-small', text: 'Change', onclick: openDrawer }))));
     metrics.forEach(function (m) { if (m.diagnosis) box.appendChild(diagnosisBox(m)); });
@@ -854,6 +872,22 @@
       series: metrics.map(function (m, i) { return { label: capital(m.says || m.name), color: SLO_COLORS[i % SLO_COLORS.length], values: m.values, width: 2 }; })
     };
     box.appendChild(chartBlock(spec));
+    (s.distributions || []).forEach(function (m) { box.appendChild(chartBlock(distSpec(d, m))); });
+  }
+  var Q_COLORS = ['var(--s3)', 'var(--s7)', 'var(--s5)'];
+  // A distribution over time: one line per quantile.
+  function distSpec(d, m) {
+    var tokens = m.unit === 'tokens';
+    return {
+      id: 'dist-' + m.name, title: capital(m.says), sub: (tokens ? 'tokens' : 'seconds') + ', by quantile', height: 200,
+      queries: [{ label: capital(m.says) + ': each quantile interpolated in the buckets of', query: m.query }],
+      times: d.times, x: xDomain(d), now: d.live ? d.now : null, yMin: 0,
+      fmt: function (v) { return fmtQ(m, v); },
+      tick: tokens ? null : function (v) { return v === 0 ? '0' : fmtLatency(v); },
+      series: (m.quantiles || []).map(function (q, i) {
+        return { label: 'p' + trimNum(String(q.q * 100)), color: Q_COLORS[i % Q_COLORS.length], values: q.values, width: i === 1 ? 2.25 : 1.5, dash: i === 1 ? null : '4 3' };
+      })
+    };
   }
 
   // What the signals ask for next to what the configuration sets, and the bound between.

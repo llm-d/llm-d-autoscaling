@@ -16,11 +16,11 @@
     { name: 'uncached-concurrency', source: 'built-in',
       description: 'Prefill scales on the uncached prompt work the router sends it, decode on the requests in progress and its KV cache.',
       parameters: { 'prefill.minReplicas': '1', 'prefill.maxReplicas': '4', 'decode.minReplicas': '2', 'decode.maxReplicas': '6',
-        'decode.concurrency': '510', 'prefill.tokensPerSecond': '3000', 'slo.ttft': '2', 'slo.itl': '0.05', 'slo.attainment': '0.95' } },
+        'decode.concurrency': '510', 'prefill.tokensPerSecond': '3000', 'slo.queue': '0.5', 'slo.itl': '0.05', 'slo.attainment': '0.95' } },
     { name: 'kv-cache', source: 'built-in',
       description: 'Both roles scale on KV cache use.',
       parameters: { 'prefill.minReplicas': '1', 'prefill.maxReplicas': '4', 'decode.minReplicas': '2', 'decode.maxReplicas': '6',
-        'decode.kvTarget': '0.7', 'slo.ttft': '2', 'slo.itl': '0.05', 'slo.attainment': '0.95' } }
+        'decode.kvTarget': '0.7', 'slo.queue': '0.5', 'slo.itl': '0.05', 'slo.attainment': '0.95' } }
   ];
   var POOLS = {
     'kind-llmd': [{ namespace: 'llm-d', name: 'ds-lite', epp: 'ds-lite-router-epp' }, { namespace: 'llm-d-pd', name: 'qwen-pd', epp: 'qwen-pd-epp' }],
@@ -130,7 +130,7 @@
     var params = Object.assign({}, TEMPLATES.find(function (x) { return x.name === req.template; }).parameters);
     var set = req.set || {};
     var num = function (k) { return parseFloat(set[k] != null ? set[k] : params[k]); };
-    var ttftT = num('slo.ttft'), itlT = num('slo.itl'), target = num('slo.attainment');
+    var queueT = num('slo.queue'), itlT = num('slo.itl'), target = num('slo.attainment');
     var conc = num('decode.concurrency') || 510;
     var tps = num('prefill.tokensPerSecond') || 3000;
     var pmin = num('prefill.minReplicas'), pmax = num('prefill.maxReplicas');
@@ -145,7 +145,7 @@
     var dConc = [], dKv = [], dT1 = [], dT2 = [], dNeed = [], dAct = [], dReady = [], dRec = [];
     // Prefill
     var pTok = [], pQ = [], pT1 = [], pT2 = [], pNeed = [], pAct = [], pReady = [], pRec = [];
-    var ttft = [], itl = [];
+    var queue = [], itl = [], tq = [[], [], []], pq = [[], [], []];
     var held = dmin, heldSince = 0;
     for (var i = 0; i < n; i++) {
       var l = L[i], ti = times[i];
@@ -171,8 +171,15 @@
       // Attainment falls as load grows past what two decode replicas handle well.
       var stress = Math.max(0, need - 2);
       var aItl = 0.995 - 0.11 * Math.pow(stress, 1.2) * Math.pow(0.05 / itlT, 1.3) + noise(ti * 0.9, 0.006);
-      var aTtft = 0.998 - 0.025 * Math.max(0, pneed - 1.5) * Math.pow(2 / ttftT, 1.5) + noise(ti * 1.7, 0.003);
-      ttft.push(g ? null : round(Math.min(1, Math.max(0, aTtft)), 4));
+      var aQueue = 0.998 - 0.03 * Math.max(0, pneed - 1.5) * Math.pow(0.5 / queueT, 1.2) + noise(ti * 1.7, 0.003);
+      queue.push(g ? null : round(Math.min(1, Math.max(0, aQueue)), 4));
+      // TTFT follows the prompt length, plus the wait when prefill is short.
+      var plen = 900 + 400 * Math.sin(ti / 900) + noise(ti * 0.4, 60);
+      var wait = 0.15 * Math.max(0, pneed - 1.5);
+      [0.45, 1, 2.6].forEach(function (f, k) {
+        pq[k].push(g ? null : Math.round(plen * f));
+        tq[k].push(g ? null : round(0.08 + plen * f * 0.00035 + wait * (k + 1), 3));
+      });
       itl.push(g ? null : round(Math.min(1, Math.max(0, aItl)), 4));
     }
     var last = n - 1;
@@ -202,8 +209,14 @@
       slo: {
         target: target,
         metrics: [
-          { name: 'ttft', says: 'time to first token', threshold: ttftT, unit: 's', role: 'prefill', query: 'sum by (le) (rate(vllm:time_to_first_token_seconds_bucket{role="prefill"}[2m]))', values: ttft, latest: lastNum(ttft) },
-          { name: 'itl', says: 'inter-token latency', threshold: itlT, unit: 's', role: 'decode', query: 'sum by (le) (rate(vllm:inter_token_latency_seconds_bucket{role="decode"}[2m]))', values: itl, latest: lastNum(itl) }
+          { name: 'itl', says: 'inter-token latency', threshold: itlT, unit: 's', role: 'decode', query: 'sum by (le) (rate(vllm:inter_token_latency_seconds_bucket{role="decode"}[2m]))', values: itl, latest: lastNum(itl) },
+          { name: 'queue-prefill', says: 'prefill queueing', threshold: queueT, unit: 's', role: 'prefill', query: 'sum by (le) (rate(vllm:request_queue_time_seconds_bucket{role="prefill"}[2m]))', values: queue, latest: lastNum(queue) }
+        ],
+        distributions: [
+          { name: 'ttft', says: 'time to first token', unit: 's', role: 'prefill', query: 'sum by (le) (rate(vllm:time_to_first_token_seconds_bucket{role="prefill"}[2m]))',
+            quantiles: [0.5, 0.9, 0.99].map(function (q, k) { return { q: q, values: tq[k], latest: lastNum(tq[k]) }; }) },
+          { name: 'prompt', says: 'prompt length', unit: 'tokens', role: 'prefill', query: 'sum by (le) (rate(vllm:request_prompt_tokens_bucket{role="prefill"}[2m]))',
+            quantiles: [0.5, 0.9, 0.99].map(function (q, k) { return { q: q, values: pq[k], latest: lastNum(pq[k]) }; }) }
         ],
         prediction: []
       },

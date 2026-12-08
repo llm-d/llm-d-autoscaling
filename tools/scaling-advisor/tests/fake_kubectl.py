@@ -15,8 +15,9 @@ FAKE_LWS=1 runs the roles as LeaderWorkerSets of 4-pod groups that a Disaggregat
 ("rollout": decode runs two revisions). FAKE_EPPS=1 adds a second EPP for the same pool
 behind its own Service, and a proxy, behind Service ds-lite-gw, whose config names the
 first EPP's Service.
-The latency histograms put 60 % of ITL observations under 50 ms and 97 % of TTFT
-observations under 2 s.
+The latency histograms put 60 % of ITL observations under 50 ms, 97 % of TTFT observations
+under 2 s and 92 % of queue times under 0.5 s; half the prompts are under about 420 tokens.
+There are no Flow Control series.
 """
 import json
 import os
@@ -47,7 +48,10 @@ scaledobjects = json.loads(os.environ.get("FAKE_SCALEDOBJECTS") or "null") or DE
 
 BUCKETS = {"inter_token_latency": [(0.01, 5), (0.025, 30), (0.05, 60), (0.1, 90),
                                    (0.25, 99), ("+Inf", 100)],
-           "time_to_first_token": [(0.5, 50), (1, 80), (2, 97), (5, 100), ("+Inf", 100)]}
+           "time_to_first_token": [(0.5, 50), (1, 80), (2, 97), (5, 100), ("+Inf", 100)],
+           "request_queue_time": [(0.1, 70), (0.5, 92), (1, 98), (5, 100), ("+Inf", 100)],
+           "request_prompt_tokens": [(128, 20), (512, 60), (2048, 90), (8192, 100),
+                                     ("+Inf", 100)]}
 
 
 def at(v, t):
@@ -213,7 +217,9 @@ def prom(api, qs):
     start, end, step = (float(p[k][0]) for k in ("start", "end", "step"))
     n = int(round((end - start) / step)) + 1
     if expr.startswith("sum by (le)"):
-        hist = next(v for k, v in BUCKETS.items() if k in expr)
+        hist = next((v for k, v in BUCKETS.items() if k in expr), [])
+        if any(m in expr for m in missing):
+            hist = []
         res = [{"metric": {"le": str(le)}, "values": [[start + i * step, str(c)]
                                                       for i in range(n)]} for le, c in hist]
         out({"status": "success", "data": {"resultType": "matrix", "result": res}})

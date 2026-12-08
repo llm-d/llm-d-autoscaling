@@ -202,13 +202,19 @@ def _text(v) -> str:
 
 @dataclass
 class SLOMetric:
+    """One latency histogram. An `attainment` metric is the share of requests under its
+    threshold; a `distribution` metric has no threshold and is shown as its quantiles, as
+    for TTFT, whose target grows with the prompt. An `optional` one may have no series."""
     name: str
     says: str
     role: str
     histogram: str        # a Prometheus histogram, without the _bucket suffix
     selector: str
-    threshold: float      # seconds
+    threshold: Optional[float] = None   # in `unit`; None for a distribution
     window: str = "2m"    # the rate() window
+    kind: str = "attainment"
+    unit: str = "s"
+    optional: bool = False
 
 
 @dataclass
@@ -248,11 +254,17 @@ def slos(t: Template, values: Dict[str, str]) -> Optional[SLOs]:
         name = str(m.get("name") or "")
         if not m.get("histogram"):
             raise TemplateError(f"slos: metric {name} has no histogram")
+        kind = str(m.get("kind") or "attainment")
+        if kind not in ("attainment", "distribution"):
+            raise TemplateError(f"slos: metric {name} kind {kind} is not attainment or "
+                                f"distribution")
         out.metrics.append(SLOMetric(
             name=name, says=str(m.get("says") or name), role=str(m.get("role") or ""),
             histogram=str(m["histogram"]).removesuffix("_bucket"), selector=str(m.get("selector") or ""),
-            threshold=_positive(m.get("threshold"), f"slos {name} threshold"),
-            window=str(m.get("window") or "2m")))
+            threshold=_positive(m.get("threshold"), f"slos {name} threshold")
+            if kind == "attainment" else None,
+            window=str(m.get("window") or "2m"), kind=kind, unit=str(m.get("unit") or "s"),
+            optional=bool(m.get("optional"))))
     return out
 
 
