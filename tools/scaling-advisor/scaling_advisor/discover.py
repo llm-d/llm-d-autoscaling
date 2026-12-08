@@ -110,10 +110,154 @@ def search_pools(kube: Kube, namespace: Optional[str]) -> Tuple[List[dict], str]
                         "selector": sel, "epp": ext.get("name", "")})
         if out:
             return out, scope
+    # No InferencePool to read, or none readable: the EPP pods name their pool.
+    found, scope = _search(kube, namespace or "", "pods")
+    if found is not None:
+        out = epp_stacks(kube, found)
+        if out:
+            return out, scope
     if denied:
-        raise DiscoveryError(f"you may not list InferencePools in namespace {denied}; "
-                             f"enter a namespace you have access to")
+        raise DiscoveryError(f"you may not list InferencePools in namespace {denied}, and "
+                             f"no EPP pod there names one; enter a namespace you have "
+                             f"access to")
     return [], scope
+
+
+def _search(kube: Kube, scope: str, res: str) -> Tuple[Optional[List[dict]], str]:
+    """List `res` in `scope`, or everywhere when it is "", falling back to the context's
+    namespace when listing everywhere is forbidden. None when it cannot be listed."""
+    try:
+        return kube.json(["get", res] + (["-n", scope] if scope else ["-A"]),
+                         timeout=30).get("items", []), scope
+    except KubectlError as e:
+        if scope or not e.forbidden:
+            return None, scope
+    scope = kube.current_namespace()
+    try:
+        return kube.json(["get", res, "-n", scope], timeout=30).get("items", []), scope
+    except KubectlError:
+        return None, scope
+
+
+def _epp_container(pod_spec: dict) -> Optional[dict]:
+    containers = pod_spec.get("containers") or []
+    return next((c for c in containers if c.get("name") == "epp"), None) or next(
+        (c for c in containers if any(a.startswith(("--pool-name", "--endpoint-selector"))
+                                      for a in map(str, (c.get("command") or [])
+                                                   + (c.get("args") or [])))), None)
+
+
+def _flag(args: List[str], name: str) -> str:
+    for i, a in enumerate(args):
+        if a == name and i + 1 < len(args):
+            return args[i + 1]
+        if a.startswith(name + "="):
+            return a.split("=", 1)[1]
+    return ""
+
+
+def _owner(pod: dict) -> str:
+    """The Deployment that runs a pod: its ReplicaSet's name without the template hash."""
+    md = pod.get("metadata", {})
+    h = (md.get("labels") or {}).get("pod-template-hash", "")
+    for ref in md.get("ownerReferences") or []:
+        if ref.get("kind") == "ReplicaSet":
+            n = ref.get("name", "")
+            return n[:-len(h) - 1] if h and n.endswith("-" + h) else n
+    return md.get("name", "")
+
+
+def epp_stacks(kube: Kube, pods: List[dict]) -> List[dict]:
+    """Stacks found from their EPP pods, for a user who cannot read InferencePools. Each pod's
+    `epp` container names its pool (`--pool-name`, `--pool-namespace`) and, when it runs
+    without one, the model servers' selector (`--endpoint-selector`). Otherwise the selector
+    is the labels the namespace's role Deployments share, which is only sure with one EPP
+    in the namespace."""
+    seen: Dict[Tuple[str, str], dict] = {}
+    for p in pods:
+        md = p.get("metadata", {})
+        c = _epp_container(p.get("spec") or {})
+        if c is None:
+            continue
+        args = [str(a) for a in (c.get("command") or []) + (c.get("args") or [])]
+        ns = md.get("namespace", "")
+        dep = _owner(p)
+        pool = _flag(args, "--pool-name") or dep
+        sel_flag = _flag(args, "--endpoint-selector")
+        key = (_flag(args, "--pool-namespace") or ns, pool)
+        if key in seen:
+            continue
+        seen[key] = {"namespace": key[0], "name": pool, "epp": dep, "epp_deployment": dep,
+                     "epp_labels": md.get("labels") or {}, "selector_flag": sel_flag,
+                     "from_epp": md.get("name", "")}
+    out = []
+    by_ns: Dict[str, int] = {}
+    for st in seen.values():
+        by_ns[st["namespace"]] = by_ns.get(st["namespace"], 0) + 1
+    for st in seen.values():
+        ns = st["namespace"]
+        st["epp"] = _epp_service(kube, ns, st["epp_labels"]) or st["epp"]
+        if st["selector_flag"]:
+            st["selector"] = _equalities(st["selector_flag"])
+            st["models"] = (f"its model servers are the pods its --endpoint-selector "
+                            f"{st['selector_flag']} picks")
+        else:
+            st["selector"] = _shared_role_labels(kube, ns)
+            st["models"] = (f"its model servers are taken to be the Deployments with a role "
+                            f"label in {ns}, which share "
+                            + (", ".join(f"{k}={v}" for k, v in sorted(st["selector"].items()))
+                               or "no label"))
+            if by_ns[ns] > 1:
+                st["models"] += (f". {by_ns[ns]} EPPs run in {ns}, so pass --set "
+                                 f"<role>.deployment=NAME to pick this stack's Deployments")
+        st["note"] = (f"InferencePools cannot be read, so the stack comes from EPP pod "
+                      f"{st['from_epp']}; {st['models']}")
+        for k in ("epp_labels", "selector_flag", "from_epp"):
+            st.pop(k)
+        out.append(st)
+    return sorted(out, key=lambda x: (x["namespace"], x["name"]))
+
+
+def _equalities(selector: str) -> Dict[str, str]:
+    """The `key=value` terms of a label selector; set-based terms are left out."""
+    out = {}
+    for term in selector.split(","):
+        k, sep, v = term.strip().partition("=")
+        if sep and not k.endswith("!"):
+            out[k.strip()] = v.lstrip("=").strip()
+    return out
+
+
+def _epp_service(kube: Kube, ns: str, labels: Dict[str, str]) -> str:
+    """The Service whose selector picks the EPP pod; "" when none can be read."""
+    try:
+        items = kube.json(["get", "services", "-n", ns], timeout=30).get("items", [])
+    except KubectlError:
+        return ""
+    for svc in items:
+        sel = (svc.get("spec") or {}).get("selector") or {}
+        if sel and all(labels.get(k) == v for k, v in sel.items()):
+            return svc["metadata"]["name"]
+    return ""
+
+
+def _shared_role_labels(kube: Kube, ns: str) -> Dict[str, str]:
+    """The pod-template labels every Deployment with a role label in `ns` carries, but the
+    role itself."""
+    try:
+        items = kube.json(["get", "deployments", "-n", ns], timeout=30).get("items", [])
+    except KubectlError:
+        return {}
+    shared: Optional[Dict[str, str]] = None
+    for d in items:
+        labels = ((d.get("spec", {}).get("template") or {}).get("metadata") or {}) \
+            .get("labels") or {}
+        if not any(labels.get(k) for k in ROLE_LABELS):
+            continue
+        mine = {k: v for k, v in labels.items() if k not in ROLE_LABELS}
+        shared = mine if shared is None else {k: v for k, v in shared.items()
+                                              if mine.get(k) == v}
+    return shared or {}
 
 
 def pools(kube: Kube, namespace: Optional[str]) -> List[dict]:
@@ -194,6 +338,8 @@ def stack(kube: Kube, prom: Optional[Prom], pool: dict, roles: List[str],
     given = given or {}
     ns = pool["namespace"]
     st = Stack(namespace=ns, pool=pool["name"], epp_service=pool["epp"])
+    if pool.get("note"):
+        st.notes.append(pool["note"])
     want = pool["selector"] or {}
     try:
         items = kube.json(["get", "deployments", "-n", ns], timeout=30).get("items", [])

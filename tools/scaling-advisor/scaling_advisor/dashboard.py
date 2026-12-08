@@ -241,7 +241,8 @@ class Handler(BaseHTTPRequestHandler):
                 ns = ((query.get("namespace") or [""])[0] or "").strip() or None
                 found, scope = discover.search_pools(st.kube(ctx), ns)
                 out = {"pools": [{"namespace": x["namespace"], "name": x["name"],
-                                  "epp": x["epp"]} for x in found],
+                                  "epp": x["epp"], "note": x.get("note", "")}
+                                 for x in found],
                        "namespace": scope}
             elif method == "GET" and path == "/api/namespaces":
                 k = st.kube(ctx)

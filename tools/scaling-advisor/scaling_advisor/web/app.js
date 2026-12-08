@@ -299,14 +299,14 @@
         ? 'You may not list stacks in every namespace, so the advisor searched ' + poolScope + ', the context\'s namespace. Enter another to search it.'
         : 'The namespace to search for stacks. Leave it empty to search all of them.';
       if (!currentPool()) state.pool = pools.length ? poolKey(pools[0]) : null;
-      fillSelect($('sel-pool'), pools.map(function (p) { return { value: poolKey(p), label: poolKey(p), title: 'EPP ' + p.epp }; }), state.pool, 'No InferencePool');
+      fillSelect($('sel-pool'), pools.map(function (p) { return { value: poolKey(p), label: poolKey(p), title: 'EPP ' + p.epp + (p.note ? '. ' + p.note : '') }; }), state.pool, 'No InferencePool');
     });
   }
   function showNoPools(ctx) {
     var asked = state.ns[ctx] || '';
-    if (asked) showEmpty('No llm-d stack in ' + asked, 'No InferencePool is visible in namespace ' + asked + '. Check the name, or enter another namespace.');
+    if (asked) showEmpty('No llm-d stack in ' + asked, 'No InferencePool or EPP pod is visible in namespace ' + asked + '. Check the name, or enter another namespace.');
     else if (poolScope) showEmpty('No llm-d stack in ' + poolScope, 'You may not list stacks in every namespace, so the advisor searched ' + poolScope + ', the namespace of context ' + ctx + '. Enter the namespace of your stack above.');
-    else showEmpty('No llm-d stack in ' + ctx, 'No InferencePool is visible in this context. Enter a namespace above to search only that one.');
+    else showEmpty('No llm-d stack in ' + ctx, 'No InferencePool or EPP pod is visible in this context. Enter a namespace above to search only that one.');
   }
   function namespaceChanged() {
     var ctx = state.context, v = $('in-ns').value.trim();

@@ -296,15 +296,24 @@ def check(kube: Kube, prom_: Optional[prom.Prom], tpl_ref: str, namespace: Optio
     except discover.DiscoveryError as e:
         rep.add("stack", FAIL, str(e))
         return rep
-    rep.add("stack", OK, f"InferencePool {found['namespace']}/{found['name']}, EPP "
-                         f"{found['epp'] or 'not named'}.")
+    from_epp = bool(found.get("epp_deployment"))
+    if from_epp:
+        rep.add("stack", WARN, f"No InferencePool can be read, so the stack "
+                               f"{found['namespace']}/{found['name']} comes from its EPP "
+                               f"Deployment {found['epp_deployment']}: {found['models']}.",
+                "Ask for read access to inferencepools to use the pool's own selector.")
+    else:
+        rep.add("stack", OK, f"InferencePool {found['namespace']}/{found['name']}, EPP "
+                             f"{found['epp'] or 'not named'}.")
     if found["epp"]:
         try:
             kube.json(["get", "service", found["epp"], "-n", found["namespace"]], timeout=30)
         except KubectlError as e:
-            rep.add("stack", FAIL if e.not_found else WARN,
+            rep.add("stack", FAIL if e.not_found and not from_epp else WARN,
                     f"The EPP Service {found['epp']} {'does not exist' if e.not_found else 'cannot be read'}.",
-                    "Check the InferencePool's endpointPickerRef.")
+                    "No Service selects the EPP pods, or Services cannot be listed. The "
+                    "EPP's job then defaults to its Deployment name." if from_epp
+                    else "Check the InferencePool's endpointPickerRef.")
     try:
         st = discover.stack(kube, prom_, found, tpl.roles(), given)
     except discover.DiscoveryError as e:

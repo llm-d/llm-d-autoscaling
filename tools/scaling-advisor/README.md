@@ -198,6 +198,15 @@ Discovery lists the InferencePools in every namespace, or in the one `-n` names.
 not list them across namespaces, it searches the kube context's namespace and says so;
 pass `-n` to search another.
 
+If you may not read InferencePools, or there are none, discovery lists the pods instead
+and finds the EPPs among them (a container named `epp`, or one with `--pool-name` or
+`--endpoint-selector`). The EPP's `--pool-name` names the stack and its Deployment the EPP;
+the EPP Service is the one that selects the EPP pod, if Services can be listed. The pool's
+selector is then `--endpoint-selector`'s `key=value` terms when the EPP has one. Otherwise
+it is the pod-template labels that the namespace's role-labelled Deployments share, which
+is only sure with one EPP in the namespace; with more, pass `--set <role>.deployment=NAME`.
+`discover` and `check` say when a stack was found this way.
+
 From the InferencePool, discovery finds:
 
 - `namespace`, `pool` and `epp.service`, the pool's `endpointPickerRef`.

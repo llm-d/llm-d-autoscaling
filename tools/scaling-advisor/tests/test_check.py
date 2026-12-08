@@ -150,6 +150,16 @@ class Check(unittest.TestCase):
                     os.environ[k] = v
         return code, " ".join(out.getvalue().split())
 
+    def test_stack_from_epp_pods(self):
+        # json.dumps(1) is "1": the fake's switch.
+        code, out = self.run_("uncached-concurrency", no_pool_access=1)
+        self.assertEqual(code, 0, out)
+        self.assertIn("! No InferencePool can be read, so the stack llm-d/ds-lite comes from "
+                      "its EPP Deployment ds-lite-router-epp: its model servers are taken to be the "
+                      "Deployments with a role label in llm-d, which share "
+                      "llm-d.ai/inference-serving=true.", out)
+        self.assertIn("✓ conc: the requests running and waiting on decode reads 600.", out)
+
     def test_compatible(self):
         code, out = self.run_("uncached-concurrency")
         self.assertEqual(code, 0, out)

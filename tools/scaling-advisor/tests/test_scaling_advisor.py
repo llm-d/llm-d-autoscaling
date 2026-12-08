@@ -510,6 +510,32 @@ class CLI(unittest.TestCase):
         self.assertIn("no InferencePool in namespace team-a", err)
         self.assertIn("pass -n", err)
 
+    def test_discover_from_epp_pods(self):
+        # No read access to InferencePools: the EPP pod names the pool, and the role
+        # Deployments' shared labels stand in for its selector.
+        code, out, err = self.cli("discover", no_pool_access="1")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Stack llm-d/ds-lite  EPP ds-lite-router-epp", out)
+        self.assertIn("decode   Deployment ds-lite-decode: 2 replicas", out)
+        self.assertIn("comes from EPP pod ds-lite-router-epp-7d9f8c6b5-x7k2p", err)
+        self.assertIn("share llm-d.ai/inference-serving=true", err)
+        code, out, err = self.cli("discover", no_pool_access="1", no_cluster_scope="1",
+                                namespace="llm-d")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Stack llm-d/ds-lite", out)
+        # An EPP without a pool picks its model servers with --endpoint-selector.
+        code, out, err = self.cli("discover", no_pool_access="1", epp_args=[
+            "--endpoint-selector", "llm-d.ai/inference-serving=true,tier!=canary",
+            "--config-file", "/config/epp.yaml"])
+        self.assertEqual(code, 0, out)
+        self.assertIn("Stack llm-d/ds-lite-router-epp", out)
+        self.assertIn("--endpoint-selector llm-d.ai/inference-serving=true,tier!=canary", err)
+        self.assertIn("prefill  Deployment ds-lite-prefill", out)
+
+    def test_selector_equalities(self):
+        self.assertEqual(discover._equalities("a=1, b==2,c!=3,d in (x),e"),
+                         {"a": "1", "b": "2"})
+
     def test_namespaces(self):
         os.environ.update(self.env)
         try:

@@ -10,7 +10,7 @@ lam, gen, ok, pods, kv, itl); a value of null makes that query return nothing, a
 (JSON) sets each Deployment's replicas, by role. FAKE_KUBECTL_LOG records each call.
 FAKE_NO_CLUSTER_SCOPE=1 forbids listing across namespaces and listing namespaces, as for a
 user with namespace-scoped RBAC, who still sees their OpenShift projects; FAKE_NAMESPACE
-sets the context's namespace.
+sets the context's namespace. FAKE_NO_POOL_ACCESS=1 forbids reading InferencePools.
 The latency histograms put 60 % of ITL observations under 50 ms and 97 % of TTFT
 observations under 2 s.
 """
@@ -79,6 +79,16 @@ def epp_deployment():
                          "volumes": [{"name": "plugins",
                                       "configMap": {"name": f"{STACK}-router-epp"}}]}}},
             "status": {"readyReplicas": 1}}
+
+
+def pod(dep, h):
+    """A pod of Deployment `dep`, as its ReplicaSet with template hash `h` creates it."""
+    tpl = dep["spec"]["template"]
+    return {"metadata": {"name": f"{dep['metadata']['name']}-{h}-x7k2p", "namespace": NS,
+                         "labels": {**tpl["metadata"]["labels"], "pod-template-hash": h},
+                         "ownerReferences": [{"kind": "ReplicaSet",
+                                              "name": f"{dep['metadata']['name']}-{h}"}]},
+            "spec": tpl["spec"]}
 
 
 def out(obj):
@@ -184,6 +194,15 @@ def main(argv):
         prom(path.rsplit("/", 1)[1], qs)
     if argv[:1] == ["get"]:
         what = argv[1]
+        if what.startswith("inferencepools") and os.environ.get("FAKE_NO_POOL_ACCESS") == "1":
+            sys.stderr.write(f'Error from server (Forbidden): {what} is forbidden: User "u" '
+                             f'cannot list resource "inferencepools"')
+            sys.exit(1)
+        if what == "pods":
+            if ns_arg not in (None, NS):
+                out({"items": []})
+            out({"items": [pod(epp_deployment(), "7d9f8c6b5")]
+                 + [pod(deployment(r), "5f6d7c8b9") for r in ("prefill", "decode")]})
         if what == "namespaces":
             out({"items": [{"metadata": {"name": n}} for n in ("default", NS)]})
         if what == "projects.project.openshift.io":
