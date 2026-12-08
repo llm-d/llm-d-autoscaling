@@ -871,12 +871,16 @@
       pill.classList.add('warn');
       append(pill, [icon('warn'), el('span', { text: 'Deployed KEDA differs: ' + names(st.differ) })]);
     } else if (st.match.length) {
-      pill.classList.add('ok');
-      append(pill, [icon('good'), el('span', { text: 'Deployed KEDA matches' + (st.none.length ? ' · ' + names(st.none) + ' not deployed' : '') })]);
+      // Matching needs no words: the template's card and the cluster's, stacked, ticked.
+      pill.classList.add('ok', 'icon-only');
+      pill.appendChild(matchIcon());
     } else {
       append(pill, [el('span', { text: 'No ScaledObject deployed' })]);
     }
-    pill.title = 'The ScaledObjects KEDA runs on the cluster, against the template. Click for the details.';
+    pill.title = (st.differ.length ? 'The ScaledObjects KEDA runs on the cluster differ from the template'
+      : st.match.length ? 'Deployed KEDA matches the template' + (st.none.length ? '; ' + names(st.none) + ' has no ScaledObject' : '')
+      : 'No ScaledObject scales this stack') + '. Click for the details.';
+    pill.setAttribute('aria-label', pill.title);
     clear(pop);
     pop.appendChild(el('div', { class: 'deployed-pop-title', text: 'Deployed KEDA against ' + (d.template && d.template.name) }));
     (d.roles || []).forEach(function (r) {
@@ -894,6 +898,14 @@
       }
       pop.appendChild(row);
     });
+  }
+  function matchIcon() {
+    return sv('svg', { class: 'match-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' },
+      sv('rect', { x: 2.5, y: 2.5, width: 12, height: 15, rx: 2.5, fill: 'var(--surface)', stroke: 'currentColor', 'stroke-width': 1.4, opacity: 0.5 }),
+      sv('rect', { x: 6.5, y: 5.5, width: 12, height: 15, rx: 2.5, fill: 'var(--surface)', stroke: 'currentColor', 'stroke-width': 1.4 }),
+      sv('path', { d: 'M9.5 10h6M9.5 13h3.5', stroke: 'currentColor', 'stroke-width': 1.4, 'stroke-linecap': 'round' }),
+      sv('circle', { cx: 17.5, cy: 17.5, r: 5.8, fill: 'var(--good)', stroke: 'var(--surface)', 'stroke-width': 1.4 }),
+      sv('path', { d: 'M14.9 17.7l1.8 1.8 3.3-3.6', fill: 'none', stroke: '#fff', 'stroke-width': 1.9, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
   }
   function deployedNote(r) {
     var dp = r.deployed;

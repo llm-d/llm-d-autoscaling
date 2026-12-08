@@ -465,3 +465,7 @@ body.zoom-open { overflow: hidden; }
 .callout.deployed-note .callout-title, .callout.deployed-note > svg { color: var(--warning-ink); }
 .badge.deployed { color: var(--good-ink); border-color: var(--good); background: rgba(12, 163, 12, 0.08); }
 .values td.src .default { margin-top: 2px; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.kpill.icon-only { width: 36px; height: 36px; padding: 0; justify-content: center; border-radius: 50%; color: var(--ink-2); }
+.kpill.icon-only .match-icon { width: 26px; height: 26px; transition: transform 0.15s; }
+.kpill.icon-only:hover .match-icon, .kpill.icon-only:focus-visible .match-icon { transform: rotate(-6deg) scale(1.08); }
+@media (prefers-reduced-motion: reduce) { .kpill.icon-only .match-icon { transition: none; } }

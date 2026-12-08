@@ -99,7 +99,7 @@ scaling-advisor dashboard --open                    # http://127.0.0.1:8787/
   KEDA uses it, with a foldable snippet of
   its KEDA trigger, and each role shows its ScaledObject's bounds, fallback and formula;
 - see whether the ScaledObjects KEDA runs on the cluster match the template, by the
-  template selector: "Deployed KEDA matches", or "Deployed KEDA differs" with the
+  template selector: an icon (two stacked cards with a green tick) when they match, or "Deployed KEDA differs" with the
   differences per role. Where a role's ScaledObject differs, the advisor replays it too,
   and the replicas chart draws it as "Deployed KEDA would set" beside the template's
   recommendation;
