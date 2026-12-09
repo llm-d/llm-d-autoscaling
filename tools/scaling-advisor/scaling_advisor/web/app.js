@@ -1,0 +1,1537 @@
+/* llm-d scaling advisor dashboard. Plain ES2018, no dependencies. */
+(function () {
+  'use strict';
+
+  // ---------- small helpers ----------
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  function $(id) { return document.getElementById(id); }
+  function el(tag, attrs) {
+    var n = document.createElement(tag);
+    setAttrs(n, attrs);
+    for (var i = 2; i < arguments.length; i++) append(n, arguments[i]);
+    return n;
+  }
+  function sv(tag, attrs) {
+    var n = document.createElementNS(SVGNS, tag);
+    setAttrs(n, attrs);
+    for (var i = 2; i < arguments.length; i++) append(n, arguments[i]);
+    return n;
+  }
+  function setAttrs(n, attrs) {
+    if (!attrs) return;
+    Object.keys(attrs).forEach(function (k) {
+      var v = attrs[k];
+      if (v == null || v === false) return;
+      if (k === 'text') n.textContent = v;
+      else if (k === 'style' && typeof v === 'object') Object.assign(n.style, v);
+      else if (k.slice(0, 2) === 'on') n.addEventListener(k.slice(2), v);
+      else n.setAttribute(k, v === true ? '' : v);
+    });
+  }
+  function append(n, c) {
+    if (c == null || c === false) return;
+    if (Array.isArray(c)) { c.forEach(function (x) { append(n, x); }); return; }
+    n.appendChild(typeof c === 'string' || typeof c === 'number' ? document.createTextNode(String(c)) : c);
+  }
+  function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+  function isNum(v) { return typeof v === 'number' && isFinite(v); }
+  function lastNum(a) { if (!a) return null; for (var i = a.length - 1; i >= 0; i--) if (isNum(a[i])) return a[i]; return null; }
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  function trimNum(s) { return s.indexOf('.') >= 0 && s.indexOf('e') < 0 ? s.replace(/\.?0+$/, '') : s; }
+  function cleanFloat(x) { return String(parseFloat(x.toPrecision(12))); }
+
+  // Numbers with SI suffixes: 1.2k, 3.4M. Small values keep 3 significant digits.
+  function fmtSI(v) {
+    if (!isNum(v)) return 'no data';
+    var a = Math.abs(v);
+    var units = [[1e12, 'T'], [1e9, 'G'], [1e6, 'M'], [1e3, 'k']];
+    for (var i = 0; i < units.length; i++) {
+      if (a >= units[i][0]) return trimNum((v / units[i][0]).toPrecision(3)) + units[i][1];
+    }
+    if (a === 0) return '0';
+    if (a >= 100) return String(Math.round(v));
+    if (a < 0.001) return v.toExponential(1);
+    return trimNum(v.toPrecision(3));
+  }
+  function fmtReplicas(v) { return isNum(v) ? trimNum(v.toFixed(2)) : 'no data'; }
+  function fmtInt(v) { return isNum(v) ? String(Math.round(v)) : 'no data'; }
+  function fmtPct(v, digits) {
+    if (!isNum(v)) return 'no data';
+    var p = v * 100;
+    var d = digits != null ? digits : (p >= 99.95 || p <= 0.05 ? 0 : 1);
+    return trimNum(p.toFixed(d)) + '%';
+  }
+  // A quantile of a distribution, in its unit: seconds or tokens.
+  function fmtQ(m, v) {
+    if (!isNum(v)) return 'no data';
+    if (m.unit === 'tokens') return v >= 10000 ? trimNum((v / 1000).toPrecision(3)) + 'k tokens' : Math.round(v) + ' tokens';
+    return fmtLatency(v);
+  }
+  function qLatest(m, i) { return m && m.quantiles && m.quantiles[i] ? m.quantiles[i].latest : null; }
+  function fmtLatency(seconds, unit) {
+    if (!isNum(seconds)) return '';
+    if (unit === 'ms' || seconds < 1) return trimNum((seconds * 1000).toPrecision(3)) + ' ms';
+    return trimNum(seconds.toPrecision(3)) + ' s';
+  }
+  function fmtDuration(sec) {
+    if (!isNum(sec)) return '';
+    if (sec < 60) return 'under a minute';
+    var m = Math.round(sec / 60);
+    if (m < 60) return m + ' min';
+    var h = Math.floor(m / 60), r = m % 60;
+    return h + ' h' + (r ? ' ' + r + ' min' : '');
+  }
+  function pad2(n) { return n < 10 ? '0' + n : String(n); }
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function fmtClock(t, secs) {
+    var d = new Date(t * 1000);
+    return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + (secs ? ':' + pad2(d.getSeconds()) : '');
+  }
+  function fmtDay(t) { var d = new Date(t * 1000); return MONTHS[d.getMonth()] + ' ' + d.getDate(); }
+  function fmtDateTime(t) { return fmtDay(t) + ', ' + fmtClock(t, true); }
+  function toLocalInput(t) {
+    var d = new Date(t * 1000);
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + 'T' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+  function fromLocalInput(s) { var t = new Date(s).getTime(); return isFinite(t) ? Math.round(t / 1000) : null; }
+
+  // ---------- API ----------
+  // Every /api call carries X-Scaling-Advisor: 1 (the server's CSRF guard).
+  function api(path, body, signal) {
+    var opts = { method: body === undefined ? 'GET' : 'POST', headers: { 'X-Scaling-Advisor': '1' }, signal: signal };
+    if (body !== undefined) {
+      opts.headers['Content-Type'] = 'application/json';
+      opts.body = JSON.stringify(body);
+    }
+    return fetch(path, opts).then(function (r) {
+      return r.text().then(function (txt) {
+        var data = null;
+        try { data = txt ? JSON.parse(txt) : null; } catch (e) { /* not JSON */ }
+        if (!r.ok || (data && data.error)) {
+          var err = new Error((data && data.error) || ('The server answered ' + r.status + ' ' + r.statusText + '.'));
+          err.needProm = !!(data && data.needProm);
+          throw err;
+        }
+        if (data == null) throw new Error('The server sent an empty or invalid answer.');
+        return data;
+      });
+    });
+  }
+
+  // ---------- state ----------
+  var STORE_KEY = 'llm-d-scaling-advisor.dashboard';
+  var RANGES = [[900, '15m'], [3600, '1h'], [10800, '3h'], [21600, '6h'], [43200, '12h'], [86400, '24h']];
+  var state = {
+    context: null, pool: null, template: null,
+    ns: {},       // context -> the namespace to search, '' for all
+    mode: 'live', range: 3600, from: null, to: null, refresh: 30, paused: false,
+    queue: null, itlMs: null, attPct: null, horizon: 30,
+    overrides: {} // template name -> {param: value}
+  };
+  var SLO_KEYS = { 'slo.queue': 1, 'slo.itl': 1, 'slo.attainment': 1 };
+
+  function loadState() {
+    try {
+      var saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+      if (saved && typeof saved === 'object') Object.assign(state, saved);
+    } catch (e) { /* ignore */ }
+    if (location.hash.length > 1) applyHash(location.hash.slice(1));
+    if (typeof state.overrides !== 'object' || !state.overrides) state.overrides = {};
+    if (typeof state.ns !== 'object' || !state.ns) state.ns = {};
+  }
+  function applyHash(h) {
+    var p = new URLSearchParams(h);
+    var num = function (k) { var v = p.get(k); return v != null && v !== '' && isFinite(+v) ? +v : null; };
+    if (p.get('ctx')) state.context = p.get('ctx');
+    if (p.get('pool')) state.pool = p.get('pool');
+    if (p.has('ns') && state.context) { if (typeof state.ns !== 'object' || !state.ns) state.ns = {}; state.ns[state.context] = p.get('ns'); }
+    if (p.get('tpl')) state.template = p.get('tpl');
+    if (p.get('mode') === 'hist' || p.get('mode') === 'live') state.mode = p.get('mode');
+    if (num('range')) state.range = num('range');
+    if (num('from')) state.from = num('from');
+    if (num('to')) state.to = num('to');
+    if (num('every')) state.refresh = num('every');
+    if (p.has('queue')) state.queue = num('queue');
+    if (p.has('itl')) state.itlMs = num('itl');
+    if (p.has('att')) state.attPct = num('att');
+    if (num('ahead')) state.horizon = num('ahead');
+    var ov = {}, any = false;
+    p.forEach(function (v, k) { if (k.indexOf('set.') === 0) { ov[k.slice(4)] = v; any = true; } });
+    if (state.template && (any || p.has('tpl'))) state.overrides[state.template] = ov;
+  }
+  function saveState() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
+    var p = new URLSearchParams();
+    if (state.context) p.set('ctx', state.context);
+    if (state.pool) p.set('pool', state.pool);
+    if (state.context && state.ns[state.context]) p.set('ns', state.ns[state.context]);
+    if (state.template) p.set('tpl', state.template);
+    p.set('mode', state.mode);
+    if (state.mode === 'live') { p.set('range', state.range); p.set('every', state.refresh); }
+    else { if (state.from) p.set('from', state.from); if (state.to) p.set('to', state.to); }
+    if (state.queue != null) p.set('queue', state.queue);
+    if (state.itlMs != null) p.set('itl', state.itlMs);
+    if (state.attPct != null) p.set('att', state.attPct);
+    p.set('ahead', state.horizon);
+    var ov = currentOverrides();
+    Object.keys(ov).sort().forEach(function (k) { p.set('set.' + k, ov[k]); });
+    history.replaceState(null, '', '#' + p.toString());
+  }
+  function currentOverrides() { return (state.template && state.overrides[state.template]) || {}; }
+
+  // Server-side lists and the latest data.
+  var contexts = [], pools = [], templates = [], prom = null;
+  var poolScope = '';          // where the last pool search looked: a namespace, or '' for all
+  var data = null;             // the last good /api/timeline answer
+  var dataKey = null;          // the stack it belongs to
+  var inflight = null, seq = 0, refreshTimer = null, promReady = false;
+
+  function templateParam(name) {
+    var t = templates.find(function (x) { return x.name === state.template; });
+    return t && t.parameters ? t.parameters[name] : undefined;
+  }
+  function serverValue(name) {
+    if (data && data.values) {
+      var v = data.values.find(function (x) { return x.name === name; });
+      if (v) return v.value;
+    }
+    return templateParam(name);
+  }
+  // Effective SLO settings: the user's choice, else what the template says.
+  function slo() {
+    var num = function (v, d) { var n = parseFloat(v); return isFinite(n) ? n : d; };
+    return {
+      queue: state.queue != null ? state.queue : num(templateParam('slo.queue'), 0.5),
+      itlMs: state.itlMs != null ? state.itlMs : num(templateParam('slo.itl'), 0.05) * 1000,
+      attPct: state.attPct != null ? state.attPct : num(templateParam('slo.attainment'), 0.95) * 100
+    };
+  }
+
+  // ---------- UI: loading, banner ----------
+  // A load the user asked for shows the progress bar. A background refresh only turns the
+  // refresh icon, and the page updates in place.
+  function setLoading(on, background) {
+    if (background) { $('btn-refresh').classList.toggle('spinning', on); return; }
+    $('progress').classList.toggle('on', on);
+  }
+  function showError(msg) {
+    $('banner-text').textContent = msg instanceof Error ? msg.message : String(msg);
+    $('banner').hidden = false;
+  }
+  function hideError() { $('banner').hidden = true; }
+  function showEmpty(title, text) {
+    var e = $('empty');
+    clear(e);
+    append(e, [el('h2', { text: title }), text ? el('p', { text: text }) : null]);
+    e.hidden = false;
+    $('content').hidden = true;
+  }
+
+  // ---------- selectors ----------
+  function fillSelect(sel, items, value, placeholder) {
+    clear(sel);
+    if (!items.length) {
+      sel.appendChild(el('option', { value: '', text: placeholder }));
+      sel.disabled = true;
+      return;
+    }
+    sel.disabled = false;
+    items.forEach(function (it) { sel.appendChild(el('option', { value: it.value, text: it.label, title: it.title })); });
+    sel.value = value;
+  }
+  // A LeaderWorkerSet's replica is a group of pods, and its GPUs are the group's.
+  function gpuUnit(r) {
+    var g = r.gpusPerPod + ' GPU' + (r.gpusPerPod === 1 ? '' : 's');
+    return r.groupSize > 1 ? g + ' per group of ' + r.groupSize + ' pods' : g + ' per pod';
+  }
+  function workloadName(r) {
+    return (r.kind && r.kind !== 'Deployment' ? r.kind + ' ' : '') + r.deployment + (r.owner ? ' of DisaggregatedSet ' + r.owner : '');
+  }
+  function poolKey(p) { return p.namespace + '/' + p.name; }
+  function currentPool() { return pools.find(function (p) { return poolKey(p) === state.pool; }) || null; }
+
+  function boot() {
+    loadState();
+    bindUI();
+    renderToolbar();
+    showEmpty('Loading', 'Reading the kube contexts and templates.');
+    setLoading(true);
+    Promise.all([api('/api/contexts'), api('/api/templates')]).then(function (r) {
+      contexts = r[0].contexts || [];
+      templates = r[1].templates || [];
+      if (contexts.indexOf(state.context) < 0) state.context = r[0].current || contexts[0] || null;
+      if (!templates.some(function (t) { return t.name === state.template; })) state.template = templates.length ? templates[0].name : null;
+      fillSelect($('sel-context'), contexts.map(function (c) { return { value: c, label: c }; }), state.context, 'No contexts');
+      fillSelect($('sel-template'), templates.map(function (t) { return { value: t.name, label: t.name, title: t.description }; }), state.template, 'No templates');
+      if (!contexts.length) { setLoading(false); showEmpty('No kube context', 'kubectl has no contexts. Configure one and reload.'); return; }
+      if (!templates.length) { setLoading(false); showEmpty('No templates', 'The advisor found no scaling templates.'); return; }
+      return contextChanged();
+    }).catch(function (e) { setLoading(false); showError(e); showEmpty('Cannot reach the advisor', 'Check that scaling-advisor dashboard is still running.'); });
+  }
+
+  function contextChanged() {
+    var ctx = state.context;
+    pools = []; prom = null; promReady = false;
+    fillSelect($('sel-pool'), [], '', 'Loading stacks');
+    renderProm();
+    setLoading(true);
+    loadNamespaces(ctx);
+    var poolsP = loadPools(ctx);
+    var promP = api('/api/prom?context=' + encodeURIComponent(ctx)).then(function (r) {
+      if (ctx !== state.context) return;
+      prom = r; promReady = !!r.selected;
+      renderProm();
+    });
+    return Promise.all([poolsP, promP]).then(function () {
+      if (ctx !== state.context) return;
+      saveState();
+      if (!pools.length) { setLoading(false); showNoPools(ctx); return; }
+      if (!promReady) { setLoading(false); showEmpty('Choose a Prometheus', 'The advisor needs a Prometheus to read the signals from.'); openProm(); return; }
+      loadTimeline();
+    }).catch(function (e) { setLoading(false); showError(e); if (!data) showEmpty('Cannot read the cluster', 'See the message above.'); });
+  }
+
+  // The namespaces the user may list feed the field's suggestions; any other can be typed.
+  function loadNamespaces(ctx) {
+    var list = $('ns-list');
+    clear(list);
+    api('/api/namespaces?context=' + encodeURIComponent(ctx)).then(function (r) {
+      if (ctx !== state.context) return;
+      (r.namespaces || []).forEach(function (n) { list.appendChild(el('option', { value: n })); });
+    }).catch(function () { /* suggestions only: the field still takes a typed namespace */ });
+  }
+  function loadPools(ctx) {
+    var asked = state.ns[ctx] || '';
+    $('in-ns').value = asked;
+    return api('/api/pools?context=' + encodeURIComponent(ctx) + '&namespace=' + encodeURIComponent(asked)).then(function (r) {
+      if (ctx !== state.context) return;
+      pools = r.pools || [];
+      poolScope = r.namespace || '';
+      // Not allowed to search every namespace: the server looked in the context's own.
+      var fellBack = !asked && poolScope;
+      $('in-ns').value = asked || poolScope;
+      $('in-ns').title = fellBack
+        ? 'You may not list stacks in every namespace, so the advisor searched ' + poolScope + ', the context\'s namespace. Enter another to search it.'
+        : 'The namespace to search for stacks. Leave it empty to search all of them.';
+      if (!currentPool()) state.pool = pools.length ? poolKey(pools[0]) : null;
+      fillSelect($('sel-pool'), pools.map(function (p) { return { value: poolKey(p), label: poolKey(p), title: 'EPP ' + p.epp + (p.note ? '. ' + p.note : '') }; }), state.pool, 'No InferencePool');
+    });
+  }
+  function showNoPools(ctx) {
+    var asked = state.ns[ctx] || '';
+    if (asked) showEmpty('No llm-d stack in ' + asked, 'No InferencePool or EPP pod is visible in namespace ' + asked + '. Check the name, or enter another namespace.');
+    else if (poolScope) showEmpty('No llm-d stack in ' + poolScope, 'You may not list stacks in every namespace, so the advisor searched ' + poolScope + ', the namespace of context ' + ctx + '. Enter the namespace of your stack above.');
+    else showEmpty('No llm-d stack in ' + ctx, 'No InferencePool or EPP pod is visible in this context. Enter a namespace above to search only that one.');
+  }
+  function namespaceChanged() {
+    var ctx = state.context, v = $('in-ns').value.trim();
+    var asked = state.ns[ctx] || '';
+    if (v === asked || (!asked && v === poolScope)) return;   // unchanged, or the fallback shown
+    state.ns[ctx] = v; state.pool = null; data = null;
+    fillSelect($('sel-pool'), [], '', 'Loading stacks');
+    setLoading(true);
+    loadPools(ctx).then(function () {
+      if (ctx !== state.context) return;
+      saveState();
+      if (!pools.length) { setLoading(false); showNoPools(ctx); return; }
+      if (!promReady) { setLoading(false); showEmpty('Choose a Prometheus', 'The advisor needs a Prometheus to read the signals from.'); openProm(); return; }
+      hideError();
+      loadTimeline();
+    }).catch(function (e) { setLoading(false); showError(e); showEmpty('Cannot list the stacks', 'See the message above.'); });
+  }
+
+  function renderProm() {
+    var pill = $('prom-pill');
+    pill.classList.remove('ok', 'missing');
+    var text = pill.querySelector('.pill-text');
+    if (!prom) { text.textContent = 'Prometheus: looking'; return; }
+    if (prom.selected) {
+      pill.classList.add('ok');
+      text.textContent = prom.selected.describe;
+      pill.title = 'Prometheus: ' + prom.selected.describe + (prom.selected.source ? ' (' + prom.selected.source + ')' : '') + '. Click to change.';
+    } else {
+      pill.classList.add('missing');
+      text.textContent = 'Choose a Prometheus';
+      pill.title = 'No Prometheus is selected for this context.';
+    }
+  }
+
+  // ---------- Prometheus dialog ----------
+  function openProm() {
+    var dlg = $('prom-dialog');
+    $('prom-error').hidden = true;
+    $('prom-current').textContent = prom && prom.selected
+      ? 'In use: ' + prom.selected.describe + (prom.selected.source ? ' (' + prom.selected.source + ')' : '') + '.'
+      : 'No Prometheus is selected for ' + state.context + '. Pick one the advisor found, or enter a URL.';
+    var box = $('prom-candidates');
+    clear(box);
+    var cands = (prom && prom.candidates) || [];
+    if (cands.length) {
+      var list = el('div', { class: 'prom-cands', role: 'radiogroup', 'aria-label': 'Prometheus found in the cluster' });
+      cands.forEach(function (c, i) {
+        list.appendChild(el('label', { class: 'prom-cand' },
+          el('input', { type: 'radio', name: 'prom-cand', value: c.index, checked: i === 0 }),
+          el('span', null, c.describe, el('small', { text: c.source }))));
+      });
+      box.appendChild(list);
+    }
+    $('in-prom-url').value = '';
+    if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
+  }
+  function submitProm(ev) {
+    ev.preventDefault();
+    var url = $('in-prom-url').value.trim();
+    var body = { context: state.context };
+    if (url) {
+      body.url = url; body.token = $('in-prom-token').checked; body.insecure = $('in-prom-insecure').checked;
+    } else {
+      var r = document.querySelector('input[name="prom-cand"]:checked');
+      if (!r) { $('prom-error').textContent = 'Pick a Prometheus or enter a URL.'; $('prom-error').hidden = false; return; }
+      body.index = +r.value;
+    }
+    $('prom-save').disabled = true;
+    api('/api/prom', body).then(function (res) {
+      prom = res; promReady = !!res.selected;
+      renderProm();
+      $('prom-dialog').close();
+      if (promReady && state.pool) loadTimeline();
+    }).catch(function (e) {
+      $('prom-error').textContent = e.message; $('prom-error').hidden = false;
+    }).then(function () { $('prom-save').disabled = false; });
+  }
+
+  // ---------- toolbar ----------
+  function renderToolbar() {
+    document.querySelectorAll('[data-mode]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode)); });
+    $('live-controls').hidden = state.mode !== 'live';
+    $('hist-controls').hidden = state.mode !== 'hist';
+    var pre = $('range-presets');
+    clear(pre);
+    RANGES.forEach(function (r) {
+      pre.appendChild(el('button', { type: 'button', 'aria-pressed': String(state.range === r[0]), title: 'Last ' + r[1], text: r[1],
+        onclick: function () { state.range = r[0]; renderToolbar(); saveState(); loadTimeline(); } }));
+    });
+    var rs = $('sel-refresh');
+    if (![].some.call(rs.options, function (o) { return +o.value === state.refresh; })) rs.appendChild(el('option', { value: state.refresh, text: state.refresh + ' s' }));
+    rs.value = String(state.refresh);
+    var pb = $('btn-pause');
+    clear(pb);
+    pb.setAttribute('aria-pressed', String(state.paused));
+    append(pb, state.paused
+      ? [sv('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' }, sv('path', { d: 'M5 3.5v9l7-4.5z', fill: 'currentColor' })), 'Resume']
+      : [sv('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' }, sv('path', { d: 'M5 3.5v9M11 3.5v9', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round' })), 'Pause']);
+    if (state.from) $('in-from').value = toLocalInput(state.from);
+    if (state.to) $('in-to').value = toLocalInput(state.to);
+  }
+  function renderUpdated() {
+    var u = $('updated');
+    if (!data) { u.textContent = ''; return; }
+    var txt = data.live ? 'Updated ' + fmtClock(data.now, true) : 'Showing ' + fmtDateTime(data.start) + ' to ' + fmtDateTime(data.end);
+    if (data.live && state.mode === 'live') txt += state.paused ? ', paused' : ', every ' + (state.refresh < 60 ? state.refresh + ' s' : state.refresh / 60 + ' min');
+    u.textContent = txt;
+  }
+
+  function bindUI() {
+    $('sel-context').addEventListener('change', function (e) { state.context = e.target.value; state.pool = null; data = null; saveState(); contextChanged(); });
+    $('in-ns').addEventListener('change', namespaceChanged);
+    $('in-ns').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); namespaceChanged(); } });
+    $('sel-pool').addEventListener('change', function (e) { state.pool = e.target.value; saveState(); loadTimeline(); });
+    $('sel-template').addEventListener('change', function (e) { state.template = e.target.value; saveState(); loadTimeline(); });
+    $('prom-pill').addEventListener('click', openProm);
+    $('deployed-pill').addEventListener('click', function (e) {
+      e.stopPropagation();
+      var pop = $('deployed-pop'), open = pop.hidden;
+      pop.hidden = !open;
+      $('deployed-pill').setAttribute('aria-expanded', String(open));
+    });
+    document.addEventListener('click', function (e) {
+      if (!$('deployed-pop').hidden && !$('deployed-pop').contains(e.target)) { $('deployed-pop').hidden = true; $('deployed-pill').setAttribute('aria-expanded', 'false'); }
+    });
+    $('prom-form').addEventListener('submit', submitProm);
+    $('prom-cancel').addEventListener('click', function () { $('prom-dialog').close(); });
+    document.querySelectorAll('[data-mode]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (state.mode === b.dataset.mode) return;
+        state.mode = b.dataset.mode;
+        if (state.mode === 'hist') {
+          var end = data ? data.end : Math.floor(Date.now() / 1000);
+          var start = data ? data.start : end - state.range;
+          state.to = end; state.from = start;
+        }
+        renderToolbar(); saveState(); loadTimeline();
+      });
+    });
+    $('hist-controls').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var f = fromLocalInput($('in-from').value), t = fromLocalInput($('in-to').value);
+      if (f == null || t == null) { showError('Enter both a start and an end time.'); return; }
+      if (t <= f) { showError('The end time must come after the start time.'); return; }
+      if (t - f > 86400) { showError('The range can be at most 24 hours.'); return; }
+      state.from = f; state.to = t; saveState(); loadTimeline();
+    });
+    $('sel-refresh').addEventListener('change', function (e) { state.refresh = +e.target.value; saveState(); renderUpdated(); scheduleRefresh(); });
+    $('btn-pause').addEventListener('click', function () {
+      state.paused = !state.paused; renderToolbar(); saveState(); renderUpdated();
+      if (state.paused) clearTimeout(refreshTimer); else loadTimeline();
+    });
+    $('btn-refresh').addEventListener('click', function () { loadTimeline({ background: true }); });
+    $('banner-close').addEventListener('click', hideError);
+    $('btn-settings').addEventListener('click', openDrawer);
+    $('drawer-close').addEventListener('click', closeDrawer);
+    $('btn-cancel').addEventListener('click', closeDrawer);
+    $('scrim').addEventListener('click', closeDrawer);
+    $('settings-form').addEventListener('submit', applySettings);
+    $('btn-reset-all').addEventListener('click', resetSettings);
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      if (!$('deployed-pop').hidden) { $('deployed-pop').hidden = true; $('deployed-pill').setAttribute('aria-expanded', 'false'); }
+      else if (zoomId) closeZoom(); else if (!$('drawer').hidden) closeDrawer();
+    });
+    $('zoom-close').addEventListener('click', closeZoom);
+    $('zoom-scrim').addEventListener('click', closeZoom);
+    window.addEventListener('hashchange', function () {
+      var before = state.context;
+      applyHash(location.hash.slice(1));
+      renderToolbar();
+      if (state.context !== before) { $('sel-context').value = state.context; contextChanged(); }
+      else { $('sel-pool').value = state.pool; $('sel-template').value = state.template; loadTimeline(); }
+    });
+    var lastW = 0, rt = null;
+    window.addEventListener('resize', function () {
+      clearTimeout(rt);
+      rt = setTimeout(function () { var w = $('main').clientWidth; if (w !== lastW) { lastW = w; redrawCharts(); } }, 120);
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && state.mode === 'live' && !state.paused && data && Date.now() / 1000 - data.now > state.refresh) loadTimeline({ background: true });
+    });
+  }
+
+  // ---------- settings drawer ----------
+  var pendingReset = {};
+  function openDrawer() {
+    var s = slo();
+    $('in-queue').value = s.queue;
+    $('in-itl').value = cleanFloat(s.itlMs);
+    $('in-att').value = cleanFloat(s.attPct);
+    $('in-horizon').value = state.horizon;
+    pendingReset = {};
+    renderValuesTable();
+    $('drawer').hidden = false; $('scrim').hidden = false;
+    $('in-queue').focus();
+  }
+  function closeDrawer() { $('drawer').hidden = true; $('scrim').hidden = true; }
+  var SOURCES = {
+    deployed: 'Read from the ScaledObject KEDA runs on the cluster.',
+    discovered: 'Found on the stack: names and label selectors.',
+    set: 'Your override, from this panel or Try it.',
+    'default': 'The template\'s default: nothing on the cluster sets it.'
+  };
+  function renderValuesTable() {
+    var box = $('values-table');
+    clear(box);
+    var vals = (data && data.values) || [];
+    if (!vals.length) { box.appendChild(el('p', { class: 'hint', text: 'The values show once a stack has loaded.' })); return; }
+    var ov = currentOverrides();
+    var tb = el('tbody');
+    vals.forEach(function (v) {
+      var isSlo = !!SLO_KEYS[v.name];
+      var overridden = Object.prototype.hasOwnProperty.call(ov, v.name) && !pendingReset[v.name];
+      var source = pendingReset[v.name] ? 'reset' : v.source;
+      var input = el('input', { type: 'text', value: v.value, 'data-name': v.name, 'data-server': v.value,
+        'aria-label': v.name, disabled: isSlo, title: isSlo ? 'Set in the Service level objective section above.' : v.value,
+        oninput: function () { input.classList.toggle('changed', input.value !== v.value); } });
+      var reset = overridden && !isSlo ? el('button', { type: 'button', class: 'btn btn-ghost btn-small', title: 'Go back to the value without the override: deployed, discovered or the template default', 'aria-label': 'Reset ' + v.name, text: 'Reset',
+        onclick: function () { pendingReset[v.name] = true; renderValuesTable(); } }) : null;
+      tb.appendChild(el('tr', null,
+        el('td', { class: 'name', text: v.name }),
+        el('td', null, input),
+        el('td', { class: 'src' }, el('span', { class: 'badge ' + source, title: SOURCES[source] || '', text: source === 'reset' ? 'reset on apply' : source }),
+          v.default != null && v.default !== v.value && source !== 'reset' ? el('div', { class: 'default', text: 'default ' + v.default }) : null),
+        el('td', { class: 'act' }, reset)));
+    });
+    box.appendChild(el('table', { class: 'values' }, tb));
+  }
+  function applySettings(e) {
+    e.preventDefault();
+    var queue = parseFloat($('in-queue').value), itl = parseFloat($('in-itl').value), att = parseFloat($('in-att').value);
+    var hz = parseInt($('in-horizon').value, 10);
+    if (!(queue > 0) || !(itl > 0) || !(att > 0 && att <= 100) || !(hz > 0)) { showError('Check the settings: every number must be positive and the target at most 100 percent.'); return; }
+    state.queue = queue; state.itlMs = itl; state.attPct = att; state.horizon = hz;
+    if (state.template) {
+      var ov = Object.assign({}, currentOverrides());
+      Object.keys(pendingReset).forEach(function (k) { delete ov[k]; });
+      document.querySelectorAll('#values-table input[data-name]').forEach(function (inp) {
+        var name = inp.dataset.name;
+        if (SLO_KEYS[name] || pendingReset[name]) return;
+        if (inp.value !== inp.dataset.server) ov[name] = inp.value;
+      });
+      state.overrides[state.template] = ov;
+    }
+    saveState(); closeDrawer(); loadTimeline();
+  }
+  function resetSettings() {
+    state.queue = state.itlMs = state.attPct = null;
+    state.horizon = 30;
+    if (state.template) state.overrides[state.template] = {};
+    saveState(); closeDrawer(); loadTimeline();
+  }
+
+  // ---------- timeline ----------
+  function scheduleRefresh() {
+    clearTimeout(refreshTimer);
+    if (state.mode !== 'live' || state.paused || !state.refresh) return;
+    refreshTimer = setTimeout(function () { loadTimeline({ background: true }); }, state.refresh * 1000);
+  }
+  function requestBody() {
+    var p = currentPool();
+    var s = slo();
+    var set = Object.assign({}, currentOverrides());
+    // Only the SLO parameters the template has: the server refuses a value it does not use.
+    if (templateParam('slo.queue') !== undefined) set['slo.queue'] = cleanFloat(s.queue);
+    if (templateParam('slo.itl') !== undefined) set['slo.itl'] = cleanFloat(s.itlMs / 1000);
+    if (templateParam('slo.attainment') !== undefined) set['slo.attainment'] = cleanFloat(s.attPct / 100);
+    var live = state.mode === 'live';
+    return {
+      context: state.context, namespace: p.namespace, pool: p.name, template: state.template, set: set,
+      start: live ? -state.range : state.from, end: live ? null : state.to,
+      predict: { horizon: state.horizon * 60 }
+    };
+  }
+  // ---------- compatibility: `scaling-advisor check`, once per stack and template ----------
+  var compat = null, compatKey = null, compatSeq = 0, compatOpen = false, compatPassed = false;
+  function runCheck(force) {
+    var p = currentPool();
+    if (!p || !state.template || !state.context) return;
+    var key = [state.context, poolKey(p), state.template].join('|');
+    if (!force && key === compatKey) return;
+    compatKey = key;
+    var my = ++compatSeq;
+    compat = { pending: true, template: state.template, pool: poolKey(p) };
+    renderCompat();
+    api('/api/check', { context: state.context, namespace: p.namespace, pool: p.name, template: state.template, set: requestBody().set })
+      .then(function (r) { if (my !== compatSeq) return; compat = r; compat.pool = poolKey(p); compatOpen = !!r.failed; renderCompat(); })
+      .catch(function (e) { if (my !== compatSeq) return; compat = { error: e.message, template: state.template, pool: poolKey(p) }; renderCompat(); });
+  }
+  function renderCompat() {
+    var box = $('compat');
+    clear(box);
+    if (!compat) { box.hidden = true; return; }
+    box.hidden = false;
+    box.className = 'compat';
+    if (compat.pending) {
+      box.classList.add('pending');
+      box.appendChild(el('div', { class: 'compat-head' }, el('span', { class: 'compat-spin', 'aria-hidden': 'true' }),
+        el('span', { text: 'Checking that ' + compat.pool + ' is compatible with ' + compat.template + '…' })));
+      return;
+    }
+    var recheck = el('button', { type: 'button', class: 'btn btn-ghost btn-small', text: 'Re-check', title: 'Run the compatibility check again' });
+    recheck.addEventListener('click', function () { runCheck(true); });
+    if (compat.error) {
+      box.classList.add('warn');
+      box.appendChild(el('div', { class: 'compat-head' }, icon('warn'), el('span', { class: 'grow', text: 'Could not check compatibility: ' + compat.error }), recheck));
+      return;
+    }
+    var res = compat.results || [];
+    var n = { fail: 0, warn: 0, ok: 0 };
+    res.forEach(function (r) { n[r.status] = (n[r.status] || 0) + 1; });
+    var kind = compat.failed ? 'fail' : compat.warned ? 'warn' : 'ok';
+    box.classList.add(kind);
+    var counts = [n.fail ? n.fail + ' failed' : null, n.warn ? n.warn + ' warning' + (n.warn === 1 ? '' : 's') : null, n.ok + ' passed'].filter(Boolean).join(' · ');
+    var toggle = el('button', { type: 'button', class: 'btn btn-ghost btn-small', 'aria-expanded': String(compatOpen), text: compatOpen ? 'Hide details' : 'Details' });
+    toggle.addEventListener('click', function () { compatOpen = !compatOpen; renderCompat(); });
+    box.appendChild(el('div', { class: 'compat-head' },
+      icon(kind === 'fail' ? 'bad' : kind === 'warn' ? 'warn' : 'good'),
+      el('span', { class: 'grow' }, compat.pool + ' and ' + compat.template + ': ', el('b', { text: compat.verdict + '.' }), ' ', el('span', { class: 'meta', text: counts })),
+      toggle, recheck));
+    if (!compatOpen) return;
+    var list = el('div', { class: 'compat-list' });
+    var area = null;
+    res.forEach(function (r) {
+      if (r.status === 'ok' && !compatPassed) return;
+      if (r.area !== area) { area = r.area; list.appendChild(el('div', { class: 'compat-area', text: capital(area) })); }
+      list.appendChild(el('div', { class: 'compat-item ' + r.status }, icon(r.status === 'fail' ? 'bad' : r.status === 'warn' ? 'warn' : 'good'),
+        el('div', null, el('div', { text: r.text }), r.fix ? el('div', { class: 'compat-fix', text: r.fix }) : null)));
+    });
+    var more = el('button', { type: 'button', class: 'btn btn-ghost btn-small', text: compatPassed ? 'Hide passed checks' : 'Show the ' + n.ok + ' passed checks' });
+    more.addEventListener('click', function () { compatPassed = !compatPassed; renderCompat(); });
+    list.appendChild(more);
+    box.appendChild(list);
+  }
+
+  function loadTimeline(opts) {
+    var background = !!(opts && opts.background);
+    runCheck();                     // a no-op unless the stack or the template changed
+    clearTimeout(refreshTimer);
+    if (background && inflight) return;   // a load the user asked for is on its way
+    if (!currentPool() || !state.template || !promReady) return;
+    if (state.mode === 'hist' && !(state.from && state.to)) { showEmpty('Pick a time range', 'Choose a start and an end time, then Show.'); return; }
+    if (inflight) inflight.abort();
+    var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    inflight = ctrl;
+    var my = ++seq;
+    var body = requestBody();
+    var key = [body.context, body.namespace, body.pool, body.template].join('|');
+    background = background && !!data && dataKey === key;
+    if (dataKey !== key) { $('deployed-pill').hidden = true; $('deployed-pop').hidden = true; }
+    setLoading(true, background);
+    api('/api/timeline', body, ctrl ? ctrl.signal : undefined).then(function (d) {
+      if (my !== seq) return;
+      hideError();
+      data = d; dataKey = key;
+      render();
+    }).catch(function (e) {
+      if (my !== seq || (e && e.name === 'AbortError')) return;
+      showError(e);
+      if (e && e.needProm) {          // the saved Prometheus is gone: pick again
+        promReady = false;
+        api('/api/prom?context=' + encodeURIComponent(state.context)).then(function (r) {
+          prom = r; promReady = !!r.selected; renderProm(); openProm();
+        }).catch(showError);
+      }
+      if (!data || dataKey !== key) {
+        if (!data) showEmpty('No data yet', 'The advisor could not build the timeline. See the message above.');
+      }
+    }).then(function () {
+      if (my !== seq) return;
+      inflight = null;
+      setLoading(false, background);
+      renderUpdated();
+      scheduleRefresh();
+    });
+  }
+
+  // ---------- rendering ----------
+  var COLORS = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s5)', 'var(--s6)', 'var(--s7)', 'var(--s8)'];
+  var C_ACTUAL = 'var(--s1)', C_REC = 'var(--s2)', C_NEED = 'var(--ink-2)', C_ASK = 'var(--ink)', C_DEPLOYED = 'var(--s7)';
+  var TERM_COLORS = ['var(--s3)', 'var(--s4)', 'var(--s5)', 'var(--s6)', 'var(--s7)', 'var(--s8)'];
+  var SLO_COLORS = ['var(--s7)', 'var(--s3)', 'var(--s5)', 'var(--s4)'];
+  var charts = [];            // {host, spec, legendHost}
+  var openSignals = {};       // role name -> signals panel open
+  var openTables = {};        // chart id -> table view open
+
+  function icon(kind) {
+    var paths = {
+      good: [sv('circle', { cx: 8, cy: 8, r: 7, fill: 'currentColor' }), sv('path', { d: 'M4.8 8.2l2.1 2.1 4.3-4.5', fill: 'none', stroke: 'var(--surface)', 'stroke-width': 1.7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })],
+      warn: [sv('path', { d: 'M8 1.8L15 14H1z', fill: 'currentColor', 'stroke-linejoin': 'round' }), sv('path', { d: 'M8 6v3.6M8 11.6v.3', stroke: 'var(--surface)', 'stroke-width': 1.6, 'stroke-linecap': 'round' })],
+      bad: [sv('circle', { cx: 8, cy: 8, r: 7, fill: 'currentColor' }), sv('path', { d: 'M5.5 5.5l5 5M10.5 5.5l-5 5', stroke: 'var(--surface)', 'stroke-width': 1.7, 'stroke-linecap': 'round' })],
+      none: [sv('circle', { cx: 8, cy: 8, r: 6.2, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 }), sv('path', { d: 'M5.5 8h5', stroke: 'currentColor', 'stroke-width': 1.5, 'stroke-linecap': 'round' })],
+      up: [sv('path', { d: 'M8 13V3M4 7l4-4 4 4', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })],
+      down: [sv('path', { d: 'M8 3v10M4 9l4 4 4-4', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })],
+      clock: [sv('circle', { cx: 8, cy: 8, r: 6.3, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 }), sv('path', { d: 'M8 4.6V8l2.4 1.6', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5, 'stroke-linecap': 'round' })]
+    };
+    return sv('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' }, paths[kind]);
+  }
+  function statusEl(kind, text) { return el('span', { class: 'status ' + kind }, icon(kind), text); }
+
+  function render() {
+    var d = data;
+    var sx = window.scrollX, sy = window.scrollY;
+    $('empty').hidden = true;
+    $('content').hidden = false;
+    charts = [];
+    renderStackline(d);
+    renderDeployed(d);
+    renderKpis(d);
+    renderSlo(d);
+    var roles = $('roles');
+    clear(roles);
+    (d.roles || []).forEach(function (r) { roles.appendChild(renderRole(d, r)); });
+    renderNotes(d);
+    redrawCharts();
+    if (!$('drawer').hidden) renderValuesTable();
+    if (window.scrollX !== sx || window.scrollY !== sy) window.scrollTo(sx, sy);
+    if (zoomId) drawZoom();         // the zoomed chart follows the refresh
+    restoreHover();
+  }
+
+  function renderStackline(d) {
+    var box = $('stackline');
+    clear(box);
+    var st = d.stack || {};
+    append(box, [
+      el('span', null, 'Stack ', el('b', { text: (st.namespace || '') + '/' + (st.pool || '') })),
+      st.epp ? el('span', null, 'EPP ', el('b', { text: st.epp })) : null,
+      el('span', null, 'Template ', el('b', { text: (d.template && d.template.name) || state.template })),
+      el('span', null, 'Resolution ', el('b', { text: d.step < 60 ? d.step + ' s' : fmtDuration(d.step) })),
+      d.template && d.template.description ? el('span', { class: 'desc', text: d.template.description }) : null
+    ]);
+  }
+
+  function tile(label, value, sub, status) {
+    return el('div', { class: 'tile' }, el('div', { class: 'tile-label', text: label }), el('div', { class: 'tile-value' }, value), status || null, sub ? el('div', { class: 'tile-sub' }, sub) : null);
+  }
+  function arrowValue(a, b, unit) {
+    var same = a === b;
+    return [el('span', { text: fmtInt(a) }), same ? null : el('span', { class: 'arrow', text: '→' }), same ? null : el('span', { class: 'rec', text: fmtInt(b) }), unit ? el('small', { text: unit }) : null];
+  }
+
+  function renderKpis(d) {
+    var box = $('kpis');
+    clear(box);
+    var target = d.slo ? d.slo.target : null;
+    ((d.slo && d.slo.metrics) || []).forEach(function (m) {
+      var ok = isNum(m.latest) && isNum(target) ? m.latest >= target : null;
+      var label = capital(m.says || m.name) + ' attainment';
+      var status = ok == null ? statusEl('none', 'No recent requests') : ok ? statusEl('good', 'Meets the target') : statusEl('bad', 'Below the target');
+      var why = m.diagnosis && m.diagnosis.causes && m.diagnosis.causes[0];
+      box.appendChild(tile(label, [el('span', { text: fmtPct(m.latest) })],
+        'Target ' + fmtPct(target) + ' of requests under ' + fmtLatency(m.threshold, m.unit) + (ok === false && why ? ' · why: ' + why.title.charAt(0).toLowerCase() + why.title.slice(1) : ''), status));
+    });
+    // TTFT has no fixed target, since it grows with the prompt: its quantiles, next to the
+    // prompts'.
+    var dists = (d.slo && d.slo.distributions) || [];
+    var ttft = dists.find(function (x) { return x.name === 'ttft'; });
+    var prompt = dists.find(function (x) { return x.unit === 'tokens'; });
+    if (ttft) {
+      box.appendChild(tile(capital(ttft.says) + ', p90', [el('span', { text: fmtQ(ttft, qLatest(ttft, 1)) })],
+        'p50 ' + fmtQ(ttft, qLatest(ttft, 0)) + ' · p99 ' + fmtQ(ttft, qLatest(ttft, 2)) +
+        (prompt ? ' · prompts p50 ' + fmtQ(prompt, qLatest(prompt, 0)) + ', p90 ' + fmtQ(prompt, qLatest(prompt, 1)) : ''),
+        statusEl('none', 'No fixed target: it grows with the prompt')));
+    }
+    var roles = d.roles || [];
+    var gAct = 0, gRec = 0, gOk = true, parts = [];
+    roles.forEach(function (r) {
+      var g = r.gpusPerPod || 0;
+      var fin = r.latest && isNum(r.latest.final) ? r.latest.final : null;
+      if (!isNum(r.replicas) || fin == null) gOk = false;
+      gAct += (r.replicas || 0) * g; gRec += (fin || 0) * g;
+      parts.push(r.name + ' ' + fmtInt((r.replicas || 0) * g) + (fin != null && fin !== r.replicas ? ' → ' + fmtInt(fin * g) : ''));
+    });
+    var diff = gRec - gAct;
+    // GPUs the maximum holds back: the signals ask for them, the configuration cannot add them.
+    var short = 0;
+    roles.forEach(function (r) {
+      var lt = r.latest || {};
+      if (lt.bound === 'max' && isNum(lt.asked) && isNum(lt.final)) short += (lt.asked - lt.final) * (r.gpusPerPod || 0);
+    });
+    var gStatus = !gOk ? statusEl('none', 'Incomplete')
+      : short > 0 ? statusEl('warn', 'The signals ask for ' + short + ' more GPU' + (short === 1 ? '' : 's') + ' than the maximums allow')
+      : diff > 0 ? statusEl('up', 'Add ' + diff + ' GPU' + (diff === 1 ? '' : 's'))
+      : diff < 0 ? el('span', { class: 'status none' }, icon('down'), 'Free ' + (-diff) + ' GPU' + (diff === -1 ? '' : 's')) : statusEl('good', 'Sized right');
+    box.appendChild(tile('GPUs, actual → recommended', arrowValue(gAct, gRec), parts.join(' · '), gStatus));
+    roles.forEach(function (r) {
+      var cur = r.latest && isNum(r.latest.current) ? r.latest.current : r.replicas;
+      var fin = r.latest ? r.latest.final : null;
+      var dd = isNum(fin) && isNum(cur) ? fin - cur : null;
+      var lw = r.latest || {};
+      var st = lw.severity === 'warning'
+        ? statusEl('warn', lw.bound === 'max' && isNum(lw.asked) ? 'At its maximum, ' + (lw.asked - fin) + ' short' : 'Cannot size: a signal is missing')
+        : dd == null ? statusEl('none', 'No recommendation') : dd > 0 ? statusEl('up', 'Add ' + dd) : dd < 0 ? el('span', { class: 'status none' }, icon('down'), 'Remove ' + (-dd)) : statusEl('good', 'Keep');
+      var lt = r.latest || {};
+      var ask = isNum(lt.asked) ? 'signals ask for ' + fmtInt(Math.max(0, lt.asked)) + (lt.bound === 'min' ? ', below the minimum of ' + r.min : lt.bound === 'max' ? ', above the maximum of ' + r.max : '') + ' · ' : '';
+      box.appendChild(tile(capital(r.name) + ' replicas', arrowValue(cur, fin),
+        ask + fmtInt(r.ready) + ' ready · bounds ' + r.min + ' to ' + r.max + ' · ' + gpuUnit(r), st));
+    });
+  }
+  function capital(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
+
+  function xDomain(d) {
+    var hi = d.end;
+    (d.roles || []).forEach(function (r) { if (r.prediction && r.prediction.times && r.prediction.times.length) hi = Math.max(hi, r.prediction.times[r.prediction.times.length - 1]); });
+    return [d.start, hi];
+  }
+
+  function callout(title, sentences, chips, quiet) {
+    var body = el('div', null, el('div', { class: 'callout-title', text: title }));
+    sentences.forEach(function (s) { body.appendChild(el('p', { text: s })); });
+    if (chips && chips.length) body.appendChild(el('div', { class: 'chips' }, chips.map(function (c) { return el('span', { class: 'chip', text: c }); })));
+    return el('div', { class: 'callout' + (quiet ? ' quiet' : '') }, icon('clock'), body);
+  }
+
+  function renderSlo(d) {
+    var box = $('slo');
+    clear(box);
+    if (!d.slo) {
+      box.appendChild(el('div', { class: 'card-head' }, el('div', { class: 'grow' }, el('h2', { id: 'slo-title', text: 'Service level' }))));
+      box.appendChild(el('p', { class: 'hint', text: 'This template defines no latency objective.' }));
+      return;
+    }
+    var s = d.slo;
+    var metrics = s.metrics || [];
+    box.appendChild(el('div', { class: 'card-head' },
+      el('div', { class: 'grow' }, el('h2', { id: 'slo-title', text: 'Service level' }),
+        el('div', { class: 'meta', text: 'Share of requests under each latency threshold, against the ' + fmtPct(s.target) + ' target. Time to first token has no threshold, since it grows with the prompt: its distribution follows, next to the prompts\'.' })),
+      el('div', { class: 'slo-targets' }, metrics.map(function (m) { return el('span', { class: 'chip', text: (m.says ? capital(m.says) : m.name) + ' under ' + fmtLatency(m.threshold, m.unit) }); }),
+        el('button', { type: 'button', class: 'btn btn-small', text: 'Change', onclick: openDrawer }))));
+    metrics.forEach(function (m) { if (m.diagnosis) box.appendChild(diagnosisBox(m)); });
+    if (d.live && s.prediction && s.prediction.length) box.appendChild(callout('Outlook', s.prediction));
+    else if (d.live && metrics.length) box.appendChild(callout('Outlook', ['At the current pace, attainment stays at or above the target for the next ' + fmtDuration(state.horizon * 60) + '.'], null, true));
+    if (!metrics.length) { box.appendChild(el('p', { class: 'hint', text: 'This template defines no latency objective.' })); return; }
+    var lo = isNum(s.target) ? s.target : 1;
+    metrics.forEach(function (m) { (m.values || []).forEach(function (v) { if (isNum(v)) lo = Math.min(lo, v); }); });
+    var yMin = Math.max(0, Math.floor((lo - Math.max(0.02, (1 - lo) * 0.25)) * 50) / 50);
+    var spec = {
+      id: 'slo', title: 'Attainment', sub: 'percent of requests', height: 220,
+      queries: metrics.filter(function (m) { return m.query; }).map(function (m) {
+        return { label: capital(m.says || m.name) + ': the share under ' + fmtLatency(m.threshold, m.unit) + ', from the buckets of', query: m.query };
+      }),
+      times: d.times, x: xDomain(d), now: d.live ? d.now : null,
+      yMin: yMin, yMax: 1, fmt: function (v) { return fmtPct(v); }, tick: function (v) { return trimNum((v * 100).toFixed(1)) + '%'; },
+      below: isNum(s.target) ? s.target : null,
+      refs: isNum(s.target) ? [{ y: s.target, label: 'target ' + fmtPct(s.target) }] : [],
+      series: metrics.map(function (m, i) { return { label: capital(m.says || m.name), color: SLO_COLORS[i % SLO_COLORS.length], values: m.values, width: 2 }; })
+    };
+    box.appendChild(chartBlock(spec));
+    (s.distributions || []).forEach(function (m) { box.appendChild(chartBlock(distSpec(d, m))); });
+  }
+  var Q_COLORS = ['var(--s3)', 'var(--s7)', 'var(--s5)'];
+  // A distribution over time: one line per quantile.
+  function distSpec(d, m) {
+    var tokens = m.unit === 'tokens';
+    return {
+      id: 'dist-' + m.name, title: capital(m.says), sub: (tokens ? 'tokens' : 'seconds') + ', by quantile', height: 200,
+      queries: [{ label: capital(m.says) + ': each quantile interpolated in the buckets of', query: m.query }],
+      times: d.times, x: xDomain(d), now: d.live ? d.now : null, yMin: 0,
+      fmt: function (v) { return fmtQ(m, v); },
+      tick: tokens ? null : function (v) { return v === 0 ? '0' : fmtLatency(v); },
+      series: (m.quantiles || []).map(function (q, i) {
+        return { label: 'p' + trimNum(String(q.q * 100)), color: Q_COLORS[i % Q_COLORS.length], values: q.values, width: i === 1 ? 2.25 : 1.5, dash: i === 1 ? null : '4 3' };
+      })
+    };
+  }
+
+  // What the signals ask for next to what the configuration sets, and the bound between.
+  function verdict(r, latest) {
+    if (!isNum(latest.final)) return null;
+    var bound = latest.bound === 'min' ? 'held at the minimum of ' + r.min
+      : latest.bound === 'max' ? 'capped at the maximum of ' + r.max : 'within the bounds of ' + r.min + ' to ' + r.max;
+    return el('div', { class: 'verdict' + (latest.severity === 'warning' ? ' warning' : latest.bound ? ' bound' : '') },
+      el('div', { class: 'verdict-item' }, el('span', { class: 'verdict-label', text: 'Signals ask for' }),
+        el('span', { class: 'verdict-value', text: isNum(latest.asked) ? fmtInt(Math.max(0, latest.asked)) : '—' })),
+      el('div', { class: 'verdict-item' }, el('span', { class: 'verdict-label', text: 'Configuration sets' }),
+        el('span', { class: 'verdict-value', text: fmtInt(latest.final) }),
+        el('span', { class: 'verdict-note', text: bound })));
+  }
+
+  // Changes to the bounds the range supports, each with a button that tries it.
+  // opts: {title, intro, icon, cls}; by default, a role's tuning recommendations.
+  function adviceBox(items, opts) {
+    opts = opts || {};
+    var ov = currentOverrides();
+    var body = el('div', null, el('div', { class: 'callout-title', text: opts.title || (items.length > 1 ? 'Recommendations' : 'Recommendation') }));
+    if (opts.intro) body.appendChild(el('p', { class: 'advice-intro', text: opts.intro }));
+    items.forEach(function (a) {
+      var row = el('div', { class: 'advice' }, el('p', null, a.category ? el('span', { class: 'advice-kind', text: a.category }) : null, el('b', { text: a.title + '. ' }), a.text));
+      if (a.set) {
+        var keys = Object.keys(a.set);
+        var applied = keys.every(function (k) { return ov[k] === a.set[k]; });
+        var btn = el('button', { type: 'button', class: 'btn btn-small', text: applied ? 'Undo' : 'Try it',
+          title: applied ? 'Go back to the template value' : 'Apply it as an override and see what the configuration would do' });
+        btn.addEventListener('click', function () {
+          var o = Object.assign({}, currentOverrides());
+          keys.forEach(function (k) { if (applied) delete o[k]; else o[k] = a.set[k]; });
+          state.overrides[state.template] = o;
+          saveState(); loadTimeline();
+        });
+        row.appendChild(el('div', { class: 'advice-actions' }, btn,
+          el('span', { class: 'meta', text: keys.map(function (k) { return k + ' = ' + a.set[k]; }).join(', ') + (applied ? ', applied' : '') })));
+      }
+      body.appendChild(row);
+    });
+    return el('div', { class: 'callout advice-box' + (opts.cls ? ' ' + opts.cls : '') }, icon(opts.icon || (items[0] && items[0].kind === 'lower-min' ? 'down' : 'up')), body);
+  }
+
+  // Why a role's attainment was below the target, and what should change.
+  var CAUSES = { signals: 'Signals', 'cold-start': 'Cold start', 'not-applied': 'KEDA', capped: 'Maximum',
+    window: 'Scale-up window', rate: 'Scale-up rate', capacity: 'Capacity' };
+  function diagnosisBox(m) {
+    var dg = m.diagnosis;
+    var items = (dg.causes || []).map(function (c) {
+      return { category: (c.now ? 'Now · ' : '') + (CAUSES[c.cause] || c.cause), title: c.title, text: c.text, set: c.set };
+    });
+    return adviceBox(items, { title: 'Why ' + (m.says || m.name) + ' attainment is below the target', intro: dg.summary, icon: 'bad', cls: 'diagnosis' });
+  }
+
+  // ---------- the deployed ScaledObjects against the template ----------
+  function deployedState(d) {
+    var roles = (d && d.roles) || [];
+    var known = roles.filter(function (r) { return r.deployed; });
+    if (!known.length) return null;
+    return {
+      differ: known.filter(function (r) { return r.deployed.matches === false; }),
+      match: known.filter(function (r) { return r.deployed.matches === true; }),
+      none: known.filter(function (r) { return !r.deployed.name; })
+    };
+  }
+  function renderDeployed(d) {
+    var pill = $('deployed-pill'), pop = $('deployed-pop');
+    var st = deployedState(d);
+    clear(pill);
+    if (!st) { pill.hidden = true; pop.hidden = true; return; }
+    pill.hidden = false;
+    pill.className = 'kpill';
+    var names = function (rs) { return rs.map(function (r) { return r.name; }).join(', '); };
+    if (st.differ.length) {
+      pill.classList.add('warn');
+      append(pill, [icon('warn'), el('span', { text: 'Deployed KEDA differs: ' + names(st.differ) })]);
+    } else if (st.match.length) {
+      // Matching needs no words: the template's card and the cluster's, stacked, ticked.
+      pill.classList.add('ok', 'icon-only');
+      pill.appendChild(matchIcon());
+    } else {
+      append(pill, [el('span', { text: 'No ScaledObject deployed' })]);
+    }
+    pill.title = (st.differ.length ? 'The ScaledObjects KEDA runs on the cluster differ from the template'
+      : st.match.length ? 'Deployed KEDA matches the template' + (st.none.length ? '; ' + names(st.none) + ' has no ScaledObject' : '')
+      : 'No ScaledObject scales this stack') + '. Click for the details.';
+    pill.setAttribute('aria-label', pill.title);
+    clear(pop);
+    pop.appendChild(el('div', { class: 'deployed-pop-title', text: 'Deployed KEDA against ' + (d.template && d.template.name) }));
+    (d.roles || []).forEach(function (r) {
+      var dp = r.deployed;
+      if (!dp) return;
+      var row = el('div', { class: 'deployed-row' });
+      row.appendChild(el('div', { class: 'deployed-role' }, el('b', { text: capital(r.name) }),
+        el('span', { class: 'meta', text: dp.name ? ' ScaledObject ' + dp.name : ' no ScaledObject scales ' + r.deployment })));
+      if (dp.matches === true) row.appendChild(el('div', { class: 'status good' }, icon('good'), 'Matches the template'));
+      if (dp.matches === false) {
+        row.appendChild(el('div', { class: 'status warn' }, icon('warn'), 'Differs from the template'));
+        row.appendChild(el('ul', null, dp.diffs.map(function (x) { return el('li', { text: x }); })));
+        if (dp.latest) row.appendChild(el('p', { class: 'meta', text: 'Replayed on the same history, it would ' + dp.latest.headline + ' now. The charts draw it as “Deployed KEDA would set”.' }));
+        if (dp.error) row.appendChild(el('p', { class: 'meta', text: dp.error }));
+      }
+      pop.appendChild(row);
+    });
+  }
+  function matchIcon() {
+    return sv('svg', { class: 'match-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' },
+      sv('rect', { x: 2.5, y: 2.5, width: 12, height: 15, rx: 2.5, fill: 'var(--surface)', stroke: 'currentColor', 'stroke-width': 1.4, opacity: 0.5 }),
+      sv('rect', { x: 6.5, y: 5.5, width: 12, height: 15, rx: 2.5, fill: 'var(--surface)', stroke: 'currentColor', 'stroke-width': 1.4 }),
+      sv('path', { d: 'M9.5 10h6M9.5 13h3.5', stroke: 'currentColor', 'stroke-width': 1.4, 'stroke-linecap': 'round' }),
+      sv('circle', { cx: 17.5, cy: 17.5, r: 5.8, fill: 'var(--good)', stroke: 'var(--surface)', 'stroke-width': 1.4 }),
+      sv('path', { d: 'M14.9 17.7l1.8 1.8 3.3-3.6', fill: 'none', stroke: '#fff', 'stroke-width': 1.9, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+  }
+  function deployedNote(r) {
+    var dp = r.deployed;
+    var body = el('div', null, el('div', { class: 'callout-title', text: 'Deployed KEDA differs from the template' }),
+      el('p', { text: 'ScaledObject ' + dp.name + ' differs: ' + dp.diffs.join('; ') + '.' }));
+    if (dp.latest) body.appendChild(el('p', null, 'Replayed on the same history, it would ', el('b', { text: dp.latest.headline }),
+      ' now, where the template would ', el('b', { text: (r.latest && r.latest.headline) || 'decide nothing' }), '.'));
+    if (dp.error) body.appendChild(el('p', { text: dp.error }));
+    return el('div', { class: 'callout deployed-note' }, icon('warn'), body);
+  }
+
+  function renderRole(d, r) {
+    var card = el('section', { class: 'card role', 'aria-label': r.name });
+    var latest = r.latest || {};
+    var changing = isNum(latest.final) && isNum(latest.current) && latest.final !== latest.current;
+    var head = el('div', { class: 'grow' },
+      el('div', { class: 'role-name' }, el('span', { class: 'role-badge', text: r.name }),
+        el('span', { class: 'meta', text: workloadName(r) + ' · ' + fmtInt(r.replicas) + ' requested, ' + fmtInt(r.ready) + ' ready · bounds ' + r.min + ' to ' + r.max + ' · ' + gpuUnit(r) })),
+      // The headline names the bound; the strip below sets the two numbers side by side.
+      el('h2', { class: 'headline' + (latest.severity === 'warning' ? ' warning' : changing ? ' change' : '') },
+        latest.severity === 'warning' ? icon('warn') : null,
+        capital(String(latest.headline || 'No recommendation').split(/ \(the |; the signals/)[0])),
+      verdict(r, latest),
+      latest.reasons && latest.reasons.length ? el('ul', { class: 'reasons' }, latest.reasons.map(function (t) { return el('li', { text: t }); })) : null);
+    card.appendChild(el('div', { class: 'card-head' }, head));
+    if (r.advice && r.advice.length) card.appendChild(adviceBox(r.advice));
+    var p = r.prediction;
+    if (d.live && p) {
+      var chips = [];
+      if (isNum(p.exceedsCurrentIn)) chips.push(p.exceedsCurrentIn <= 0 ? 'Already needs more than ' + r.replicas : 'Needs more than ' + r.replicas + ' in ' + fmtDuration(p.exceedsCurrentIn));
+      if (isNum(p.violatesIn) && !isNum(p.exceedsMaxIn)) chips.push(p.violatesIn <= 0 ? 'SLO at risk now' : 'SLO at risk in ' + fmtDuration(p.violatesIn));
+      if (isNum(p.exceedsMaxIn)) chips.push(p.exceedsMaxIn <= 0 ? 'Already over its maximum of ' + r.max : 'Over its maximum of ' + r.max + ' in ' + fmtDuration(p.exceedsMaxIn));
+      var sent = p.sentences && p.sentences.length ? p.sentences : ['The projection stays within the current ' + fmtInt(r.replicas) + ' replicas for the next ' + fmtDuration(state.horizon * 60) + '.'];
+      card.appendChild(callout('Outlook', sent, chips, !(p.sentences && p.sentences.length)));
+    }
+    // The deployed ScaledObject, when it differs from the template and the advisor replays it.
+    var dep2 = r.deployed && r.deployed.matches === false && r.deployed.recommended ? r.deployed : null;
+    if (r.deployed && r.deployed.matches === false) card.appendChild(deployedNote(r));
+    var grid = el('div', { class: 'chart-grid' });
+    var X = xDomain(d), now = d.live ? d.now : null;
+    var id = 'role-' + r.name;
+    grid.appendChild(chartBlock({
+      id: id + '-replicas', title: 'Replicas', sub: 'requested, ready, recommended and what the signals ask for', height: 220,
+      queries: r.queries ? [{ label: 'Requested', query: r.queries.requested }, { label: 'Ready', query: r.queries.ready },
+        { label: 'Recommended', text: 'Not a query: the advisor replays KEDA and the HPA over the triggers at each point, within the bounds.' },
+        { label: 'Signals ask', text: 'Not a query: the replicas the scaling formula asks for at each point, before the bounds and the scaling behavior.' }] : null,
+      times: d.times, x: X, now: now, integer: true, yMin: 0, fmt: fmtInt,
+      refs: [{ y: r.max, label: 'max ' + r.max, solid: true }, { y: r.min, label: 'min ' + r.min, solid: true }]
+        .concat(dep2 && dep2.max !== r.max ? [{ y: dep2.max, label: 'deployed max ' + dep2.max }] : []),
+      series: [
+        { label: 'Ready', color: C_ACTUAL, values: r.ready_series, step: true, width: 4, opacity: 0.28 },
+        { label: 'Requested', color: C_ACTUAL, values: r.actual, step: true, width: 3.5 },
+        { label: dep2 ? 'Recommended (template)' : 'Recommended', color: C_REC, values: r.recommended, step: true, width: 1.75 },
+        { label: 'Signals ask', color: C_ASK, values: r.asked, step: true, width: 1.5, dash: '2 3' }
+      ].concat(dep2 ? [{ label: 'Deployed KEDA would set', color: C_DEPLOYED, values: dep2.recommended, step: true, width: 2.25, dash: '7 4' }] : [])
+    }));
+    // The need is the largest term: a wide band behind the terms, so the term that drives it shows.
+    var hasForecast = d.live && p && p.times && p.times.length;
+    var needSeries = [{ label: 'Need, the largest', color: C_NEED, values: r.need, width: 9, opacity: 0.2, band: true }];
+    if (hasForecast) needSeries.push({ label: 'Need, forecast', color: C_NEED, values: p.need, times: p.times, width: 9, opacity: 0.14, legend: false, forecast: true, band: true });
+    needSeries.push({ label: 'Requested', color: C_ACTUAL, values: r.actual, step: true, width: 1.5 });
+    (r.terms || []).forEach(function (t, i) {
+      needSeries.push({ label: capital(t.label), color: TERM_COLORS[i % TERM_COLORS.length], values: t.values, width: 2 });
+    });
+    if (hasForecast) {
+      (p.terms || []).forEach(function (t) {
+        var i = (r.terms || []).findIndex(function (x) { return x.label === t.label; });
+        if (i < 0) return;
+        needSeries.push({ label: capital(t.label) + ', forecast', color: TERM_COLORS[i % TERM_COLORS.length], values: t.values, times: p.times, width: 2, dash: '5 4', legend: false, forecast: true });
+      });
+    }
+    grid.appendChild(chartBlock({
+      id: id + '-need', title: 'Need by signal', sub: 'replicas each signal asks for', height: 220,
+      queries: r.formula ? [{ label: 'Not a query: each line is one term of the scaling formula, over the triggers below', query: r.formula }] : null,
+      times: d.times, x: X, now: now, yMin: 0, fmt: fmtReplicas, extraLegend: hasForecast ? [{ label: 'Forecast', color: 'var(--ink-2)', dash: '5 4', width: 2 }] : null,
+      refs: [{ y: r.max, label: 'max ' + r.max, solid: true }],
+      series: needSeries
+    }));
+    card.appendChild(grid);
+
+    var sigs = r.signals || [];
+    if (sigs.length) {
+      var det = el('details', { class: 'signals' });
+      if (openSignals[r.name]) det.open = true;
+      var nKeda = sigs.filter(function (x) { return x.keda !== false; }).length;
+      det.appendChild(el('summary', null, 'Raw signals ', el('span', { class: 'sub', text: '(' + nKeda + ' KEDA trigger' + (nKeda === 1 ? '' : 's') + (sigs.length > nKeda ? ', ' + (sigs.length - nKeda) + ' read by the advisor only' : '') + ', each in its own unit)' })));
+      det.appendChild(el('p', { class: 'signals-intro', text: 'The values KEDA reads from Prometheus for ' + r.name + ', each in its own unit. The formula turns them into the replicas each signal asks for, in the chart above.' }));
+      if (r.scaling) det.appendChild(snippet(id + '-scaling', 'ScaledObject: bounds, fallback and formula', r.scaling));
+      var mult = el('div', { class: 'multiples' });
+      sigs.forEach(function (s, i) {
+        var box = el('div', { class: 'signal' });
+        box.appendChild(chartBlock({
+          id: id + '-sig-' + i, title: s.name, sub: s.says + (s.keda === false ? ' · read by the advisor, not by KEDA' : ''), height: 130, small: true,
+          queries: s.query ? [{ label: (s.keda === false ? 'Advisor signal ' : 'KEDA trigger ') + s.name, query: s.query }] : null,
+          times: d.times, x: X, now: now, fmt: fmtSI, lazy: true,
+          series: [{ label: capital(s.says || s.name), color: C_ACTUAL, values: s.values, width: 1.5, area: true }]
+        }));
+        if (s.explain) box.appendChild(el('p', { class: 'signal-explain', text: s.explain }));
+        if (s.usage && s.usage.length) box.appendChild(el('p', { class: 'signal-usage', text: s.usage.join(' ') }));
+        if (s.yaml) box.appendChild(snippet(id + '-trigger-' + i, 'KEDA trigger', s.yaml));
+        mult.appendChild(box);
+      });
+      det.appendChild(mult);
+      det.addEventListener('toggle', function () { openSignals[r.name] = det.open; if (det.open) redrawCharts(); });
+      card.appendChild(det);
+    }
+    return card;
+  }
+
+  // A foldable YAML snippet with a copy button. Its open state survives refreshes.
+  var openSnippets = {};
+  function snippet(key, title, text) {
+    var det = el('details', { class: 'snippet' });
+    if (openSnippets[key]) det.open = true;
+    det.addEventListener('toggle', function () { openSnippets[key] = det.open; });
+    var copy = el('button', { type: 'button', class: 'btn btn-ghost btn-small', text: 'Copy', title: 'Copy the YAML' });
+    copy.addEventListener('click', function (e) {
+      e.preventDefault();
+      if (!navigator.clipboard) return;
+      navigator.clipboard.writeText(text).then(function () {
+        copy.textContent = 'Copied';
+        setTimeout(function () { copy.textContent = 'Copy'; }, 1500);
+      });
+    });
+    det.appendChild(el('summary', null, el('span', { text: title })));
+    det.appendChild(el('div', { class: 'snippet-body' }, copy, el('pre', null, el('code', { text: text }))));
+    return det;
+  }
+
+  function renderNotes(d) {
+    var box = $('notes');
+    clear(box);
+    var notes = d.notes || [];
+    box.hidden = !notes.length;
+    if (!notes.length) return;
+    append(box, [el('h2', { text: 'Notes' }), el('ul', null, notes.map(function (n) { return el('li', { text: n }); }))]);
+  }
+
+  // ---------- charts ----------
+  // An info button by the chart title; hovering or focusing it shows the queries behind
+  // the chart. The popover spans the chart block, so it never leaves the page.
+  function queryInfo(spec) {
+    var qs = spec.queries;
+    if (!qs || !qs.length) return null;
+    var pid = 'q-' + spec.id;
+    var pop = el('div', { class: 'query-pop', id: pid, role: 'tooltip' });
+    qs.forEach(function (q) {
+      pop.appendChild(el('div', { class: 'query-label', text: q.label }));
+      if (q.query) pop.appendChild(el('code', { text: q.query }));
+      if (q.text) pop.appendChild(el('div', { class: 'query-text', text: q.text }));
+    });
+    var btn = el('button', { type: 'button', class: 'query-info', 'aria-label': 'Show the queries behind this chart', 'aria-describedby': pid, text: 'i' });
+    return el('span', { class: 'query-wrap' }, btn, pop);
+  }
+
+  // ---------- zoom: one chart, large, in an overlay ----------
+  var zoomId = null, zoomFrom = null;
+  function openZoom(id, from) {
+    zoomId = id; zoomFrom = from || null;
+    $('zoom').hidden = false; $('zoom-scrim').hidden = false;
+    document.body.classList.add('zoom-open');
+    drawZoom();
+    $('zoom-close').focus();
+  }
+  function drawZoom() {
+    var src = charts.filter(function (c) { return c.spec.id === zoomId && !c.spec.zoomed; })[0];
+    var body = $('zoom-body');
+    charts = charts.filter(function (c) { return !c.spec.zoomed; });
+    clear(body);
+    if (!src) { closeZoom(); return; }
+    var h = Math.max(320, Math.round(window.innerHeight * 0.62));
+    body.appendChild(chartBlock(Object.assign({}, src.spec, { id: src.spec.id + '-zoom', zoomed: true, small: false, lazy: false, height: h })));
+    redrawCharts();
+  }
+  function closeZoom() {
+    if (!zoomId) return;
+    zoomId = null;
+    charts = charts.filter(function (c) { return !c.spec.zoomed; });
+    clear($('zoom-body'));
+    $('zoom').hidden = true; $('zoom-scrim').hidden = true;
+    document.body.classList.remove('zoom-open');
+    $('tooltip').hidden = true;
+    if (zoomFrom && zoomFrom.isConnected) zoomFrom.focus();
+  }
+
+  function chartBlock(spec) {
+    var block = el('div', { class: 'chart-block' });
+    var tableBtn = el('button', { type: 'button', class: 'btn btn-ghost btn-small', 'aria-pressed': String(!!openTables[spec.id]), text: openTables[spec.id] ? 'Chart' : 'Table',
+      title: 'Show the values as a table' });
+    var zoomBtn = spec.zoomed ? null : el('button', { type: 'button', class: 'btn btn-ghost btn-small btn-icon', title: 'Zoom in: show this chart large', 'aria-label': 'Zoom in on ' + spec.title },
+      sv('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' }, sv('path', { d: 'M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })));
+    if (zoomBtn) zoomBtn.addEventListener('click', function () { openZoom(spec.id, zoomBtn); });
+    block.appendChild(el('div', { class: 'chart-title' }, el('h3', { text: spec.title }), spec.sub ? el('span', { class: 'sub', text: spec.sub }) : null, queryInfo(spec), tableBtn, zoomBtn));
+    var legendItems = spec.series.filter(function (s) { return s.legend !== false; });
+    if (legendItems.length > 1 || spec.extraLegend) {
+      var lg = el('div', { class: 'legend' });
+      legendItems.concat(spec.extraLegend || []).forEach(function (s) {
+        lg.appendChild(el('span', { class: 'legend-item' }, lineKey(s, 18), s.label));
+      });
+      block.appendChild(lg);
+    }
+    var host = el('div', { class: 'chart-host' });
+    host.style.minHeight = spec.height + 'px';   // no collapse before it is drawn
+    host._id = spec.id;
+    var tableHost = el('div', { class: 'table-view', hidden: !openTables[spec.id] });
+    host.hidden = !!openTables[spec.id];
+    block.appendChild(host);
+    block.appendChild(tableHost);
+    if (openTables[spec.id]) tableHost.appendChild(buildTable(spec));
+    tableBtn.addEventListener('click', function () {
+      openTables[spec.id] = !openTables[spec.id];
+      tableBtn.textContent = openTables[spec.id] ? 'Chart' : 'Table';
+      tableBtn.setAttribute('aria-pressed', String(openTables[spec.id]));
+      host.hidden = openTables[spec.id];
+      tableHost.hidden = !openTables[spec.id];
+      clear(tableHost);
+      if (openTables[spec.id]) tableHost.appendChild(buildTable(spec)); else drawChart(host, spec);
+    });
+    charts.push({ host: host, spec: spec });
+    return block;
+  }
+  function lineKey(s, w) {
+    var svg = sv('svg', { viewBox: '0 0 ' + w + ' 10', 'aria-hidden': 'true' });
+    var ln = sv('line', { x1: 1, y1: 5, x2: w - 1, y2: 5, 'stroke-linecap': 'round' });
+    ln.style.stroke = s.color;
+    ln.style.strokeWidth = Math.min(s.width || 2, 4);
+    if (s.opacity) ln.style.strokeOpacity = s.opacity;
+    if (s.dash) ln.style.strokeDasharray = '4 3';
+    if (s.band) { ln.style.strokeWidth = 7; ln.style.strokeLinecap = 'butt'; }
+    svg.appendChild(ln);
+    return svg;
+  }
+
+  function buildTable(spec) {
+    var times = {};
+    spec.series.forEach(function (s) { (s.times || spec.times).forEach(function (t) { times[t] = 1; }); });
+    var ts = Object.keys(times).map(Number).sort(function (a, b) { return a - b; });
+    var maps = spec.series.map(function (s) {
+      var m = {}; var st = s.times || spec.times;
+      st.forEach(function (t, i) { m[t] = s.values ? s.values[i] : null; });
+      return m;
+    });
+    var head = el('tr', null, el('th', { text: 'Time' }), spec.series.map(function (s) { return el('th', { text: s.label }); }));
+    var tb = el('tbody');
+    ts.forEach(function (t) {
+      tb.appendChild(el('tr', null, el('td', { text: fmtDateTime(t) }), maps.map(function (m) { var v = m[t]; return el('td', { text: v === undefined ? '' : spec.fmt(v) }); })));
+    });
+    return el('table', null, el('caption', { class: 'sr-only', text: spec.title, hidden: true }), el('thead', null, head), tb);
+  }
+
+  var hoverAt = null;        // {t, id, x, y}: the crosshair and tooltip to keep across redraws
+  function restoreHover() {
+    if (!hoverAt) return;
+    var rowsHere = null, spec = null;
+    charts.forEach(function (c) {
+      if (!c.host._chart || c.host.hidden) return;
+      var rows = c.host._chart.show(hoverAt.t);
+      if (c.host._id === hoverAt.id) { rowsHere = rows; spec = c.spec; }
+    });
+    if (spec) showTooltip(spec, hoverAt.t, rowsHere || [], hoverAt.x, hoverAt.y);
+    else { hoverAt = null; $('tooltip').hidden = true; }
+  }
+
+  function redrawCharts() {
+    charts.forEach(function (c) { if (!c.host.hidden && c.host.isConnected) drawChart(c.host, c.spec); });
+  }
+
+  function niceStep(span, count) {
+    var raw = span / Math.max(1, count);
+    var mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    var f = raw / mag;
+    return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * mag;
+  }
+  function yTicks(lo, hi, count, integer) {
+    var step = niceStep(hi - lo, count);
+    if (integer) step = Math.max(1, Math.round(step));
+    var out = [];
+    for (var v = Math.ceil(lo / step - 1e-9) * step; v <= hi + step * 1e-6; v += step) out.push(+v.toPrecision(12));
+    return out;
+  }
+  var X_STEPS = [60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400];
+  function xTicks(a, b, width) {
+    var maxTicks = Math.max(3, Math.floor(width / 75));
+    var iv = X_STEPS.find(function (s) { return (b - a) / s <= maxTicks; }) || 86400;
+    var off = -new Date(a * 1000).getTimezoneOffset() * 60;
+    var out = [];
+    for (var t = Math.ceil((a + off) / iv) * iv - off; t <= b; t += iv) out.push(t);
+    return out;
+  }
+  function isMidnight(t) { var d = new Date(t * 1000); return d.getHours() === 0 && d.getMinutes() === 0; }
+
+  function pathFor(times, vals, x, y, step, stepSec) {
+    var d = '', pen = false, lastX = 0;
+    for (var i = 0; i < vals.length; i++) {
+      var v = vals[i];
+      if (!isNum(v)) {
+        if (pen && step) d += 'H' + Math.min(x.max, lastX + stepSec * x.k).toFixed(1);
+        pen = false; continue;
+      }
+      var px = x(times[i]), py = y(v);
+      if (!pen) { d += 'M' + px.toFixed(1) + ',' + py.toFixed(1); pen = true; }
+      else if (step) d += 'H' + px.toFixed(1) + 'V' + py.toFixed(1);
+      else d += 'L' + px.toFixed(1) + ',' + py.toFixed(1);
+      lastX = px;
+    }
+    return d;
+  }
+  // Isolated points (a value between two gaps) get a dot, or they would not show.
+  function lonePoints(vals) {
+    var out = [];
+    for (var i = 0; i < vals.length; i++) if (isNum(vals[i]) && !isNum(vals[i - 1]) && !isNum(vals[i + 1])) out.push(i);
+    return out;
+  }
+  function nearestIndex(times, t) {
+    var lo = 0, hi = times.length - 1;
+    if (hi < 0) return -1;
+    while (hi - lo > 1) { var mid = (lo + hi) >> 1; if (times[mid] <= t) lo = mid; else hi = mid; }
+    return Math.abs(times[lo] - t) <= Math.abs(times[hi] - t) ? lo : hi;
+  }
+
+  function drawChart(host, spec) {
+    var W = host.clientWidth;
+    if (!W) return;
+    var H = spec.height;
+    var m = { top: spec.small ? 8 : 12, right: spec.small ? 8 : 56, bottom: 24, left: spec.small ? 44 : 44 };
+    var pw = Math.max(40, W - m.left - m.right), ph = H - m.top - m.bottom;
+    var x0 = spec.x[0], x1 = spec.x[1];
+    var step = data && data.step ? data.step : 15;
+    var x = function (t) { return m.left + (t - x0) / (x1 - x0 || 1) * pw; };
+    x.k = pw / (x1 - x0 || 1); x.max = m.left + pw;
+
+    var lo = Infinity, hi = -Infinity;
+    spec.series.forEach(function (s) { (s.values || []).forEach(function (v) { if (isNum(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }); });
+    (spec.refs || []).forEach(function (r) { if (isNum(r.y)) { lo = Math.min(lo, r.y); hi = Math.max(hi, r.y); } });
+    var hasData = isFinite(lo);
+    if (!hasData) { lo = 0; hi = 1; }
+    if (spec.yMin != null) lo = Math.min(spec.yMin, lo);
+    else if (lo > 0 && lo < hi * 0.5) lo = 0;
+    if (spec.yMax != null) hi = spec.yMax;
+    if (hi === lo) hi = lo + (spec.integer ? 1 : Math.abs(lo) || 1);
+    var ticks = yTicks(lo, hi, spec.small ? 3 : 5, spec.integer);
+    if (spec.yMax == null) {
+      var stp = ticks.length > 1 ? ticks[1] - ticks[0] : 1;
+      while (ticks[ticks.length - 1] < hi - 1e-9) ticks.push(+(ticks[ticks.length - 1] + stp).toPrecision(12));
+      if (spec.integer && hi === ticks[ticks.length - 1]) ticks.push(hi + stp);
+      hi = ticks[ticks.length - 1];
+    }
+    if (spec.yMin != null || lo >= 0) lo = Math.min(lo, ticks[0]);
+    var y = function (v) { return m.top + ph - (v - lo) / (hi - lo || 1) * ph; };
+
+    var svg = sv('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': spec.title + (spec.sub ? ', ' + spec.sub : '') });
+    svg.appendChild(sv('title', { text: spec.title + (spec.sub ? ': ' + spec.sub : '') }));
+    var clipId = 'clip-' + spec.id;
+    svg.appendChild(sv('defs', null, sv('clipPath', { id: clipId }, sv('rect', { x: m.left, y: m.top - 4, width: pw, height: ph + 8 }))));
+
+    // Forecast region and the area below the target.
+    if (spec.now != null && x1 > spec.now) {
+      svg.appendChild(sv('rect', { class: 'forecast-wash', x: x(spec.now), y: m.top, width: x.max - x(spec.now), height: ph }));
+      if (!spec.small && x.max - x(spec.now) > 64) svg.appendChild(sv('text', { class: 'forecast-label', x: x(spec.now) + 8, y: m.top + 12, text: 'forecast' }));
+    }
+    if (spec.below != null) {
+      var right = spec.now != null ? x(spec.now) : x.max;
+      svg.appendChild(sv('rect', { class: 'miss-wash', x: m.left, y: y(spec.below), width: right - m.left, height: m.top + ph - y(spec.below) }));
+    }
+    // Grid and y axis.
+    var gAxis = sv('g', { class: 'axis' });
+    ticks.forEach(function (v) {
+      var py = Math.round(y(v)) + 0.5;
+      gAxis.appendChild(sv('line', { class: v === lo ? 'baseline' : 'gridline', x1: m.left, x2: x.max, y1: py, y2: py }));
+      gAxis.appendChild(sv('text', { x: m.left - 8, y: py + 3.5, 'text-anchor': 'end', text: spec.tick ? spec.tick(v) : spec.integer ? String(v) : fmtSI(v) }));
+    });
+    var xt = xTicks(x0, x1, pw);
+    var prevDay = null;
+    xt.forEach(function (t, i) {
+      var px = Math.round(x(t)) + 0.5;
+      gAxis.appendChild(sv('line', { class: 'baseline', x1: px, x2: px, y1: m.top + ph, y2: m.top + ph + 4 }));
+      var day = fmtDay(t);
+      var label = isMidnight(t) || (i === 0 && x1 - x0 > 43200 && prevDay == null) ? day + (isMidnight(t) ? '' : ' ' + fmtClock(t)) : fmtClock(t);
+      prevDay = day;
+      gAxis.appendChild(sv('text', { x: px, y: m.top + ph + 16, 'text-anchor': 'middle', text: label }));
+    });
+    svg.appendChild(gAxis);
+    // Reference lines with labels at the right.
+    var usedLabelY = [];
+    (spec.refs || []).forEach(function (r) {
+      if (!isNum(r.y) || r.y < lo || r.y > hi) return;
+      var py = Math.round(y(r.y)) + 0.5;
+      svg.appendChild(sv('line', { class: 'refline' + (r.solid ? ' solid' : ''), x1: m.left, x2: x.max, y1: py, y2: py }));
+      if (!spec.small) {
+        var ly = py + 3.5;
+        if (usedLabelY.some(function (u) { return Math.abs(u - ly) < 11; })) ly += 11;
+        usedLabelY.push(ly);
+        svg.appendChild(sv('text', { class: 'ref-label', x: x.max + 6, y: ly, text: r.label }));
+      }
+    });
+    if (spec.now != null && spec.now < x1) {
+      svg.appendChild(sv('line', { class: 'now-line', x1: x(spec.now), x2: x(spec.now), y1: m.top, y2: m.top + ph }));
+      if (!spec.small) svg.appendChild(sv('text', { class: 'ref-label', x: x(spec.now), y: m.top - 2, 'text-anchor': 'middle', text: 'now' }));
+    }
+    // Series.
+    var gS = sv('g', { 'clip-path': 'url(#' + clipId + ')' });
+    spec.series.forEach(function (s) {
+      var ts = s.times || spec.times;
+      var vals = s.values || [];
+      if (s.area) {
+        var dA = '', pen = false, startX = 0, lastX = 0;
+        for (var i = 0; i < vals.length; i++) {
+          if (!isNum(vals[i])) { if (pen) dA += 'L' + lastX + ',' + y(Math.max(lo, 0)) + 'L' + startX + ',' + y(Math.max(lo, 0)) + 'Z'; pen = false; continue; }
+          var px = x(ts[i]).toFixed(1), py = y(vals[i]).toFixed(1);
+          if (!pen) { dA += 'M' + px + ',' + py; startX = px; pen = true; } else dA += 'L' + px + ',' + py;
+          lastX = px;
+        }
+        if (pen) dA += 'L' + lastX + ',' + y(Math.max(lo, 0)) + 'L' + startX + ',' + y(Math.max(lo, 0)) + 'Z';
+        var area = sv('path', { d: dA });
+        area.style.fill = s.color; area.style.fillOpacity = 0.1; area.style.stroke = 'none';
+        gS.appendChild(area);
+      }
+      var p = sv('path', { class: 'series', d: pathFor(ts, vals, x, y, s.step, step) });
+      p.style.stroke = s.color;
+      p.style.strokeWidth = s.width || 2;
+      if (s.opacity) p.style.strokeOpacity = s.opacity;
+      if (s.dash) p.style.strokeDasharray = s.dash;
+      if (s.step) p.style.strokeLinejoin = 'miter';
+      gS.appendChild(p);
+      lonePoints(vals).forEach(function (i) {
+        var c = sv('circle', { cx: x(ts[i]), cy: y(vals[i]), r: 2.5 });
+        c.style.fill = s.color;
+        gS.appendChild(c);
+      });
+    });
+    svg.appendChild(gS);
+    if (!hasData) svg.appendChild(sv('text', { class: 'no-data', x: m.left + pw / 2, y: m.top + ph / 2, 'text-anchor': 'middle', text: 'No data in this range' }));
+
+    // Hover layer: crosshair, dots, shared across charts.
+    var cross = sv('line', { class: 'crosshair', y1: m.top, y2: m.top + ph, visibility: 'hidden' });
+    var dots = sv('g');
+    svg.appendChild(cross);
+    svg.appendChild(dots);
+    var hit = sv('rect', { class: 'hit', x: m.left, y: 0, width: pw, height: H, tabindex: '0', 'aria-label': 'Hover or use the arrow keys to read values' });
+    svg.appendChild(hit);
+    clear(host);
+    host.appendChild(svg);
+
+    var chart = {
+      show: function (t) {
+        clear(dots);
+        if (t == null || t < x0 || t > x1) { cross.setAttribute('visibility', 'hidden'); return []; }
+        var px = x(t);
+        cross.setAttribute('x1', px); cross.setAttribute('x2', px); cross.setAttribute('visibility', 'visible');
+        var rows = [];
+        spec.series.forEach(function (s) {
+          var ts = s.times || spec.times;
+          var i = nearestIndex(ts, t);
+          if (i < 0 || Math.abs(ts[i] - t) > Math.max(step, ts.length > 1 ? ts[1] - ts[0] : step)) return;
+          var v = s.values ? s.values[i] : null;
+          if (!isNum(v)) return;
+          if (!s.band && (!s.opacity || s.opacity > 0.5)) {
+            var c = sv('circle', { class: 'hover-dot', cx: x(ts[i]), cy: y(v), r: 4 });
+            c.style.fill = s.color;
+            dots.appendChild(c);
+          }
+          rows.push({ s: s, v: v });
+        });
+        return rows;
+      }
+    };
+    host._chart = chart;
+    var times = spec.times;
+    function snap(t) {
+      var cands = [];
+      var i = nearestIndex(times, t);
+      if (i >= 0) cands.push(times[i]);
+      spec.series.forEach(function (s) { if (s.times) { var j = nearestIndex(s.times, t); if (j >= 0) cands.push(s.times[j]); } });
+      var best = null;
+      cands.forEach(function (c) { if (best == null || Math.abs(c - t) < Math.abs(best - t)) best = c; });
+      return best;
+    }
+    var current = null;
+    function hover(t, clientX, clientY) {
+      current = t;
+      hoverAt = { t: t, id: spec.id, x: clientX, y: clientY };
+      var rowsHere = null;
+      charts.forEach(function (c) {
+        if (!c.host._chart || c.host.hidden) return;
+        var rows = c.host._chart.show(t);
+        if (c.host === host) rowsHere = rows;
+      });
+      showTooltip(spec, t, rowsHere || [], clientX, clientY);
+    }
+    function leave() {
+      current = null;
+      hoverAt = null;
+      charts.forEach(function (c) { if (c.host._chart) c.host._chart.show(null); });
+      $('tooltip').hidden = true;
+    }
+    hit.addEventListener('pointermove', function (e) {
+      var r = svg.getBoundingClientRect();
+      var t = x0 + (e.clientX - r.left - m.left) / pw * (x1 - x0);
+      hover(snap(t), e.clientX, e.clientY);
+    });
+    hit.addEventListener('pointerleave', leave);
+    hit.addEventListener('blur', leave);
+    hit.addEventListener('keydown', function (e) {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      var all = times.slice();
+      spec.series.forEach(function (s) { if (s.times) all = all.concat(s.times.filter(function (t) { return t > times[times.length - 1]; })); });
+      var i = current == null ? all.length - 1 : nearestIndex(all, current) + (e.key === 'ArrowRight' ? 1 : -1);
+      i = clamp(i, 0, all.length - 1);
+      var r = svg.getBoundingClientRect();
+      hover(all[i], r.left + x(all[i]), r.top + m.top + 20);
+    });
+  }
+
+  function showTooltip(spec, t, rows, cx, cy) {
+    var tt = $('tooltip');
+    clear(tt);
+    var future = data && data.live && t > data.now;
+    tt.appendChild(el('div', { class: 'tt-time' }, fmtDateTime(t), future ? el('span', { class: 'tag', text: 'forecast' }) : null));
+    if (!rows.length) tt.appendChild(el('div', { class: 'tt-lab', text: 'No data at this time' }));
+    rows.forEach(function (r) {
+      var lab = r.s.forecast ? r.s.label.replace(/, forecast$/, '') : r.s.label;
+      tt.appendChild(el('div', { class: 'tt-row' }, lineKey(r.s, 14), el('span', { class: 'tt-val', text: spec.fmt(r.v) }), el('span', { class: 'tt-lab', text: lab })));
+    });
+    tt.hidden = false;
+    var w = tt.offsetWidth, h = tt.offsetHeight;
+    var left = cx + 14, top = cy + 14;
+    if (left + w > window.innerWidth - 8) left = cx - w - 14;
+    if (top + h > window.innerHeight - 8) top = cy - h - 14;
+    tt.style.left = Math.max(8, left) + 'px';
+    tt.style.top = Math.max(8, top) + 'px';
+  }
+
+  document.addEventListener('DOMContentLoaded', boot);
+})();

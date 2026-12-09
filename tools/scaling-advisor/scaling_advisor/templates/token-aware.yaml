@@ -1,0 +1,151 @@
+# Scaling advisor template: token-aware (P+D co-located).
+#
+# The ScaledObject of llm-d's Token-Aware Autoscaling guide, P+D co-located overlay:
+# llm-d/llm-d guides/workload-autoscaling/keda-epp-token-aware/optimized-baseline/base/
+# scaledobject.yaml. One Deployment runs both phases and scales on the larger of two
+# needs, each in its own unit:
+#   prefill  seconds of prefill backlog: the prompt tokens in flight at the EPP over the
+#            calibrated peak prefill throughput, 1.5 s per replica;
+#   decode   pods' worth of full KV cache, summed over the pods, 0.8 per replica.
+#
+# The guide's constants are the defaults: peakPrefillThroughput 15928 tokens/s
+# (Qwen3-32B, H100-80GB, TP=2; calibrate yours), 1 to 10 replicas, scale up by 1 pod per
+# 3 minutes with no window, down by 1 pod per 5 minutes after a 5-minute window. The
+# guide sets no pollingInterval: with minReplicaCount 1 the HPA's 15 s sync governs. It
+# pins both queries to `namespace`; here they are pinned to this stack's EPP and pods.
+#
+# See inflight.yaml for how placeholders, `observe`, `flow`, `tuning` and `slos` work.
+
+name: token-aware
+description: The model servers (prefill and decode in the same pod) scale on the larger of two needs, seconds of prefill backlog and pods' worth of KV cache.
+source: llm-d/llm-d guides/workload-autoscaling/keda-epp-token-aware (optimized-baseline overlay)
+
+parameters:
+  minReplicas: 1
+  maxReplicas: 10
+  # Prompt tokens per second one replica prefills at its peak. Calibrate it with
+  # guides/recipes/router/calibration/calibrate.sh in llm-d.
+  prefill.peakThroughput: 15928
+  # Seconds of prefill queue wait one replica is sized to: a share of the TTFT SLO.
+  prefill.backlogSeconds: 1.5
+  # Pods' worth of full KV cache one replica is sized to.
+  decode.kvTarget: 0.8
+  scaleUpWindow: 0
+  scaleUpPods: 1
+  scaleUpPeriod: 180
+  scaleDownWindow: 300
+  scaleDownPods: 1
+  scaleDownPeriod: 300
+  pollingInterval: 15
+  # SLOs for the dashboard's attainment, seconds, met by this share of requests. slo.queue
+  # is the time a request may wait in a queue, at the model servers or in the EPP's Flow
+  # Control; the prefill backlog prediction measures its wait against it. TTFT has no
+  # fixed SLO, since it grows with the prompt, so the dashboard shows its distribution.
+  slo.queue: 0.5
+  slo.itl: 0.05
+  slo.attainment: 0.9
+
+scalers:
+  - name: pool
+    role: decode
+    minReplicaCount: ${minReplicas}
+    maxReplicaCount: ${maxReplicas}
+    pollingInterval: ${pollingInterval}
+    advanced:
+      horizontalPodAutoscalerConfig:
+        behavior:
+          scaleUp:
+            stabilizationWindowSeconds: ${scaleUpWindow}
+            policies:
+              - type: Pods
+                value: ${scaleUpPods}
+                periodSeconds: ${scaleUpPeriod}
+          scaleDown:
+            stabilizationWindowSeconds: ${scaleDownWindow}
+            policies:
+              - type: Pods
+                value: ${scaleDownPods}
+                periodSeconds: ${scaleDownPeriod}
+    triggers:
+      - name: backlog
+        type: prometheus
+        metricType: AverageValue
+        says: the seconds of prefill backlog
+        explain: The prompt tokens in flight at the EPP, turned into the seconds the pool needs to prefill them at its peak throughput. Each replica is sized to a share of the TTFT SLO of queue wait.
+        metadata:
+          query: |
+            (sum(llm_d_epp_inflight_tokens{${epp.selector},producer_name="inflight-load-producer"}) / ${prefill.peakThroughput}) or vector(0)
+          threshold: ${prefill.backlogSeconds}
+          activationThreshold: "0"
+      - name: kv
+        type: prometheus
+        metricType: AverageValue
+        says: the pods' worth of full KV cache
+        explain: The KV cache in use, summed over the pods, in pods' worth of a full cache. A pod whose cache fills stops admitting requests, so each replica is sized to run below full.
+        metadata:
+          query: |
+            sum(vllm:kv_cache_usage_perc{${decode.selector}}) or vector(0)
+          threshold: ${decode.kvTarget}
+          activationThreshold: "0"
+    observe:
+      - name: arriving
+        says: the requests per second reaching the router
+        explain: New requests per second at the EPP, over the last minute.
+        query: |
+          sum(rate(llm_d_epp_request_total{${epp.selector}}[1m]))
+      - name: finishing
+        says: the requests the model servers finish
+        explain: Requests per second the model servers complete, over the last minute.
+        query: |
+          sum(rate(vllm:request_success_total{${decode.selector}}[1m])) or vector(0)
+    # Requests arriving faster than they finish queue; the SLO is at risk once that queue
+    # takes longer than the TTFT SLO to clear.
+    flow:
+      incoming: arriving
+      outgoing: finishing
+      wait: ${slo.queue}
+    tuning:
+      capacity:
+        parameter: prefill.backlogSeconds
+        load: backlog
+        slo: queue
+
+slos:
+  attainment: ${slo.attainment}
+  metrics:
+    # Time to first token grows with the prompt, so it has no fixed threshold: the dashboard
+    # shows its distribution, next to the prompts'.
+    - name: ttft
+      kind: distribution
+      says: time to first token
+      role: decode
+      histogram: vllm:time_to_first_token_seconds
+      selector: ${decode.selector}
+    - name: prompt
+      kind: distribution
+      says: prompt length
+      unit: tokens
+      role: decode
+      histogram: vllm:request_prompt_tokens
+      selector: ${decode.selector}
+    - name: itl
+      says: inter-token latency
+      role: decode
+      histogram: vllm:inter_token_latency_seconds
+      selector: ${decode.selector}
+      threshold: ${slo.itl}
+    # Queueing is the part of TTFT that more replicas shorten.
+    - name: queue
+      says: queueing
+      role: decode
+      histogram: vllm:request_queue_time_seconds
+      selector: ${decode.selector}
+      threshold: ${slo.queue}
+    # Only with Flow Control on: the time from enqueue to dispatch, or to rejection.
+    - name: queue-flow-control
+      says: Flow Control queueing
+      role: decode
+      optional: true
+      histogram: llm_d_epp_flow_control_request_queue_duration_seconds
+      selector: ${epp.selector}
+      threshold: ${slo.queue}

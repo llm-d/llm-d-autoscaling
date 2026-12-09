@@ -1,0 +1,385 @@
+# scaling-advisor
+
+`scaling-advisor` watches one llm-d stack and says how many replicas each role needs, and why.
+The stack is an InferencePool, its EPP and its model-server Deployments. The tool reads a
+KEDA scaling template and replays what KEDA and the HPA would do with it over Prometheus
+history. It prints a short explanation in plain English for each role. It changes nothing
+on the cluster.
+
+```text
+2026-12-04 11:22:22  llm-d/ds-lite  template uncached-concurrency
+
+  prefill   keep 2 replicas  (ds-lite-prefill, 2 ready)
+    Prefill needs 4 replicas for the uncached prompt work the router sends it, more than the
+    current 2.
+    The other signals ask for 2 or fewer.
+    The signals have asked for more than 2 for only 6 minutes, and this configuration adds
+    replicas only after 15 minutes of sustained demand.
+
+  decode    ⚠ add 4 replicas: 2 → 6, the maximum; the signals ask for 8 replicas  (ds-lite-decode, 2 ready)
+    Decode needs 8 replicas for the requests in progress but is capped at 6.
+    The other signals ask for 1 or fewer.
+    Only its maximum of 6 replicas holds it: without it, this configuration would scale decode up
+    to 8 now.
+```
+
+It needs only Python 3.9 or later and `kubectl`. It has no other dependencies.
+`scaling-advisor dashboard` serves the same recommendations as a local web page, with charts,
+SLO attainment and predictions.
+
+## Install
+
+```bash
+tools/scaling-advisor/bin/scaling-advisor --help        # from a checkout
+uv tool install ./tools/scaling-advisor             # or put `scaling-advisor` on PATH
+```
+
+## Use
+
+```bash
+scaling-advisor templates                           # the built-in templates
+scaling-advisor discover -n llm-d                   # pools, Deployments by role, the values found
+scaling-advisor show uncached-concurrency -n llm-d  # the template filled in: bounds, formulas, queries
+scaling-advisor check inflight -n llm-d             # is the stack compatible with the template?
+scaling-advisor run uncached-concurrency -n llm-d   # a recommendation every pollingInterval
+scaling-advisor run uncached-concurrency -n llm-d --interval 1m --set decode.concurrency=274
+scaling-advisor run uncached-concurrency -n llm-d --once --show-signals
+```
+
+| Flag | Meaning |
+|---|---|
+| `TEMPLATE` | A built-in template name or a template file |
+| `-n`, `--namespace` / `--pool` | The InferencePool. You can omit them when only one pool is visible |
+| `--set NAME=VALUE` | Override a template parameter, a discovered or a deployed value. Repeatable |
+| `--no-deployed` | Use the template's defaults, not the values the deployed ScaledObjects set |
+| `-i`, `--interval` | Time between recommendations. Defaults to the template's `pollingInterval` |
+| `--once`, `--count N` | Stop after one, or after N, recommendations |
+| `--show-signals` | Also print each trigger's latest value |
+| `--context`, `--kubeconfig` | Passed to kubectl |
+| `--prom URL`, `--prom-token`, `--insecure` | Use this Prometheus instead of the saved or discovered one |
+
+### Check
+
+`scaling-advisor check TEMPLATE` tells, without replaying anything, whether a stack is
+compatible with a template. It reads the cluster and Prometheus as they are now and marks
+each result ✓ (passes), ! (warns) or ✗ (fails), with a fix:
+
+| Area | Checks |
+|---|---|
+| template | It loads, and every placeholder gets a value |
+| stack | The InferencePool, its EPP Service, one Deployment per role, and `*/gpu` limits on the pods. Warns when the pool has Deployments for roles the template does not scale |
+| epp | The EPP's configuration emits each EPP metric the template's signals use. It follows the InferencePool's EPP Service to the Deployment, its `epp` container's `--config-file` (or `--config-text`) and `--feature-gates`, and the ConfigMap key mounted at that path; without either flag, the EPP's built-in default. `flow_control_*` needs the `flowControl` feature gate; `inflight_*` an `inflight-load-producer`, listed or created for `token-load-scorer`, `active-request-scorer` or `concurrency-detector`, named as `producer_name` selects; `prefix_prompt_tokens` a prefix cache producer, named as `plugin_name` selects, and a scheduling profile named `prefill` for `endpoint_role="prefill"`. It checks the image version where a metric needs one (in-flight v0.10.0, prefix v1.0.0) and warns about in-flight series that go below zero on v1.0.0 and earlier. A missing metric fails for a KEDA trigger and warns for an observed signal |
+| prometheus | Reachable |
+| signals | Each trigger's query returns the one series KEDA needs. No series fails when `ignoreNullValues` is false (KEDA errors, then falls back) and warns otherwise (it reads zero); several series, or a value below zero, fails. For each metric a query uses, it says whether the metric is missing or only lacks the query's labels. Most EPP series appear only after the first request (and Flow Control's go again after 5 idle minutes), so an EPP metric the configuration emits but Prometheus does not have yet passes; one it does not emit is explained in `epp`. For other metrics it gives a hint: a ServiceMonitor, a PodMonitor or kube-state-metrics. Observed signals warn instead of failing |
+| slos | The latency histograms have buckets |
+| history | `kube_deployment_spec_replicas` exists for each role |
+| keda | The ScaledObjects that target the role Deployments, against the template: bounds, trigger names, thresholds, metric types, formula (compared by value, so `0.7 * 53628` matches `37540`) and scaling behavior. Queries are not compared, since discovery fills their selectors. Fails when two scale one Deployment, or when KEDA reports one not Ready or in fallback |
+
+It exits 1 when a check fails, 0 otherwise, so a script can gate on it. The dashboard
+runs the same check each time a template, stack or cluster is selected, and shows it at
+the top of the page: folded when compatible, open on the failures when not.
+
+### Dashboard
+
+```bash
+scaling-advisor dashboard --open                    # http://127.0.0.1:8787/
+```
+
+`scaling-advisor dashboard` serves a local web page backed by the same replay. It runs on
+127.0.0.1 only and reads the cluster with your kubectl credentials. The page lets you:
+
+- pick the kube context, the namespace to search (empty for all, with suggestions from the
+  namespaces or OpenShift projects you may list), the InferencePool and the template, and
+  the Prometheus when the context has none saved;
+- view a live range (the last 15 minutes to 24 hours, refreshed every few seconds) or a
+  historical one;
+- see, per role, the requested, Ready and recommended replicas and GPUs, the replicas each
+  signal asks for, and each trigger's raw value, on SVG charts with a shared time axis.
+  An ⓘ by each chart's title shows the Prometheus queries behind it, or the formula
+  for the replicas each signal asks for. Each raw signal says what it measures and how
+  KEDA uses it, with a foldable snippet of
+  its KEDA trigger, and each role shows its ScaledObject's bounds, fallback and formula;
+- see whether the ScaledObjects KEDA runs on the cluster match the template, by the
+  template selector: an icon (two stacked cards with a green tick) when they match, or "Deployed KEDA differs" with the
+  differences per role. Where a role's ScaledObject differs, the advisor replays it too,
+  and the replicas chart draws it as "Deployed KEDA would set" beside the template's
+  recommendation;
+- see what the signals ask for next to what the configuration sets. When a replica bound
+  holds the role, the page says which one and what the configuration would do without it.
+  At the maximum, or when a signal is missing, the result is a warning, never "keep";
+- get recommendations for tuning the KEDA configuration from what it does now (see below),
+  each with a **Try it** button that applies the change as an override;
+- read the latest recommendation's explanation, and predictions such as "The requests per
+  second reaching the router (5) exceed the requests decode finishes (3), so the surplus
+  builds up. At this pace, decode needs more than its current 2 replicas in about 4
+  minutes, and more than its maximum of 6 replicas in about 20 minutes. From then on, the
+  SLO is likely to be violated.";
+- see ITL and queueing attainment against the target, and the distribution of TTFT next to
+  the prompts'; set the thresholds, the target share and any other template value. They
+  are template parameters, so the recommendations follow.
+
+Each point on a chart is the decision KEDA and the HPA would make then, from the history
+before it and the Deployment's size at that time. GPUs are replicas times the pod
+template's `*/gpu` limits.
+
+**Attainment** is the share of requests under the threshold over the last 2 minutes. It is
+read from the histogram named under the template's `slos`, interpolated inside the
+threshold's bucket as `histogram_quantile` does. The templates measure two:
+
+- inter-token latency on the decode pods, under `slo.itl`;
+- queueing, the time a request waits before it runs, under `slo.queue`: at each role's
+  vLLM pods (`vllm:request_queue_time_seconds`) and, when Flow Control is on, in the EPP
+  (`llm_d_epp_flow_control_request_queue_duration_seconds`, from enqueue to dispatch or
+  rejection). Queueing is the part of TTFT that more replicas shorten. A metric marked
+  `optional`, as the Flow Control one, is left out when it has no series at all.
+
+**Time to first token has no threshold.** A real TTFT target grows with the prompt, and a
+Prometheus histogram cannot tell which request had which prompt, so one threshold would
+judge long prompts as misses and hide short ones that waited. The dashboard shows TTFT as
+its p50, p90 and p99 over time instead, next to the same quantiles of the prompt length
+(`vllm:request_prompt_tokens`). Each quantile is interpolated as `histogram_quantile` does.
+In P/D the prefill pods' TTFT leaves out the KV transfer and the decode step.
+
+**Predictions** read no history. They compare two rates now, from the latest reads of the
+triggers a scaler's `flow` names: the work arriving at the role and the work it finishes.
+When work arrives faster than it leaves, the surplus builds up at that pace, over the
+horizon (30 minutes by default):
+
+- Decode's requests in progress grow from their current count. The prediction says when
+  they pass what the current replicas, then the maximum, are sized for (`decode.concurrency`
+  each). Past the maximum, the SLO is likely to be violated.
+- Prefill's surplus prompt tokens queue from empty. The prediction says when that queue
+  takes longer than the queueing SLO, `slo.queue`, to clear at the rate prefill finishes
+  prompt tokens.
+
+Each says when the scale-up stabilization window delays the new replicas. Rates within 2
+percent of each other count as equal. The prediction assumes both rates hold, so it says
+nothing about a load that turns. The two rates are read over different windows (the
+router's over 1 minute, vLLM's over 5), so during a fast ramp the arriving rate runs ahead
+of the leaving one even without a queue. Attainment is shown as it is now, against the
+target.
+
+**Why attainment is below the target.** When a role's attainment misses the target in the
+range, the Service level card says why and what should change. Each point below the
+target gets the first cause that holds there; the causes are added up, the one now first:
+
+| Cause at that point | What should change |
+|---|---|
+| A trigger had no value | Fix the trigger query or KEDA's access to Prometheus |
+| Replicas were requested but not Ready | Nothing in the KEDA configuration: improve cold start (model cache, pre-pulled image). It reports how long new pods took to start |
+| The configuration would set more replicas than the Deployment had | Check that KEDA acts on it: the ScaledObject is Ready, not in fallback, and can read Prometheus |
+| The signals asked for more than the maximum | Raise the maximum |
+| The scale-up window held back replicas the signals asked for | Shorten the window |
+| The rate policy held them back | Allow larger steps |
+| None of these: the configuration found the replicas enough | The pods hold less than the configuration assumes, or a signal misses part of the load: lower the capacity parameter |
+
+Settings that are template parameters come with **Try it**.
+
+**Tuning recommendations** read only what the configuration does now and attainment now,
+never a pattern over the range, and appear in live mode only:
+
+| Setting | Recommended when, now |
+|---|---|
+| Lower the minimum | The signals ask for fewer replicas than the minimum. It says how many GPUs that frees, and never goes below 1 |
+| Raise the maximum | The signals ask for more than the maximum |
+| Shorter scale-up window | The window holds back replicas the signals ask for, and the role's attainment is below the target |
+| Larger scale-up steps | The `Pods` rate policy holds them back, and attainment is below the target |
+| Shorter scale-down window | The window keeps replicas the signals no longer ask for, and attainment meets the target |
+| Lower a capacity parameter | Attainment is below the target although the signals ask for no more than the current size, all of it Ready. It gives the load each pod carries now as the ceiling for the parameter |
+
+The capacity check reads the template's `tuning.capacity` for the scaler: the parameter
+(`decode.concurrency`, or `prefill.knee` scaled by `prefill.target`), the trigger that
+measures the load in its unit, and the SLO it protects. A value to try is a starting
+point, not a calibration: a capacity value still needs a knee run (step 3 or 5 of the
+[evaluation protocol](../../benchmark/protocol/)).
+
+`scaling_advisor/web/mock.js` serves synthetic data: open `/index.html?mock` to see the page without a
+cluster.
+
+### Prometheus
+
+Prometheus access comes from `tools/cv` in llm-d-autoscaling-research. On first use the
+tool looks for a query endpoint: Prometheus Operator CRs, Prometheus, Thanos or
+VictoriaMetrics Services, and OpenShift Routes. If it finds more than one, it asks which to
+use, then saves the choice per kube context in `~/.config/llm-d-scaling-advisor/config.json`.
+It queries through the API server's service proxy, so it uses kubectl's credentials. A
+plain URL works too, with the kubeconfig bearer token behind an auth proxy.
+`scaling-advisor prom list|select|show|set|forget` manages the choice.
+
+### Discovery
+
+Discovery lists the InferencePools in every namespace, or in the one `-n` names. If you may
+not list them across namespaces, it searches the kube context's namespace and says so;
+pass `-n` to search another.
+
+If you may not read InferencePools, or there are none, discovery lists the pods instead
+and finds the EPPs among them (a container named `epp`, or one with `--pool-name` or
+`--endpoint-selector`). The EPP's `--pool-name` names the stack and its Deployment the EPP;
+the EPP Service is the one that selects the EPP pod, if Services can be listed. The pool's
+selector is then `--endpoint-selector`'s `key=value` terms when the EPP has one. Otherwise
+it is the pod-template labels that the namespace's role-labelled Deployments share, which
+is only sure with one EPP in the namespace; with more, pass `--set <role>.deployment=NAME`.
+`discover` and `check` say when a stack was found this way. When several EPP Deployments
+name one pool (an older generation left running, say), discovery uses the one traffic
+reaches: first the one whose Service a proxy's ConfigMap names, when a Service routes to
+that proxy; then one a Service selects; then the one with the most Ready pods; then the
+newest. Its note says which rule decided.
+
+A role's workload is a Deployment or a LeaderWorkerSet, which a DisaggregatedSet may own.
+For a LeaderWorkerSet a replica is a group: its size, Ready count and GPUs are the group's,
+its pods are `<name>-<group>` and `<name>-<group>-<worker>`, and its replica history is its
+leader StatefulSet's (`kube_statefulset_replicas`). A DisaggregatedSet that is rolling out
+runs one LeaderWorkerSet per revision; the advisor follows the largest and says so. The
+EPP's Prometheus `job` is taken from the series its own pods emit when the job names
+match no Service, as with a PodMonitor.
+
+From the InferencePool, discovery finds:
+
+- `namespace`, `pool` and `epp.service`, the pool's `endpointPickerRef`.
+- One Deployment per role: a Deployment whose pod template carries the pool's selector
+  labels, by its `llm-d.ai/role` template label, or by a `-<role>` name suffix when it has
+  none. A role scaled to zero is found too.
+- `epp.job`, the Prometheus `job` of the EPP's metrics. It is the Service name when
+  Prometheus has that job, otherwise the only EPP job in the namespace.
+- `<role>.selector`, the matchers for one role's vLLM series:
+  `namespace`, `pod=~"<deployment>-[0-9a-z]+-[0-9a-z]{5}"` (anchored on the ReplicaSet hash,
+  so `x-decode` does not match `x-decode-canary`) and, when the series carry one, the role
+  label (`role`, as the benchmark PodMonitors stamp it, or `llm_d_ai_role`).
+- `epp.selector`, which is `namespace` and `job`.
+
+`scaling-advisor discover` prints these values. `--set` replaces any of them, for example
+`--set decode.deployment=my-decode`.
+
+## Templates
+
+A template is a KEDA ScaledObject written once for any stack. Each entry under `scalers`
+uses ScaledObject field names: `minReplicaCount`, `maxReplicaCount`, `pollingInterval`,
+`cooldownPeriod`, `fallback`, `advanced.horizontalPodAutoscalerConfig.behavior`,
+`advanced.scalingModifiers` and `triggers` with `metadata.query`, `threshold`,
+`activationThreshold` and `ignoreNullValues`. Each entry also has a `role`, which names the
+Deployment it scales. Two fields feed the explanations:
+
+- `says` on a trigger: what the trigger measures, for example "the prompt tokens the
+  router sends to prefill".
+- `terms` under `scalingModifiers`: one phrase per argument of the formula's outer `max()`.
+  Each reads as "\<role\> needs N replicas for \<term\>", for example "the requests in
+  progress".
+
+A scaler may list under `observe` signals the advisor reads and KEDA does not (`name`,
+`says`, `explain`, `query`): inputs to predictions and advice that must not become HPA
+metrics. A trigger may also carry `explain`, a sentence or two on what the signal measures and why
+it is there, which the dashboard shows under its chart. A scaler may carry `flow`, the triggers
+predictions compare: `incoming` and `outgoing`, the work arriving and leaving in the same
+unit per second, and either `backlog` and `perReplica` (the work in the role now, and how
+much of it one replica is sized to) or `wait` (the seconds a queue must clear within). A
+scaler may also carry `tuning.capacity` (`parameter`, `load`, `slo` and an optional
+`scale`) for the capacity recommendation. A top-level `slos` section
+lists the histograms the dashboard reads, each with a `role`, `histogram` and `selector`,
+and the target share as `attainment`. A metric's `kind` is `attainment` (the default),
+which needs a `threshold`, or `distribution`, shown as quantiles; `unit` is `s` (the
+default) or `tokens`, and `optional: true` leaves out a metric with no series.
+
+**Deployed values.** When a ScaledObject on the cluster scales a role's Deployment, each
+template field that is a lone placeholder (`minReplicaCount: ${minReplicas}`, a trigger's
+`threshold: ${inflight.target}`, a window or policy value) takes the deployed value.
+Triggers pair by name and policies by type; a field the ScaledObject leaves out has KEDA's
+default. A parameter two ScaledObjects disagree on keeps the template's default, with a
+note. Values come, last wins, from the template's defaults, discovery, the deployed
+ScaledObjects and `--set`; `--no-deployed` skips the deployed ones. A parameter inside a
+formula, such as `(${prefill.target} * ${prefill.knee})`, cannot be read back from one
+deployed number and keeps its default; the formulas are compared by value instead.
+
+`${name}` placeholders can appear anywhere, such as a query, a formula or a replica bound.
+The `parameters` section gives defaults. Discovery fills the stack's names, and `--set`
+overrides both. A placeholder with no value is an error that names it.
+
+### Built-in templates
+
+| Template | From | Scales |
+|---|---|---|
+| [`inflight`](scaling_advisor/templates/inflight.yaml) | llm-d's [workload-autoscaling](https://github.com/llm-d/llm-d/tree/main/guides/workload-autoscaling) guide, In-flight, Queue, and Saturation Autoscaling, default overlay | The model servers on EPP in-flight requests, 16 per replica. No Flow Control |
+| [`queue`](scaling_advisor/templates/queue.yaml) | The same guide, queue overlay | The model servers on the EPP's Flow Control queue (1 per replica) and running requests (16 per replica). Needs Flow Control |
+| [`saturation`](scaling_advisor/templates/saturation.yaml) | The same guide, saturation overlay | The model servers to keep the pool's saturation level at 0.7 (a `Value` target), and on running requests (16 per replica). Needs Flow Control |
+| [`token-aware`](scaling_advisor/templates/token-aware.yaml) | llm-d's Token-Aware Autoscaling guide, P+D co-located overlay | The model servers on seconds of prefill backlog (in-flight tokens over a calibrated 15,928 tokens/s, 1.5 s per replica) and pods' worth of KV cache (0.8 per replica) |
+| [`token-aware-pd`](scaling_advisor/templates/token-aware-pd.yaml) | The same guide, P/D overlay | Prefill on seconds of prefill backlog (33,821 tokens/s, 1.5 s per replica); decode on pods' worth of KV cache (0.8 per replica) |
+| [`uncached-concurrency`](scaling_advisor/templates/uncached-concurrency.yaml) | This repo's `pd-disaggregation/uncached-concurrency` scenario | Prefill on uncached prompt work; decode on requests in progress, guarded by output demand, KV cache and ITL |
+
+Each guide template keeps the guide's constants, bounds and behavior as parameter
+defaults. Where a guide pins a query to `namespace` (or to the EPP's `service` and
+`model_name`), the template pins it to the stack's EPP and pods as discovery finds them,
+so a second stack in the namespace is not summed in. The optimized-baseline model servers
+are the pool's `decode` role. The token-aware P/D guide scales `DisaggregatedSetRoleScaler`
+targets; the advisor reads Deployments, so it replays that template against a stack whose
+roles are Deployments. The guide templates' SLOs are ITL 50 ms and queueing 0.5 s at 90
+percent; they drive only the dashboard's attainment. Their predictions compare the requests
+reaching the router with those the model servers finish, both over 1 minute, from two
+signals the advisor reads and KEDA does not (`observe`). Token-aware decode has no
+prediction: it scales on KV cache only.
+
+[`uncached-concurrency`](scaling_advisor/templates/uncached-concurrency.yaml) is the
+ScaledObject pair of
+[`benchmark/config/scenarios/staging/pd-disaggregation/uncached-concurrency.yaml`](../../benchmark/config/scenarios/staging/pd-disaggregation/uncached-concurrency.yaml).
+Its defaults are the scenario's DeepSeek-V2-Lite H100 constants. Its parameters are:
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `prefill.minReplicas`, `prefill.maxReplicas` | 2, 4 | Prefill bounds |
+| `prefill.knee` | 53628 | Computed prompt tokens/s one prefill pod serves at its knee |
+| `prefill.target` | 0.7 | Share of the knee each prefill pod is sized to |
+| `prefill.scaleUpWindow`, `prefill.scaleDownWindow` | 900, 3600 | Stabilization windows, seconds |
+| `prefill.scaleUpPods`/`Period`, `prefill.scaleDownPods`/`Period` | 1/300, 1/600 | Rate policies |
+| `decode.minReplicas`, `decode.maxReplicas` | 2, 6 | Decode bounds |
+| `decode.concurrency` | 510 | Requests (running + waiting) one decode pod holds at its target |
+| `decode.completions` | 8.4 | Completions/s one decode pod serves at that point |
+| `decode.outputLength` | 2133 | Mean output tokens, used before the first completion |
+| `decode.kvLimit` | 0.8 | Mean KV cache use a decode pod is sized to |
+| `slo.itl` | 0.05 | Inter-token latency SLO, seconds |
+| `slo.queue` | 0.5 | Queueing SLO, seconds: the time a request may wait, at the model servers or in Flow Control. The dashboard's attainment and the prefill backlog prediction read it |
+| `slo.attainment` | 0.9 | Share of requests that must meet each SLO. The ITL trigger reads this quantile (p90 in the scenario) |
+| `decode.scaleUp*`, `decode.scaleDown*` | 0, 4 pods or 100 % / 15 s; 300, 1 / 120 s | Decode behavior |
+| `prefill.fallbackReplicas`, `decode.fallbackReplicas` | 2, 2 | Fallback size |
+| `epp.prefixProducer` | approx-prefix-cache-producer | EPP plugin that records `llm_d_epp_prefix_prompt_tokens` |
+| `pollingInterval` | 15 | KEDA polling interval, seconds |
+
+## What it replays
+
+Each recommendation starts from scratch. The tool reads enough history to cover the longest
+stabilization window, policy period and cooldown, with one point per HPA sync (15 s).
+Range queries return every trigger and `kube_deployment_spec_replicas` at those points. The
+tool then steps through the history the way the controllers do:
+
+| Feature | Behavior |
+|---|---|
+| `prometheus` triggers | Read one value per point. An empty, NaN or ±Inf result is 0 when `ignoreNullValues` is true (the default) and an error when false. A query returning several series is an error |
+| Several triggers without `scalingModifiers` | One HPA metric each, `ceil(value / threshold)` for `AverageValue` and `ceil(current × value / threshold)` for `Value`, and the largest wins. While a trigger fails, the HPA still scales up on the others but does not scale down |
+| `scalingModifiers` | `formula` with expr-lang's arithmetic, comparisons, `&& \|\| !`, `?:`, `max min abs ceil floor round`. Then `target`, `AverageValue` and `activationTarget`. A failed trigger, or a formula without a finite value, holds the size |
+| `fallback` | Applies once one trigger has failed more than `failureThreshold` reads in a row (each trigger counts its own), with `behavior` `static`, `currentReplicas`, `currentReplicasIfHigher` or `currentReplicasIfLower`. The fallback size goes through the HPA's tolerance |
+| Activation, `cooldownPeriod` | When `minReplicaCount` is 0, the HPA's floor is 1 and the role goes to zero only after `cooldownPeriod` without activity |
+| HPA tolerance | A change within the tolerance is skipped. It is set per direction, `behavior.scaleUp.tolerance` and `behavior.scaleDown.tolerance`, and defaults to 10 % |
+| Stabilization windows | Scaling up uses the lowest recommendation in its window, scaling down the highest |
+| Rate policies | `Pods` and `Percent` per `periodSeconds`, with `selectPolicy` `Max`, `Min` or `Disabled`. Changes the Deployment really made in the period count against the limit |
+| Bounds | The result stays between `minReplicaCount` and `maxReplicaCount`. A count outside the bounds is brought back first. A need above the maximum reads "needs X but is capped at Y" |
+| HPA defaults | Without `behavior`, scaling up waits 0 s and allows 4 pods or 100 % per 15 s. Scaling down waits 300 s and allows 100 % per 15 s |
+
+These are not replayed: other trigger types, the `Utilization` metric type,
+`useCachedMetrics`, `idleReplicaCount`, `initialCooldownPeriod`, paused ScaledObjects,
+fallback `behavior: scalingModifiers`, and the HPA's handling of unready pods.
+
+The replay differs from the controllers in three places:
+
+- Scale events come from the Deployment's replica history, not from an HPA's own records.
+  Without `kube_deployment_spec_replicas`, the tool assumes today's size for the whole window
+  and says so.
+- The HPA measures tolerance against the Deployment's status replicas. The tool uses spec
+  replicas, which differ while pods are being added or removed.
+- Formulas: `%` is refused, as expr-lang refuses it on KEDA's float variables. expr-lang wants
+  booleans around `&& || !` and in a condition; the tool takes any number there (0 is false).
+
+## Tests
+
+```bash
+make test-scaling-advisor     # or: cd tools/scaling-advisor && python3 -m unittest discover -s tests
+```
+
+`tests/fake_kubectl.py` stands in for kubectl. It serves one prefill/decode stack and a
+Prometheus behind the service proxy, which lets the CLI run end to end without a cluster.

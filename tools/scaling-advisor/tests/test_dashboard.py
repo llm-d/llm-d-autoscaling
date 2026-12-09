@@ -1,0 +1,535 @@
+import json
+import math
+import os
+import stat
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+sys.path.insert(0, str(HERE))
+
+from scaling_advisor import dashboard, diagnose, engine, predict, slo, template, tune  # noqa: E402
+from test_scaling_advisor import DECODE, PREFILL, flat, history, scalers, UNCACHED  # noqa: E402
+
+
+class Attainment(unittest.TestCase):
+    BUCKETS = [(0.01, 5.0), (0.05, 60.0), (0.1, 90.0), (math.inf, 100.0)]
+
+    def test_on_a_bucket_bound(self):
+        self.assertAlmostEqual(slo.share_under(self.BUCKETS, 0.05), 0.6)
+
+    def test_interpolates_inside_a_bucket(self):
+        self.assertAlmostEqual(slo.share_under(self.BUCKETS, 0.075), 0.75)
+
+    def test_beyond_the_last_bound(self):
+        self.assertAlmostEqual(slo.share_under(self.BUCKETS, 5), 0.9)
+
+    def test_only_the_inf_bucket_places_nothing(self):
+        self.assertIsNone(slo.share_under([(math.inf, 10.0)], 0.05))
+
+    def test_no_requests(self):
+        self.assertIsNone(slo.share_under([(0.1, 0.0), (math.inf, 0.0)], 0.05))
+        self.assertIsNone(slo.share_under([], 0.05))
+
+    def test_quantiles_as_histogram_quantile(self):
+        self.assertAlmostEqual(slo.quantile(self.BUCKETS, 0.6), 0.05)      # on a bound
+        self.assertAlmostEqual(slo.quantile(self.BUCKETS, 0.75), 0.075)    # inside one
+        self.assertAlmostEqual(slo.quantile(self.BUCKETS, 0.03), 0.006)    # the first
+        # In the +Inf bucket: the last finite bound, as histogram_quantile() returns.
+        self.assertAlmostEqual(slo.quantile(self.BUCKETS, 0.99), 0.1)
+        self.assertIsNone(slo.quantile([(0.1, 0.0), (math.inf, 0.0)], 0.5))
+
+    def test_template_slos_follow_the_parameters(self):
+        v = {k: "X" for k in UNCACHED.needs()}
+        s = template.slos(UNCACHED, {**v, "slo.itl": "0.04", "slo.attainment": "0.95"})
+        self.assertEqual(s.attainment, 0.95)
+        self.assertEqual([(m.name, m.kind, m.threshold) for m in s.metrics],
+                         [("ttft", "distribution", None), ("prompt", "distribution", None),
+                          ("itl", "attainment", 0.04), ("queue-prefill", "attainment", 0.5),
+                          ("queue-decode", "attainment", 0.5),
+                          ("queue-flow-control", "attainment", 0.5)])
+        self.assertEqual(s.metrics[1].unit, "tokens")
+        self.assertTrue(s.metrics[-1].optional)
+        itl = scalers(**{"slo.attainment": "0.95"})["decode"].triggers[-1]
+        self.assertIn("histogram_quantile(0.95,", itl.query)
+
+
+class Replay(unittest.TestCase):
+    def test_last_replayed_decision_is_the_decision_now(self):
+        sc = scalers()["decode"]
+        h = history(sc, lambda name, i, n: DECODE[name] * (1 + 2 * i / n) if name == "conc"
+                    else DECODE[name], lambda i, n: 2, span=engine.lookback(sc) * 2)
+        last = engine.replay(sc, h, [len(h.times) - 1])[0]
+        self.assertEqual(last.final, engine.decide(sc, engine.History(
+            h.times[-engine.lookback(sc) // 15:], {k: v[-engine.lookback(sc) // 15:]
+                                                    for k, v in h.reads.items()},
+            h.replicas[-engine.lookback(sc) // 15:])).final)
+
+    def test_needs_are_unrounded_terms(self):
+        sc = scalers()["decode"]
+        d = engine.decide(sc, history(sc, flat(dict(DECODE, conc=765)), lambda i, n: 2))
+        self.assertAlmostEqual(d.now.needs[0], 1.5)
+        self.assertEqual(d.now.terms[0], 2)
+
+
+class Predict(unittest.TestCase):
+    """Predictions read only the latest incoming and outgoing rates."""
+
+    def setUp(self):
+        s = scalers()
+        self.prefill, self.decode = s["prefill"], s["decode"]
+
+    def now(self, sc, **reads):
+        # A history whose past disagrees with now: only the last point may count.
+        base = {**DECODE, **PREFILL}
+        return history(sc, lambda name, i, n: reads.get(name, base[name]) if i == n - 1
+                       else base[name] * 50, lambda i, n: 2)
+
+    def test_balanced_rates_build_nothing(self):
+        p = predict.role(self.decode, self.now(self.decode, lam=3, ok=3), 2, 1800)
+        self.assertIsNone(p.exceeds_current_in)
+        self.assertEqual(p.sentences, [
+            "The requests per second reaching the router (3) match the requests decode "
+            "finishes (3), so nothing builds up and decode should not need more than its "
+            "current 2 replicas."])
+
+    def test_surplus_reaches_current_then_max(self):
+        # 600 in progress; 2 more arrive than leave each second. Each replica holds 510:
+        # past 2 replicas with the tolerance (1122) in 261 s, past 6 (3060) in 1230 s.
+        p = predict.role(self.decode, self.now(self.decode, lam=5, ok=3, conc=600), 2, 3600)
+        self.assertAlmostEqual(p.exceeds_current_in, 261)
+        self.assertAlmostEqual(p.exceeds_max_in, 1230)
+        self.assertEqual(p.violates_in, p.exceeds_max_in)
+        self.assertEqual(p.sentences[0], "The requests per second reaching the router (5) "
+                         "exceed the requests decode finishes (3), so the surplus builds up.")
+        self.assertEqual(p.sentences[1], "At this pace, decode needs more than its current 2 "
+                         "replicas in about 4 minutes, and more than its maximum of 6 "
+                         "replicas in about 20 minutes. From then on, the SLO is likely to "
+                         "be violated.")
+        self.assertAlmostEqual(p.need[0], 600 / 510)
+        self.assertGreater(p.need[-1], p.need[0])
+
+    def test_backlog_over_capacity_that_drains(self):
+        p = predict.role(self.decode, self.now(self.decode, lam=2, ok=3, conc=1500), 2, 1800)
+        self.assertEqual(p.exceeds_current_in, 0)
+        self.assertEqual(p.sentences, [
+            "Decode already holds more work than its current 2 replicas are sized for.",
+            "The requests per second reaching the router (2) are below the requests decode "
+            "finishes (3), so that backlog drains."])
+
+    def test_queue_wait_against_the_queueing_slo(self):
+        # 1,000 more prompt tokens/s arrive than prefill finishes (20,000/s): the queue
+        # takes more than slo.queue, 0.5 s, to clear after 10 s.
+        p = predict.role(self.prefill, self.now(self.prefill, offered=21000, done=20000),
+                         2, 1800)
+        self.assertAlmostEqual(p.violates_in, 10)
+        self.assertIn("the work queued for prefill takes more than", p.sentences[1])
+        self.assertIn("only after 15 minutes of sustained demand", p.sentences[1])
+        self.assertEqual(p.need, [])
+
+    def test_no_value_no_prediction(self):
+        h = self.now(self.decode)
+        h.reads["lam"][-1] = None
+        p = predict.role(self.decode, h, 2, 1800)
+        self.assertEqual(p.sentences, ["Prometheus has no value now for the requests per "
+                                       "second reaching the router, so there is no "
+                                       "prediction."])
+
+    def test_attainment_now(self):
+        self.assertEqual(predict.attainment("inter-token latency", [0.99, 0.8], 0.9),
+                         ["Inter-token latency attainment is 80 percent, below the 90 percent "
+                          "target."])
+        self.assertEqual(predict.attainment("inter-token latency", [0.9496], 0.95),
+                         ["Inter-token latency attainment is 95.0 percent, below the 95 "
+                          "percent target."])
+
+    def test_flow_must_name_triggers(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False) as f:
+            f.write("scalers:\n  - name: a\n    flow:\n      incoming: x\n      outgoing: y\n"
+                    "    triggers:\n      - name: x\n        type: prometheus\n"
+                    "        metadata:\n          query: up\n")
+        try:
+            with self.assertRaisesRegex(template.TemplateError, "flow names y"):
+                template.instantiate(template.load(f.name), {})
+        finally:
+            os.unlink(f.name)
+
+    def test_no_math_in_predictions(self):
+        h = self.now(self.decode, lam=5, ok=3, conc=600)
+        for s in predict.role(self.decode, h, 2, 3600).sentences:
+            for sym in ("=", "/", "*", "ceil", "≥"):
+                self.assertNotIn(sym, s)
+
+
+class D:
+    """A stand-in for engine.Decision: what tune.advise and diagnose read."""
+
+    def __init__(self, final, current, limited_by="", desired=None, bound=""):
+        self.final, self.limited_by, self.bound = final, limited_by, bound
+        self.stage = {"desired": final if desired is None else desired}
+        self.now = engine.Point(t=0, current=current)
+
+
+class Tune(unittest.TestCase):
+    """Advice reads the decision and attainment now, never the range."""
+
+    def setUp(self):
+        s = scalers()
+        self.prefill, self.decode = s["prefill"], s["decode"]
+        self.values = {**UNCACHED.parameters}
+
+    def advise(self, sc, d, asked, attainment=None, load=None, ready=None):
+        return tune.advise(sc, template.params(UNCACHED, sc.name), self.values, d, asked,
+                           d.now.current if ready is None else ready, load, attainment, 0.9,
+                           "inter-token latency", 1)
+
+    def kinds(self, items):
+        return [(x["kind"], x["set"]) for x in items]
+
+    def test_params(self):
+        self.assertEqual(template.params(UNCACHED, "prefill"), {
+            "min": "prefill.minReplicas", "max": "prefill.maxReplicas",
+            "scaleUpWindow": "prefill.scaleUpWindow", "scaleDownWindow": "prefill.scaleDownWindow",
+            "scaleUpPods": "prefill.scaleUpPods"})
+
+    def test_lower_the_minimum(self):
+        a = self.advise(self.prefill, D(2, 2, bound="min"), 1, 0.99)
+        self.assertEqual(self.kinds(a), [("lower-min", {"prefill.minReplicas": "1"})])
+        self.assertTrue(a[0]["text"].startswith("The signals ask for 1 replica now, fewer "
+                                                "than the minimum of 2."))
+        self.assertIn("would free 1 GPU", a[0]["text"])
+
+    def test_raise_the_maximum(self):
+        a = self.advise(self.decode, D(6, 6, bound="max"), 9)
+        self.assertEqual(self.kinds(a), [("raise-max", {"decode.maxReplicas": "9"})])
+        self.assertEqual(a[0]["text"], "The signals ask for 9 replicas now, above the maximum "
+                         "of 6. Raising the maximum to 9 would take 3 GPUs more. While the "
+                         "role is capped, the SLO is at risk.")
+
+    def test_shorter_scale_up_window_when_it_holds_replicas_and_the_slo_misses(self):
+        a = self.advise(self.prefill, D(2, 2, "stabilization-up"), 3, 0.8)
+        self.assertEqual(self.kinds(a), [("scale-up-window", {"prefill.scaleUpWindow": "480"})])
+        self.assertIn("Now, the 15 minutes scale-up window holds back replicas", a[0]["text"])
+
+    def test_no_scale_up_advice_while_the_slo_holds(self):
+        self.assertEqual(self.advise(self.prefill, D(2, 2, "stabilization-up"), 3, 0.95), [])
+
+    def test_larger_steps_when_the_rate_policy_holds_replicas(self):
+        a = self.advise(self.prefill, D(3, 2, "rate-up"), 4, 0.8)
+        self.assertEqual(self.kinds(a), [("scale-up-step", {"prefill.scaleUpPods": "2"})])
+
+    def test_shorter_scale_down_window_when_it_keeps_idle_replicas(self):
+        a = self.advise(self.decode, D(4, 4, "stabilization-down", desired=2), 2, 0.97)
+        self.assertEqual(self.kinds(a), [("scale-down-window", {"decode.scaleDownWindow": "120"})])
+        self.assertIn("keeps 2 replicas the signals no longer ask for", a[0]["text"])
+
+    def test_capacity_when_pods_miss_the_slo_at_their_size(self):
+        a = self.advise(self.decode, D(2, 2), 2, 0.8, load=800)
+        self.assertEqual(self.kinds(a), [("capacity", None)])
+        self.assertEqual(a[0]["title"], "Lower decode.concurrency below 400")
+        self.assertIn("The pods carry about 400 each now and miss the target", a[0]["text"])
+
+    def test_no_advice_reads_the_past(self):
+        cases = [(self.prefill, D(2, 2, bound="min"), 1, 0.99, None),
+                 (self.decode, D(6, 6, bound="max"), 9, 0.8, None),
+                 (self.prefill, D(2, 2, "stabilization-up"), 3, 0.8, None),
+                 (self.prefill, D(3, 2, "rate-up"), 4, 0.8, None),
+                 (self.decode, D(4, 4, "stabilization-down", desired=2), 2, 0.97, None),
+                 (self.decode, D(2, 2), 2, 0.8, 800)]
+        for sc, d, asked, att, load in cases:
+            for a in self.advise(sc, d, asked, att, load=load):
+                for past in ("of the last", "Over ", "Throughout", "this range", "asked for"):
+                    self.assertNotIn(past, a["text"], a["title"])
+
+
+class Diagnose(unittest.TestCase):
+    """Why attainment missed the target, one cause per point."""
+
+    def setUp(self):
+        self.decode = scalers()["decode"]
+
+    def run_(self, decisions, asked, actual, ready, att, live=True, idle=False):
+        times = [1_800_000_000 + 15 * i for i in range(len(att))]
+        return diagnose.diagnose(self.decode, "inter-token latency", att, 0.9, decisions,
+                                 asked, actual, ready, 15, template.params(UNCACHED, "decode"),
+                                 None, live, len(att) * 15, times, idle)
+
+    def test_met_target_has_no_diagnosis(self):
+        self.assertIsNone(self.run_([D(2, 2)] * 40, [2] * 40, [2] * 40, [2] * 40, [0.95] * 40))
+
+    def test_cold_start_needs_no_keda_change(self):
+        # At point 10 the Deployment asks for 4; pods are Ready 5 minutes later.
+        actual = [2] * 10 + [4] * 70
+        ready = [2] * 30 + [4] * 50
+        att = [0.95] * 10 + [0.7] * 20 + [0.95] * 50
+        dg = self.run_([D(a, a) for a in actual], [4] * 80, actual, ready, att)
+        c = dg["causes"][0]
+        self.assertEqual(c["cause"], "cold-start")
+        self.assertEqual(c["title"], "Nothing in the KEDA configuration: improve cold start")
+        self.assertIn("new pods took about 5 minutes to start", c["text"])
+        self.assertIsNone(c["set"])
+        self.assertIn("Mostly, new decode pods were still starting.", dg["summary"])
+
+    def test_keda_not_acting_comes_before_the_bounds(self):
+        dg = self.run_([D(3, 2)] * 40, [3] * 40, [2] * 40, [2] * 40, [0.8] * 40)
+        self.assertEqual(dg["causes"][0]["cause"], "not-applied")
+        self.assertTrue(dg["causes"][0]["now"])
+        self.assertIn("throughout the last 10 minutes. Now, KEDA does not act", dg["summary"])
+
+    def test_capped_window_and_rate_propose_a_setting(self):
+        dg = self.run_([D(6, 6)] * 20 + [D(4, 4, "stabilization-up")] * 20
+                       + [D(5, 4, "rate-up")] * 20,
+                       [9] * 20 + [6] * 20 + [6] * 20, [6] * 20 + [4] * 20 + [5] * 20,
+                       [6] * 20 + [4] * 20 + [5] * 20, [0.8] * 60, live=False)
+        got = {c["cause"]: c["set"] for c in dg["causes"]}
+        self.assertEqual(got["capped"], {"decode.maxReplicas": "9"})
+        self.assertIsNone(got["window"])     # decode's scale-up window is 0: no proposal
+        self.assertEqual(got["rate"], {"decode.scaleUpPods": "8"})
+
+    def test_otherwise_the_pods_hold_less_than_assumed(self):
+        dg = self.run_([D(2, 2)] * 40, [2] * 40, [2] * 40, [2] * 40, [0.8] * 40)
+        self.assertEqual(dg["causes"][0]["cause"], "capacity")
+        self.assertIn("found decode's replicas enough", dg["causes"][0]["text"])
+
+    def test_past_misses_say_when_and_that_nothing_arrives_now(self):
+        # Capped at the end of a load, then the load stops and attainment recovers.
+        att = [0.95] * 20 + [0.7] * 5 + [0.99] * 15
+        dg = self.run_([D(6, 6, bound="max")] * 25 + [D(6, 6)] * 15, [8] * 25 + [6] * 15,
+                       [6] * 40, [6] * 40, att, idle=True)
+        self.assertFalse(dg["now"])
+        self.assertRegex(dg["summary"], r"for 75 seconds of the last 10 minutes, last at "
+                                        r"\d\d:\d\d\. Mostly, decode was held at its "
+                                        r"maximum\. No work arrives at decode now: the misses "
+                                        r"came while the load was running\.")
+        self.assertRegex(dg["causes"][0]["text"], r"^For 75 seconds, last at \d\d:\d\d, ")
+
+    def test_startup_times(self):
+        self.assertEqual(diagnose.startup([2, 4, 4, 4, 5, 5], [2, 2, 2, 4, 4, 5], 15),
+                         [45, 30])
+
+
+class Server(unittest.TestCase):
+    """The API end to end, against the fake cluster."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        fake = HERE / "fake_kubectl.py"
+        fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+        cls.old = {k: os.environ.get(k) for k in
+                   ("SCALING_ADVISOR_KUBECTL", "SCALING_ADVISOR_CONFIG", "FAKE_PROM_VALUES")}
+        os.environ.update({"SCALING_ADVISOR_KUBECTL": str(fake),
+                           "SCALING_ADVISOR_CONFIG": os.path.join(cls.tmp.name, "config.json"),
+                           "FAKE_PROM_VALUES": json.dumps(
+                               {"conc": {"from": 300, "to": 1400, "over": 1800}})})
+        state = dashboard.State(None, None, None, False, False)
+        handler = type("H", (dashboard.Handler,), {"state": state})
+        cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        cls.base = f"http://127.0.0.1:{cls.httpd.server_address[1]}"
+        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+        for k, v in cls.old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        cls.tmp.cleanup()
+
+    def call(self, path, body=None, headers=None):
+        h = {"X-Scaling-Advisor": "1"} if headers is None else headers
+        data = None
+        if body is not None:
+            data = json.dumps(body).encode()
+            h = {**h, "Content-Type": "application/json"}
+        req = urllib.request.Request(self.base + path, data=data, headers=h)
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    def test_api_needs_the_header(self):
+        self.assertEqual(self.call("/api/contexts", headers={})[0], 403)
+        code, _ = self.call("/api/contexts", headers={"X-Scaling-Advisor": "1",
+                                                      "Origin": "https://evil.example"})
+        self.assertEqual(code, 403)
+
+    def test_lists(self):
+        self.assertEqual(self.call("/api/contexts")[1], {"contexts": ["fake", "other"],
+                                                         "current": "fake"})
+        self.assertEqual(self.call("/api/pools?context=fake")[1]["pools"][0]["name"], "ds-lite")
+        self.assertEqual(self.call("/api/pools?context=fake&namespace=llm-d")[1],
+                         {"pools": [{"namespace": "llm-d", "name": "ds-lite",
+                                     "epp": "ds-lite-router-epp", "note": ""}],
+                          "namespace": "llm-d"})
+        self.assertEqual(self.call("/api/pools?context=fake&namespace=other")[1],
+                         {"pools": [], "namespace": "other"})
+        self.assertEqual(self.call("/api/namespaces?context=fake")[1],
+                         {"namespaces": ["default", "llm-d"], "current": "default"})
+        names = [t["name"] for t in self.call("/api/templates")[1]["templates"]]
+        self.assertIn("uncached-concurrency", names)
+
+    def test_timeline(self):
+        code, d = self.call("/api/timeline", {
+            "context": "fake", "namespace": "llm-d", "pool": "ds-lite",
+            "template": "uncached-concurrency", "start": -3600, "end": None,
+            "set": {"slo.itl": "0.1"}})
+        self.assertEqual(code, 200, d)
+        n = len(d["times"])
+        self.assertEqual(n, 240)
+        dec = d["roles"][1]
+        self.assertEqual(dec["name"], "decode")
+        for k in ("actual", "ready_series", "recommended", "need"):
+            self.assertEqual(len(dec[k]), n, k)
+        self.assertEqual(dec["gpusPerPod"], 1)
+        self.assertEqual(dec["recommended"][-1], 3)
+        self.assertEqual(dec["asked"][-1], 3)
+        pre = d["roles"][0]
+        self.assertEqual((pre["latest"]["asked"], pre["latest"]["bound"],
+                          pre["latest"]["unbounded"]), (1, "min", 1))
+        self.assertEqual((pre["advice"][0]["kind"], pre["advice"][0]["category"]),
+                         ("lower-min", "Bounds"))
+        self.assertEqual(len(dec["terms"]), 4)
+        self.assertTrue(dec["prediction"]["sentences"])
+        # TTFT and the prompts are distributions; the Flow Control queue, which the fake
+        # EPP does not run, is left out.
+        self.assertEqual([m["name"] for m in d["slo"]["metrics"]],
+                         ["itl", "queue-prefill", "queue-decode"])
+        ttft, prompt = d["slo"]["distributions"]
+        self.assertEqual([q["q"] for q in ttft["quantiles"]], [0.5, 0.9, 0.99])
+        self.assertAlmostEqual(ttft["quantiles"][0]["latest"], 0.5)
+        self.assertAlmostEqual(prompt["quantiles"][0]["latest"], 416)
+        self.assertEqual(prompt["unit"], "tokens")
+        self.assertAlmostEqual(d["slo"]["metrics"][1]["latest"], 0.92)
+        itl = d["slo"]["metrics"][0]
+        self.assertEqual(itl["threshold"], 0.1)
+        self.assertAlmostEqual(itl["latest"], 0.9)
+        self.assertIn({"name": "slo.itl", "value": "0.1", "source": "set", "default": "0.05"},
+                      d["values"])
+        # The deployed ScaledObject sets decode.maxReplicas: a value, not a difference.
+        self.assertIn({"name": "decode.maxReplicas", "value": "8", "source": "deployed",
+                       "default": "6"}, d["values"])
+        self.assertEqual(dec["max"], 8)
+        # The fake's decode ScaledObject differs from the template, so it is replayed too.
+        dep = dec["deployed"]
+        self.assertEqual((dep["name"], dep["matches"], dep["max"]), ("ds-lite-decode", False, 8))
+        self.assertFalse(any("maxReplicaCount" in x for x in dep["diffs"]))
+        self.assertIn("triggers conc (the template has conc, lam, gen, ok, pods, kv, itl)",
+                      dep["diffs"])
+        self.assertEqual(len(dep["recommended"]), n)
+        self.assertEqual(dep["recommended"][-1], 6)       # 1,400 requests at 250 per replica
+        self.assertEqual(d["roles"][0]["deployed"], {"name": None, "matches": None,
+                                                     "diffs": []})
+        conc = dec["signals"][0]
+        self.assertTrue(conc["explain"].startswith("The requests on the decode pods"))
+        self.assertIn("the formula uses it for the requests in progress", conc["usage"][0])
+        self.assertIn("KEDA falls back to 2 replicas, or the current size if larger",
+                      conc["usage"][1])
+        self.assertIn("  name: conc\n", conc["yaml"])
+        self.assertIn('ignoreNullValues: "false"', conc["yaml"])
+        self.assertIn('pod=~"ds-lite-decode-', conc["yaml"])
+        sel = 'namespace="llm-d",pod=~"ds-lite-decode-[0-9a-z]+-[0-9a-z]{5}",role="decode"'
+        self.assertEqual(conc["query"], f"sum(vllm:num_requests_running{{{sel}}}) + "
+                                        f"sum(vllm:num_requests_waiting{{{sel}}})")
+        self.assertEqual(dec["queries"]["requested"], 'max(kube_deployment_spec_replicas'
+                         '{namespace="llm-d",deployment="ds-lite-decode"})')
+        self.assertIn("kube_deployment_status_replicas_ready", dec["queries"]["ready"])
+        self.assertTrue(dec["formula"].startswith("max(conc / 510,"))
+        self.assertIn("vllm:inter_token_latency_seconds_bucket{", itl["query"])
+        self.assertIn("Predictions start from it", conc["usage"][-1])
+        self.assertIn("Predictions compare it with the work leaving the role",
+                      dec["signals"][1]["usage"][-1])
+        # The fake router's 3 requests/s match decode's 3 finished per second.
+        self.assertIn("match the requests decode finishes", " ".join(
+            dec["prediction"]["sentences"]))
+        self.assertIn("formula: \"max(conc / 510,", dec["scaling"])
+
+    def test_check(self):
+        code, d = self.call("/api/check", {"context": "fake", "namespace": "llm-d",
+                                           "pool": "ds-lite", "template": "queue"})
+        self.assertEqual(code, 200, d)
+        # The fake EPP runs without Flow Control, which the queue template needs.
+        self.assertEqual((d["template"], d["failed"], d["verdict"]),
+                         ("queue", True, "not compatible"))
+        areas = {r["area"] for r in d["results"]}
+        self.assertTrue({"template", "stack", "epp", "prometheus", "signals: pool",
+                         "keda"} <= areas)
+        self.assertTrue(any(r["area"] == "epp" and r["status"] == "fail"
+                            and "needs Flow Control" in r["text"] for r in d["results"]))
+        self.assertIn({"area": "stack", "status": "warn", "text": "The pool also has prefill "
+                       "workloads, which the template does not scale.",
+                       "fix": "Check that the template is meant for this topology."},
+                      d["results"])
+        code, d = self.call("/api/check", {"context": "fake"})
+        self.assertEqual(code, 400)
+
+    def test_historical_range_has_no_prediction(self):
+        import time
+        end = time.time() - 600
+        code, d = self.call("/api/timeline", {
+            "context": "fake", "template": "uncached-concurrency", "start": end - 1800,
+            "end": end})
+        self.assertEqual(code, 200, d)
+        self.assertFalse(d["live"])
+        self.assertIsNone(d["roles"][0]["prediction"])
+        self.assertEqual([r["advice"] for r in d["roles"]], [[], []])
+
+    def test_roles_share_the_grid_when_the_clock_ticks(self):
+        # Each role's history used to read the clock itself: a 15 s boundary between the
+        # two reads gave the roles different grids.
+        from scaling_advisor import collect
+        real, ticks = collect.time.time, iter(range(10**6))
+        collect.time.time = lambda: real() + 15 * next(ticks)
+        try:
+            code, d = self.call("/api/timeline", {"context": "fake",
+                                                  "template": "uncached-concurrency",
+                                                  "start": -900})
+        finally:
+            collect.time.time = real
+        self.assertEqual(code, 200, d)
+        self.assertEqual(len(d["roles"][0]["actual"]), len(d["times"]))
+
+    def test_display_grid_is_at_most_720_points(self):
+        import time
+        end = (time.time() // 120 - 10) * 120
+        code, d = self.call("/api/timeline", {"context": "fake",
+                                              "template": "uncached-concurrency",
+                                              "start": end - 86400, "end": end})
+        self.assertEqual(code, 200, d)
+        self.assertLessEqual(len(d["times"]), 720)
+
+    def test_bad_input(self):
+        code, d = self.call("/api/timeline", {"context": "fake",
+                                              "template": "uncached-concurrency",
+                                              "start": -200000})
+        self.assertEqual(code, 400)
+        self.assertIn("24 hours", d["error"])
+        code, d = self.call("/api/timeline", {"context": "fake",
+                                              "template": "uncached-concurrency",
+                                              "set": {"nope": "1"}})
+        self.assertEqual(code, 400)
+        code, d = self.call("/api/timeline", {"context": "fake",
+                                              "template": "uncached-concurrency",
+                                              "set": {"slo.queue": "inf"}})
+        self.assertEqual(code, 400, d)
+        self.assertIn("finite", d["error"])
+        req = urllib.request.Request(self.base + "/api/timeline", data=b"[1]", headers={
+            "X-Scaling-Advisor": "1", "Content-Type": "application/json"})
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(req, timeout=10)
+        self.assertEqual(e.exception.code, 400)
+
+
+if __name__ == "__main__":
+    unittest.main()

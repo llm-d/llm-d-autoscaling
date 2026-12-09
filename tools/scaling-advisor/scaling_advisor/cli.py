@@ -1,0 +1,485 @@
+"""scaling-advisor: how many replicas an llm-d pool needs, and why, by a KEDA scaling template.
+
+It watches one stack (an InferencePool, its EPP and its model-server Deployments), replays
+what KEDA and the HPA would do with the template's ScaledObjects over Prometheus history,
+and explains each recommendation in plain English. It changes nothing on the cluster.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import shutil
+import sys
+import textwrap
+import time
+from datetime import datetime
+from typing import Dict, List, Optional
+
+from . import collect, config, deployed, discover, engine, explain, prom, template
+from .kube import Kube, KubectlError
+
+DUR_RE = re.compile(r"(\d+(?:\.\d+)?)(s|m|h)")
+DUR_UNITS = {"s": 1, "m": 60, "h": 3600}
+
+
+def parse_duration(s: str) -> float:
+    s = s.strip()
+    if s.replace(".", "", 1).isdigit():
+        return float(s)
+    parts = DUR_RE.findall(s)
+    if not parts or "".join(a + b for a, b in parts) != s:
+        raise argparse.ArgumentTypeError(f"bad duration {s!r} (use e.g. 30s, 5m, 1h30m)")
+    return sum(float(a) * DUR_UNITS[b] for a, b in parts)
+
+
+def parse_set(items: List[str]) -> Dict[str, str]:
+    out = {}
+    for it in items or []:
+        k, eq, v = it.partition("=")
+        if not eq or not k:
+            raise SystemExit(f"scaling-advisor: --set wants name=value, not {it!r}")
+        out[k.strip()] = v
+    return out
+
+
+def _color() -> bool:
+    return sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+
+
+def bold(s: str) -> str:
+    return f"\033[1m{s}\033[0m" if _color() else s
+
+
+def warn(s: str) -> str:
+    return f"\033[1;33m{s}\033[0m" if _color() else s
+
+
+def dim(s: str) -> str:
+    return f"\033[2m{s}\033[0m" if _color() else s
+
+
+def _width() -> int:
+    return max(60, min(shutil.get_terminal_size((100, 20)).columns, 110))
+
+
+def _wrap(text: str, indent: int) -> str:
+    width = _width()
+    return textwrap.fill(text, width=width, initial_indent=" " * indent, break_on_hyphens=False,
+                         subsequent_indent=" " * indent)
+
+
+# ---------------------------------------------------------------- setup
+
+class Setup:
+    """The template, the stack it applies to, and the scalers built from both."""
+
+    def __init__(self, kube: Kube, tpl: str, namespace: Optional[str], pool: Optional[str],
+                 given: Dict[str, str], prom_: Optional[prom.Prom],
+                 stack: Optional[discover.Stack] = None, use_deployed: bool = True):
+        """`stack` reuses an earlier discovery of the same pool. With `use_deployed`, the
+        template's parameters take the values the deployed ScaledObjects run, where a field
+        is a lone parameter; --set still overrides them."""
+        self.tpl = template.load(tpl)
+        self.given = given
+        self.prom = prom_
+        self.context = kube.current_context()
+        self.notes: List[str] = []      # this Setup's own, apart from discovery's
+        if stack is None:
+            found = discover.pick_pool(kube, namespace, pool)
+            stack = discover.stack(kube, self.prom, found, self.tpl.roles(), self.given)
+        self.stack = stack
+        # The ScaledObjects on the cluster (None when they cannot be listed), and the
+        # parameter values they set.
+        self.scaledobjects: Optional[List[dict]] = None
+        self.deployed_values: Dict[str, str] = {}
+        if use_deployed:
+            try:
+                self.scaledobjects = deployed.scaledobjects(kube, self.stack.namespace)
+            except KubectlError:
+                pass
+            if self.scaledobjects is not None:
+                self.deployed_values, notes = deployed.parameter_values(
+                    self.tpl, self.scaledobjects,
+                    {r.name: r.deployment for r in self.stack.roles.values()})
+                self.notes += notes
+        self.values = {**self.stack.values(), **self.deployed_values, **self.given}
+        unknown = sorted(set(self.given) - set(self.tpl.placeholders()))
+        if unknown:
+            raise template.TemplateError(f"--set {', '.join(unknown)}: the template does not "
+                                         f"use {'it' if len(unknown) == 1 else 'them'}")
+        self.scalers = template.instantiate(self.tpl, self.values)
+        self.slos = template.slos(self.tpl, self.values)
+
+    @classmethod
+    def from_args(cls, args, kube: Kube, need_prom: bool = True) -> "Setup":
+        p = prom.resolve(kube, args.prom, args.prom_token, args.insecure) if need_prom else None
+        return cls(kube, args.template, args.namespace, args.pool, parse_set(args.set), p,
+                   use_deployed=not getattr(args, "no_deployed", False))
+
+    def refresh(self, kube: Kube) -> None:
+        """Re-read each workload's size. A transient API error keeps the last one, with a
+        note in `notes`."""
+        for r in self.stack.roles.values():
+            try:
+                discover.refresh(kube, self.stack.namespace, r)
+            except Exception as e:  # noqa: BLE001
+                self.notes.append(f"cannot read {r.workload()}: {e}")
+
+    def source(self, name: str) -> str:
+        """Where a value comes from: set, deployed, discovered or default."""
+        if name in self.given:
+            return "set"
+        if name in self.deployed_values:
+            return "deployed"
+        return "discovered" if name in self.stack.values() else "default"
+
+    def default(self, name: str) -> Optional[str]:
+        """The template's default for a parameter, or None when it has none."""
+        return self.tpl.parameters.get(name)
+
+
+def _notes(notes: List[str]) -> None:
+    for n in notes:
+        print(dim(f"note: {n}"), file=sys.stderr)
+
+
+# ---------------------------------------------------------------- commands
+
+def cmd_templates(args, kube: Kube) -> int:
+    for name in template.builtin_names():
+        t = template.load(name)
+        print(bold(name))
+        print(_wrap(t.description, 2))
+        if t.source:
+            print(dim(f"  from {t.source}"))
+    return 0
+
+
+def cmd_discover(args, kube: Kube) -> int:
+    p = None if args.no_prom else prom.resolve(kube, args.prom, args.prom_token, args.insecure)
+    found, scope = discover.search_pools(kube, args.namespace)
+    if scope and not args.namespace:
+        print(dim(f"you may not list stacks in every namespace; searched {scope}. "
+                  f"Pass -n NAMESPACE to search another"))
+    if args.pool:
+        found = [x for x in found if x["name"] == args.pool]
+    if not found:
+        print("no InferencePool found")
+        return 1
+    roles = template.load(args.template).roles() if args.template else ["prefill", "decode"]
+    for pl in found:
+        kind = "Stack" if pl.get("epp_deployment") else "InferencePool"
+        print(bold(f"{kind} {pl['namespace']}/{pl['name']}") + f"  EPP {pl['epp']}")
+        try:
+            st = discover.stack(kube, p, pl, roles)
+        except discover.DiscoveryError as e:
+            print(f"  {e}")
+            continue
+        for r in st.roles.values():
+            print(f"  {r.name:<8} {r.workload()}: {r.counted(r.replicas)}, "
+                  f"{r.ready} ready" + (f", {r.gpus} GPUs each" if r.kind != "Deployment"
+                                        else ""))
+        print(dim("  values a template can use:"))
+        for k, v in sorted(st.values().items()):
+            print(f"    {k} = {v}")
+        _notes(st.notes)
+    return 0
+
+
+def cmd_show(args, kube: Kube) -> int:
+    s = Setup.from_args(args, kube, need_prom=not args.no_prom)
+    _notes(s.stack.notes)
+    t = s.tpl
+    print(bold(f"template {t.name}") + dim(f"  ({t.path})"))
+    print(_wrap(t.description, 2))
+    print(bold("values"))
+    for k in t.placeholders():
+        src = s.source(k)
+        v = s.values.get(k, t.parameters.get(k, ""))
+        dflt = s.default(k)
+        print(f"  {k} = {v}  " + dim(src + (f", default {dflt}" if src == "deployed" and
+                                              dflt is not None and dflt != v else "")))
+    for sc in s.scalers:
+        print(bold(f"\n{sc.name}") + f"  role {sc.role}, "
+              f"{s.stack.roles[sc.role].workload()}")
+        print(f"  replicas {sc.min_replicas} to {sc.max_replicas}; fallback "
+              + (f"{sc.fallback_replicas} after more than {sc.fallback_failures} failures "
+                 f"({sc.fallback_behavior})" if sc.fallback else "none"))
+        for d, r in (("up", sc.scale_up), ("down", sc.scale_down)):
+            pols = ", ".join(f"{p.type} {p.value}/{p.period}s" for p in r.policies)
+            print(f"  scale {d}: window {r.window}s, {r.select} of {pols}, "
+                  f"tolerance {r.tolerance:g}")
+        if sc.formula:
+            print(f"  formula: {sc.formula}  (target {sc.target:g})")
+            for i, term in enumerate(sc.terms, 1):
+                print(dim(f"    term {i}: {term}"))
+        for tr in sc.triggers:
+            print(f"  {tr.name}: {tr.says}" + dim(
+                f"  {tr.metric_type} {tr.threshold:g}, ignoreNullValues "
+                f"{str(tr.ignore_null).lower()}"))
+            print(dim(f"    {tr.query}"))
+        for ob in sc.observed:
+            print(f"  {ob.name}: {ob.says}" + dim("  observed by the advisor, not a KEDA trigger"))
+            print(dim(f"    {ob.query}"))
+    return 0
+
+
+def _render(st: discover.Stack, tpl: template.Template, decisions: List[engine.Decision],
+            show_signals: bool) -> str:
+    stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    out = [bold(f"{stamp}  {st.namespace}/{st.pool}") + dim(f"  template {tpl.name}")]
+    for d in decisions:
+        e = explain.explain(d)
+        role = st.roles[d.scaler.role]
+        out.append("")
+        mark = "⚠ " if e.severity == "warning" else ""
+        out.append(f"  {bold(f'{e.role:<8}')}  {warn(mark + e.headline) if mark else bold(e.headline)}" +
+                   dim(f"  ({role.deployment}, {role.ready} ready"
+                       + (f"; a replica is a group of {role.size} pods)"
+                          if role.kind == "LeaderWorkerSet" else ")")))
+        for r in e.reasons:
+            out.append(_wrap(r, 4))
+        if show_signals:
+            pt = d.now
+            for tr in d.scaler.triggers:
+                out.append(dim(f"      {tr.name} = {_signal(d, tr.name)}"))
+            if pt.metric is not None:
+                out.append(dim(f"      metric {pt.metric:.4g}, terms ask {pt.terms}"))
+    return "\n".join(out) + "\n"
+
+
+def _signal(d: engine.Decision, name: str) -> str:
+    v = d.reads.get(name)
+    return f"{v:.6g}" if isinstance(v, float) else ("no data" if v is None else v.why)
+
+
+def recommend(s: Setup, now: Optional[float] = None) -> List[engine.Decision]:
+    out = []
+    for sc in s.scalers:
+        role = s.stack.roles[sc.role]
+        h = collect.history(s.prom, sc, role, s.stack.namespace, now, s.stack.notes)
+        out.append(engine.decide(sc, h))
+    return out
+
+
+def cmd_run(args, kube: Kube) -> int:
+    s = Setup.from_args(args, kube)
+    _notes(s.stack.notes)
+    s.stack.notes = []
+    interval = args.interval or min(sc.polling for sc in s.scalers)
+    n = 0
+    while True:
+        try:
+            decisions = recommend(s)
+        except prom.PromError as e:
+            print(f"scaling-advisor: Prometheus query failed: {e}", file=sys.stderr)
+            decisions = None
+        _notes(s.stack.notes)
+        s.stack.notes = []
+        if decisions:
+            sys.stdout.write(_render(s.stack, s.tpl, decisions, args.show_signals))
+            sys.stdout.flush()
+        n += 1
+        if args.once or (args.count and n >= args.count):
+            return 0
+        time.sleep(interval)
+        s.refresh(kube)
+        _notes(s.notes)
+        s.notes = []
+        print()
+
+
+def cmd_check(args, kube: Kube) -> int:
+    from . import check
+    try:
+        p = prom.resolve(kube, args.prom, args.prom_token, args.insecure)
+    except SystemExit as e:             # several candidates and none chosen, or none found
+        print(dim(str(e.code)), file=sys.stderr)
+        p = None
+    rep = check.check(kube, p, args.template, args.namespace, args.pool, parse_set(args.set),
+                      use_deployed=not args.no_deployed)
+    marks = {check.OK: "✓", check.WARN: "!", check.FAIL: "✗"}
+    paint = {check.OK: dim, check.WARN: warn, check.FAIL: bold}
+    area = None
+    for r in rep.results:
+        if r.area != area:
+            area = r.area
+            print(bold(f"\n{area}"))
+        line = textwrap.fill(f"{marks[r.status]} {r.text}", width=_width(),
+                             initial_indent="  ", subsequent_indent="    ",
+                             break_on_hyphens=False)
+        print(line if r.status == check.OK else paint[r.status](line))
+        if r.fix:
+            print(dim(_wrap(r.fix, 4)))
+    verdict = ("not compatible: fix the failures above" if rep.failed else
+               "compatible, with warnings" if rep.warned else "compatible")
+    print(bold(f"\n{args.template}: {verdict}"))
+    return 1 if rep.failed else 0
+
+
+def cmd_dashboard(args, kube: Kube) -> int:
+    from . import dashboard
+    state = dashboard.State(args.kubeconfig, args.context, args.prom, args.prom_token,
+                            args.insecure)
+    return dashboard.serve(state, args.port, args.open)
+
+
+def cmd_prom(args, kube: Kube) -> int:
+    ctx = kube.current_context()
+    if args.action == "show":
+        saved = config.get_prometheus(ctx)
+        if not saved:
+            print(f"no Prometheus saved for context {ctx}; `scaling-advisor prom select` picks one")
+            return 1
+        ep = prom.Endpoint.from_dict(saved)
+        ok, msg = prom.probe(prom.Prom(kube, ep, timeout=15))
+        print(f"{ep.describe()}  ({ep.source})  {'ok' if ok else 'unreachable'}: {msg}")
+        print(f"context {ctx}, saved in {config.path()}")
+        return 0 if ok else 1
+    if args.action == "forget":
+        config.set_prometheus(ctx, None)
+        print(f"forgot the Prometheus choice for context {ctx}")
+        return 0
+    if args.action == "set":
+        if not args.arg:
+            raise SystemExit("scaling-advisor: usage: scaling-advisor prom set URL [--token] [--insecure]")
+        ep = prom.Endpoint(kind="url", source="scaling-advisor prom set", url=args.arg,
+                           token=args.token, insecure=args.insecure)
+        ok, msg = prom.probe(prom.Prom(kube, ep, timeout=15))
+        config.set_prometheus(ctx, ep.to_dict())
+        auth = "with the kubeconfig token" if ep.token else "without a token"
+        print(f"saved {ep.url} ({auth}) for context {ctx}; {'ok' if ok else 'unreachable'}: {msg}")
+        return 0
+    eps, notes = prom.discover(kube)
+    _notes(notes)
+    if args.action == "list":
+        if not eps:
+            print("no Prometheus endpoint found")
+            return 1
+        prom.print_candidates(kube, eps, probe_them=not args.no_probe, out=sys.stdout)
+        saved = config.get_prometheus(ctx)
+        if saved:
+            print(f"selected: {prom.Endpoint.from_dict(saved).describe()}")
+        return 0
+    if args.arg:
+        if not args.arg.isdigit() or not 1 <= int(args.arg) <= len(eps):
+            raise SystemExit(f"scaling-advisor: pick a number between 1 and {len(eps)} "
+                             "(see `scaling-advisor prom list`)")
+        ep = eps[int(args.arg) - 1]
+        path = config.set_prometheus(ctx, ep.to_dict())
+        print(f"using {ep.describe()} for context {ctx} (saved in {path})")
+        return 0
+    config.set_prometheus(ctx, None)
+    prom.select(kube, interactive=True)
+    return 0
+
+
+# ---------------------------------------------------------------- argument parsing
+
+def _globals(p: argparse.ArgumentParser, suppress: bool) -> None:
+    d = {"default": argparse.SUPPRESS} if suppress else {}
+    g = p.add_argument_group("cluster")
+    g.add_argument("--context", help="kube context (passed to kubectl)", **d)
+    g.add_argument("--kubeconfig", help="kubeconfig file (passed to kubectl)", **d)
+    g.add_argument("--prom", metavar="URL", help="Prometheus URL; skips discovery", **d)
+    g.add_argument("--prom-token", action="store_true",
+                   help="send the kubeconfig user's bearer token to --prom", **d)
+    g.add_argument("--insecure", action="store_true", help="skip TLS verification for --prom", **d)
+
+
+def _stack_args(p: argparse.ArgumentParser, template_required: bool = True) -> None:
+    if template_required:
+        p.add_argument("template", help="built-in template name (see `scaling-advisor templates`) "
+                                        "or a template file")
+    g = p.add_argument_group("which stack")
+    g.add_argument("-n", "--namespace", help="the InferencePool's namespace (default: search all)")
+    g.add_argument("--pool", help="the InferencePool's name (needed when there is more than one)")
+    if template_required:
+        g.add_argument("--set", action="append", metavar="NAME=VALUE",
+                       help="override a template parameter or a discovered value; repeatable")
+        g.add_argument("--no-deployed", action="store_true",
+                       help="use the template's defaults, not the values the deployed "
+                            "ScaledObjects set")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(prog="scaling-advisor", description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    _globals(ap, suppress=False)
+    sub = ap.add_subparsers(dest="cmd", metavar="COMMAND")
+
+    st = sub.add_parser("templates", help="list the built-in templates")
+    _globals(st, suppress=True)
+
+    sd = sub.add_parser("discover", help="find InferencePools, their Deployments by role, and "
+                                         "the values a template would get")
+    _globals(sd, suppress=True)
+    _stack_args(sd, template_required=False)
+    sd.add_argument("-t", "--template", help="look for this template's roles "
+                                             "(default: prefill and decode)")
+    sd.add_argument("--no-prom", action="store_true",
+                    help="skip Prometheus: no check of the EPP job or role labels")
+
+    sh = sub.add_parser("show", help="print a template filled in for a stack: values, bounds, "
+                                     "behavior, formulas and queries")
+    _globals(sh, suppress=True)
+    _stack_args(sh)
+    sh.add_argument("--no-prom", action="store_true",
+                    help="skip Prometheus: no check of the EPP job or role labels")
+
+    sr = sub.add_parser("run", help="recommend replicas for each role, every interval")
+    _globals(sr, suppress=True)
+    _stack_args(sr)
+    sr.add_argument("-i", "--interval", type=parse_duration,
+                    help="time between recommendations (default: the template's pollingInterval)")
+    sr.add_argument("--once", action="store_true", help="print one recommendation and exit")
+    sr.add_argument("--count", type=int, help="stop after this many recommendations")
+    sr.add_argument("--show-signals", action="store_true",
+                    help="also print each trigger's latest value")
+
+    sc = sub.add_parser("check", help="check, without replaying anything, that a stack is "
+                                      "compatible with a template: its objects, metrics "
+                                      "and ScaledObjects")
+    _globals(sc, suppress=True)
+    _stack_args(sc)
+
+    sb = sub.add_parser("dashboard", help="serve a local web dashboard: signals, replicas, "
+                                          "SLO attainment and predictions")
+    _globals(sb, suppress=True)
+    sb.add_argument("--port", type=int, default=8787, help="port on 127.0.0.1 (default 8787; "
+                                                          "0 picks a free one)")
+    sb.add_argument("--open", action="store_true", help="open the dashboard in a browser")
+
+    sp = sub.add_parser("prom", help="find, select and save the cluster's Prometheus")
+    _globals(sp, suppress=True)
+    sp.add_argument("action", choices=["list", "select", "show", "set", "forget"])
+    sp.add_argument("arg", nargs="?", help="select: candidate number; set: URL")
+    sp.add_argument("--no-probe", action="store_true", help="list: do not test each candidate")
+    sp.add_argument("--token", action="store_true", help="set: send the kubeconfig bearer token")
+    return ap
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    ap = build_parser()
+    args = ap.parse_args(sys.argv[1:] if argv is None else argv)
+    if not args.cmd:
+        ap.print_help()
+        return 2
+    kube = Kube(args.context, args.kubeconfig)
+    if args.cmd != "templates":
+        kube.check()
+    cmds = {"templates": cmd_templates, "discover": cmd_discover, "show": cmd_show,
+            "run": cmd_run, "prom": cmd_prom, "dashboard": cmd_dashboard, "check": cmd_check}
+    try:
+        return cmds[args.cmd](args, kube)
+    except (template.TemplateError, discover.DiscoveryError) as e:
+        print(f"scaling-advisor: {e}", file=sys.stderr)
+        return 1
+    except prom.PromError as e:
+        print(f"scaling-advisor: Prometheus query failed: {e}", file=sys.stderr)
+        print("scaling-advisor: `scaling-advisor prom list` shows the candidates; "
+              "`scaling-advisor prom select` picks another", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        return 130

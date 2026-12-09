@@ -1,0 +1,193 @@
+# Scaling advisor template: token-aware-pd (P/D disaggregated).
+#
+# The two ScaledObjects of llm-d's Token-Aware Autoscaling guide, P/D overlay:
+# llm-d/llm-d guides/workload-autoscaling/keda-epp-token-aware/pd-disaggregation/base/
+# {prefill,decode}-scaledobject.yaml. Each role scales on its own:
+#   prefill  seconds of prefill backlog: the prompt tokens in flight at the EPP on
+#            prefill endpoints over the calibrated peak prefill throughput, 1.5 s per
+#            replica;
+#   decode   pods' worth of full KV cache, summed over the decode pods, 0.8 per replica.
+#
+# The guide's constants are the defaults: peakPrefillThroughput 33821 tokens/s
+# (gpt-oss-120b, prefill TP=1 on H200, measured through the P/D path; calibrate yours),
+# 1 to 10 replicas per role, scale up by 1 pod per 3 minutes with no window, down by 1
+# pod per 5 minutes after a 5-minute window. The guide sets no pollingInterval: with
+# minReplicaCount 1 the HPA's 15 s sync governs.
+#
+# The guide scales DisaggregatedSetRoleScaler targets. The advisor reads Deployments and
+# kube_deployment_spec_replicas, so it replays this configuration against a stack whose
+# roles are Deployments (as in this repo's benchmark); against a DisaggregatedSet, pass
+# --set prefill.deployment=... and --set decode.deployment=... only if Deployments exist.
+#
+# See inflight.yaml for how placeholders, `observe`, `flow`, `tuning` and `slos` work.
+
+name: token-aware-pd
+description: Prefill scales on seconds of prefill backlog, decode on pods' worth of KV cache, each role on its own.
+source: llm-d/llm-d guides/workload-autoscaling/keda-epp-token-aware (pd-disaggregation overlay)
+
+parameters:
+  prefill.minReplicas: 1
+  prefill.maxReplicas: 10
+  # Prompt tokens per second one prefill replica processes at its peak, through the P/D
+  # path. Calibrate it with guides/recipes/router/calibration/calibrate.sh in llm-d.
+  prefill.peakThroughput: 33821
+  # Seconds of prefill queue wait one replica is sized to: a share of the TTFT SLO.
+  prefill.backlogSeconds: 1.5
+  # The EPP's endpoint names of the prefill pods.
+  prefill.endpoints: .*prefill.*
+  decode.minReplicas: 1
+  decode.maxReplicas: 10
+  # Pods' worth of full KV cache one decode replica is sized to.
+  decode.kvTarget: 0.8
+  scaleUpWindow: 0
+  scaleUpPods: 1
+  scaleUpPeriod: 180
+  scaleDownWindow: 300
+  scaleDownPods: 1
+  scaleDownPeriod: 300
+  pollingInterval: 15
+  # SLOs for the dashboard's attainment, seconds, met by this share of requests. slo.queue
+  # is the time a request may wait in a queue, at the model servers or in the EPP's Flow
+  # Control; the prefill backlog prediction measures its wait against it. TTFT has no
+  # fixed SLO, since it grows with the prompt, so the dashboard shows its distribution.
+  slo.queue: 0.5
+  slo.itl: 0.05
+  slo.attainment: 0.9
+
+scalers:
+  - name: prefill
+    role: prefill
+    minReplicaCount: ${prefill.minReplicas}
+    maxReplicaCount: ${prefill.maxReplicas}
+    pollingInterval: ${pollingInterval}
+    advanced:
+      horizontalPodAutoscalerConfig:
+        behavior:
+          scaleUp:
+            stabilizationWindowSeconds: ${scaleUpWindow}
+            policies:
+              - type: Pods
+                value: ${scaleUpPods}
+                periodSeconds: ${scaleUpPeriod}
+          scaleDown:
+            stabilizationWindowSeconds: ${scaleDownWindow}
+            policies:
+              - type: Pods
+                value: ${scaleDownPods}
+                periodSeconds: ${scaleDownPeriod}
+    triggers:
+      - name: backlog
+        type: prometheus
+        metricType: AverageValue
+        says: the seconds of prefill backlog
+        explain: The prompt tokens in flight at the EPP on prefill endpoints, turned into the seconds prefill needs to process them at its peak throughput. Each replica is sized to a share of the TTFT SLO of queue wait.
+        metadata:
+          query: |
+            (sum(llm_d_epp_inflight_tokens{${epp.selector},producer_name="inflight-load-producer",endpoint_name=~"${prefill.endpoints}"}) / ${prefill.peakThroughput}) or vector(0)
+          threshold: ${prefill.backlogSeconds}
+          activationThreshold: "0"
+    observe:
+      - name: arriving
+        says: the requests per second reaching the router
+        explain: New requests per second at the EPP, over the last minute. In P/D, each one needs a prefill.
+        query: |
+          sum(rate(llm_d_epp_request_total{${epp.selector}}[1m]))
+      - name: finishing
+        says: the prefills the prefill pods finish
+        explain: Prefill requests per second the prefill pods complete, over the last minute.
+        query: |
+          sum(rate(vllm:request_success_total{${prefill.selector}}[1m])) or vector(0)
+    # Prefills arriving faster than they finish queue; the SLO is at risk once that queue
+    # takes longer than the TTFT SLO to clear.
+    flow:
+      incoming: arriving
+      outgoing: finishing
+      wait: ${slo.queue}
+    tuning:
+      capacity:
+        parameter: prefill.backlogSeconds
+        load: backlog
+        slo: queue-prefill
+
+  - name: decode
+    role: decode
+    minReplicaCount: ${decode.minReplicas}
+    maxReplicaCount: ${decode.maxReplicas}
+    pollingInterval: ${pollingInterval}
+    advanced:
+      horizontalPodAutoscalerConfig:
+        behavior:
+          scaleUp:
+            stabilizationWindowSeconds: ${scaleUpWindow}
+            policies:
+              - type: Pods
+                value: ${scaleUpPods}
+                periodSeconds: ${scaleUpPeriod}
+          scaleDown:
+            stabilizationWindowSeconds: ${scaleDownWindow}
+            policies:
+              - type: Pods
+                value: ${scaleDownPods}
+                periodSeconds: ${scaleDownPeriod}
+    triggers:
+      - name: kv
+        type: prometheus
+        metricType: AverageValue
+        says: the pods' worth of full KV cache on decode
+        explain: The KV cache in use, summed over the decode pods, in pods' worth of a full cache. A decode pod whose cache fills stops admitting requests, so each replica is sized to run below full.
+        metadata:
+          query: |
+            sum(vllm:kv_cache_usage_perc{${decode.selector}}) or vector(0)
+          threshold: ${decode.kvTarget}
+          activationThreshold: "0"
+    tuning:
+      capacity:
+        parameter: decode.kvTarget
+        load: kv
+        slo: itl
+
+slos:
+  attainment: ${slo.attainment}
+  metrics:
+    # Time to first token grows with the prompt, so it has no fixed threshold: the dashboard
+    # shows its distribution, next to the prompts'. In P/D, the prefill pods' TTFT leaves out
+    # the KV transfer and the decode step.
+    - name: ttft
+      kind: distribution
+      says: time to first token
+      role: prefill
+      histogram: vllm:time_to_first_token_seconds
+      selector: ${prefill.selector}
+    - name: prompt
+      kind: distribution
+      says: prompt length
+      unit: tokens
+      role: prefill
+      histogram: vllm:request_prompt_tokens
+      selector: ${prefill.selector}
+    - name: itl
+      says: inter-token latency
+      role: decode
+      histogram: vllm:inter_token_latency_seconds
+      selector: ${decode.selector}
+      threshold: ${slo.itl}
+    # Queueing is the part of TTFT that more replicas shorten.
+    - name: queue-prefill
+      says: prefill queueing
+      role: prefill
+      histogram: vllm:request_queue_time_seconds
+      selector: ${prefill.selector}
+      threshold: ${slo.queue}
+    - name: queue-decode
+      says: decode queueing
+      role: decode
+      histogram: vllm:request_queue_time_seconds
+      selector: ${decode.selector}
+      threshold: ${slo.queue}
+    # Only with Flow Control on: the time from enqueue to dispatch, or to rejection.
+    - name: queue-flow-control
+      says: Flow Control queueing
+      optional: true
+      histogram: llm_d_epp_flow_control_request_queue_duration_seconds
+      selector: ${epp.selector}
+      threshold: ${slo.queue}

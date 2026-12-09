@@ -1,0 +1,429 @@
+"""Templates: KEDA ScaledObject-like scalers with `${name}` placeholders.
+
+A template's `parameters` give defaults. Discovery fills the stack's names, and `--set`
+overrides either. Placeholders are replaced in the text before it is parsed, so a value
+can sit anywhere: in a query, a formula or a replica bound.
+"""
+from __future__ import annotations
+
+import math
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Dict, List, Optional
+
+from . import formula, yamlsub
+
+PLACEHOLDER = re.compile(r"\$\{([\w.\-]+)\}")
+BUILTIN = Path(__file__).parent / "templates"
+
+
+class TemplateError(ValueError):
+    pass
+
+
+@dataclass
+class Policy:
+    type: str          # Pods | Percent
+    value: int
+    period: int        # seconds
+
+
+@dataclass
+class Rules:
+    window: int                    # stabilizationWindowSeconds
+    select: str = "Max"            # Max | Min | Disabled
+    policies: List[Policy] = field(default_factory=list)
+    tolerance: float = 0.1         # the HPA's default (--horizontal-pod-autoscaler-tolerance)
+
+
+@dataclass
+class Trigger:
+    name: str
+    query: str
+    says: str
+    threshold: float = 1.0
+    activation: float = 0.0
+    metric_type: str = "AverageValue"
+    ignore_null: bool = True
+    explain: str = ""              # what it measures and why, for the dashboard
+
+
+@dataclass
+class Flow:
+    """The triggers that measure the work arriving at a role and leaving it, at the same
+    unit per second. `backlog` is the work in the role now; each replica is sized to
+    `per_replica` of it. `wait` is the time, in seconds, a queue must clear within."""
+    incoming: str
+    outgoing: str
+    backlog: str = ""
+    per_replica: Optional[float] = None
+    wait: Optional[float] = None
+
+
+@dataclass
+class Capacity:
+    """What one replica holds, for tuning: the parameter that sets it, the trigger that
+    measures the role's load in its unit, and the SLO it protects. The parameter times
+    `scale` is the load one replica is sized to."""
+    parameter: str
+    load: str
+    slo: str
+    scale: float = 1.0
+
+
+@dataclass
+class Scaler:
+    name: str
+    role: str
+    min_replicas: int
+    max_replicas: int
+    triggers: List[Trigger]
+    scale_up: Rules
+    scale_down: Rules
+    polling: int = 30
+    cooldown: int = 300
+    formula: Optional[str] = None
+    target: float = 1.0
+    activation_target: float = 0.0
+    metric_type: str = "AverageValue"
+    terms: List[str] = field(default_factory=list)   # what each term of the formula measures
+    fallback: bool = False
+    fallback_failures: int = 3
+    fallback_replicas: int = 0
+    fallback_behavior: str = "static"
+    flow: Optional[Flow] = None
+    capacity: Optional[Capacity] = None
+    # Signals the advisor reads that KEDA does not: inputs to predictions and tuning only.
+    observed: List[Trigger] = field(default_factory=list)
+
+    def signal(self, name: str) -> Optional[Trigger]:
+        """A trigger or an observed signal, by name."""
+        return next((t for t in self.triggers + self.observed if t.name == name), None)
+
+    @property
+    def tolerance_up(self) -> float:
+        return self.scale_up.tolerance
+
+    @property
+    def tolerance_down(self) -> float:
+        return self.scale_down.tolerance
+
+    def compiled(self):
+        return formula.compile_formula(self.formula) if self.formula else None
+
+
+@dataclass
+class Template:
+    name: str
+    description: str
+    source: str
+    path: Path
+    text: str
+    parameters: Dict[str, str]
+
+    @property
+    def body(self) -> str:
+        """The text without comment lines, which may mention placeholders."""
+        return "\n".join(ln for ln in self.text.splitlines() if not ln.lstrip().startswith("#"))
+
+    def placeholders(self) -> List[str]:
+        return sorted(set(PLACEHOLDER.findall(self.body)))
+
+    def roles(self) -> List[str]:
+        doc = yamlsub.load(self.body)
+        return [str(x.get("role") or x.get("name")) for x in doc.get("scalers") or []]
+
+    def needs(self) -> List[str]:
+        """Placeholders with no default: the values discovery or --set must give."""
+        return [p for p in self.placeholders() if p not in self.parameters]
+
+
+BEHAVIOR = ("advanced", "horizontalPodAutoscalerConfig", "behavior")
+# Where each tunable setting sits in a scaler, for `params`.
+SETTINGS = {
+    "min": ("minReplicaCount",),
+    "max": ("maxReplicaCount",),
+    "scaleUpWindow": BEHAVIOR + ("scaleUp", "stabilizationWindowSeconds"),
+    "scaleDownWindow": BEHAVIOR + ("scaleDown", "stabilizationWindowSeconds"),
+    "scaleUpPods": BEHAVIOR + ("scaleUp", "policies", "Pods", "value"),
+}
+
+
+def params(t: Template, scaler: str) -> Dict[str, str]:
+    """The template parameters behind a scaler's tunable settings, when each is a lone
+    placeholder: {"min": "prefill.minReplicas", "scaleUpWindow": ..., ...}."""
+    for sc in yamlsub.load(t.body).get("scalers") or []:
+        if str(sc.get("name") or "") != scaler:
+            continue
+        out = {}
+        for key, path in SETTINGS.items():
+            node = sc
+            for step in path:
+                if isinstance(node, list):      # a policy list: the policy of that type
+                    node = next((p for p in node if isinstance(p, dict)
+                                 and p.get("type") == step), None)
+                elif isinstance(node, dict):
+                    node = node.get(step)
+                else:
+                    node = None
+                if node is None:
+                    break
+            m = PLACEHOLDER.fullmatch(str(node).strip()) if node is not None else None
+            if m:
+                out[key] = m.group(1)
+        return out
+    return {}
+
+
+def builtin_names() -> List[str]:
+    return sorted(p.stem for p in BUILTIN.glob("*.yaml"))
+
+
+def load(ref: str) -> Template:
+    p = Path(ref)
+    if not p.exists():
+        p = BUILTIN / f"{ref}.yaml"
+        if not p.exists():
+            raise TemplateError(f"no template {ref!r}: not a file, and not one of "
+                                f"{', '.join(builtin_names())}")
+    text = p.read_text()
+    doc = yamlsub.load(text)
+    params = {str(k): _text(v) for k, v in (doc.get("parameters") or {}).items()}
+    return Template(name=str(doc.get("name") or p.stem), description=str(doc.get("description") or ""),
+                    source=str(doc.get("source") or ""), path=p, text=text, parameters=params)
+
+
+def _text(v) -> str:
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    return "" if v is None else str(v)
+
+
+@dataclass
+class SLOMetric:
+    """One latency histogram. An `attainment` metric is the share of requests under its
+    threshold; a `distribution` metric has no threshold and is shown as its quantiles, as
+    for TTFT, whose target grows with the prompt. An `optional` one may have no series."""
+    name: str
+    says: str
+    role: str
+    histogram: str        # a Prometheus histogram, without the _bucket suffix
+    selector: str
+    threshold: Optional[float] = None   # in `unit`; None for a distribution
+    window: str = "2m"    # the rate() window
+    kind: str = "attainment"
+    unit: str = "s"
+    optional: bool = False
+
+
+@dataclass
+class SLOs:
+    attainment: float     # the share of requests that must meet each threshold
+    metrics: List[SLOMetric] = field(default_factory=list)
+
+
+def _filled(t: Template, values: Dict[str, str]) -> dict:
+    env = {**t.parameters, **values}
+    missing = [m for m in t.placeholders() if m not in env]
+    if missing:
+        raise TemplateError("no value for " + ", ".join(missing) +
+                            "; discovery did not find them, so pass --set name=value")
+    return yamlsub.load(PLACEHOLDER.sub(lambda m: env[m.group(1)], t.body))
+
+
+def instantiate(t: Template, values: Dict[str, str]) -> List[Scaler]:
+    """Fill the placeholders and build the scalers. `values` holds the discovered names and
+    the --set overrides, the latter last."""
+    scalers = [_scaler(s) for s in _filled(t, values).get("scalers") or []]
+    if not scalers:
+        raise TemplateError(f"{t.path}: no scalers")
+    return scalers
+
+
+def slos(t: Template, values: Dict[str, str]) -> Optional[SLOs]:
+    """The template's `slos` section filled in, or None when it has none."""
+    d = _filled(t, values).get("slos")
+    if not d:
+        return None
+    att = _num(d.get("attainment", 0.9), "slos attainment")
+    if not 0 < att <= 1:
+        raise TemplateError(f"slos attainment {att:g} is not a share between 0 and 1")
+    out = SLOs(attainment=att)
+    for m in d.get("metrics") or []:
+        name = str(m.get("name") or "")
+        if not m.get("histogram"):
+            raise TemplateError(f"slos: metric {name} has no histogram")
+        kind = str(m.get("kind") or "attainment")
+        if kind not in ("attainment", "distribution"):
+            raise TemplateError(f"slos: metric {name} kind {kind} is not attainment or "
+                                f"distribution")
+        out.metrics.append(SLOMetric(
+            name=name, says=str(m.get("says") or name), role=str(m.get("role") or ""),
+            histogram=str(m["histogram"]).removesuffix("_bucket"), selector=str(m.get("selector") or ""),
+            threshold=_positive(m.get("threshold"), f"slos {name} threshold")
+            if kind == "attainment" else None,
+            window=str(m.get("window") or "2m"), kind=kind, unit=str(m.get("unit") or "s"),
+            optional=bool(m.get("optional"))))
+    return out
+
+
+def _num(v, what: str) -> float:
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        raise TemplateError(f"{what}: {v!r} is not a number") from None
+    if not math.isfinite(x):
+        raise TemplateError(f"{what}: {v!r} is not a finite number")
+    return x
+
+
+def _expr(v, what: str) -> float:
+    """A number, or arithmetic on numbers such as `15928 * 1.5`."""
+    try:
+        float(v)
+    except (TypeError, ValueError):
+        try:
+            x = formula.evaluate(formula.parse(str(v)), {})
+        except (formula.FormulaError, KeyError):
+            raise TemplateError(f"{what}: {v!r} is not a number") from None
+        if not math.isfinite(x):
+            raise TemplateError(f"{what}: {v!r} is not a finite number")
+        return x
+    return _num(v, what)            # a plain number: _num refuses NaN and infinity
+
+
+def _positive(v, what: str) -> float:
+    x = _expr(v, what)
+    if x <= 0:
+        raise TemplateError(f"{what}: {v!r} must be more than 0")
+    return x
+
+
+def _rules(d: Optional[dict], default: Rules) -> Rules:
+    if not d:
+        return default
+    pols = [Policy(type=str(p["type"]), value=int(_num(p["value"], "policy value")),
+                   period=int(_num(p["periodSeconds"], "periodSeconds")))
+            for p in d.get("policies") or []]
+    return Rules(window=int(_num(d.get("stabilizationWindowSeconds", default.window),
+                                 "stabilizationWindowSeconds")),
+                 select=str(d.get("selectPolicy") or "Max"),
+                 policies=pols or default.policies,
+                 tolerance=_num(d.get("tolerance", default.tolerance), "tolerance"))
+
+
+FALLBACK_BEHAVIORS = ("static", "currentReplicas", "currentReplicasIfHigher",
+                      "currentReplicasIfLower")
+
+# The HPA's defaults (autoscaling/v2), used when a template sets no behavior.
+DEFAULT_UP = Rules(window=0, policies=[Policy("Pods", 4, 15), Policy("Percent", 100, 15)])
+DEFAULT_DOWN = Rules(window=300, policies=[Policy("Percent", 100, 15)])
+
+
+def _scaler(s: dict) -> Scaler:
+    name = str(s.get("name") or "")
+    adv = s.get("advanced") or {}
+    beh = (adv.get("horizontalPodAutoscalerConfig") or {}).get("behavior") or {}
+    sm = adv.get("scalingModifiers") or {}
+    triggers = []
+    for tr in s.get("triggers") or []:
+        if tr.get("type") != "prometheus":
+            raise TemplateError(f"{name}: trigger {tr.get('name')}: only prometheus triggers "
+                                f"are supported, not {tr.get('type')}")
+        md = tr.get("metadata") or {}
+        if not md.get("query"):
+            raise TemplateError(f"{name}: trigger {tr.get('name')} has no query")
+        triggers.append(Trigger(
+            name=str(tr.get("name") or f"trigger{len(triggers)}"),
+            query=" ".join(str(md["query"]).split()),
+            says=str(tr.get("says") or tr.get("name") or "a signal"),
+            threshold=_positive(md.get("threshold", 1), "threshold"),
+            activation=_num(md.get("activationThreshold", 0), "activationThreshold"),
+            metric_type=str(tr.get("metricType") or "AverageValue"),
+            ignore_null=str(md.get("ignoreNullValues", "true")).lower() != "false",
+            explain=" ".join(str(tr.get("explain") or "").split())))
+    if not triggers:
+        raise TemplateError(f"{name}: no triggers")
+    for tr in triggers:
+        if tr.metric_type not in ("AverageValue", "Value") and not sm:
+            raise TemplateError(f"{name}: trigger {tr.name}: only AverageValue and Value "
+                                f"are supported, not {tr.metric_type}")
+    fb = s.get("fallback") or {}
+    sc = Scaler(
+        name=name, role=str(s.get("role") or name),
+        min_replicas=int(_num(s.get("minReplicaCount", 0), "minReplicaCount")),
+        max_replicas=int(_num(s.get("maxReplicaCount", 100), "maxReplicaCount")),
+        triggers=triggers,
+        scale_up=_rules(beh.get("scaleUp"), DEFAULT_UP),
+        scale_down=_rules(beh.get("scaleDown"), DEFAULT_DOWN),
+        polling=int(_num(s.get("pollingInterval", 30), "pollingInterval")),
+        cooldown=int(_num(s.get("cooldownPeriod", 300), "cooldownPeriod")),
+        fallback=bool(fb),
+        fallback_failures=int(_num(fb.get("failureThreshold", 3), "failureThreshold")),
+        fallback_replicas=int(_num(fb.get("replicas", 0), "fallback replicas")),
+        fallback_behavior=str(fb.get("behavior") or "static"))
+    if sc.fallback_behavior not in FALLBACK_BEHAVIORS:
+        raise TemplateError(f"{name}: fallback behavior {sc.fallback_behavior} is not supported "
+                            f"(use one of {', '.join(FALLBACK_BEHAVIORS)})")
+    if sm:
+        sc.formula = " ".join(str(sm.get("formula") or "").split())
+        if not sc.formula:
+            raise TemplateError(f"{name}: scalingModifiers has no formula")
+        if str(sm.get("metricType") or "AverageValue") != "AverageValue":
+            raise TemplateError(f"{name}: scalingModifiers: only AverageValue is supported")
+        sc.target = _positive(sm.get("target", 1), "scalingModifiers target")
+        sc.activation_target = _num(sm.get("activationTarget", 0), "activationTarget")
+        try:
+            node, terms = formula.compile_formula(sc.formula)
+        except formula.FormulaError as e:
+            raise TemplateError(f"{name}: formula: {e}") from None
+        known = {t.name for t in triggers}
+        unknown = sorted(set(formula.names(node)) - known)
+        if unknown:
+            raise TemplateError(f"{name}: formula uses {', '.join(unknown)}, which no trigger defines")
+        sc.terms = [str(x) for x in sm.get("terms") or []]
+        if sc.terms and len(sc.terms) != len(terms):
+            raise TemplateError(f"{name}: {len(sc.terms)} terms described, the formula has "
+                                f"{len(terms)}")
+        if not sc.terms:
+            sc.terms = [f"term {i + 1} of the formula" for i in range(len(terms))]
+    for ob in s.get("observe") or []:
+        if not ob.get("name") or not ob.get("query"):
+            raise TemplateError(f"{name}: an observed signal needs a name and a query")
+        sc.observed.append(Trigger(name=str(ob["name"]), query=" ".join(str(ob["query"]).split()),
+                                   says=str(ob.get("says") or ob["name"]),
+                                   explain=" ".join(str(ob.get("explain") or "").split())))
+    clash = {t.name for t in triggers} & {o.name for o in sc.observed}
+    if clash:
+        raise TemplateError(f"{name}: {', '.join(sorted(clash))} is both a trigger and observed")
+    fl = s.get("flow")
+    if fl:
+        known = {t.name for t in triggers + sc.observed}
+        names = {k: str(fl.get(k) or "") for k in ("incoming", "outgoing", "backlog")}
+        if not names["incoming"] or not names["outgoing"]:
+            raise TemplateError(f"{name}: flow needs incoming and outgoing")
+        bad = sorted(v for v in names.values() if v and v not in known)
+        if bad:
+            raise TemplateError(f"{name}: flow names {', '.join(bad)}, which no trigger defines")
+        sc.flow = Flow(incoming=names["incoming"], outgoing=names["outgoing"],
+                       backlog=names["backlog"],
+                       per_replica=_positive(fl["perReplica"], "flow perReplica")
+                       if fl.get("perReplica") is not None else None,
+                       wait=_positive(fl["wait"], "flow wait")
+                       if fl.get("wait") is not None else None)
+        if sc.flow.per_replica and not sc.flow.backlog:
+            raise TemplateError(f"{name}: flow perReplica needs a backlog trigger")
+    cap = (s.get("tuning") or {}).get("capacity")
+    if cap:
+        if not cap.get("parameter") or not cap.get("load") or not cap.get("slo"):
+            raise TemplateError(f"{name}: tuning capacity needs parameter, load and slo")
+        if not sc.signal(str(cap["load"])):
+            raise TemplateError(f"{name}: tuning capacity load {cap['load']} is not a signal")
+        sc.capacity = Capacity(parameter=str(cap["parameter"]), load=str(cap["load"]),
+                               slo=str(cap["slo"]),
+                               scale=_positive(cap.get("scale", 1), "tuning capacity scale"))
+    if sc.min_replicas > sc.max_replicas:
+        raise TemplateError(f"{name}: minReplicaCount {sc.min_replicas} > maxReplicaCount "
+                            f"{sc.max_replicas}")
+    return sc

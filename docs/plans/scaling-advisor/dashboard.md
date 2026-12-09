@@ -1,0 +1,208 @@
+# Scaling advisor: dashboard
+
+Task 0601, second part. `scaling-advisor dashboard` serves a local web page backed by the
+scaling advisor. It shows a stack's scaling signals, actual and recommended replicas and GPUs,
+SLO attainment and predictions, over a live or historical time range.
+
+## Decisions
+
+| Question | Decision |
+|---|---|
+| Serving | `scaling-advisor dashboard` runs a standard-library HTTP server on 127.0.0.1 with a JSON API. It serves one page of plain HTML, CSS and JavaScript with hand-drawn SVG charts. There is no build step and no CDN |
+| SLOs | Inter-token latency and queueing (at the vLLM pods, and in Flow Control when it is on). Attainment is the share of requests under the threshold, read from the histograms. Time to first token has no threshold, since its target grows with the prompt: it is shown as p50, p90 and p99, next to the prompt length's |
+| SLO settings | The dashboard sets each threshold and the target share. They are template parameters (`slo.queue`, `slo.itl`, `slo.attainment`), so the recommendation follows them |
+| Predictions | No history. Each scaler's `flow` names the triggers for the work arriving and leaving; only their latest reads count. A surplus builds up at their difference: the prediction reports when the backlog passes what the current replicas, then the maximum, are sized for, or when a queue takes longer than the SLO to clear. Attainment is reported as it is now |
+
+## API
+
+All responses are JSON. An error is `{"error": "<sentence>"}` with HTTP 400 (bad input),
+409 with `"needProm": true` (the context has no Prometheus chosen yet: `GET /api/prom`
+lists the candidates) or 502 (cluster or Prometheus failure). Times are Unix seconds.
+
+The server reads the cluster with the user's kubectl credentials. It listens on 127.0.0.1
+only. It answers an `/api` call only when the call carries `X-Scaling-Advisor: 1`, its `Host` is
+`127.0.0.1` or `localhost`, and its `Origin`, if any, is one of those. A POST body must be
+`application/json`. Another site cannot send that header without a CORS preflight, which
+the server never answers.
+
+### `GET /api/contexts`
+
+```json
+{"contexts": ["ctx-a", "ctx-b"], "current": "ctx-a"}
+```
+
+### `GET /api/pools?context=C`
+
+```json
+{"pools": [{"namespace": "llm-d", "name": "ds-lite", "epp": "ds-lite-router-epp"}]}
+```
+
+### `GET /api/templates`
+
+```json
+{"templates": [{"name": "uncached-concurrency", "description": "...", "source": "...",
+                "parameters": {"decode.maxReplicas": "6", "slo.itl": "0.05", "...": "..."}}]}
+```
+
+### `GET /api/prom?context=C`
+
+```json
+{"selected": {"describe": "service monitoring/prometheus-k8s:9090", "source": "Prometheus CR"} ,
+ "candidates": [{"index": 1, "describe": "...", "source": "..."}]}
+```
+
+`selected` is null when the context has no saved choice. `candidates` is only filled when
+`selected` is null (discovery is slow).
+
+### `POST /api/prom`
+
+Body `{"context": "C", "index": 2}` picks a discovered candidate, or
+`{"context": "C", "url": "https://...", "token": true, "insecure": false}` sets a URL.
+Returns the `GET` shape.
+
+### `POST /api/check`
+
+`scaling-advisor check` for the page. Body `{"context", "namespace", "pool", "template",
+"set"}`. Returns:
+
+```json
+{"template": "inflight", "failed": true, "warned": true, "verdict": "not compatible",
+ "results": [{"area": "signals: pool", "status": "fail",
+              "text": "inflight: the requests in flight across the pool reads -940, below zero: ...",
+              "fix": "Find which series are negative, ..."}]}
+```
+
+`status` is `ok`, `warn` or `fail`. The page calls it once per context, pool and
+template, when one of them changes, not on each refresh; Re-check calls it again.
+
+### `POST /api/timeline`
+
+The dashboard's main call. Body:
+
+```json
+{"context": "C", "namespace": "llm-d", "pool": "ds-lite", "template": "uncached-concurrency",
+ "set": {"slo.itl": "0.04", "slo.queue": "0.5", "slo.attainment": "0.95"},
+ "start": 1765000000, "end": null,
+ "predict": {"horizon": 1800}}
+```
+
+`end: null` means now (live). `start` may be negative: seconds before `end`
+(`-3600` is the last hour). The range is at most 24 hours.
+
+Response:
+
+```json
+{
+  "now": 1765003600, "start": 1765000000, "end": 1765003600, "step": 15, "live": true,
+  "times": [1765000000, 1765000015, "..."],
+  "stack": {"context": "C", "namespace": "llm-d", "pool": "ds-lite", "epp": "ds-lite-router-epp",
+            "prometheus": "service monitoring/prometheus-k8s:9090"},
+  "template": {"name": "uncached-concurrency", "description": "..."},
+  "values": [{"name": "decode.concurrency", "value": "510", "source": "default", "default": "510"},
+             {"name": "decode.maxReplicas", "value": "8", "source": "deployed", "default": "6"},
+             {"name": "decode.selector", "value": "namespace=\"llm-d\",...", "source": "discovered", "default": null},
+             {"name": "slo.itl", "value": "0.04", "source": "set", "default": "0.05"}],
+  "notes": ["decode: some pods have more than one vllm series ..."],
+  "slo": {
+    "target": 0.95,
+    "metrics": [
+      {"name": "queue-prefill", "says": "prefill queueing", "threshold": 0.5, "unit": "s",
+       "role": "prefill", "query": "sum by (le) (rate(vllm:request_queue_time_seconds_bucket{...}[2m]))",
+       "values": [0.99, null, "..."],
+       "latest": 0.97}
+    ],
+    "distributions": [
+      {"name": "ttft", "says": "time to first token", "unit": "s", "role": "prefill",
+       "query": "...",
+       "quantiles": [{"q": 0.5, "values": [0.4, null, "..."], "latest": 0.5},
+                     {"q": 0.9, "values": ["..."], "latest": 1.6},
+                     {"q": 0.99, "values": ["..."], "latest": 4.0}]}
+    ],
+    "prediction": ["Inter-token latency attainment is 93 percent, below the 95 percent target."]
+  },
+  "roles": [
+    {
+      "name": "decode", "deployment": "ds-lite-decode", "min": 2, "max": 6,
+      "gpusPerPod": 1, "replicas": 2, "ready": 2,
+      "actual": [2, 2, "..."],
+      "ready_series": [2, 2, "..."],
+      "recommended": [2, 3, null, "..."],
+      "need": [1.8, 2.4, null, "..."],
+      "terms": [{"label": "the requests in progress", "values": [1.2, 1.4, "..."]}],
+      "signals": [{"name": "conc", "says": "the requests running and waiting on decode",
+                   "explain": "The requests on the decode pods, running or waiting. ...",
+                   "usage": ["KEDA reads it every 15 seconds and the formula uses it for the requests in progress.", "..."],
+                   "yaml": "- type: prometheus\n  name: conc\n  metadata:\n    query: |\n ...",
+                   "values": [600, 610, "..."]}],
+      "scaling": "minReplicaCount: 2\nmaxReplicaCount: 6\n...\n    formula: \"max(...)\"",
+      "latest": {"headline": "add 1 replica: 2 → 3", "current": 2, "final": 3,
+                 "reasons": ["Decode needs 3 replicas for the requests in progress, more than the current 2."]},
+      "prediction": {
+        "sentences": ["The requests per second reaching the router (5) exceed the requests decode finishes (3), so the surplus builds up.", "At this pace, decode needs more than its current 2 replicas in about 4 minutes, and more than its maximum of 6 replicas in about 12 minutes. From then on, the SLO is likely to be violated."],
+        "times": [1765003600, 1765003660, "..."],
+        "need": [2.4, 2.6, "..."],
+        "terms": [{"label": "the requests in progress", "values": ["..."]}],
+        "exceedsCurrentIn": 240, "exceedsMaxIn": 720, "violatesIn": 720
+      }
+    }
+  ]
+}
+```
+
+- `values` lists every template value: `source` is `set`, `deployed` (read from the
+  ScaledObject KEDA runs, where the template field is a lone parameter), `discovered` or
+  `default`, and `default` is the template's own value, or null for a discovered one.
+- `times` is the display grid: at most 720 points, all roles on the same grid, at a step that is a multiple of 15 s.
+  Every per-point array has the same length as `times`. `null` is a gap.
+- `actual` is the Deployment's requested replicas (`kube_deployment_spec_replicas`).
+  `ready_series` is its Ready replicas.
+- `recommended` is what KEDA and the HPA would set at that point, given the Deployment's
+  size at that point.
+- `asked` is what the signals ask for at each point, in whole replicas, before the bounds
+  and the scaling behavior; `null` while a trigger is in fallback. `latest.asked` is the
+  same now. `latest.bound` is `"min"` or `"max"` when that bound holds the role against the
+  signals, and `latest.unbounded` what the configuration would set now without it.
+  `latest.severity` is `"warning"` when the maximum leaves the role short of what the
+  signals ask for, or when a missing signal leaves it unsized; null otherwise.
+- Each `slo.metrics[]` entry has `diagnosis`: null when attainment met the target over the
+  range, else `{"seconds", "now", "summary", "causes": [{"cause", "seconds", "now",
+  "title", "text", "set", "last"}]}`. `last` is when the cause last held; the summary
+  and each past cause give that time, and the summary says so when no work arrives at
+  the role now. `cause` is `signals`, `cold-start`, `not-applied`, `capped`,
+  `window`, `rate` or `capacity`; causes are ranked with the one now first, then by time.
+- `deployed` is the role's ScaledObject on the cluster against the template, or null when
+  the page cannot list ScaledObjects: `{"name", "matches", "diffs"}`, with `name` null when
+  none targets the role's Deployment. When it differs and the advisor can replay it, it
+  adds `recommended` and `asked` on the same grid, its `min` and `max`, and `latest`
+  (`headline`, `reasons`, `final`, `severity`).
+- `advice` lists tuning recommendations from the decision and attainment now (empty in a
+  historical range), each
+  `{"kind", "category", "title", "text", "set"}`. `kind` is `lower-min`, `raise-max`,
+  `scale-up-window`, `scale-up-step`, `scale-down-window` or `capacity`; `category` is
+  `Bounds`, `Scaling up`, `Scaling down` or `Capacity`. `set` is the override that tries
+  it, or null when the setting is not a lone template parameter. The README lists when
+  each applies.
+- `need` is what the signals ask for, in replicas, before bounds and behavior: the
+  formula's value over its target. `terms` gives each argument of the formula's outer
+  `max()` in the same unit. Without `scalingModifiers`, each trigger is a term.
+- `queries` gives the kube-state-metrics queries behind `actual` (`requested`) and
+  `ready_series` (`ready`); `formula` is the scaler's `scalingModifiers` formula, empty
+  without one. Each signal's `query` and each SLO metric's `query` are the PromQL behind
+  them. The page shows them by each chart's title.
+- `signals` are the raw trigger reads, in their own units. `explain` is the template's
+  description of the signal (empty when it has none), `usage` says how KEDA uses it (the
+  formula terms it feeds, what a missing value does, whether predictions hold it), and
+  `yaml` is the trigger as a ScaledObject spells it, with the stack's values filled in.
+  `scaling` is the ScaledObject's bounds, fallback and `scalingModifiers`, as YAML.
+- `prediction` is present only in live mode. Its `times` start at `now`; `need` is the
+  backlog's projection in replicas when the flow has one, and `terms` is empty.
+  `violatesIn` is when the SLO is likely to be violated: past the maximum, or when the
+  queue takes longer than the flow's `wait` to clear. `exceedsCurrentIn` and
+  `exceedsMaxIn` are seconds from now, or null when the projection stays under them
+  within the horizon.
+- GPUs are replicas × `gpusPerPod` (the sum of the pod template's `*/gpu` resource limits).
+
+The server keeps each stack's discovery in memory for 10 minutes, keyed by context,
+namespace, pool, template and any `<role>.deployment` in `set`. The Deployments' replicas
+are re-read on each call. The client sends `slo.*` entries only when the template has
+those parameters, because the server refuses a `set` entry the template does not use.

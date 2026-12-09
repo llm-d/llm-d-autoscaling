@@ -1,0 +1,282 @@
+import contextlib
+import io
+import json
+import os
+import stat
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+
+from scaling_advisor import check, cli  # noqa: E402
+
+
+class Selectors(unittest.TestCase):
+    def test_quoted_braces_stay_inside_the_matchers(self):
+        q = ('sum(vllm:num_requests_running{namespace="n",pod=~"x-[0-9a-z]{5}"}) + '
+             'sum(rate(llm_d_epp_request_total{job="j"}[1m]))')
+        self.assertEqual(check.selectors(q), [
+            ("vllm:num_requests_running", 'namespace="n",pod=~"x-[0-9a-z]{5}"'),
+            ("llm_d_epp_request_total", 'job="j"')])
+
+    def test_formulas_compare_by_value(self):
+        self.assertTrue(check.same_formula("max(a, b) / 37540", "max(b, a) / (0.7 * 53628)"))
+        self.assertFalse(check.same_formula("a / 510", "a / 274"))
+        self.assertFalse(check.same_formula("a / 510", ""))
+
+
+class Deployed(unittest.TestCase):
+    """The deployed ScaledObject against the template."""
+
+    def decode(self):
+        from scaling_advisor import template
+        t = template.load("uncached-concurrency")
+        v = {k: "X" for k in t.needs()}
+        return {s.name: s for s in template.instantiate(t, v)}["decode"]
+
+    def so(self, **spec):
+        sc = self.decode()
+        base = {"minReplicaCount": sc.min_replicas, "maxReplicaCount": sc.max_replicas,
+                "triggers": [{"type": "prometheus", "name": t.name,
+                              "metadata": {"query": t.query, "threshold": f"{t.threshold:g}"}}
+                             for t in sc.triggers],
+                "advanced": {"scalingModifiers": {"formula": sc.formula.replace(
+                                 "(8.4 * 2133)", "17917.2"), "target": "1"},
+                             "horizontalPodAutoscalerConfig": {"behavior": {
+                                 "scaleUp": {"stabilizationWindowSeconds": 0, "policies": [
+                                     {"type": "Pods", "value": 4, "periodSeconds": 15},
+                                     {"type": "Percent", "value": 100, "periodSeconds": 15}]},
+                                 "scaleDown": {"stabilizationWindowSeconds": 300, "policies": [
+                                     {"type": "Pods", "value": 1, "periodSeconds": 120}]}}}}}
+        base.update(spec)
+        return {"metadata": {"name": "so"}, "spec": base}
+
+    def test_the_same_configuration_written_otherwise_matches(self):
+        from scaling_advisor import deployed
+        self.assertEqual(deployed.compare(self.decode(), self.so()), [])
+
+    def test_differences_are_named(self):
+        from scaling_advisor import deployed
+        so = self.so(maxReplicaCount=8)
+        so["spec"]["advanced"]["horizontalPodAutoscalerConfig"]["behavior"]["scaleDown"][
+            "stabilizationWindowSeconds"] = 600
+        d = deployed.compare(self.decode(), so)
+        self.assertEqual(d[0], "maxReplicaCount 8 (the template says 6)")
+        self.assertIn("scale-down window 600 s", d[1])
+
+    def test_a_deployed_scaledobject_replays_like_a_template(self):
+        from scaling_advisor import deployed, engine
+        sc = self.decode()
+        mine = deployed.to_scaler(self.so(maxReplicaCount=8), sc)
+        self.assertEqual((mine.name, mine.role, mine.max_replicas), ("decode", "decode", 8))
+        self.assertEqual(mine.terms, sc.terms)            # same formula: the template's terms
+        self.assertEqual(mine.triggers[0].says, sc.triggers[0].says)
+        n = engine.lookback(mine) // 15 + 1
+        reads = {"conc": 4000, "lam": 3, "gen": 6000, "ok": 3, "pods": 2, "kv": 0.3, "itl": 0.02}
+        h = engine.History([1e6 + 15 * i for i in range(n)],
+                           {k: [v] * n for k, v in reads.items()}, [6] * n)
+        self.assertEqual((engine.decide(sc, h).final, engine.decide(mine, h).final), (6, 8))
+
+
+class DeployedValues(unittest.TestCase):
+    """A lone ${parameter} field takes the value the deployed ScaledObject runs."""
+
+    def values(self, name, objs, deployments):
+        from scaling_advisor import deployed, template
+        return deployed.parameter_values(template.load(name), objs, deployments)
+
+    def so(self, target, **spec):
+        return {"metadata": {"name": target}, "spec": {"scaleTargetRef": {"name": target},
+                                                      **spec}}
+
+    def test_bounds_thresholds_and_behavior(self):
+        so = self.so("d", minReplicaCount=2, maxReplicaCount=6, triggers=[
+            {"name": "inflight", "metadata": {"threshold": "20"}}],
+            advanced={"horizontalPodAutoscalerConfig": {"behavior": {"scaleUp": {
+                "stabilizationWindowSeconds": 60,
+                "policies": [{"type": "Percent", "value": 50, "periodSeconds": 30}]}}}})
+        v, notes = self.values("inflight", [so], {"decode": "d"})
+        self.assertEqual(notes, [])
+        self.assertEqual({k: v[k] for k in ("minReplicas", "maxReplicas", "inflight.target",
+                                             "scaleUpWindow", "scaleUpPercent", "scaleUpPeriod")},
+                         {"minReplicas": "2", "maxReplicas": "6", "inflight.target": "20",
+                          "scaleUpWindow": "60", "scaleUpPercent": "50", "scaleUpPeriod": "30"})
+        # Fields the ScaledObject leaves out have KEDA's defaults.
+        self.assertEqual((v["pollingInterval"], v["cooldownPeriod"]), ("30", "300"))
+        self.assertNotIn("scaleDownWindow", v)       # no deployed behavior to read
+
+    def test_shared_parameters_that_disagree_keep_the_default(self):
+        objs = [self.so("p", pollingInterval=15), self.so("d", pollingInterval=30)]
+        v, notes = self.values("token-aware-pd", objs, {"prefill": "p", "decode": "d"})
+        self.assertNotIn("pollingInterval", v)
+        self.assertEqual(notes, ["the deployed ScaledObjects disagree on pollingInterval (15, "
+                                 "30); using the template's default"])
+
+    def test_no_scaledobject_no_values(self):
+        self.assertEqual(self.values("inflight", [], {"decode": "d"}), ({}, []))
+
+
+class Check(unittest.TestCase):
+    """End to end against the fake cluster."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        fake = HERE / "fake_kubectl.py"
+        fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+        self.env = {"SCALING_ADVISOR_KUBECTL": str(fake),
+                    "SCALING_ADVISOR_CONFIG": os.path.join(self.tmp.name, "config.json"),
+                    "NO_COLOR": "1"}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_(self, *argv, **fake):
+        env = dict(self.env)
+        env.update({f"FAKE_{k.upper()}": json.dumps(v) for k, v in fake.items()})
+        old = {k: os.environ.get(k) for k in env}
+        os.environ.update(env)
+        out, err = io.StringIO(), io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = cli.main(["check"] + list(argv))
+        finally:
+            for k, v in old.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+        return code, " ".join(out.getvalue().split())
+
+    def test_stack_from_epp_pods(self):
+        # json.dumps(1) is "1": the fake's switch.
+        code, out = self.run_("uncached-concurrency", no_pool_access=1)
+        self.assertEqual(code, 0, out)
+        self.assertIn("! No InferencePool can be read, so the stack llm-d/ds-lite comes from "
+                      "its EPP Deployment ds-lite-router-epp: its model servers are taken to be the "
+                      "workloads with a role label in llm-d, which share "
+                      "llm-d.ai/inference-serving=true.", out)
+        self.assertIn("✓ conc: the requests running and waiting on decode reads 600.", out)
+
+    def test_compatible(self):
+        code, out = self.run_("uncached-concurrency")
+        self.assertEqual(code, 0, out)
+        self.assertIn("✓ conc: the requests running and waiting on decode reads 600.", out)
+        self.assertIn("uncached-concurrency: compatible, with warnings", out)
+
+    def test_missing_signal_kedas_cannot_ignore_fails(self):
+        code, out = self.run_("uncached-concurrency",
+                              missing=["llm_d_epp_prefix_prompt_tokens_sum"])
+        self.assertEqual(code, 1)
+        self.assertIn("✗ offered: the query returns no series. With ignoreNullValues false, "
+                      "KEDA counts that as an error and falls back.", out)
+        self.assertIn("✓ No series of llm_d_epp_prefix_prompt_tokens_sum yet: the EPP's "
+                      "configuration emits it", out)
+        self.assertIn("not compatible", out)
+
+    def test_no_series_yet_is_expected_when_the_config_emits_it(self):
+        cfg = "featureGates:\n- flowControl\nplugins:\n- type: queue-scorer\n"
+        code, out = self.run_("queue", epp_config=cfg,
+                              missing=["llm_d_epp_flow_control_queue_size"])
+        self.assertEqual(code, 0, out)       # ignoreNullValues defaults to true: it reads 0
+        self.assertIn("! queued: the query returns no series, so KEDA reads zero.", out)
+        self.assertIn("✓ No series of llm_d_epp_flow_control_queue_size yet: the EPP's "
+                      "configuration emits it, and the EPP writes it on the first request, "
+                      "then drops it after 5 idle minutes.", out)
+
+    def test_scaledobject_in_fallback_fails(self):
+        so = [{"metadata": {"name": "so-decode"},
+               "spec": {"scaleTargetRef": {"name": "ds-lite-decode"}, "minReplicaCount": 2,
+                        "maxReplicaCount": 8, "triggers": [{"name": "conc", "metadata":
+                                                            {"threshold": "1"}}]},
+               "status": {"conditions": [{"type": "Fallback", "status": "True"}]}}]
+        code, out = self.run_("uncached-concurrency", scaledobjects=so)
+        self.assertEqual(code, 1)
+        self.assertIn("✗ decode: so-decode is in fallback", out)
+        self.assertIn("decode.maxReplicas 8 (default 6)", out)    # a value, not a difference
+        self.assertIn("! prefill: no ScaledObject scales ds-lite-prefill", out)
+
+    def test_two_scaledobjects_on_one_deployment_fail(self):
+        so = [{"metadata": {"name": f"so-{i}"},
+               "spec": {"scaleTargetRef": {"name": "ds-lite-decode"}}} for i in range(2)]
+        code, out = self.run_("uncached-concurrency", scaledobjects=so)
+        self.assertEqual(code, 1)
+        self.assertIn("✗ decode: 2 ScaledObjects scale ds-lite-decode; they fight over its "
+                      "replicas.", out)
+
+    def test_negative_count_fails(self):
+        code, out = self.run_("uncached-concurrency", prom_values={"conc": -940})
+        self.assertEqual(code, 1)
+        self.assertIn("✗ conc: the requests running and waiting on decode reads -940, below "
+                      "zero: the metric is inconsistent", out)
+
+    def test_roles_the_template_does_not_scale(self):
+        code, out = self.run_("inflight")
+        self.assertIn("! The pool also has prefill workloads, which the template does not "
+                      "scale.", out)
+
+    def test_flow_control_off_in_the_epp_config_fails(self):
+        code, out = self.run_("queue")
+        self.assertEqual(code, 1)
+        self.assertIn("✗ pool queued: llm_d_epp_flow_control_queue_size needs Flow Control, "
+                      "and the EPP does not enable it: the flowControl feature gate is off.", out)
+        self.assertIn("Add `- flowControl` under featureGates in key epp.yaml of ConfigMap "
+                      "ds-lite-router-epp (--config-file /config/epp.yaml)", out)
+        self.assertIn("✗ queued: the query returns no series, and cannot: the EPP does not "
+                      "emit llm_d_epp_flow_control_queue_size (see epp).", out)
+
+    def test_flow_control_gate_in_config_or_flag(self):
+        cfg = "featureGates:\n- flowControl\nplugins:\n- type: queue-scorer\n"
+        code, out = self.run_("queue", epp_config=cfg)
+        self.assertIn("Flow Control is on", out)
+        self.assertNotIn("needs Flow Control", out)
+        code, out = self.run_("queue", epp_args=["--config-file", "/config/epp.yaml",
+                                                 "--feature-gates=flowControl"])
+        self.assertIn("Flow Control is on", out)
+
+    def test_inflight_producer_created_for_a_scorer(self):
+        code, out = self.run_("inflight")
+        self.assertIn("✓ pool inflight: llm_d_epp_inflight_requests: the EPP runs an in-flight "
+                      "producer (inflight-load-producer).", out)
+        self.assertIn("in-flight series of a removed endpoint can come back below zero", out)
+        code, out = self.run_("inflight", epp_config="plugins:\n- type: queue-scorer\n")
+        self.assertEqual(code, 1)
+        self.assertIn("needs an inflight-load-producer, and the EPP runs none", out)
+
+    def test_producer_name_must_match(self):
+        cfg = "plugins:\n- type: inflight-load-producer\n  name: mine\n"
+        code, out = self.run_("inflight", epp_config=cfg)
+        self.assertEqual(code, 1)
+        self.assertIn('selects producer_name="inflight-load-producer", and the EPP\'s in-flight '
+                      'producer is named mine', out)
+
+    def test_prefill_role_needs_a_prefill_profile(self):
+        cfg = ("plugins:\n- type: approx-prefix-cache-producer\nschedulingProfiles:\n"
+               "- name: default\n")
+        code, out = self.run_("uncached-concurrency", epp_config=cfg)
+        self.assertEqual(code, 1)
+        self.assertIn('selects endpoint_role="prefill", which the EPP records only for a '
+                      'scheduling profile named prefill', out)
+
+    def test_built_in_default_configuration(self):
+        code, out = self.run_("inflight", epp_args=["--pool-name", "ds-lite"])
+        self.assertIn("configured by the EPP's built-in default configuration", out)
+        self.assertIn("needs an inflight-load-producer, and the EPP runs none", out)
+
+    def test_deployed_values_are_not_differences(self):
+        code, out = self.run_("uncached-concurrency")
+        self.assertIn("decode.maxReplicas 8 (default 6)", out)
+        self.assertNotIn("maxReplicaCount 8 (the template says 6)", out)
+        code, out = self.run_("uncached-concurrency", "--no-deployed")
+        self.assertIn("maxReplicaCount 8 (the template says 6)", out)
+
+    def test_no_pool_fails_early(self):
+        code, out = self.run_("inflight", "-n", "elsewhere", "--pool", "nope")
+        self.assertEqual(code, 1)
+        self.assertIn("✗ no InferencePool nope", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

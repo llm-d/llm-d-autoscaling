@@ -44,3 +44,9 @@ lint-scripts: ## Syntax-check the shell scripts in this repository (excluding le
 		echo "bash -n $$script"; \
 		bash -n "$$script"; \
 	done
+
+##@ Tools
+
+.PHONY: test-scaling-advisor
+test-scaling-advisor: ## Run the scaling advisor's tests (tools/scaling-advisor)
+	cd tools/scaling-advisor && python3 -m unittest discover -s tests

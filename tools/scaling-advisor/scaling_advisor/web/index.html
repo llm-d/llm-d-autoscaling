@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>llm-d scaling advisor</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="13" width="4" height="8" rx="1"/><rect x="10" y="8" width="4" height="13" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/></svg>
+    <span class="brand-name"><strong>llm-d</strong> scaling advisor</span>
+  </div>
+  <div class="selectors">
+    <label class="field"><span class="field-label">Cluster</span><select id="sel-context" aria-label="Kube context"></select></label>
+    <label class="field field-ns"><span class="field-label">Namespace</span><input type="text" id="in-ns" list="ns-list" placeholder="All namespaces" aria-label="Namespace to search for stacks" autocomplete="off" spellcheck="false"><datalist id="ns-list"></datalist></label>
+    <label class="field"><span class="field-label">Stack</span><select id="sel-pool" aria-label="InferencePool"></select></label>
+    <label class="field"><span class="field-label">Scaling template</span><select id="sel-template" aria-label="KEDA scaling template"></select></label>
+    <div class="deployed-wrap">
+      <button type="button" id="deployed-pill" class="kpill" aria-haspopup="dialog" aria-expanded="false" hidden></button>
+      <div id="deployed-pop" class="deployed-pop" role="dialog" aria-label="Deployed KEDA against the template" hidden></div>
+    </div>
+  </div>
+  <button type="button" id="prom-pill" class="pill" title="Prometheus in use. Click to change.">
+    <span class="pill-dot" aria-hidden="true"></span><span class="pill-text">Prometheus</span>
+  </button>
+</header>
+<div id="progress" class="progress" aria-hidden="true"></div>
+
+<div class="toolbar" role="toolbar" aria-label="Time range">
+  <div class="seg" role="group" aria-label="Mode">
+    <button type="button" data-mode="live">Live</button>
+    <button type="button" data-mode="hist">Historical</button>
+  </div>
+  <div id="live-controls" class="toolgroup">
+    <div class="seg" role="group" aria-label="Last" id="range-presets"></div>
+    <label class="inline-field">Refresh every
+      <select id="sel-refresh" aria-label="Refresh interval">
+        <option value="10">10 s</option><option value="30">30 s</option><option value="60">1 min</option><option value="300">5 min</option>
+      </select>
+    </label>
+    <button type="button" id="btn-pause" class="btn btn-ghost" aria-pressed="false"></button>
+  </div>
+  <form id="hist-controls" class="toolgroup" hidden>
+    <label class="inline-field">From <input type="datetime-local" id="in-from" required></label>
+    <label class="inline-field">To <input type="datetime-local" id="in-to" required></label>
+    <button type="submit" class="btn">Show</button>
+  </form>
+  <div class="spacer"></div>
+  <span id="updated" class="updated" aria-live="polite"></span>
+  <button type="button" id="btn-refresh" class="btn btn-ghost" title="Refresh now" aria-label="Refresh now">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
+  <button type="button" id="btn-settings" class="btn">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h7M12 4h2M2 12h2M7 12h7M9 2v4M7 10v4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+    SLO and settings
+  </button>
+</div>
+
+<div id="banner" class="banner" role="alert" hidden>
+  <svg class="banner-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7"/><path d="M8 4.5v4.5M8 11.2v.3" stroke-linecap="round"/></svg>
+  <span id="banner-text"></span>
+  <button type="button" id="banner-close" class="btn btn-ghost" aria-label="Dismiss">Dismiss</button>
+</div>
+
+<main id="main">
+  <div id="empty" class="empty" hidden></div>
+  <section id="compat" class="compat" aria-live="polite" hidden></section>
+  <div id="content" hidden>
+    <div id="stackline" class="stackline"></div>
+    <section class="kpis" id="kpis" aria-label="Summary"></section>
+    <section id="slo" class="card" aria-labelledby="slo-title"></section>
+    <div id="roles"></div>
+    <section id="notes" class="notes" hidden></section>
+  </div>
+</main>
+
+<div id="scrim" class="scrim" hidden></div>
+<aside id="drawer" class="drawer" aria-labelledby="drawer-title" hidden>
+  <form id="settings-form">
+    <div class="drawer-head">
+      <h2 id="drawer-title">SLO and settings</h2>
+      <button type="button" class="btn btn-ghost" id="drawer-close" aria-label="Close">Close</button>
+    </div>
+    <div class="drawer-body">
+      <fieldset>
+        <legend>Service level objective</legend>
+        <p class="hint">A request meets the objective when its latency is under the threshold. The target is the share of requests that must meet it. Time to first token has no threshold, since its target grows with the prompt: the dashboard shows its distribution instead.</p>
+        <label class="form-row"><span>Time waiting in a queue under</span><span class="unit-input"><input type="number" id="in-queue" min="0.001" step="any" required><span>s</span></span></label>
+        <label class="form-row"><span>Inter-token latency under</span><span class="unit-input"><input type="number" id="in-itl" min="1" step="any" required><span>ms</span></span></label>
+        <label class="form-row"><span>Target share of requests</span><span class="unit-input"><input type="number" id="in-att" min="1" max="100" step="any" required><span>%</span></span></label>
+      </fieldset>
+      <fieldset>
+        <legend>Prediction</legend>
+        <p class="hint">Live mode compares the work arriving at each role with the work it finishes now, and says where the difference leads if both rates hold.</p>
+        <label class="form-row"><span>Look ahead</span><span class="unit-input"><input type="number" id="in-horizon" min="1" max="240" step="1" required><span>min</span></span></label>
+      </fieldset>
+      <details id="advanced" class="advanced">
+        <summary>Advanced: template values</summary>
+        <p class="hint">Every value the template uses. Change one to override it. <em>Deployed</em> is read from the ScaledObject KEDA runs, <em>discovered</em> from the stack's names and labels, <em>set</em> is your override, and <em>default</em> is the template's own value. When a value is not the template's default, the default shows under it.</p>
+        <div id="values-table"></div>
+      </details>
+    </div>
+    <div class="drawer-foot">
+      <button type="button" class="btn btn-ghost" id="btn-reset-all">Reset to defaults</button>
+      <div class="spacer"></div>
+      <button type="button" class="btn btn-ghost" id="btn-cancel">Cancel</button>
+      <button type="submit" class="btn btn-primary">Apply</button>
+    </div>
+  </form>
+</aside>
+
+<div id="zoom-scrim" class="scrim zoom-scrim" hidden></div>
+<section id="zoom" class="zoom" role="dialog" aria-modal="true" aria-label="Chart, zoomed in" hidden>
+  <div class="zoom-head">
+    <span class="zoom-hint">Hover or use the arrow keys to read values. Esc closes.</span>
+    <button type="button" class="btn btn-ghost" id="zoom-close" aria-label="Close the zoomed chart">Close</button>
+  </div>
+  <div id="zoom-body" class="zoom-body"></div>
+</section>
+
+<dialog id="prom-dialog" aria-labelledby="prom-title">
+  <form method="dialog" id="prom-form">
+    <h2 id="prom-title">Choose a Prometheus</h2>
+    <p class="hint" id="prom-current"></p>
+    <div id="prom-candidates"></div>
+    <fieldset class="prom-url">
+      <legend>Or enter a URL</legend>
+      <label class="form-col"><span>Query URL</span><input type="url" id="in-prom-url" placeholder="https://prometheus.example.com" autocomplete="url"></label>
+      <label class="check"><input type="checkbox" id="in-prom-token"> Send the kubeconfig bearer token</label>
+      <label class="check"><input type="checkbox" id="in-prom-insecure"> Skip TLS certificate verification</label>
+    </fieldset>
+    <p class="form-error" id="prom-error" hidden></p>
+    <div class="dialog-foot">
+      <button type="button" class="btn btn-ghost" id="prom-cancel">Cancel</button>
+      <button type="submit" class="btn btn-primary" id="prom-save">Use this Prometheus</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="tooltip" class="tooltip" role="status" hidden></div>
+
+<script>
+  if (/[?&]mock(&|=|$)/.test(location.search)) document.write('<script src="mock.js"><\/script>');
+</script>
+<script src="app.js"></script>
+</body>
+</html>

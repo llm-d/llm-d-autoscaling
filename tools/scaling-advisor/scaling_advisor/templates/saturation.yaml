@@ -1,0 +1,148 @@
+# Scaling advisor template: saturation (KEDA + EPP metrics, Flow Control pool saturation).
+#
+# The ScaledObject of llm-d's workload-autoscaling guide, In-flight, Queue, and Saturation
+# Autoscaling, saturation overlay (experimental): llm-d/llm-d guides/workload-autoscaling/
+# keda-epp/optimized-baseline/overlays/k8s/saturation/scaledobject.yaml. Two triggers
+# race, and the HPA takes the larger: the InferencePool's saturation level (a 0.0-1.0+
+# ratio the EPP's Flow Control computes), with a `Value` target of 0.7, so the pool is
+# sized to keep it there; and the requests running (16 per replica). It needs Flow
+# Control on the EPP.
+#
+# The guide's constants are the defaults: 1 to 10 replicas (the saturation guide's higher
+# cap), 300 s stabilization both ways, up to doubling per 15 s. The saturation series is
+# selected by `inference_pool` and `namespace`, as in the guide; the running requests by
+# this stack's EPP (`epp.selector`).
+#
+# See inflight.yaml for how placeholders, `observe`, `flow`, `tuning` and `slos` work.
+
+name: saturation
+description: The model servers scale to keep the pool's saturation level, as the EPP's Flow Control computes it, at its target, and on the requests running. Needs Flow Control; experimental.
+source: llm-d/llm-d guides/workload-autoscaling/keda-epp (saturation overlay)
+
+parameters:
+  minReplicas: 1
+  maxReplicas: 10
+  # Pool saturation level the pool is sized to keep (a Value target: the whole pool).
+  saturation.target: 0.7
+  # Requests running one replica is sized to.
+  running.target: 16
+  scaleUpWindow: 300
+  scaleUpPercent: 100
+  scaleUpPeriod: 15
+  scaleDownWindow: 300
+  scaleDownPercent: 100
+  scaleDownPeriod: 15
+  cooldownPeriod: 300
+  pollingInterval: 15
+  # SLOs for the dashboard's attainment, seconds, met by this share of requests. They do
+  # not drive scaling here. slo.queue is the time a request may wait in a queue, at the
+  # model servers or in the EPP's Flow Control. TTFT has no fixed SLO, since it grows with
+  # the prompt, so the dashboard shows its distribution instead.
+  slo.queue: 0.5
+  slo.itl: 0.05
+  slo.attainment: 0.9
+
+scalers:
+  - name: pool
+    role: decode
+    minReplicaCount: ${minReplicas}
+    maxReplicaCount: ${maxReplicas}
+    pollingInterval: ${pollingInterval}
+    cooldownPeriod: ${cooldownPeriod}
+    advanced:
+      horizontalPodAutoscalerConfig:
+        behavior:
+          scaleUp:
+            stabilizationWindowSeconds: ${scaleUpWindow}
+            policies:
+              - type: Percent
+                value: ${scaleUpPercent}
+                periodSeconds: ${scaleUpPeriod}
+          scaleDown:
+            stabilizationWindowSeconds: ${scaleDownWindow}
+            policies:
+              - type: Percent
+                value: ${scaleDownPercent}
+                periodSeconds: ${scaleDownPeriod}
+    triggers:
+      - name: saturation
+        type: prometheus
+        metricType: Value
+        says: the pool's saturation level
+        explain: How loaded the pool is, from 0 (idle) to 1 (full) and beyond, as the EPP's Flow Control computes it. Its target applies to the whole pool, so the configuration adds replicas in proportion when it runs above it.
+        metadata:
+          query: |
+            max(llm_d_epp_flow_control_pool_saturation{inference_pool="${pool}",namespace="${namespace}"})
+          threshold: ${saturation.target}
+      - name: running
+        type: prometheus
+        metricType: AverageValue
+        says: the requests running on the model servers
+        explain: The requests the EPP has dispatched that are running now. It carries the load before a replica saturates; each replica is sized to a fixed number of them.
+        metadata:
+          query: |
+            sum(llm_d_epp_request_running{${epp.selector}})
+          threshold: ${running.target}
+    observe:
+      - name: arriving
+        says: the requests per second reaching the router
+        explain: New requests per second at the EPP, over the last minute.
+        query: |
+          sum(rate(llm_d_epp_request_total{${epp.selector}}[1m]))
+      - name: finishing
+        says: the requests the model servers finish
+        explain: Requests per second the model servers complete, over the last minute.
+        query: |
+          sum(rate(vllm:request_success_total{${decode.selector}}[1m])) or vector(0)
+    # Work arriving faster than it finishes adds to the requests running, each replica
+    # being sized to running.target of them.
+    flow:
+      incoming: arriving
+      outgoing: finishing
+      backlog: running
+      perReplica: ${running.target}
+    tuning:
+      capacity:
+        parameter: running.target
+        load: running
+        slo: itl
+
+slos:
+  attainment: ${slo.attainment}
+  metrics:
+    # Time to first token grows with the prompt, so it has no fixed threshold: the dashboard
+    # shows its distribution, next to the prompts'.
+    - name: ttft
+      kind: distribution
+      says: time to first token
+      role: decode
+      histogram: vllm:time_to_first_token_seconds
+      selector: ${decode.selector}
+    - name: prompt
+      kind: distribution
+      says: prompt length
+      unit: tokens
+      role: decode
+      histogram: vllm:request_prompt_tokens
+      selector: ${decode.selector}
+    - name: itl
+      says: inter-token latency
+      role: decode
+      histogram: vllm:inter_token_latency_seconds
+      selector: ${decode.selector}
+      threshold: ${slo.itl}
+    # Queueing is the part of TTFT that more replicas shorten.
+    - name: queue
+      says: queueing
+      role: decode
+      histogram: vllm:request_queue_time_seconds
+      selector: ${decode.selector}
+      threshold: ${slo.queue}
+    # Only with Flow Control on: the time from enqueue to dispatch, or to rejection.
+    - name: queue-flow-control
+      says: Flow Control queueing
+      role: decode
+      optional: true
+      histogram: llm_d_epp_flow_control_request_queue_duration_seconds
+      selector: ${epp.selector}
+      threshold: ${slo.queue}
