@@ -1088,7 +1088,7 @@
     } else if (st.match.length) {
       // Matching needs no words: the template's card and the cluster's, stacked, ticked.
       pill.classList.add('ok', 'icon-only');
-      pill.appendChild(matchIcon());
+      pill.appendChild(matchIcon('good'));
     } else {
       append(pill, [el('span', { text: 'No ScaledObject deployed' })]);
     }
@@ -1097,7 +1097,9 @@
       : 'No ScaledObject scales this stack') + '. Click for the details.';
     pill.setAttribute('aria-label', pill.title);
     clear(pop);
-    pop.appendChild(el('div', { class: 'deployed-pop-title', text: 'Deployed KEDA against ' + (d.template && d.template.name) }));
+    var heading = 'Deployed KEDA against ' + (d.template && d.template.name);
+    var badge = st.differ.length ? 'warn' : st.match.length ? 'good' : null;
+    pop.appendChild(el('div', { class: 'deployed-pop-title', title: heading, role: 'img', 'aria-label': heading }, matchIcon(badge)));
     (d.roles || []).forEach(function (r) {
       var dp = r.deployed;
       if (!dp) return;
@@ -1114,13 +1116,20 @@
       pop.appendChild(row);
     });
   }
-  function matchIcon() {
+  // The template's card and the cluster's, stacked, with a badge: a tick when they match,
+  // a warning when they differ, none when nothing is deployed.
+  function matchIcon(badge) {
+    var marks = {
+      good: [sv('circle', { cx: 17.5, cy: 17.5, r: 5.8, fill: 'var(--good)', stroke: 'var(--surface)', 'stroke-width': 1.4 }),
+        sv('path', { d: 'M14.9 17.7l1.8 1.8 3.3-3.6', fill: 'none', stroke: '#fff', 'stroke-width': 1.9, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })],
+      warn: [sv('circle', { cx: 17.5, cy: 17.5, r: 5.8, fill: 'var(--warning)', stroke: 'var(--surface)', 'stroke-width': 1.4 }),
+        sv('path', { d: 'M17.5 14.8v3.2M17.5 20.2v.1', stroke: '#fff', 'stroke-width': 1.9, 'stroke-linecap': 'round' })]
+    };
     return sv('svg', { class: 'match-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' },
-      sv('rect', { x: 2.5, y: 2.5, width: 12, height: 15, rx: 2.5, fill: 'var(--surface)', stroke: 'currentColor', 'stroke-width': 1.4, opacity: 0.5 }),
-      sv('rect', { x: 6.5, y: 5.5, width: 12, height: 15, rx: 2.5, fill: 'var(--surface)', stroke: 'currentColor', 'stroke-width': 1.4 }),
-      sv('path', { d: 'M9.5 10h6M9.5 13h3.5', stroke: 'currentColor', 'stroke-width': 1.4, 'stroke-linecap': 'round' }),
-      sv('circle', { cx: 17.5, cy: 17.5, r: 5.8, fill: 'var(--good)', stroke: 'var(--surface)', 'stroke-width': 1.4 }),
-      sv('path', { d: 'M14.9 17.7l1.8 1.8 3.3-3.6', fill: 'none', stroke: '#fff', 'stroke-width': 1.9, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+      [sv('rect', { x: 2.5, y: 2.5, width: 12, height: 15, rx: 2.5, fill: 'var(--surface)', stroke: 'currentColor', 'stroke-width': 1.4, opacity: 0.5 }),
+        sv('rect', { x: 6.5, y: 5.5, width: 12, height: 15, rx: 2.5, fill: 'var(--surface)', stroke: 'currentColor', 'stroke-width': 1.4 }),
+        sv('path', { d: 'M9.5 10h6M9.5 13h3.5', stroke: 'currentColor', 'stroke-width': 1.4, 'stroke-linecap': 'round' })]
+        .concat(marks[badge] || []));
   }
   function deployedNote(r) {
     var dp = r.deployed;
