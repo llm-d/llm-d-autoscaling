@@ -401,6 +401,14 @@ class Server(unittest.TestCase):
         self.assertEqual((pre["advice"][0]["kind"], pre["advice"][0]["category"]),
                          ("lower-min", "Bounds"))
         self.assertEqual(len(dec["terms"]), 4)
+        # Each calibrated capacity is judged against the range: the fake's prefill carries
+        # 15,000 prompt tokens/s a pod, below the 37,540 it is sized to.
+        cal = pre["calibration"]
+        self.assertEqual((cal["parameter"], cal["sized"], cal["verdict"]),
+                         ("prefill.knee", 53628 * 0.7, "untested"))
+        self.assertAlmostEqual(cal["points"][-1][1], 15000)
+        self.assertEqual(cal["slo"], "queue-prefill")
+        self.assertEqual(dec["calibration"]["parameter"], "decode.concurrency")
         self.assertTrue(dec["prediction"]["sentences"])
         # TTFT and the prompts are distributions; the Flow Control queue, which the fake
         # EPP does not run, is left out.

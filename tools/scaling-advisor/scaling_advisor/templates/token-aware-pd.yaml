@@ -107,6 +107,7 @@ scalers:
       capacity:
         parameter: prefill.backlogSeconds
         load: backlog
+        unit: seconds of prompt work
         slo: queue-prefill
 
   - name: decode
@@ -144,6 +145,7 @@ scalers:
       capacity:
         parameter: decode.kvTarget
         load: kv
+        unit: pods' worth of KV cache
         slo: itl
 
 slos:

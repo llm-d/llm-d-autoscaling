@@ -105,6 +105,7 @@ scalers:
       capacity:
         parameter: running.target
         load: running
+        unit: requests
         slo: itl
 
 slos:

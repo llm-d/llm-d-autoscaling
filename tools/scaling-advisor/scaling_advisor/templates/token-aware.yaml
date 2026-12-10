@@ -108,6 +108,7 @@ scalers:
       capacity:
         parameter: prefill.backlogSeconds
         load: backlog
+        unit: seconds of prompt work
         slo: queue
 
 slos:
