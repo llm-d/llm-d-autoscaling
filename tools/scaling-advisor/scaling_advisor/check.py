@@ -9,10 +9,12 @@ A static check, with no replay: it reads the cluster and Prometheus as they are 
               uses, whether the metric exists and carries the labels the query selects
   history     kube_deployment_spec_replicas, which the replay reads scale events from
   keda        the ScaledObjects on the cluster that target the role Deployments, against
-              the template, and whether KEDA reports them Ready and out of fallback
+              the template (without the --set overrides, which are the user's own)
+  keda status whether KEDA reports them Ready and out of fallback
 
 Each result passes, warns or fails, with a fix. A failure means the advisor, or KEDA with
-this template, cannot work on the stack as it is.
+this template, cannot work on the stack as it is. A failure in keda status is not the
+template's: KEDA itself is not working, for example it cannot reach Prometheus.
 """
 from __future__ import annotations
 
@@ -45,22 +47,36 @@ class Result:
     status: str
     text: str
     fix: str = ""
+    runtime: bool = False       # about KEDA's state, not the template's fit to the stack
 
 
 @dataclass
 class Report:
     results: List[Result] = field(default_factory=list)
 
-    def add(self, area: str, status: str, text: str, fix: str = "") -> None:
-        self.results.append(Result(area, status, text, fix))
+    def add(self, area: str, status: str, text: str, fix: str = "",
+            runtime: bool = False) -> None:
+        self.results.append(Result(area, status, text, fix, runtime))
 
     @property
     def failed(self) -> bool:
-        return any(r.status == FAIL for r in self.results)
+        """The template is not compatible with the stack."""
+        return any(r.status == FAIL and not r.runtime for r in self.results)
+
+    @property
+    def broken(self) -> bool:
+        """KEDA is not working on the stack, whatever the template."""
+        return any(r.status == FAIL and r.runtime for r in self.results)
 
     @property
     def warned(self) -> bool:
         return any(r.status == WARN for r in self.results)
+
+    @property
+    def verdict(self) -> str:
+        return ("not compatible" if self.failed else
+                "compatible, but KEDA is not working" if self.broken else
+                "compatible, with warnings" if self.warned else "compatible")
 
 
 def selectors(query: str) -> List[Tuple[str, str]]:
@@ -238,7 +254,11 @@ def _epp(rep: Report, kube: Kube, st: discover.Stack, service: str,
 
 
 def _scaledobjects(rep: Report, kube: Kube, st: discover.Stack,
-                   scalers: List[template.Scaler]) -> None:
+                   scalers: List[template.Scaler],
+                   base: Optional[List[template.Scaler]] = None) -> None:
+    """The deployed ScaledObjects against the template. `base` is the template without the
+    --set overrides: a value the user overrides is meant to differ from the deployed one."""
+    base_of = {b.name: b for b in base or []}
     try:
         items = deployed.scaledobjects(kube, st.namespace)
     except KubectlError as e:
@@ -261,24 +281,30 @@ def _scaledobjects(rep: Report, kube: Kube, st: discover.Stack,
                                   f"fight over its replicas.", "Keep one.")
         for o in mine:
             name = o["metadata"]["name"]
-            diffs = deployed.compare(sc, o)
+            diffs = deployed.compare(base_of.get(sc.name, sc), o)
             if diffs:
                 rep.add("keda", WARN, f"{sc.name}: ScaledObject {name} differs from the "
                                       f"template: {'; '.join(diffs)}.",
                         "The dashboard replays both and shows what each would set; the "
                         "recommendations follow the template.")
+            elif sc.name in base_of and deployed.compare(sc, o):
+                rep.add("keda", OK, f"{sc.name}: ScaledObject {name} matches the template; "
+                                    f"the overrides change "
+                                    f"{'; '.join(deployed.compare(sc, o))}.")
             else:
                 rep.add("keda", OK, f"{sc.name}: ScaledObject {name} matches the template's "
                                     f"bounds and triggers.")
             cond = {c.get("type"): c for c in (o.get("status", {}).get("conditions") or [])}
             if (cond.get("Ready") or {}).get("status") == "False":
-                rep.add("keda", FAIL, f"{sc.name}: KEDA reports {name} not Ready: "
-                                      f"{(cond['Ready'].get('message') or '').strip()}.")
+                rep.add("keda status", FAIL, f"{sc.name}: KEDA reports {name} not Ready: "
+                                             f"{(cond['Ready'].get('message') or '').strip()}.",
+                        runtime=True)
             if (cond.get("Fallback") or {}).get("status") == "True":
-                rep.add("keda", FAIL, f"{sc.name}: {name} is in fallback: KEDA cannot read at "
-                                      f"least one trigger, so it does not follow the load.",
+                rep.add("keda status", FAIL, f"{sc.name}: {name} is in fallback: KEDA cannot "
+                                             f"read at least one trigger, so it does not "
+                                             f"follow the load.",
                         "Check KEDA's access to Prometheus, for example the token in its "
-                        "TriggerAuthentication's Secret.")
+                        "TriggerAuthentication's Secret.", runtime=True)
 
 
 def check(kube: Kube, prom_: Optional[prom.Prom], tpl_ref: str, namespace: Optional[str],
@@ -366,6 +392,12 @@ def check(kube: Kube, prom_: Optional[prom.Prom], tpl_ref: str, namespace: Optio
         rep.add("template", FAIL, str(e))
         return rep
     rep.add("template", OK, "Every placeholder has a value.")
+    base = None
+    if given:
+        try:
+            base = template.instantiate(tpl, {**st.values(), **dv})
+        except template.TemplateError:
+            pass                        # a placeholder only --set fills: compare with it
 
     verdicts = _epp(rep, kube, st, found["epp"], scalers)
 
@@ -416,5 +448,5 @@ def check(kube: Kube, prom_: Optional[prom.Prom], tpl_ref: str, namespace: Optio
                                      f"{r.deployment}, so the replay assumes today's size "
                                      f"over the whole window.", _hint("kube_deployment_"))
 
-    _scaledobjects(rep, kube, st, scalers)
+    _scaledobjects(rep, kube, st, scalers, base)
     return rep

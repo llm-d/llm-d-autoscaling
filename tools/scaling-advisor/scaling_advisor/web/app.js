@@ -609,7 +609,7 @@
     compat = { pending: true, template: state.template, pool: poolKey(p) };
     renderCompat();
     api('/api/check', { context: state.context, namespace: p.namespace, pool: p.name, template: state.template, set: requestBody().set })
-      .then(function (r) { if (my !== compatSeq) return; compat = r; compat.pool = poolKey(p); compatOpen = !!r.failed; renderCompat(); })
+      .then(function (r) { if (my !== compatSeq) return; compat = r; compat.pool = poolKey(p); compatOpen = !!(r.failed || r.broken); renderCompat(); })
       .catch(function (e) { if (my !== compatSeq) return; compat = { error: e.message, template: state.template, pool: poolKey(p) }; renderCompat(); });
   }
   function renderCompat() {
@@ -634,7 +634,7 @@
     var res = compat.results || [];
     var n = { fail: 0, warn: 0, ok: 0 };
     res.forEach(function (r) { n[r.status] = (n[r.status] || 0) + 1; });
-    var kind = compat.failed ? 'fail' : compat.warned ? 'warn' : 'ok';
+    var kind = compat.failed || compat.broken ? 'fail' : compat.warned ? 'warn' : 'ok';
     box.classList.add(kind);
     var counts = [n.fail ? n.fail + ' failed' : null, n.warn ? n.warn + ' warning' + (n.warn === 1 ? '' : 's') : null, n.ok + ' passed'].filter(Boolean).join(' · ');
     var toggle = el('button', { type: 'button', class: 'btn btn-ghost btn-small', 'aria-expanded': String(compatOpen), text: compatOpen ? 'Hide details' : 'Details' });
@@ -1082,22 +1082,19 @@
     pill.hidden = false;
     pill.className = 'kpill';
     var names = function (rs) { return rs.map(function (r) { return r.name; }).join(', '); };
-    if (st.differ.length) {
-      pill.classList.add('warn');
-      append(pill, [icon('warn'), el('span', { text: 'Deployed KEDA differs: ' + names(st.differ) })]);
-    } else if (st.match.length) {
-      // Matching needs no words: the template's card and the cluster's, stacked, ticked.
-      pill.classList.add('ok', 'icon-only');
-      pill.appendChild(matchIcon());
-    } else {
-      append(pill, [el('span', { text: 'No ScaledObject deployed' })]);
-    }
-    pill.title = (st.differ.length ? 'The ScaledObjects KEDA runs on the cluster differ from the template'
+    // No words: the template's card and the cluster's, stacked; the tooltip says the rest.
+    pill.classList.add('icon-only');
+    if (st.differ.length) pill.classList.add('warn');
+    else if (st.match.length) pill.classList.add('ok');
+    pill.appendChild(matchIcon(st.differ.length ? 'warn' : st.match.length ? 'good' : null));
+    pill.title = (st.differ.length ? 'The ScaledObjects KEDA runs on the cluster differ from the template: ' + names(st.differ)
       : st.match.length ? 'Deployed KEDA matches the template' + (st.none.length ? '; ' + names(st.none) + ' has no ScaledObject' : '')
       : 'No ScaledObject scales this stack') + '. Click for the details.';
     pill.setAttribute('aria-label', pill.title);
     clear(pop);
-    pop.appendChild(el('div', { class: 'deployed-pop-title', text: 'Deployed KEDA against ' + (d.template && d.template.name) }));
+    var heading = 'Deployed KEDA against ' + (d.template && d.template.name);
+    var badge = st.differ.length ? 'warn' : st.match.length ? 'good' : null;
+    pop.appendChild(el('div', { class: 'deployed-pop-title', title: heading, role: 'img', 'aria-label': heading }, matchIcon(badge)));
     (d.roles || []).forEach(function (r) {
       var dp = r.deployed;
       if (!dp) return;
@@ -1114,13 +1111,20 @@
       pop.appendChild(row);
     });
   }
-  function matchIcon() {
+  // The template's card and the cluster's, stacked, with a badge: a tick when they match,
+  // a warning when they differ, none when nothing is deployed.
+  function matchIcon(badge) {
+    var marks = {
+      good: [sv('circle', { cx: 17.5, cy: 17.5, r: 5.8, fill: 'var(--good)', stroke: 'var(--surface)', 'stroke-width': 1.4 }),
+        sv('path', { d: 'M14.9 17.7l1.8 1.8 3.3-3.6', fill: 'none', stroke: '#fff', 'stroke-width': 1.9, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })],
+      warn: [sv('circle', { cx: 17.5, cy: 17.5, r: 5.8, fill: 'var(--warning)', stroke: 'var(--surface)', 'stroke-width': 1.4 }),
+        sv('path', { d: 'M17.5 14.8v3.2M17.5 20.2v.1', stroke: '#fff', 'stroke-width': 1.9, 'stroke-linecap': 'round' })]
+    };
     return sv('svg', { class: 'match-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' },
-      sv('rect', { x: 2.5, y: 2.5, width: 12, height: 15, rx: 2.5, fill: 'var(--surface)', stroke: 'currentColor', 'stroke-width': 1.4, opacity: 0.5 }),
-      sv('rect', { x: 6.5, y: 5.5, width: 12, height: 15, rx: 2.5, fill: 'var(--surface)', stroke: 'currentColor', 'stroke-width': 1.4 }),
-      sv('path', { d: 'M9.5 10h6M9.5 13h3.5', stroke: 'currentColor', 'stroke-width': 1.4, 'stroke-linecap': 'round' }),
-      sv('circle', { cx: 17.5, cy: 17.5, r: 5.8, fill: 'var(--good)', stroke: 'var(--surface)', 'stroke-width': 1.4 }),
-      sv('path', { d: 'M14.9 17.7l1.8 1.8 3.3-3.6', fill: 'none', stroke: '#fff', 'stroke-width': 1.9, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+      [sv('rect', { x: 2.5, y: 2.5, width: 12, height: 15, rx: 2.5, fill: 'var(--surface)', stroke: 'currentColor', 'stroke-width': 1.4, opacity: 0.5 }),
+        sv('rect', { x: 6.5, y: 5.5, width: 12, height: 15, rx: 2.5, fill: 'var(--surface)', stroke: 'currentColor', 'stroke-width': 1.4 }),
+        sv('path', { d: 'M9.5 10h6M9.5 13h3.5', stroke: 'currentColor', 'stroke-width': 1.4, 'stroke-linecap': 'round' })]
+        .concat(marks[badge] || []));
   }
   function deployedNote(r) {
     var dp = r.deployed;

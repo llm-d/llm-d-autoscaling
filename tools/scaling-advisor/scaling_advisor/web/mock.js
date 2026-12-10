@@ -84,7 +84,7 @@
         }
         return reply(200, promShape(ctx));
       case 'POST /api/check':
-        return reply(200, { template: body.template, failed: false, warned: true, verdict: 'compatible, with warnings',
+        return reply(200, { template: body.template, failed: false, broken: false, warned: true, verdict: 'compatible, with warnings',
           results: [
             { area: 'stack', status: 'ok', text: 'InferencePool ' + body.namespace + '/' + body.pool + ', EPP ' + body.pool + '-epp.', fix: '' },
             { area: 'prometheus', status: 'ok', text: 'svc/monitoring/prometheus-k8s:9090: reachable.', fix: '' },
