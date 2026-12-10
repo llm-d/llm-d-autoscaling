@@ -194,7 +194,9 @@ class Check(unittest.TestCase):
                "status": {"conditions": [{"type": "Fallback", "status": "True"}]}}]
         code, out = self.run_("uncached-concurrency", scaledobjects=so)
         self.assertEqual(code, 1)
-        self.assertIn("✗ decode: so-decode is in fallback", out)
+        self.assertIn("keda status ✗ decode: so-decode is in fallback", out)
+        # KEDA not reading its triggers is not the template's doing.
+        self.assertIn("uncached-concurrency: compatible, but KEDA is not working", out)
         self.assertIn("decode.maxReplicas 8 (default 6)", out)    # a value, not a difference
         self.assertIn("! prefill: no ScaledObject scales ds-lite-prefill", out)
 
@@ -271,6 +273,11 @@ class Check(unittest.TestCase):
         self.assertNotIn("maxReplicaCount 8 (the template says 6)", out)
         code, out = self.run_("uncached-concurrency", "--no-deployed")
         self.assertIn("maxReplicaCount 8 (the template says 6)", out)
+
+    def test_overrides_are_not_differences(self):
+        code, out = self.run_("uncached-concurrency", "--set", "decode.maxReplicas=10")
+        self.assertIn("ScaledObject ds-lite-decode differs from the template: triggers", out)
+        self.assertNotIn("maxReplicaCount 8 (the template says 10)", out)
 
     def test_no_pool_fails_early(self):
         code, out = self.run_("inflight", "-n", "elsewhere", "--pool", "nope")

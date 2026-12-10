@@ -609,7 +609,7 @@
     compat = { pending: true, template: state.template, pool: poolKey(p) };
     renderCompat();
     api('/api/check', { context: state.context, namespace: p.namespace, pool: p.name, template: state.template, set: requestBody().set })
-      .then(function (r) { if (my !== compatSeq) return; compat = r; compat.pool = poolKey(p); compatOpen = !!r.failed; renderCompat(); })
+      .then(function (r) { if (my !== compatSeq) return; compat = r; compat.pool = poolKey(p); compatOpen = !!(r.failed || r.broken); renderCompat(); })
       .catch(function (e) { if (my !== compatSeq) return; compat = { error: e.message, template: state.template, pool: poolKey(p) }; renderCompat(); });
   }
   function renderCompat() {
@@ -634,7 +634,7 @@
     var res = compat.results || [];
     var n = { fail: 0, warn: 0, ok: 0 };
     res.forEach(function (r) { n[r.status] = (n[r.status] || 0) + 1; });
-    var kind = compat.failed ? 'fail' : compat.warned ? 'warn' : 'ok';
+    var kind = compat.failed || compat.broken ? 'fail' : compat.warned ? 'warn' : 'ok';
     box.classList.add(kind);
     var counts = [n.fail ? n.fail + ' failed' : null, n.warn ? n.warn + ' warning' + (n.warn === 1 ? '' : 's') : null, n.ok + ' passed'].filter(Boolean).join(' · ');
     var toggle = el('button', { type: 'button', class: 'btn btn-ghost btn-small', 'aria-expanded': String(compatOpen), text: compatOpen ? 'Hide details' : 'Details' });

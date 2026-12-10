@@ -477,7 +477,8 @@ class Server(unittest.TestCase):
                             and "needs Flow Control" in r["text"] for r in d["results"]))
         self.assertIn({"area": "stack", "status": "warn", "text": "The pool also has prefill "
                        "workloads, which the template does not scale.",
-                       "fix": "Check that the template is meant for this topology."},
+                       "fix": "Check that the template is meant for this topology.",
+                       "runtime": False},
                       d["results"])
         code, d = self.call("/api/check", {"context": "fake"})
         self.assertEqual(code, 400)

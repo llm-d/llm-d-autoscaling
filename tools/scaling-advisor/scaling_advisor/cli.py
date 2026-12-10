@@ -312,10 +312,9 @@ def cmd_check(args, kube: Kube) -> int:
         print(line if r.status == check.OK else paint[r.status](line))
         if r.fix:
             print(dim(_wrap(r.fix, 4)))
-    verdict = ("not compatible: fix the failures above" if rep.failed else
-               "compatible, with warnings" if rep.warned else "compatible")
-    print(bold(f"\n{args.template}: {verdict}"))
-    return 1 if rep.failed else 0
+    fix = ": fix the failures above" if rep.failed or rep.broken else ""
+    print(bold(f"\n{args.template}: {rep.verdict}{fix}"))
+    return 1 if rep.failed or rep.broken else 0
 
 
 def cmd_dashboard(args, kube: Kube) -> int:

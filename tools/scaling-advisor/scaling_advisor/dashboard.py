@@ -161,11 +161,10 @@ class State:
             p = None                        # check reports the missing Prometheus itself
         rep = check.check(self.kube(ctx), p, tpl, body.get("namespace") or None,
                           body.get("pool") or None, given)
-        return {"template": tpl, "failed": rep.failed, "warned": rep.warned,
-                "verdict": "not compatible" if rep.failed else
-                           "compatible, with warnings" if rep.warned else "compatible",
+        return {"template": tpl, "failed": rep.failed, "broken": rep.broken,
+                "warned": rep.warned, "verdict": rep.verdict,
                 "results": [{"area": r.area, "status": r.status, "text": r.text,
-                             "fix": r.fix} for r in rep.results]}
+                             "fix": r.fix, "runtime": r.runtime} for r in rep.results]}
 
     def timeline(self, body: dict) -> dict:
         s, lock = self.setup(body)
