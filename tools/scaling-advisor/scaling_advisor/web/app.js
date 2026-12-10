@@ -1082,17 +1082,12 @@
     pill.hidden = false;
     pill.className = 'kpill';
     var names = function (rs) { return rs.map(function (r) { return r.name; }).join(', '); };
-    if (st.differ.length) {
-      pill.classList.add('warn');
-      append(pill, [icon('warn'), el('span', { text: 'Deployed KEDA differs: ' + names(st.differ) })]);
-    } else if (st.match.length) {
-      // Matching needs no words: the template's card and the cluster's, stacked, ticked.
-      pill.classList.add('ok', 'icon-only');
-      pill.appendChild(matchIcon('good'));
-    } else {
-      append(pill, [el('span', { text: 'No ScaledObject deployed' })]);
-    }
-    pill.title = (st.differ.length ? 'The ScaledObjects KEDA runs on the cluster differ from the template'
+    // No words: the template's card and the cluster's, stacked; the tooltip says the rest.
+    pill.classList.add('icon-only');
+    if (st.differ.length) pill.classList.add('warn');
+    else if (st.match.length) pill.classList.add('ok');
+    pill.appendChild(matchIcon(st.differ.length ? 'warn' : st.match.length ? 'good' : null));
+    pill.title = (st.differ.length ? 'The ScaledObjects KEDA runs on the cluster differ from the template: ' + names(st.differ)
       : st.match.length ? 'Deployed KEDA matches the template' + (st.none.length ? '; ' + names(st.none) + ' has no ScaledObject' : '')
       : 'No ScaledObject scales this stack') + '. Click for the details.';
     pill.setAttribute('aria-label', pill.title);
