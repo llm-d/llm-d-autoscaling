@@ -1,0 +1,17 @@
+{
+ "pods": [
+  {
+   "pod": "pd-disagg-coord-0-7493b25c-decode-5f859bbf8f-xtzj7",
+   "transfers": 42,
+   "GBps": 10.46,
+   "mean_s": 0.124
+  },
+  {
+   "pod": "pd-disagg-coord-0-7493b25c-decode-5f859bbf8f-vt4v8",
+   "transfers": 48,
+   "GBps": 9.38,
+   "mean_s": 0.133
+  }
+ ],
+ "fail": []
+}

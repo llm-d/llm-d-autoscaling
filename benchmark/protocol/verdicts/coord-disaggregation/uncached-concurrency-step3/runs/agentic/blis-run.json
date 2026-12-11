@@ -1,0 +1,61 @@
+{
+ "run": "agentic",
+ "epoch0": 1767225600.0,
+ "first_arrival_s": 47.920682,
+ "horizon_s": 4451.0,
+ "lead_in_s": 0.0,
+ "ready_at_load_start": {
+  "prefill": 1,
+  "decode": 2
+ },
+ "arm": {
+  "pin": null,
+  "static": null,
+  "start": {
+   "prefill": 1,
+   "decode": 2
+  }
+ },
+ "lab": "<lab>",
+ "lab_commit": "ce063ffc29bc0c55eabaaa599369a757c1c5506a",
+ "scenario": "coord-pd-qwen3-vl-32b-h100-bf16-tp2.yaml",
+ "seed": null,
+ "memory": {
+  "available_at_start_gib": 12.12,
+  "reserve_gib": 6.4,
+  "max_rss_gib": 8.0,
+  "peak_rss_gib": 0.45,
+  "killed": null
+ },
+ "fates": {
+  "generated": 1100,
+  "completed": 1100,
+  "timed_out": 0,
+  "in_flight_at_horizon": 0,
+  "queued_at_horizon": 0,
+  "not_started": 0,
+  "length_capped": 0
+ },
+ "hpa_log_sha256": {
+  "signals-hpa-decode.csv": "96236b7bdd2ce4cd00ceb2ec1c0803e7cda55dbe84f208f116da13f54d6cbd75",
+  "signals-hpa-prefill.csv": "78e72842a462093454711089f4c9f508b42bf76b98a5fed0c34feb54fdbbca4e"
+ },
+ "schedule": {
+  "what": "agentic: 0.113 then 0.340 req/s = 0.1 and 0.3 x C x mean ISL of the blend (16262 prompt tok/s) / estimated mean prompt 14364",
+  "seed": 106,
+  "duration_s": 4140,
+  "timeout_s": 311,
+  "drain_s": 311,
+  "phases": [
+   {
+    "seconds": 1380,
+    "rate": 0.113
+   },
+   {
+    "seconds": 2760,
+    "rate": 0.34
+   }
+  ],
+  "mean_prompt_estimate": 14364.0
+ }
+}
