@@ -307,15 +307,25 @@
       ['EPP', x.epp || 'none found'], ['Prometheus', x.prometheus || 'the cluster\'s'],
       ['Template', x.template || 'the one the page shows']].map(function (r) { return r[0] + '\t' + r[1]; })).join('\n');
   }
+  // The page's selection as the same tip, when it is no saved context: what the bar shows,
+  // with the EPP and the Prometheus the last answer used.
+  function describeSelection() {
+    var p = currentPool(), st = (data && data.stack) || {};
+    if (!state.context) return 'Pick a context, or create one with the button next to this list.';
+    return ['Unsaved selection'].concat([['Cluster', state.context], ['Namespace', p ? p.namespace : state.ns[state.context] || 'all'],
+      ['Stack', p ? p.name : 'none picked'], ['EPP', (p && p.epp) || st.epp || 'none found'],
+      ['Prometheus', st.prometheus || (prom && prom.selected ? prom.selected.describe : 'none chosen yet')],
+      ['Template', state.template || 'none picked']].map(function (r) { return r[0] + '\t' + r[1]; }))
+      .concat(['The button next to this list saves it as a context.']).join('\n');
+  }
   function renderSaved() {
     var sel = $('sel-saved');
     clear(sel);
     sel.appendChild(el('option', { value: '', text: saved.length ? 'No context' : 'None yet' }));
     saved.forEach(function (x) { sel.appendChild(el('option', { value: x.name, text: x.name, title: describeStack(x) })); });
     sel.value = savedStack() ? state.stack : '';
-    sel.disabled = !saved.length;
     var cur = savedStack();
-    sel.title = cur ? describeStack(cur) : 'Pick a context, or create one with the button next to this list.';
+    sel.title = cur ? describeStack(cur) : describeSelection();
   }
   // Point the selectors at a context. False when its cluster is not in kubectl's.
   function applyStack(x) {
@@ -549,10 +559,6 @@
     }).catch(function (e) {
       $('reset-error').textContent = e.message; $('reset-error').hidden = false;
     }).then(function () { $('reset-confirm').disabled = false; });
-  }
-  // The Prometheus link under the bar: a context's is edited with the context.
-  function changeProm() {
-    if (state.stack) openContexts(state.stack); else openProm();
   }
   function loadProm(ctx) {
     var stack = state.stack;
@@ -1090,7 +1096,8 @@
     $('empty').hidden = true;
     $('content').hidden = false;
     charts = [];
-    renderStackline(d);
+    renderSaved();                  // its tip names the EPP and Prometheus just read
+    $('sel-template').title = (d.template && d.template.description) || '';
     renderDeployed(d);
     renderKpis(d);
     renderSlo(d);
@@ -1103,21 +1110,6 @@
     if (window.scrollX !== sx || window.scrollY !== sy) window.scrollTo(sx, sy);
     if (zoomId) drawZoom();         // the zoomed chart follows the refresh
     restoreHover();
-  }
-
-  // What the context bar does not show: the EPP, the Prometheus in use, the resolution and
-  // what the template does.
-  function renderStackline(d) {
-    var box = $('stackline');
-    clear(box);
-    var st = d.stack || {};
-    append(box, [
-      st.epp ? el('span', null, 'EPP ', el('b', { text: st.epp })) : null,
-      st.prometheus ? el('span', null, 'Prometheus ', el('b', { text: st.prometheus }), ' ',
-        el('button', { type: 'button', class: 'linkish', text: 'Change', title: state.stack ? 'Edit context ' + state.stack : 'Choose the Prometheus for ' + state.context, onclick: changeProm })) : null,
-      el('span', null, 'Resolution ', el('b', { text: d.step < 60 ? d.step + ' s' : fmtDuration(d.step) })),
-      d.template && d.template.description ? el('span', { class: 'desc', text: d.template.description }) : null
-    ]);
   }
 
   function tile(label, value, sub, status) {

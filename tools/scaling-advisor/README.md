@@ -276,9 +276,9 @@ it instead of picking one. On a first visit, the page picks the current kube con
 first stack and the first template. A new context starts from what the page shows. Its Prometheus is the
 cluster's default, one that discovery finds or a URL, probed before it is saved. Changing the
 cluster, namespace or pool by hand leaves the context, and the page reads the cluster's
-Prometheus again. The line under the context bar names the Prometheus in use; its Change link
-edits the context, or picks the cluster's Prometheus when no context is open. `#stack=NAME`
-in the page URL opens a context.
+Prometheus again. The Context list's tooltip shows the context, or the unsaved selection, one setting a row:
+cluster, namespace, stack, EPP, Prometheus and template. `#stack=NAME` in the page URL
+opens a context.
 
 ### Discovery
 

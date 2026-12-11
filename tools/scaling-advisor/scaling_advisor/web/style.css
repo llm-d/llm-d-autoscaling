@@ -206,9 +206,6 @@ main { padding: 16px 24px 48px; max-width: 1680px; margin: 0 auto; }
 .empty { padding: 80px 20px; text-align: center; color: var(--ink-2); font-size: 15px; }
 .empty h2 { font-size: 18px; color: var(--ink); margin-bottom: 6px; }
 
-.stackline { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--ink-2); font-size: 13px; margin: 2px 0 14px; }
-.stackline b { color: var(--ink); font-weight: 600; }
-.stackline .desc { color: var(--muted); flex-basis: 100%; }
 
 /* KPI tiles */
 .kpis { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
@@ -562,5 +559,4 @@ body.zoom-open { overflow: hidden; }
 .reset-list { margin: 6px 0 10px; padding-left: 20px; font-size: 13.5px; }
 .reset-list li { margin: 3px 0; }
 .btn-danger:hover { background: var(--critical-wash, rgba(208, 59, 59, 0.08)); color: var(--critical-ink); }
-.linkish { border: 0; background: none; padding: 0; color: var(--accent-ink); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .form-error.form-ok { color: var(--good-ink); }
