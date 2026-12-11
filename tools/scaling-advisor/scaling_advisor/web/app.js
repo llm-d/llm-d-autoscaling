@@ -1105,17 +1105,16 @@
     restoreHover();
   }
 
+  // What the context bar does not show: the EPP, the Prometheus in use, the resolution and
+  // what the template does.
   function renderStackline(d) {
     var box = $('stackline');
     clear(box);
     var st = d.stack || {};
     append(box, [
-      state.stack ? el('span', null, 'Context ', el('b', { text: state.stack })) : null,
-      el('span', null, 'Stack ', el('b', { text: (st.namespace || '') + '/' + (st.pool || '') })),
       st.epp ? el('span', null, 'EPP ', el('b', { text: st.epp })) : null,
       st.prometheus ? el('span', null, 'Prometheus ', el('b', { text: st.prometheus }), ' ',
         el('button', { type: 'button', class: 'linkish', text: 'Change', title: state.stack ? 'Edit context ' + state.stack : 'Choose the Prometheus for ' + state.context, onclick: changeProm })) : null,
-      el('span', null, 'Template ', el('b', { text: (d.template && d.template.name) || state.template })),
       el('span', null, 'Resolution ', el('b', { text: d.step < 60 ? d.step + ' s' : fmtDuration(d.step) })),
       d.template && d.template.description ? el('span', { class: 'desc', text: d.template.description }) : null
     ]);
