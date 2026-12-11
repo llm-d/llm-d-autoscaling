@@ -115,6 +115,12 @@ select { padding-right: 24px; max-width: 280px; }
 .saved-row { display: flex; align-items: center; gap: 2px; }
 .saved-row select { flex: 1; min-width: 0; }
 .btn-icon { padding: 5px 7px; }
+.btn .stack-icon { width: 20px; height: 20px; }
+.stack-icon .badge-add, .stack-icon .badge-remove { stroke: var(--surface); stroke-width: 1.1; }
+.stack-icon .badge-add { fill: var(--accent); }
+.stack-icon .badge-remove { fill: var(--critical); }
+.stack-icon .badge-sign { fill: none; stroke: #fff; stroke-width: 1.3; stroke-linecap: round; }
+.btn:disabled .stack-icon .badge-add, .btn:disabled .stack-icon .badge-remove { fill: var(--muted); }
 .btn:disabled { opacity: 0.45; cursor: default; background: transparent; }
 .stack-summary { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 4px 0 6px; font-size: 13px; }
 .stack-summary dt { color: var(--muted); }
