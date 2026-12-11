@@ -96,3 +96,21 @@ def remove_stack(name: str) -> bool:
     del cfg["stacks"][name]
     save(cfg)
     return True
+
+
+def reset_contexts() -> Dict[str, int]:
+    """Forget every saved stack and every context's Prometheus choice: the settings the
+    dashboard's contexts read. Returns how many of each it forgot."""
+    cfg = load()
+    stacks_ = cfg.pop("stacks", None) or {}
+    ctxs = cfg.get("contexts") or {}
+    proms = 0
+    for name in list(ctxs):
+        if isinstance(ctxs[name], dict) and ctxs[name].pop("prometheus", None) is not None:
+            proms += 1
+        if not ctxs[name]:
+            del ctxs[name]
+    if not ctxs:
+        cfg.pop("contexts", None)
+    save(cfg)
+    return {"contexts": len(stacks_), "prometheus": proms}

@@ -162,6 +162,7 @@
     <nav class="ctx-side" aria-label="Saved contexts">
       <ul id="ctx-items" class="ctx-items"></ul>
       <button type="button" class="btn btn-small" id="ctx-new">+ New context</button>
+      <button type="button" class="btn btn-ghost btn-small btn-danger ctx-reset" id="ctx-reset">Reset to factory…</button>
     </nav>
     <form id="ctx-form" class="ctx-form" novalidate>
       <label class="form-col"><span>Name</span><input type="text" id="ctx-name" maxlength="64" required autofocus autocomplete="off" spellcheck="false"></label>
@@ -190,6 +191,29 @@
       </div>
     </form>
   </div>
+</dialog>
+
+<dialog id="reset-dialog" class="reset-dialog" aria-labelledby="reset-title" aria-describedby="reset-text">
+  <form method="dialog" id="reset-form">
+    <h2 id="reset-title" class="reset-title">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8l6.6 11.6H1.4z" fill="var(--warning)" stroke="var(--warning)" stroke-width="1.2" stroke-linejoin="round"/><path d="M8 6.2v3.3M8 11.6v.1" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg>
+      Reset contexts to factory settings?
+    </h2>
+    <div id="reset-text">
+      <p>This deletes, for this page and for the <code>scaling-advisor</code> command line alike:</p>
+      <ul class="reset-list">
+        <li id="reset-contexts">every saved context</li>
+        <li>the Prometheus chosen for each cluster: the advisor looks for one again, and asks when it finds several</li>
+        <li>the namespace this page remembers for each cluster</li>
+      </ul>
+      <p class="hint">Templates, SLO settings and your overrides stay. This cannot be undone.</p>
+    </div>
+    <p class="form-error" id="reset-error" hidden></p>
+    <div class="dialog-foot">
+      <button type="button" class="btn btn-ghost" id="reset-cancel">Cancel</button>
+      <button type="submit" class="btn btn-danger-solid" id="reset-confirm">Reset to factory</button>
+    </div>
+  </form>
 </dialog>
 
 <div id="tooltip" class="tooltip" role="status" hidden></div>

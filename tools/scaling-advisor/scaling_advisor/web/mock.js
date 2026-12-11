@@ -117,6 +117,11 @@
         STACKS = STACKS.filter(function (x) { return x.name !== name && x.name !== body.previous; }).concat([rec])
           .sort(function (a, b) { return a.name < b.name ? -1 : 1; });
         return reply(200, { stacks: STACKS, saved: name }, 400);
+      case 'POST /api/stacks/reset':
+        var n = STACKS.length;
+        STACKS = [];
+        Object.keys(PROM).forEach(function (k) { PROM[k] = null; });
+        return reply(200, { stacks: [], removed: { contexts: n, prometheus: 1 } }, 500);
       case 'POST /api/stacks/remove':
         if (!findStack(body.name)) return reply(404, { error: 'There is no saved context named ' + body.name + '.' });
         STACKS = STACKS.filter(function (x) { return x.name !== body.name; });

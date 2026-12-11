@@ -263,8 +263,11 @@ Prometheus.
 
 The dashboard calls a saved stack a **context**. Picking one in the Context list sets the
 cluster, namespace, stack, template and Prometheus. The button next to the list opens the
-context manager: the saved contexts on one side, and a form to create, edit, rename or delete
-one on the other. A new context starts from what the page shows. Its Prometheus is the
+context manager, which you can resize from its corner: the saved contexts on one side, and a
+form to create, edit, rename or delete one on the other. **Reset to factory**, after a warning,
+deletes every saved context, the Prometheus chosen for each cluster, and the namespaces the
+page remembers; the command line shares the first two. Templates, SLO settings and overrides
+stay. A new context starts from what the page shows. Its Prometheus is the
 cluster's default, one that discovery finds or a URL, probed before it is saved. Changing the
 cluster, namespace or pool by hand leaves the context, and the page reads the cluster's
 Prometheus again. The line under the context bar names the Prometheus in use; its Change link

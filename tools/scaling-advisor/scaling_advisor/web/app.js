@@ -479,6 +479,31 @@
       cmNote('Deleted ' + x.name + '.');
     }).catch(cmError);
   }
+  // Factory settings: no context, no Prometheus per cluster, no remembered namespace.
+  function openReset() {
+    $('reset-error').hidden = true;
+    $('reset-contexts').textContent = saved.length
+      ? 'every saved context: ' + saved.map(function (x) { return x.name; }).join(', ')
+      : 'every saved context (there are none now)';
+    var dlg = $('reset-dialog');
+    if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
+    $('reset-cancel').focus();     // the safe choice first
+  }
+  function submitReset(ev) {
+    ev.preventDefault();
+    $('reset-confirm').disabled = true;
+    api('/api/stacks/reset', {}).then(function (r) {
+      saved = r.stacks || [];
+      state.stack = null; state.ns = {};
+      data = null;
+      saveState(); renderSaved();
+      $('reset-dialog').close();
+      $('ctx-dialog').close();
+      contextChanged();
+    }).catch(function (e) {
+      $('reset-error').textContent = e.message; $('reset-error').hidden = false;
+    }).then(function () { $('reset-confirm').disabled = false; });
+  }
   // The Prometheus link under the bar: a context's is edited with the context.
   function changeProm() {
     if (state.stack) openContexts(state.stack); else openProm();
@@ -680,6 +705,9 @@
     $('ctx-form').addEventListener('submit', function (e) { e.preventDefault(); saveContext(false); });
     $('ctx-open').addEventListener('click', function () { saveContext(true); });
     $('ctx-delete').addEventListener('click', deleteContext);
+    $('ctx-reset').addEventListener('click', openReset);
+    $('reset-form').addEventListener('submit', submitReset);
+    $('reset-cancel').addEventListener('click', function () { $('reset-dialog').close(); });
     $('ctx-close').addEventListener('click', function () { $('ctx-dialog').close(); });
     $('ctx-cluster').addEventListener('change', function () { cm.promChoice = null; $('ctx-ns').value = ''; cmCluster(null); });
     $('ctx-ns').addEventListener('change', function () { cmPools(null); });

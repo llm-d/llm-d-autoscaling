@@ -62,7 +62,10 @@ exists is a 409. `prometheus` is `"default"` (the cluster's, the default), `"kee
 `previous` has, on the same cluster), a discovered candidate's `{"index"}`, or `{"url",
 "token", "insecure"}`; a candidate or a URL is probed first, 502 when it does not answer.
 Returns the list and `"saved": "<name>"`. `POST /api/stacks/remove` with `{"name"}` forgets one and
-returns the list; 404 when there is none by that name.
+returns the list; 404 when there is none by that name. `POST /api/stacks/reset` restores the
+factory settings: no saved stack and no Prometheus chosen per context (a `--prom` given to
+the dashboard still applies). It returns the empty list and what it forgot, as
+`"removed": {"contexts": 2, "prometheus": 1}`.
 
 `GET /api/prom`, `POST /api/prom`, `POST /api/check` and `POST /api/timeline` take an
 optional `stack` (a query parameter for the GET, a body field otherwise): the saved stack's

@@ -214,6 +214,16 @@ class State:
             raise ApiError(404, f"There is no saved context named {name}.")
         return self.list_stacks()
 
+    def reset(self) -> dict:
+        """Factory settings for contexts: no saved context, no Prometheus chosen per
+        cluster. A --prom given to the dashboard still applies."""
+        with self.lock:
+            removed = config.reset_contexts()
+            self.proms.clear()
+            self.candidates.clear()
+            self.stacks.clear()
+        return {**self.list_stacks(), "removed": removed}
+
     def setup(self, body: dict):
         ctx = str(body.get("context") or self.context or self.kube(None).current_context())
         tpl = str(body.get("template") or "")
@@ -359,6 +369,8 @@ class Handler(BaseHTTPRequestHandler):
                 out = st.save_stack(body)
             elif method == "POST" and path == "/api/stacks/remove":
                 out = st.remove_stack(body)
+            elif method == "POST" and path == "/api/stacks/reset":
+                out = st.reset()
             else:
                 raise ApiError(404, "Not found.")
         except ApiError as e:

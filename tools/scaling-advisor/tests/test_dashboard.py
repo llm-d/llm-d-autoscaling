@@ -592,5 +592,18 @@ class Server(unittest.TestCase):
         self.assertEqual(self.call("/api/stacks")[1], {"stacks": []})
         self.assertEqual(self.call("/api/stacks/remove", {"name": "dev"})[0], 404)
 
+    def test_reset_to_factory(self):
+        pool = {"context": "fake", "namespace": "llm-d", "pool": "ds-lite"}
+        self.assertEqual(self.call("/api/prom?context=fake")[0], 200)   # saves the choice
+        self.assertEqual(self.call("/api/stacks", {**pool, "name": "a"})[0], 200)
+        self.assertEqual(self.call("/api/stacks", {**pool, "name": "b"})[0], 200)
+        code, d = self.call("/api/stacks/reset", {})
+        self.assertEqual(code, 200, d)
+        self.assertEqual(d, {"stacks": [], "removed": {"contexts": 2, "prometheus": 1}})
+        self.assertIsNone(dashboard.config.get_prometheus("fake"))
+        self.assertNotIn("contexts", dashboard.config.load())
+        # The page still finds the cluster's only Prometheus again, and saves it.
+        self.assertIsNotNone(self.call("/api/prom?context=fake")[1]["selected"])
+
 if __name__ == "__main__":
     unittest.main()

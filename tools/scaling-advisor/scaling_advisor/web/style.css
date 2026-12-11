@@ -504,13 +504,18 @@ body.zoom-open { overflow: hidden; }
 .axis-title { fill: var(--muted); font-size: 11px; }
 
 /* Contexts: the saved ones on the left, the one being edited on the right. */
-.ctx-dialog { width: min(860px, 96vw); max-height: min(760px, 94vh); padding: 0; overflow: hidden; }
+/* Resizable from its corner, between a size the form still fits and the window. */
+.ctx-dialog {
+  width: min(860px, 96vw); height: min(640px, 90vh); padding: 0; overflow: hidden;
+  resize: both; min-width: min(560px, 96vw); min-height: min(380px, 90vh); max-width: 98vw; max-height: 96vh;
+}
 .ctx-dialog[open] { display: flex; flex-direction: column; }
 .ctx-head { padding: 18px 22px 4px; }
-.ctx-body { display: grid; grid-template-columns: 230px 1fr; border-top: 1px solid var(--border); flex: 1; min-height: 0; }
+.ctx-body { display: grid; grid-template-columns: clamp(170px, 30%, 240px) 1fr; border-top: 1px solid var(--border); flex: 1; min-height: 0; }
 .ctx-side { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-right: 1px solid var(--border); background: var(--page); }
 .ctx-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; overflow: auto; min-height: 0; }
 .ctx-side .btn { align-self: flex-start; }
+.ctx-side .ctx-reset { margin-top: auto; }
 .ctx-item { display: block; width: 100%; text-align: left; border: 1px solid transparent; background: transparent; border-radius: 8px; padding: 7px 9px; cursor: pointer; color: var(--ink); font: inherit; }
 .ctx-item:hover { background: var(--surface-2); }
 .ctx-item[aria-current="true"] { background: var(--surface); border-color: var(--border-strong); }
@@ -522,6 +527,7 @@ body.zoom-open { overflow: hidden; }
 .ctx-form { padding: 14px 22px 0; min-width: 0; overflow: auto; }
 .ctx-form .dialog-foot { position: sticky; bottom: 0; background: var(--surface); margin: 10px -22px 0; padding: 12px 22px 16px; border-top: 1px solid var(--border); }
 .ctx-prom .prom-cand { padding: 6px 10px; }
+.ctx-form .dialog-foot .btn { white-space: nowrap; }
 .ctx-form select, .ctx-form input[type="text"], .ctx-form input[type="url"] { width: 100%; max-width: none; height: 32px; font: inherit; }
 .ctx-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
 .ctx-grid .hint { margin: 2px 0 0; font-size: 12px; min-height: 1em; }
@@ -529,6 +535,13 @@ body.zoom-open { overflow: hidden; }
 .ctx-prom .prom-cand small { word-break: break-all; }
 .ctx-prom-url { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 0 28px; }
 .btn-danger { color: var(--critical-ink); }
+.btn-danger-solid { background: var(--critical); border-color: var(--critical); color: #fff; font-weight: 600; }
+.btn-danger-solid:hover { background: var(--critical-ink); border-color: var(--critical-ink); }
+.reset-dialog { width: min(480px, 94vw); }
+.reset-title { display: flex; align-items: center; gap: 8px; }
+.reset-title svg { width: 20px; height: 20px; flex: none; }
+.reset-list { margin: 6px 0 10px; padding-left: 20px; font-size: 13.5px; }
+.reset-list li { margin: 3px 0; }
 .btn-danger:hover { background: var(--critical-wash, rgba(208, 59, 59, 0.08)); color: var(--critical-ink); }
 .linkish { border: 0; background: none; padding: 0; color: var(--accent-ink); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .form-error.form-ok { color: var(--good-ink); }
