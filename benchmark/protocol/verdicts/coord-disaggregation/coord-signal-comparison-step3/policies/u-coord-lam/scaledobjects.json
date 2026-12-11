@@ -1,0 +1,32 @@
+[
+  {
+    "role": "prefill",
+    "name": "coord-pd-prefill",
+    "target": "pd-disagg-coord-prefill",
+    "triggers": [
+      "offered",
+      "comp",
+      "done"
+    ],
+    "composite": true,
+    "min_replicas": 2,
+    "max_replicas": 4
+  },
+  {
+    "role": "decode",
+    "name": "coord-pd-decode",
+    "target": "pd-disagg-coord-decode",
+    "triggers": [
+      "conc",
+      "lam",
+      "gen",
+      "ok",
+      "pods",
+      "kv",
+      "itl"
+    ],
+    "composite": true,
+    "min_replicas": 2,
+    "max_replicas": 4
+  }
+]

@@ -1,0 +1,258 @@
+{
+ "K|agentic": {
+  "A": 0.9981600735970562,
+  "gpu_s": 16559.99999981372
+ },
+ "K|bursty": {
+  "A": 0.7246511627906976,
+  "gpu_s": 38939.999999105465
+ },
+ "K|mixshift": {
+  "A": 0.8995335486185863,
+  "gpu_s": 34140.000000031316
+ },
+ "K|overload-under": {
+  "A": 0.508428955942768,
+  "gpu_s": 27900.000000693
+ },
+ "K|scale-down": {
+  "A": 0.5209909021155321,
+  "gpu_s": 38380.0
+ },
+ "K|short-spikes": {
+  "A": 0.8373938722775932,
+  "gpu_s": 31032.000000228454
+ },
+ "K|stair": {
+  "A": 0.9990228410895322,
+  "gpu_s": 31439.99999920422
+ },
+ "baseline|mixshift": {
+  "A": 1.0,
+  "gpu_s": 49680.0
+ },
+ "u-arrivals-lam|agentic": {
+  "A": 0.9981600735970562,
+  "gpu_s": 33119.99999962744
+ },
+ "u-arrivals-lam|bursty": {
+  "A": 0.5967441860465116,
+  "gpu_s": 42179.999998658204
+ },
+ "u-arrivals-lam|mixshift": {
+  "A": 0.9743451740222462,
+  "gpu_s": 34680.00000001566
+ },
+ "u-arrivals-lam|overload-under": {
+  "A": 0.4585635359116022,
+  "gpu_s": 27120.0000003465
+ },
+ "u-arrivals-lam|scale-down": {
+  "A": 0.49227227885563957,
+  "gpu_s": 41300.0
+ },
+ "u-arrivals-lam|short-spikes": {
+  "A": 0.9029162052417866,
+  "gpu_s": 27996.0
+ },
+ "u-arrivals-lam|stair": {
+  "A": 0.6974471723464029,
+  "gpu_s": 32639.99999920422
+ },
+ "u-coord-lam|agentic": {
+  "A": 0.9981600735970562,
+  "gpu_s": 33119.99999962744
+ },
+ "u-coord-lam|bursty": {
+  "A": 0.7364341085271318,
+  "gpu_s": 41429.99999888184
+ },
+ "u-coord-lam|mixshift": {
+  "A": 0.9743451740222462,
+  "gpu_s": 34680.00000001566
+ },
+ "u-coord-lam|overload-under": {
+  "A": 0.5639609009774755,
+  "gpu_s": 27480.0000003465
+ },
+ "u-coord-lam|scale-down": {
+  "A": 0.49227227885563957,
+  "gpu_s": 41300.0
+ },
+ "u-coord-lam|short-spikes": {
+  "A": 0.9383536360280547,
+  "gpu_s": 30996.0
+ },
+ "u-coord-lam|stair": {
+  "A": 0.9997557102723831,
+  "gpu_s": 34139.99999920422
+ },
+ "u-prime-07-arrivals-lam|agentic": {
+  "A": 0.9981600735970562,
+  "gpu_s": 16559.99999981372
+ },
+ "u-prime-07-arrivals-lam|bursty": {
+  "A": 0.871937984496124,
+  "gpu_s": 39239.999999105465
+ },
+ "u-prime-07-arrivals-lam|mixshift": {
+  "A": 0.8973806960889845,
+  "gpu_s": 32760.000000046966
+ },
+ "u-prime-07-arrivals-lam|overload-under": {
+  "A": 0.5928601784955376,
+  "gpu_s": 26220.000000693
+ },
+ "u-prime-07-arrivals-lam|scale-down": {
+  "A": 0.4673901129014579,
+  "gpu_s": 41140.0
+ },
+ "u-prime-07-arrivals-lam|short-spikes": {
+  "A": 0.8324104835732743,
+  "gpu_s": 30432.000000228454
+ },
+ "u-prime-07-arrivals-lam|stair": {
+  "A": 0.9914498595334066,
+  "gpu_s": 31439.99999920422
+ },
+ "u-prime-07-coord-lam|agentic": {
+  "A": 0.9981600735970562,
+  "gpu_s": 16559.99999981372
+ },
+ "u-prime-07-coord-lam|bursty": {
+  "A": 0.8727131782945736,
+  "gpu_s": 39599.999999105465
+ },
+ "u-prime-07-coord-lam|mixshift": {
+  "A": 0.8973806960889845,
+  "gpu_s": 32760.000000046966
+ },
+ "u-prime-07-coord-lam|overload-under": {
+  "A": 0.8914860461821787,
+  "gpu_s": 26580.000000693
+ },
+ "u-prime-07-coord-lam|scale-down": {
+  "A": 0.4673901129014579,
+  "gpu_s": 42570.00000017646
+ },
+ "u-prime-07-coord-lam|short-spikes": {
+  "A": 0.8680324843115541,
+  "gpu_s": 30912.000000228454
+ },
+ "u-prime-07-coord-lam|stair": {
+  "A": 0.9992671308171491,
+  "gpu_s": 32759.99999920422
+ },
+ "u-prime-arrivals-lam|agentic": {
+  "A": 0.9981600735970562,
+  "gpu_s": 16559.99999981372
+ },
+ "u-prime-arrivals-lam|bursty": {
+  "A": 0.5989147286821705,
+  "gpu_s": 37019.999999105465
+ },
+ "u-prime-arrivals-lam|mixshift": {
+  "A": 0.8736993182633657,
+  "gpu_s": 28320.000000031312
+ },
+ "u-prime-arrivals-lam|overload-under": {
+  "A": 0.3816404589885253,
+  "gpu_s": 25440.000000866246
+ },
+ "u-prime-arrivals-lam|scale-down": {
+  "A": 0.4348350323358544,
+  "gpu_s": 42940.0
+ },
+ "u-prime-arrivals-lam|short-spikes": {
+  "A": 0.7803617571059431,
+  "gpu_s": 27732.000000228454
+ },
+ "u-prime-arrivals-lam|stair": {
+  "A": 0.6339318431659948,
+  "gpu_s": 27419.99999920422
+ },
+ "u-prime-coord-lam|agentic": {
+  "A": 0.9981600735970562,
+  "gpu_s": 16559.99999981372
+ },
+ "u-prime-coord-lam|bursty": {
+  "A": 0.6099224806201551,
+  "gpu_s": 37709.9999993291
+ },
+ "u-prime-coord-lam|mixshift": {
+  "A": 0.8736993182633657,
+  "gpu_s": 28320.000000031312
+ },
+ "u-prime-coord-lam|overload-under": {
+  "A": 0.5432780847145487,
+  "gpu_s": 25680.000000693
+ },
+ "u-prime-coord-lam|scale-down": {
+  "A": 0.4348350323358544,
+  "gpu_s": 42940.0
+ },
+ "u-prime-coord-lam|short-spikes": {
+  "A": 0.8324104835732743,
+  "gpu_s": 29472.000000228454
+ },
+ "u-prime-coord-lam|stair": {
+  "A": 0.9511420544766093,
+  "gpu_s": 28559.99999920422
+ },
+ "u-prime-knee-arrivals-lam|agentic": {
+  "A": 0.9981600735970562,
+  "gpu_s": 16559.99999981372
+ },
+ "u-prime-knee-arrivals-lam|bursty": {
+  "A": 0.6057364341085272,
+  "gpu_s": 38099.999999105465
+ },
+ "u-prime-knee-arrivals-lam|mixshift": {
+  "A": 0.8765697883028346,
+  "gpu_s": 28980.000000031312
+ },
+ "u-prime-knee-arrivals-lam|overload-under": {
+  "A": 0.5482362940926477,
+  "gpu_s": 25800.000000693
+ },
+ "u-prime-knee-arrivals-lam|scale-down": {
+  "A": 0.47977638934561,
+  "gpu_s": 42520.0
+ },
+ "u-prime-knee-arrivals-lam|short-spikes": {
+  "A": 0.8324104835732743,
+  "gpu_s": 29112.000000228454
+ },
+ "u-prime-knee-arrivals-lam|stair": {
+  "A": 0.6643459142543056,
+  "gpu_s": 27959.99999920422
+ },
+ "u-prime-knee-coord-lam|agentic": {
+  "A": 0.9981600735970562,
+  "gpu_s": 16559.99999981372
+ },
+ "u-prime-knee-coord-lam|bursty": {
+  "A": 0.7358139534883721,
+  "gpu_s": 38579.999999105465
+ },
+ "u-prime-knee-coord-lam|mixshift": {
+  "A": 0.8765697883028346,
+  "gpu_s": 28980.000000031312
+ },
+ "u-prime-knee-coord-lam|overload-under": {
+  "A": 0.5482362940926477,
+  "gpu_s": 25800.000000693
+ },
+ "u-prime-knee-coord-lam|scale-down": {
+  "A": 0.47977638934561,
+  "gpu_s": 42520.0
+ },
+ "u-prime-knee-coord-lam|short-spikes": {
+  "A": 0.8324104835732743,
+  "gpu_s": 30432.000000228454
+ },
+ "u-prime-knee-coord-lam|stair": {
+  "A": 0.9969463784047881,
+  "gpu_s": 30479.99999920422
+ }
+}

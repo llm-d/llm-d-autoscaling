@@ -1,0 +1,107 @@
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  labels:
+    app.kubernetes.io/part-of: keda-epp-coordinator-kv
+    llm-d.ai/role: decode
+  name: coord-pd-decode
+spec:
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          policies:
+          - periodSeconds: 300
+            type: Pods
+            value: 1
+          stabilizationWindowSeconds: 300
+        scaleUp:
+          policies:
+          - periodSeconds: 60
+            type: Pods
+            value: 4
+          stabilizationWindowSeconds: 0
+  fallback:
+    behavior: currentReplicas
+    failureThreshold: 3
+    replicas: 1
+  maxReplicaCount: 4
+  minReplicaCount: 1
+  pollingInterval: 15
+  scaleTargetRef:
+    apiVersion: disaggregatedset.x-k8s.io/v1
+    kind: DisaggregatedSetRoleScaler
+    name: pd-disagg-coord-decode
+  triggers:
+  - authenticationRef:
+      name: prometheus-auth
+    metadata:
+      activationThreshold: '0'
+      ignoreNullValues: 'false'
+      query: sum(max by (pod, engine) (avg_over_time(vllm:kv_cache_usage_perc{namespace="llm-d-coord-disaggregation", pod=~"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})"}[2m])))
+      serverAddress: https://llmd-kube-prometheus-stack-prometheus.llm-d-monitoring.svc.cluster.local:9090
+      threshold: '0.38'
+      unsafeSsl: 'false'
+    metricType: AverageValue
+    name: decode-kv-usage-2m
+    type: prometheus
+  - authenticationRef:
+      name: prometheus-auth
+    metadata:
+      activationThreshold: '0'
+      ignoreNullValues: 'false'
+      query: sum(max by (pod, engine) (vllm:num_requests_waiting{namespace="llm-d-coord-disaggregation", pod=~"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})"}))
+      serverAddress: https://llmd-kube-prometheus-stack-prometheus.llm-d-monitoring.svc.cluster.local:9090
+      threshold: '5'
+      unsafeSsl: 'false'
+    metricType: AverageValue
+    name: decode-waiting-alarm
+    type: prometheus
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  labels:
+    app.kubernetes.io/part-of: keda-epp-coordinator-kv
+    llm-d.ai/role: prefill
+  name: coord-pd-prefill
+spec:
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          policies:
+          - periodSeconds: 300
+            type: Pods
+            value: 1
+          stabilizationWindowSeconds: 300
+        scaleUp:
+          policies:
+          - periodSeconds: 180
+            type: Pods
+            value: 1
+          stabilizationWindowSeconds: 0
+  fallback:
+    behavior: currentReplicas
+    failureThreshold: 3
+    replicas: 1
+  maxReplicaCount: 4
+  minReplicaCount: 1
+  pollingInterval: 15
+  scaleTargetRef:
+    apiVersion: disaggregatedset.x-k8s.io/v1
+    kind: DisaggregatedSetRoleScaler
+    name: pd-disagg-coord-prefill
+  triggers:
+  - authenticationRef:
+      name: prometheus-auth
+    metadata:
+      activationThreshold: '0'
+      ignoreNullValues: 'false'
+      query: sum(rate(llm_d_epp_prefix_prompt_tokens_sum{namespace="llm-d-coord-disaggregation", job="coord-disaggregation-epp", endpoint_role="prefill", plugin_name="decode-prefix-producer"}[2m])) - sum(rate(llm_d_epp_prefix_predicted_cached_tokens_sum{namespace="llm-d-coord-disaggregation", job="coord-disaggregation-epp", endpoint_role="prefill", plugin_name="decode-prefix-producer"}[2m]))
+      serverAddress: https://llmd-kube-prometheus-stack-prometheus.llm-d-monitoring.svc.cluster.local:9090
+      threshold: '5549'
+      unsafeSsl: 'false'
+    metricType: AverageValue
+    name: prefill-uncached-prompt-tokens
+    type: prometheus

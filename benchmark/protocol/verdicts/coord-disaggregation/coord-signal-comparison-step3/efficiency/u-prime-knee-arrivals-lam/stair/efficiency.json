@@ -1,0 +1,380 @@
+{
+ "run": "stair",
+ "plant": "step3",
+ "objective": 0.95,
+ "sent": 8187,
+ "good": 5439,
+ "errors": {
+  "timeout": 10
+ },
+ "A": 0.6643459142543056,
+ "a_factor": 0.6993114886887427,
+ "cost": 27960.0,
+ "cost_star": 24840.0,
+ "ratio": 0.8884120171673819,
+ "eta": 0.6212767302942906,
+ "eta_capped": 0.6212767302942906,
+ "eta_capped_mu_range": [
+  0.5867613563890525,
+  0.6903074781047674
+ ],
+ "waste": {
+  "surplus": 1020.0,
+  "floor": 0.0,
+  "starting": 2220.0,
+  "under_cold": 1560.0,
+  "under_unrequested": 120.0,
+  "under_cap": 0.0
+ },
+ "identity_residual": 0.0,
+ "flags": [],
+ "settle": {
+  "margin_s": 60.0,
+  "min_settled_s": 120.0,
+  "stages": [
+   {
+    "stage": 1,
+    "need_gpus": 4.0,
+    "change_s": 0.0,
+    "change_over": 0.0,
+    "change_under": 0.0,
+    "change_A": null,
+    "settled_s": 690.0,
+    "settled": true,
+    "held_gpus": 4.0,
+    "A": 1.0,
+    "eta": 1.0
+   },
+   {
+    "stage": 2,
+    "need_gpus": 6.0,
+    "change_s": 480.00083599999994,
+    "change_over": 0.0,
+    "change_under": 840.0,
+    "change_A": 0.49723999999999996,
+    "settled_s": 209.99916400000006,
+    "settled": true,
+    "held_gpus": 6.0,
+    "A": 1.0,
+    "eta": 1.0
+   },
+   {
+    "stage": 3,
+    "need_gpus": 6.0,
+    "change_s": 480.00083599999994,
+    "change_over": 1080.0,
+    "change_under": 0.0,
+    "change_A": 0.9984333333333333,
+    "settled_s": 209.99916399999984,
+    "settled": true,
+    "held_gpus": 10.0,
+    "A": 1.0,
+    "eta": 0.6
+   },
+   {
+    "stage": 4,
+    "need_gpus": 8.0,
+    "change_s": 510.00083600000016,
+    "change_over": 960.0,
+    "change_under": 0.0,
+    "change_A": 0.995975,
+    "settled_s": 179.99916399999984,
+    "settled": true,
+    "held_gpus": 10.0,
+    "A": 0.99816,
+    "eta": 0.8
+   },
+   {
+    "stage": 5,
+    "need_gpus": 12.0,
+    "change_s": 480.00083600000016,
+    "change_over": 0.0,
+    "change_under": 840.0,
+    "change_A": 0.17605333333333334,
+    "settled_s": 209.99916399999984,
+    "settled": true,
+    "held_gpus": 12.0,
+    "A": 0.0,
+    "eta": 0.0
+   }
+  ]
+ },
+ "pools": [
+  {
+   "role": "decode",
+   "gpus_per_replica": 2.0,
+   "max_replicas": 4,
+   "min_replicas": 1,
+   "index": "loads/index.json",
+   "totals": {
+    "cost": 17760.0,
+    "cost_star": 16560.0,
+    "surplus": 540.0,
+    "floor": 0.0,
+    "starting": 780.0,
+    "under_cold": 1560.0,
+    "under_unrequested": 120.0,
+    "under_cap": 0.0,
+    "requested_s": 17760.0
+   },
+   "cost_star_sensitivity": {
+    "0.9": 19320.0,
+    "1.1": 16560.0
+   },
+   "stages_over_cap": [],
+   "rows": [
+    {
+     "stage": 1,
+     "seconds": 690,
+     "rate": 0.6972,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 1.162,
+     "need": 1,
+     "ready": [
+      1.0,
+      1.0
+     ],
+     "A": 1.0,
+     "sent": 483,
+     "cost": 1380.0,
+     "cost_star": 1380.0,
+     "surplus": 0.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 2,
+     "seconds": 690,
+     "rate": 1.3944,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 1.162,
+     "need": 2,
+     "ready": [
+      1.0,
+      2.0
+     ],
+     "A": 0.67601246105919,
+     "sent": 963,
+     "cost": 2700.0,
+     "cost_star": 2760.0,
+     "surplus": 0.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 780.0,
+     "under_unrequested": 60.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 3,
+     "seconds": 690,
+     "rate": 2.324,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 1.162,
+     "need": 2,
+     "ready": [
+      2.0,
+      3.0
+     ],
+     "A": 0.9987538940809969,
+     "sent": 1605,
+     "cost": 4080.0,
+     "cost_star": 2760.0,
+     "surplus": 540.0,
+     "floor": 0.0,
+     "starting": 780.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 4,
+     "seconds": 690,
+     "rate": 3.2536,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 1.162,
+     "need": 3,
+     "ready": [
+      3.0,
+      3.0
+     ],
+     "A": 0.9968847352024922,
+     "sent": 2247,
+     "cost": 4140.0,
+     "cost_star": 4140.0,
+     "surplus": 0.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 5,
+     "seconds": 690,
+     "rate": 4.1832,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 1.162,
+     "need": 4,
+     "ready": [
+      3.0,
+      4.0
+     ],
+     "A": 0.15991692627206647,
+     "sent": 2889,
+     "cost": 5460.0,
+     "cost_star": 5520.0,
+     "surplus": 0.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 780.0,
+     "under_unrequested": 60.0,
+     "under_cap": 0.0
+    }
+   ],
+   "notes": [
+    "schedule aligned by blis-run.json"
+   ]
+  },
+  {
+   "role": "prefill",
+   "gpus_per_replica": 2.0,
+   "max_replicas": 4,
+   "min_replicas": 1,
+   "index": "loads/index-prefill.json",
+   "totals": {
+    "cost": 10200.0,
+    "cost_star": 8280.0,
+    "surplus": 480.0,
+    "floor": 0.0,
+    "starting": 1440.0,
+    "under_cold": 0.0,
+    "under_unrequested": 0.0,
+    "under_cap": 0.0,
+    "requested_s": 10200.0
+   },
+   "cost_star_sensitivity": {
+    "0.9": 8280.0,
+    "1.1": 6900.0
+   },
+   "stages_over_cap": [],
+   "rows": [
+    {
+     "stage": 1,
+     "seconds": 690,
+     "rate": 0.6972,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 3.962,
+     "need": 1,
+     "ready": [
+      1.0,
+      1.0
+     ],
+     "A": 1.0,
+     "sent": 483,
+     "cost": 1380.0,
+     "cost_star": 1380.0,
+     "surplus": 0.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 2,
+     "seconds": 690,
+     "rate": 1.3944,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 3.962,
+     "need": 1,
+     "ready": [
+      1.0,
+      1.0
+     ],
+     "A": 0.67601246105919,
+     "sent": 963,
+     "cost": 1380.0,
+     "cost_star": 1380.0,
+     "surplus": 0.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 3,
+     "seconds": 690,
+     "rate": 2.324,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 3.962,
+     "need": 1,
+     "ready": [
+      1.0,
+      1.0
+     ],
+     "A": 0.9987538940809969,
+     "sent": 1605,
+     "cost": 1980.0,
+     "cost_star": 1380.0,
+     "surplus": 0.0,
+     "floor": 0.0,
+     "starting": 600.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 4,
+     "seconds": 690,
+     "rate": 3.2536,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 3.962,
+     "need": 1,
+     "ready": [
+      1.0,
+      2.0
+     ],
+     "A": 0.9968847352024922,
+     "sent": 2247,
+     "cost": 2700.0,
+     "cost_star": 1380.0,
+     "surplus": 480.0,
+     "floor": 0.0,
+     "starting": 840.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 5,
+     "seconds": 690,
+     "rate": 4.1832,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 3.962,
+     "need": 2,
+     "ready": [
+      2.0,
+      2.0
+     ],
+     "A": 0.15991692627206647,
+     "sent": 2889,
+     "cost": 2760.0,
+     "cost_star": 2760.0,
+     "surplus": 0.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    }
+   ],
+   "notes": [
+    "schedule aligned by blis-run.json"
+   ]
+  }
+ ]
+}
