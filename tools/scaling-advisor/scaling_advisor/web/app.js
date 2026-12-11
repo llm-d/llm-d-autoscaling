@@ -1299,7 +1299,6 @@
     var x = function (v) { return m.left + v / xHi * pw; };
     var y = function (v) { return m.top + ph - (v - yLo) / (1 - yLo || 1) * ph; };
     var svg = sv('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': spec.title + ', ' + spec.sub });
-    svg.appendChild(sv('title', { text: spec.title + ': ' + spec.sub }));
     svg.appendChild(sv('rect', { class: 'miss-wash', x: m.left, y: y(c.target), width: pw, height: m.top + ph - y(c.target) }));
     var gAxis = sv('g', { class: 'axis' });
     yTicks(yLo, 1, 4).forEach(function (v) {
@@ -1841,7 +1840,6 @@
     var y = function (v) { return m.top + ph - (v - lo) / (hi - lo || 1) * ph; };
 
     var svg = sv('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': spec.title + (spec.sub ? ', ' + spec.sub : '') });
-    svg.appendChild(sv('title', { text: spec.title + (spec.sub ? ': ' + spec.sub : '') }));
     var clipId = 'clip-' + spec.id;
     svg.appendChild(sv('defs', null, sv('clipPath', { id: clipId }, sv('rect', { x: m.left, y: m.top - 4, width: pw, height: ph + 8 }))));
 
@@ -2023,5 +2021,68 @@
     tt.style.top = Math.max(8, top) + 'px';
   }
 
+  // ---------- tooltips ----------
+  // Every title on the page shows in one styled box instead of the browser's own: on hover,
+  // the element's title moves to data-tip (so the browser draws nothing), and the box
+  // describes it while shown. Keyboard focus shows it too. Options keep the browser's.
+  var tipFor = null, tipTimer = null;
+  function tipTarget(n) {
+    for (; n && n.nodeType === 1; n = n.parentNode) {
+      if (n.tagName === 'OPTION') return null;
+      var t = n.getAttribute('title');
+      if (t) { n.setAttribute('data-tip', t); n.removeAttribute('title'); }
+      if (n.getAttribute('data-tip')) return n;
+    }
+    return null;
+  }
+  function placeTip(n) {
+    var tip = $('tip'), r = n.getBoundingClientRect();
+    var w = tip.offsetWidth, h = tip.offsetHeight;
+    var left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), window.innerWidth - w - 8);
+    var top = r.bottom + 8;
+    if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 8);
+    tip.style.left = left + 'px';
+    tip.style.top = top + 'px';
+  }
+  function showTip(n) {
+    var tip = $('tip');
+    // A modal dialog sits in the top layer: the box goes in it to stay in front.
+    var host = n.closest('dialog[open]') || document.body;
+    if (tip.parentNode !== host) host.appendChild(tip);
+    tip.textContent = n.getAttribute('data-tip');
+    tip.hidden = false;
+    placeTip(n);
+    n.setAttribute('aria-describedby', 'tip');
+  }
+  function hideTip() {
+    clearTimeout(tipTimer);
+    if (tipFor) tipFor.removeAttribute('aria-describedby');
+    tipFor = null;
+    $('tip').hidden = true;
+  }
+  function bindTips() {
+    document.addEventListener('mouseover', function (e) {
+      var n = tipTarget(e.target);
+      if (n === tipFor) return;
+      hideTip();
+      if (!n) return;
+      tipFor = n;
+      tipTimer = setTimeout(function () { if (tipFor === n && n.isConnected) showTip(n); }, 350);
+    });
+    document.addEventListener('mouseout', function (e) {
+      if (tipFor && !(e.relatedTarget && tipFor.contains(e.relatedTarget))) hideTip();
+    });
+    document.addEventListener('focusin', function (e) {
+      var n = tipTarget(e.target);
+      hideTip();
+      if (n && e.target.matches(':focus-visible')) { tipFor = n; showTip(n); }
+    });
+    document.addEventListener('focusout', hideTip);
+    document.addEventListener('mousedown', hideTip, true);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hideTip(); });
+    window.addEventListener('scroll', hideTip, true);
+  }
+
+  document.addEventListener('DOMContentLoaded', bindTips);
   document.addEventListener('DOMContentLoaded', boot);
 })();
