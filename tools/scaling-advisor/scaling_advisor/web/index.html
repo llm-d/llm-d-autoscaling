@@ -23,7 +23,7 @@
       </div>
     </div>
     <label class="field"><span class="field-label">Cluster</span><select id="sel-context" aria-label="Kube context"></select></label>
-    <label class="field"><span class="field-label">Namespace</span><input type="text" id="in-ns" size="1" list="ns-list" placeholder="All namespaces" aria-label="Namespace to search for stacks" autocomplete="off" spellcheck="false"><datalist id="ns-list"></datalist></label>
+    <label class="field"><span class="field-label">Namespace</span><select id="sel-ns" aria-label="Namespace to search for stacks"></select></label>
     <label class="field"><span class="field-label">Stack</span><select id="sel-pool" aria-label="InferencePool"></select></label>
     <div class="field field-tpl">
       <span class="field-label" id="tpl-label">Scaling template</span>
@@ -168,7 +168,7 @@
       <label class="form-col"><span>Name</span><input type="text" id="ctx-name" maxlength="64" required autofocus autocomplete="off" spellcheck="false"></label>
       <div class="ctx-grid">
         <label class="form-col"><span>Cluster</span><select id="ctx-cluster"></select></label>
-        <label class="form-col"><span>Namespace</span><input type="text" id="ctx-ns" size="1" list="ctx-ns-list" placeholder="All namespaces" autocomplete="off" spellcheck="false"><datalist id="ctx-ns-list"></datalist></label>
+        <label class="form-col"><span>Namespace</span><select id="ctx-ns" aria-label="Namespace to search for stacks"></select></label>
         <label class="form-col"><span>Stack</span><select id="ctx-pool"></select><small class="hint" id="ctx-epp"></small></label>
         <label class="form-col"><span>Scaling template</span><select id="ctx-template"></select></label>
       </div>

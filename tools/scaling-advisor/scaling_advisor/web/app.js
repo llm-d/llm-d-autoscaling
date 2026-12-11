@@ -249,6 +249,31 @@
     if (!items.length) { fillSelect(sel, [], '', placeholder); return; }
     fillSelect(sel, [{ value: '', label: blank }].concat(items), value || '');
   }
+  // A namespace list: all of them (blank), those the user may list, the one asked for when
+  // it is not among them, and Other, which asks for a name. `scope` is where the server
+  // searched when it could not search all of them.
+  var OTHER_NS = '\u0000other';
+  function fillNamespaces(sel, names, value, scope) {
+    var items = names.slice();
+    if (value && items.indexOf(value) < 0) items.push(value);
+    items.sort();
+    clear(sel);
+    sel.disabled = false;
+    sel.appendChild(el('option', { value: '', text: scope ? 'Only ' + scope + ' (yours)' : 'All namespaces' }));
+    items.forEach(function (n) { sel.appendChild(el('option', { value: n, text: n })); });
+    sel.appendChild(el('option', { value: OTHER_NS, text: 'Other namespace…' }));
+    sel.value = value || '';
+  }
+  // Other namespace…: the name typed, or null when cancelled (the list goes back).
+  function otherNamespace(sel, current) {
+    if (sel.value !== OTHER_NS) return sel.value;
+    var v = window.prompt('The namespace to search for stacks:', current || '');
+    v = v == null ? null : v.trim();
+    if (v == null || v === current) { sel.value = current || ''; return null; }
+    if (v && ![].some.call(sel.options, function (o) { return o.value === v; })) sel.insertBefore(el('option', { value: v, text: v }), sel.lastChild);
+    sel.value = v;
+    return v;
+  }
   // What is still to pick before there is anything to show, as a title and a sentence.
   function missingChoice() {
     if (!state.context) return ['Pick a cluster', 'Choose a cluster in the context bar, or open a saved context.'];
@@ -375,23 +400,25 @@
     fillSelect($('ctx-cluster'), contexts.map(function (c) { return { value: c, label: c }; }), f.context, 'No kube context');
     fillSelect($('ctx-template'), [{ value: '', label: 'None: keep the one the page shows' }].concat(
       templates.map(function (t) { return { value: t.name, label: t.name, title: t.description }; })), f.template || '', '');
-    $('ctx-ns').value = f.namespace || '';
+    cm.namespaces = [];
+    fillNamespaces($('ctx-ns'), [], f.namespace || '', '');
     $('ctx-delete').hidden = !x;
     $('ctx-open').textContent = x && x.name === state.stack ? 'Save and reopen' : 'Save and open';
+    cm.ns = f.namespace || '';
     cmCluster({ namespace: f.namespace, name: f.pool });
   }
   function cmCluster(want) {
-    var ctx = $('ctx-cluster').value, my = ++cm.nsSeq, list = $('ctx-ns-list');
-    clear(list);
+    var ctx = $('ctx-cluster').value, my = ++cm.nsSeq;
     api('/api/namespaces?context=' + enc(ctx)).then(function (r) {
       if (my !== cm.nsSeq) return;
-      (r.namespaces || []).forEach(function (n) { list.appendChild(el('option', { value: n })); });
-    }).catch(function () { /* suggestions only */ });
+      cm.namespaces = r.namespaces || [];
+      fillNamespaces($('ctx-ns'), cm.namespaces, $('ctx-ns').value, '');
+    }).catch(function () { /* the list then holds what is asked for, and Other */ });
     cmPools(want);
     cmProm();
   }
   function cmPools(want) {
-    var ctx = $('ctx-cluster').value, ns = $('ctx-ns').value.trim(), my = ++cm.poolSeq;
+    var ctx = $('ctx-cluster').value, ns = $('ctx-ns').value, my = ++cm.poolSeq;
     fillSelect($('ctx-pool'), [], '', 'Looking for stacks…');
     $('ctx-epp').textContent = '';
     api('/api/pools?context=' + enc(ctx) + '&namespace=' + enc(ns)).then(function (r) {
@@ -559,10 +586,9 @@
   function contextChanged() {
     var ctx = state.context, stack = state.stack;
     pools = []; prom = null; promReady = false;
-    $('in-ns').disabled = !ctx;
     if (!ctx) {
       fillSelect($('sel-pool'), [], '', 'Pick a cluster first');
-      $('in-ns').value = '';
+      fillSelect($('sel-ns'), [], '', 'Pick a cluster first');
       renderSaved(); saveState();
       loadTimeline();
       return Promise.resolve();
@@ -586,28 +612,33 @@
     }).catch(function (e) { setLoading(false); showError(e); if (!data) showEmpty('Cannot read the cluster', 'See the message above.'); });
   }
 
-  // The namespaces the user may list feed the field's suggestions; any other can be typed.
+  // The namespaces the user may list fill the list; Other takes any other.
+  var namespaces = [];
+  function renderNamespaces() {
+    var asked = state.ns[state.context] || '';
+    fillNamespaces($('sel-ns'), namespaces, asked, asked ? '' : poolScope);
+    $('sel-ns').title = !asked && poolScope
+      ? 'You may not list stacks in every namespace, so the advisor searched ' + poolScope + ', the context\'s namespace. Pick another to search it.'
+      : 'The namespace to search for stacks, or all of them.';
+  }
   function loadNamespaces(ctx) {
-    var list = $('ns-list');
-    clear(list);
+    namespaces = [];
     api('/api/namespaces?context=' + encodeURIComponent(ctx)).then(function (r) {
       if (ctx !== state.context) return;
-      (r.namespaces || []).forEach(function (n) { list.appendChild(el('option', { value: n })); });
-    }).catch(function () { /* suggestions only: the field still takes a typed namespace */ });
+      namespaces = r.namespaces || [];
+      renderNamespaces();
+    }).catch(function () { /* the list then holds what is asked for, and Other */ });
   }
   function loadPools(ctx) {
     var asked = state.ns[ctx] || '';
-    $('in-ns').value = asked;
+    poolScope = '';
+    renderNamespaces();
     return api('/api/pools?context=' + encodeURIComponent(ctx) + '&namespace=' + encodeURIComponent(asked)).then(function (r) {
       if (ctx !== state.context) return;
       pools = r.pools || [];
       poolScope = r.namespace || '';
       // Not allowed to search every namespace: the server looked in the context's own.
-      var fellBack = !asked && poolScope;
-      $('in-ns').value = asked || poolScope;
-      $('in-ns').title = fellBack
-        ? 'You may not list stacks in every namespace, so the advisor searched ' + poolScope + ', the context\'s namespace. Enter another to search it.'
-        : 'The namespace to search for stacks. Leave it empty to search all of them.';
+      renderNamespaces();
       if (!currentPool() && state.pool !== '') {      // '' is a blank picked on purpose
         if (state.stack) { showError('Context ' + state.stack + ': ' + ctx + ' has no InferencePool ' + state.pool + ' any more.'); leaveStack(); }
         state.pool = pools.length ? poolKey(pools[0]) : '';
@@ -618,15 +649,16 @@
   }
   function showNoPools(ctx) {
     var asked = state.ns[ctx] || '';
-    if (asked) showEmpty('No llm-d stack in ' + asked, 'No InferencePool or EPP pod is visible in namespace ' + asked + '. Check the name, or enter another namespace.');
-    else if (poolScope) showEmpty('No llm-d stack in ' + poolScope, 'You may not list stacks in every namespace, so the advisor searched ' + poolScope + ', the namespace of context ' + ctx + '. Enter the namespace of your stack above.');
-    else showEmpty('No llm-d stack in ' + ctx, 'No InferencePool or EPP pod is visible in this context. Enter a namespace above to search only that one.');
+    compat = null; compatKey = null; renderCompat();      // the last stack's check is moot
+    if (asked) showEmpty('No llm-d stack in ' + asked, 'No InferencePool or EPP pod is visible in namespace ' + asked + '. Check the name, or pick another namespace.');
+    else if (poolScope) showEmpty('No llm-d stack in ' + poolScope, 'You may not list stacks in every namespace, so the advisor searched ' + poolScope + ', the namespace of context ' + ctx + '. Pick the namespace of your stack above, or Other namespace to name it.');
+    else showEmpty('No llm-d stack in ' + ctx, 'No InferencePool or EPP pod is visible in this context. Pick a namespace above to search only that one.');
   }
   function namespaceChanged() {
-    var ctx = state.context, v = $('in-ns').value.trim();
+    var ctx = state.context, asked = state.ns[ctx] || '';
     if (!ctx) return;
-    var asked = state.ns[ctx] || '';
-    if (v === asked || (!asked && v === poolScope)) return;   // unchanged, or the fallback shown
+    var v = otherNamespace($('sel-ns'), asked);
+    if (v === null || v === asked) return;                    // cancelled, or unchanged
     state.ns[ctx] = v; state.pool = null; data = null;
     var left = leaveStack();
     if (left) promReady = false;
@@ -737,13 +769,13 @@
     $('reset-form').addEventListener('submit', submitReset);
     $('reset-cancel').addEventListener('click', function () { $('reset-dialog').close(); });
     $('ctx-close').addEventListener('click', function () { $('ctx-dialog').close(); });
-    $('ctx-cluster').addEventListener('change', function () { cm.promChoice = null; $('ctx-ns').value = ''; cmCluster(null); });
-    $('ctx-ns').addEventListener('change', function () { cmPools(null); });
-    $('ctx-ns').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); cmPools(null); } });
+    $('ctx-cluster').addEventListener('change', function () { cm.promChoice = null; fillNamespaces($('ctx-ns'), [], '', ''); cmCluster(null); });
+    $('ctx-ns').addEventListener('change', function (e) {
+      if (otherNamespace(e.target, cm.ns) !== null) { cm.ns = e.target.value; cmPools(null); }
+    });
     $('ctx-pool').addEventListener('change', function () { cmEpp(); });
     $('sel-context').addEventListener('change', function (e) { state.context = e.target.value; state.pool = null; data = null; leaveStack(); saveState(); contextChanged(); });
-    $('in-ns').addEventListener('change', namespaceChanged);
-    $('in-ns').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); namespaceChanged(); } });
+    $('sel-ns').addEventListener('change', namespaceChanged);
     $('sel-pool').addEventListener('change', function (e) {
       state.pool = e.target.value;
       var left = leaveStack();

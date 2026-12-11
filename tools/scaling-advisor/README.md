@@ -95,8 +95,8 @@ badge in its context bar says: it changes nothing on the cluster. The page lets 
 
 - pick a context, a saved stack, and create, edit or delete them (see
   [Saved stacks](#saved-stacks));
-- pick the kube context, the namespace to search (empty for all, with suggestions from the
-  namespaces or OpenShift projects you may list), the InferencePool and the template, and
+- pick the kube context, the namespace to search (all of them, one of the namespaces or
+  OpenShift projects you may list, or any other by name), the InferencePool and the template, and
   the Prometheus when the cluster has none saved;
 - view a live range (the last 15 minutes to 24 hours, refreshed every few seconds) or a
   historical one;
