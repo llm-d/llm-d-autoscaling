@@ -91,7 +91,10 @@ scaling-advisor dashboard --open                    # http://127.0.0.1:8787/
 
 `scaling-advisor dashboard` serves a local web page backed by the same replay. It runs on
 127.0.0.1 only and reads the cluster with your kubectl credentials. It is read-only, as the
-badge in its context bar says: it changes nothing on the cluster. The page lets you:
+badge in its context bar says: it changes nothing on the cluster. It loads nothing from the
+internet: the llm-d icon and fonts (Geist, Geist Mono and Bricolage Grotesque, as on
+prism.llm-d.ai) ship with it, under the SIL Open Font License
+([`FONTS-LICENSE.txt`](scaling_advisor/web/FONTS-LICENSE.txt)). The page lets you:
 
 - pick a context, a saved stack, and create, edit or delete them (see
   [Saved stacks](#saved-stacks));

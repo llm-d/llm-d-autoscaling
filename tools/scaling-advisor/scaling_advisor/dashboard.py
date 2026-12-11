@@ -23,7 +23,8 @@ from .kube import Kube, KubectlError
 
 WEB = Path(__file__).parent / "web"
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-         ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml"}
+         ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".woff2": "font/woff2",
+         ".txt": "text/plain; charset=utf-8"}
 # Discovery is kept this long; the Deployments' sizes are re-read on every call.
 STACK_TTL = 600
 

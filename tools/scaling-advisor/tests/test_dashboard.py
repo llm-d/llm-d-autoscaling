@@ -365,6 +365,18 @@ class Server(unittest.TestCase):
                                                       "Origin": "https://evil.example"})
         self.assertEqual(code, 403)
 
+    def test_static_files(self):
+        # The page's own fonts and icon, with their types: the page loads nothing else.
+        for name, ctype in (("geist.woff2", "font/woff2"), ("bricolage-grotesque.woff2",
+                                                             "font/woff2"),
+                            ("llm-d-icon.svg", "image/svg+xml"),
+                            ("FONTS-LICENSE.txt", "text/plain; charset=utf-8")):
+            with urllib.request.urlopen(self.base + "/" + name, timeout=10) as r:
+                self.assertEqual(r.headers["Content-Type"], ctype, name)
+                self.assertTrue(r.read(4), name)
+        with open(Path(dashboard.WEB) / "index.html") as f:
+            self.assertNotIn("googleapis", f.read())
+
     def test_lists(self):
         self.assertEqual(self.call("/api/contexts")[1], {"contexts": ["fake", "other"],
                                                          "current": "fake"})

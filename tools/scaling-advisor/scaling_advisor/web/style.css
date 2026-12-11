@@ -1,3 +1,6 @@
+@font-face { font-family: "Geist"; src: url("geist.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("geist-mono.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "Bricolage Grotesque"; src: url("bricolage-grotesque.woff2") format("woff2"); font-weight: 200 800; font-style: normal; font-display: swap; }
 /* Tokens: the dataviz reference palette, light and dark. */
 :root {
   color-scheme: light;
@@ -37,7 +40,10 @@
   --miss-wash: rgba(208, 59, 59, 0.06);
 
   --radius: 10px;
-  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* The fonts of llm-d's sites (prism.llm-d.ai), served from here: see FONTS-LICENSE.txt. */
+  --font: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-display: "Bricolage Grotesque", "Geist", system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -87,6 +93,9 @@ body {
 [hidden] { display: none !important; }
 h1, h2, h3, h4 { margin: 0; font-weight: 600; }
 button, input, select { font: inherit; color: inherit; }
+code, pre, kbd, samp { font-family: var(--font-mono); }
+/* Titles in the display face, as prism.llm-d.ai sets them. */
+h1, h2, .brand-name strong { font-family: var(--font-display); letter-spacing: -0.02em; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Context bar */
@@ -100,7 +109,7 @@ button, input, select { font: inherit; color: inherit; }
 .brand { display: flex; align-items: center; gap: 9px; white-space: nowrap; align-self: center; }
 .brand-mark { display: block; width: auto; height: 34px; }
 .brand-name { display: flex; flex-direction: column; line-height: 1.15; }
-.brand-name strong { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+.brand-name strong { font-size: 18px; font-weight: 700; letter-spacing: -0.03em; }
 .brand-name span { font-size: 12.5px; color: var(--ink-2); }
 /* The dashboard only reads; the badge says so until it can change ScaledObjects. */
 .mode-pill {
@@ -294,8 +303,8 @@ details.snippet > summary::before { content: ""; width: 5px; height: 5px; border
 details.snippet[open] > summary::before { transform: rotate(45deg); }
 .snippet-body { position: relative; margin-top: 6px; }
 .snippet-body .btn { position: absolute; top: 6px; right: 6px; }
-.snippet-body pre { margin: 0; padding: 10px 12px; padding-right: 64px; background: var(--surface-2, rgba(127,127,127,0.08)); border: 1px solid var(--border); border-radius: 6px; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink); white-space: pre; overflow-x: auto; }
-.multiples .chart-title h3 { font-size: 12.5px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 600; }
+.snippet-body pre { margin: 0; padding: 10px 12px; padding-right: 64px; background: var(--surface-2, rgba(127,127,127,0.08)); border: 1px solid var(--border); border-radius: 6px; font: 12px/1.5 var(--font-mono); color: var(--ink); white-space: pre; overflow-x: auto; }
+.multiples .chart-title h3 { font-size: 12.5px; font-family: var(--font-mono); font-weight: 600; }
 
 .slo-targets { display: flex; gap: 8px; flex-wrap: wrap; }
 
@@ -364,8 +373,8 @@ legend { font-weight: 600; font-size: 14px; margin-bottom: 2px; padding: 0; }
 .advanced > summary { cursor: pointer; font-weight: 600; font-size: 14px; margin-bottom: 8px; }
 .values { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .values td { padding: 4px 4px; border-bottom: 1px solid var(--grid); vertical-align: middle; }
-.values td.name { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; word-break: break-all; width: 38%; }
-.values input { width: 100%; min-height: 28px; padding: 3px 6px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.values td.name { font-family: var(--font-mono); font-size: 12px; word-break: break-all; width: 38%; }
+.values input { width: 100%; min-height: 28px; padding: 3px 6px; font-family: var(--font-mono); font-size: 12px; }
 .values input.changed { border-color: var(--accent); background: var(--accent-wash); }
 .values input:disabled { opacity: 0.65; }
 .values td.act { width: 30px; text-align: right; }
@@ -418,7 +427,7 @@ dialog h2 { font-size: 17px; margin-bottom: 6px; }
 .query-wrap:hover .query-pop, .query-info:focus + .query-pop { display: block; }
 .query-label { font-size: 13px; color: var(--ink-2); margin: 8px 0 4px; }
 .query-label:first-child { margin-top: 0; }
-.query-pop code { display: block; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink); background: var(--surface-2); border-radius: 4px; padding: 6px 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.query-pop code { display: block; font: 12.5px/1.5 var(--font-mono); color: var(--ink); background: var(--surface-2); border-radius: 4px; padding: 6px 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .query-text { font-size: 13px; color: var(--muted); }
 
 /* Signals versus configuration, and the bound between them. */
