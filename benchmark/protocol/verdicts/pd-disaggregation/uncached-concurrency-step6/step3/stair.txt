@@ -1,0 +1,33 @@
+stair: 59,316 sent, A 0.929 (X 0.95), errors 0
+Cost 17,445 GPU-s, Cost* 15,600 GPU-s, Cost*/Cost 0.894
+η 0.874, η_capped 0.874 (μ_SLO ±10 %: 0.807 to 0.908)
+waste GPU-s: surplus Ready 2,310 (floor 1,800), starting 240; below the need: cold-start lag 480, not requested 705 (above the cap 0); identity residual 0.0
+
+decode (1 GPU per replica, 2 to 6):
+| stage | s | set req/s | mix | μ_SLO | need | Ready | A | Cost* GPU-s | Cost GPU-s | surplus | starting | cold-start lag | not requested |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 600 | 5.815 | blend | 6.461 | 1 | 2–2 | 1.000 | 600 | 1,200 | 600 | 0 | 0 | 0 |
+| 2 | 600 | 11.630 | blend | 6.461 | 2 | 2–2 | 1.000 | 1,200 | 1,200 | 0 | 0 | 0 | 0 |
+| 3 | 600 | 19.383 | blend | 6.461 | 3 | 2–5 | 0.697 | 1,800 | 2,505 | 510 | 240 | 120 | 45 |
+| 4 | 600 | 27.136 | blend | 6.461 | 5 | 4–5 | 1.000 | 3,000 | 2,805 | 0 | 0 | 120 | 195 |
+| 5 | 600 | 34.889 | blend | 6.461 | 6 | 5–6 | 0.966 | 3,600 | 3,465 | 0 | 0 | 120 | 135 |
+note: schedule aligned by blis-run.json
+
+prefill (1 GPU per replica, 2 to 4):
+| stage | s | set req/s | mix | μ_SLO | need | Ready | A | Cost* GPU-s | Cost GPU-s | surplus | starting | cold-start lag | not requested |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 600 | 5.815 | blend | 15.328 | 1 | 2–2 | 1.000 | 600 | 1,200 | 600 | 0 | 0 | 0 |
+| 2 | 600 | 11.630 | blend | 15.328 | 1 | 2–2 | 1.000 | 600 | 1,200 | 600 | 0 | 0 | 0 |
+| 3 | 600 | 19.383 | blend | 15.328 | 2 | 2–2 | 0.697 | 1,200 | 1,200 | 0 | 0 | 0 | 0 |
+| 4 | 600 | 27.136 | blend | 15.328 | 2 | 2–2 | 1.000 | 1,200 | 1,200 | 0 | 0 | 0 | 0 |
+| 5 | 600 | 34.889 | blend | 15.328 | 3 | 2–3 | 0.966 | 1,800 | 1,470 | 0 | 0 | 120 | 330 |
+note: schedule aligned by blis-run.json
+
+load change and settled window per stage (settled 60 s after the stage's last scale event; at least 120 s), GPUs summed over the pools:
+| stage | need GPUs | change s | change: GPU-s above need | change: GPU-s Ready below need | change: A | settled s | settled: GPUs held | settled: A | settled: η |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 2 | 0 | 0 | 0 | – | 600 | 4.00 | 1.000 | 0.500 |
+| 2 | 3 | 0 | 0 | 0 | – | 600 | 4.00 | 1.000 | 0.750 |
+| 3 | 5 | 480 | 510 | 165 | 0.593 | 120 | not settled | | |
+| 4 | 7 | 420 | 0 | 315 | 1.000 | 180 | 7.00 | 1.000 | 1.000 |
+| 5 | 9 | 510 | 0 | 705 | 0.959 | 90 | not settled | | |

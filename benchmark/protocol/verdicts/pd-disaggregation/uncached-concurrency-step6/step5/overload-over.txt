@@ -1,0 +1,26 @@
+overload-over: 50,761 sent, A 0.195 (X 0.95), errors {'error': 36579}
+Cost 14,864 GPU-s, Cost* 20,160 GPU-s, Cost*/Cost 1.356
+η 0.279, η_capped 0.205 (μ_SLO ±10 %: 0.205 to 0.205)
+waste GPU-s: surplus Ready 1,260 (floor 1,260), starting 0; below the need: cold-start lag 1,324, not requested 6,556 (above the cap 3,780); identity residual 0.0
+
+decode (1 GPU per replica, 2 to 6):
+| stage | s | set req/s | mix | μ_SLO | need | Ready | A | Cost* GPU-s | Cost GPU-s | surplus | starting | cold-start lag | not requested |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1260 | 7.958 | blend | 6.632 | 2 | 2–2 | 0.997 | 2,520 | 2,520 | 0 | 0 | 0 | 0 |
+| 2 | 1260 | 59.688 | blend | 6.632 | 9 | 2–6 | 0.004 | 11,340 | 7,304 | 0 | 0 | 1,324 | 4,036 |
+note: schedule aligned by assumed: first request at offset 0 (error under one inter-arrival gap)
+
+prefill (1 GPU per replica, 2 to 4):
+| stage | s | set req/s | mix | μ_SLO | need | Ready | A | Cost* GPU-s | Cost GPU-s | surplus | starting | cold-start lag | not requested |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1260 | 7.958 | blend | 15.205 | 1 | 2–2 | 0.997 | 1,260 | 2,520 | 1,260 | 0 | 0 | 0 |
+| 2 | 1260 | 59.688 | blend | 15.205 | 4 | 2–2 | 0.004 | 5,040 | 2,520 | 0 | 0 | 0 | 2,520 |
+note: schedule aligned by assumed: first request at offset 0 (error under one inter-arrival gap)
+
+load change and settled window per stage (settled 60 s after the stage's last scale event; at least 120 s), GPUs summed over the pools:
+| stage | need GPUs | change s | change: GPU-s above need | change: GPU-s Ready below need | change: A | settled s | settled: GPUs held | settled: A | settled: η |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 3 | 0 | 0 | 0 | – | 1260 | 4.00 | 0.997 | 0.750 |
+| 2 | 13 | 1163 | 0 | 7,395 | 0.000 | 97 | not settled | | |
+flag: Cost < Cost*: the run held less than the oracle; η > η_capped, rank by η_capped
+flag: decode: the need exceeds maxReplicaCount in stage(s) [2]: η there measures the cap
