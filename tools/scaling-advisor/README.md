@@ -90,7 +90,8 @@ scaling-advisor dashboard --open                    # http://127.0.0.1:8787/
 ```
 
 `scaling-advisor dashboard` serves a local web page backed by the same replay. It runs on
-127.0.0.1 only and reads the cluster with your kubectl credentials. The page lets you:
+127.0.0.1 only and reads the cluster with your kubectl credentials. It is read-only, as the
+badge in its context bar says: it changes nothing on the cluster. The page lets you:
 
 - pick a saved stack, or save the one shown (see [Saved stacks](#saved-stacks));
 - pick the kube context, the namespace to search (empty for all, with suggestions from the

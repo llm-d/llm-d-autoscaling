@@ -89,8 +89,8 @@ h1, h2, h3, h4 { margin: 0; font-weight: 600; }
 button, input, select { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-/* Top bar */
-.topbar {
+/* Context bar */
+.context-bar {
   display: flex; align-items: flex-end; gap: 12px 20px; flex-wrap: wrap;
   padding: 10px 24px;
   background: var(--surface);
@@ -102,6 +102,16 @@ button, input, select { font: inherit; color: inherit; }
 .brand-name { display: flex; flex-direction: column; line-height: 1.15; }
 .brand-name strong { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
 .brand-name span { font-size: 12.5px; color: var(--ink-2); }
+/* The dashboard only reads; the badge says so until it can change ScaledObjects. */
+.mode-pill {
+  display: inline-flex; align-items: center; gap: 6px; align-self: center; flex: none;
+  height: 28px; padding: 0 10px 0 7px; border-radius: 999px; cursor: help;
+  background: var(--surface-2); color: var(--ink-2); font-size: 12px; font-weight: 600;
+}
+.mode-icon { width: 18px; height: 18px; flex: none; }
+.mode-icon .mode-lock { fill: var(--accent); stroke: var(--surface-2); stroke-width: 1.1; }
+.mode-icon .mode-shackle { fill: none; stroke: var(--accent); stroke-width: 1.1; stroke-linecap: round; }
+.mode-icon .mode-shine { fill: var(--surface-2); }
 /* The fields share the row evenly; each label sits 2px over a 32px control, and the brand
    and the pills line up with the controls. */
 .selectors {
@@ -391,7 +401,7 @@ dialog h2 { font-size: 17px; margin-bottom: 6px; }
 .dialog-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 
 @media (max-width: 720px) {
-  .topbar, .toolbar { padding-left: 12px; padding-right: 12px; }
+  .context-bar, .toolbar { padding-left: 12px; padding-right: 12px; }
   main { padding: 12px; }
   .chart-grid { grid-template-columns: 1fr; }
 }
@@ -401,6 +411,8 @@ dialog h2 { font-size: 17px; margin-bottom: 6px; }
   .selectors { order: 3; flex-basis: 100%; }
 }
 @media (max-width: 900px) {
+  .mode-text { display: none; }
+  .mode-pill { padding: 0 5px; }
   .selectors { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
   .field-saved { grid-column: span 2; }
 }

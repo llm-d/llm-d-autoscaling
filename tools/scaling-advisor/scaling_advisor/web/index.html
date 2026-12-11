@@ -7,11 +7,14 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="topbar">
+<header class="context-bar">
   <div class="brand">
     <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="13" width="4" height="8" rx="1"/><rect x="10" y="8" width="4" height="13" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/></svg>
     <span class="brand-name"><strong>llm-d</strong><span>scaling advisor</span></span>
   </div>
+  <span class="mode-pill" tabindex="0" role="note" aria-label="Read-only: the advisor reads the cluster and Prometheus with your kubectl credentials and changes nothing. Changing ScaledObjects from here is planned." title="Read-only: the advisor reads the cluster and Prometheus with your kubectl credentials and changes nothing. Changing ScaledObjects from here is planned.">
+    <svg class="mode-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.2v-1.5M4.9 4.1l-.8-1.2M11.1 4.1l.8-1.2" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/><path d="M1.6 8.6Q8 1.4 14.4 8.6Q8 15.2 1.6 8.6z" fill="currentColor" fill-opacity=".1" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><circle cx="8" cy="8.5" r="2.5" fill="currentColor"/><circle class="mode-shine" cx="8.9" cy="7.6" r=".8"/><rect class="mode-lock" x="10.3" y="11.2" width="5" height="4" rx="1"/><path class="mode-shackle" d="M11.5 11.2v-1.1a1.3 1.3 0 0 1 2.6 0v1.1"/><circle class="mode-shine" cx="12.8" cy="13.2" r=".55"/></svg><span class="mode-text">Read-only</span>
+  </span>
   <div class="selectors">
     <div class="field field-saved">
       <span class="field-label" id="saved-label">Saved stack</span>
