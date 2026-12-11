@@ -352,10 +352,11 @@ def select(kube: Kube, interactive: Optional[bool] = None) -> Endpoint:
 
 
 def resolve(kube: Kube, url: Optional[str] = None, token: bool = False,
-            insecure: bool = False) -> Prom:
+            insecure: bool = False, saved: Optional[dict] = None) -> Prom:
+    """--prom's URL, else `saved` (a saved stack's endpoint), else the context's choice."""
     if url:
         return Prom(kube, Endpoint(kind="url", source="--prom", url=url, token=token,
                                    insecure=insecure))
-    saved = config.get_prometheus(kube.current_context())
+    saved = saved or config.get_prometheus(kube.current_context())
     ep = Endpoint.from_dict(saved) if saved else select(kube)
     return Prom(kube, ep)

@@ -539,6 +539,48 @@ class Server(unittest.TestCase):
             urllib.request.urlopen(req, timeout=10)
         self.assertEqual(e.exception.code, 400)
 
+    def test_saved_stacks(self):
+        self.assertEqual(self.call("/api/stacks")[1], {"stacks": []})
+        pool = {"context": "fake", "namespace": "llm-d", "pool": "ds-lite",
+                "epp": "ds-lite-router-epp", "template": "inflight"}
+        code, d = self.call("/api/stacks", {**pool, "name": " "})
+        self.assertEqual((code, d["error"]), (400, "A stack needs a name."))
+        code, d = self.call("/api/stacks", {**pool, "name": "dev"})
+        self.assertEqual(code, 200, d)
+        self.assertEqual(d["saved"], "dev")
+        ctx_prom = self.call("/api/prom?context=fake")[1]["selected"]["describe"]
+        self.assertEqual(d["stacks"], [{"name": "dev", **pool, "prometheus": ctx_prom}])
+        try:
+            # A stack with a Prometheus of its own reads it, not the context's.
+            own = {"kind": "service", "source": "test", "namespace": "metrics",
+                   "name": "thanos", "port": "9091"}
+            dashboard.config.save_stack("dev", {**pool, "prometheus": own})
+            sel = self.call("/api/prom?context=fake&stack=dev")[1]["selected"]
+            self.assertEqual((sel["describe"], sel["stack"]), ("svc/metrics/thanos:9091", True))
+            self.assertFalse(self.call("/api/prom?context=fake")[1]["selected"]["stack"])
+            code, t = self.call("/api/timeline", {**pool, "stack": "dev", "start": -900})
+            self.assertEqual(code, 200, t)
+            self.assertEqual(t["stack"]["prometheus"], "svc/metrics/thanos:9091")
+            code, t = self.call("/api/timeline", {**pool, "start": -900})
+            self.assertEqual(t["stack"]["prometheus"], ctx_prom)
+            code, c = self.call("/api/check", {**pool, "stack": "dev"})
+            self.assertEqual(code, 200, c)
+            self.assertIn("svc/metrics/thanos:9091",
+                          " ".join(r["text"] for r in c["results"] if r["area"] == "prometheus"))
+            # Saving from a stack keeps its Prometheus.
+            code, d = self.call("/api/stacks", {**pool, "name": "copy", "stack": "dev"})
+            self.assertEqual([x["prometheus"] for x in d["stacks"]],
+                             ["svc/metrics/thanos:9091"] * 2)
+            code, d = self.call("/api/timeline", {**pool, "context": "other", "stack": "dev"})
+            self.assertEqual((code, d["error"]), (400, "Stack dev is on context fake, not other."))
+            code, d = self.call("/api/prom?context=fake&stack=nope")
+            self.assertEqual((code, d["error"]), (404, "There is no saved stack named nope."))
+        finally:
+            for name in ("dev", "copy"):
+                self.call("/api/stacks/remove", {"name": name})
+        self.assertEqual(self.call("/api/stacks")[1], {"stacks": []})
+        self.assertEqual(self.call("/api/stacks/remove", {"name": "dev"})[0], 404)
+
 
 if __name__ == "__main__":
     unittest.main()

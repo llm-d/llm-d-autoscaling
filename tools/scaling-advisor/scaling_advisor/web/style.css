@@ -112,6 +112,13 @@ select, input[type="number"], input[type="text"], input[type="url"], input[type=
 }
 select { padding-right: 24px; max-width: 280px; }
 .field-ns input { width: 170px; }
+.saved-row { display: flex; align-items: center; gap: 2px; }
+.saved-row select { flex: 1; min-width: 0; }
+.btn-icon { padding: 5px 7px; }
+.btn:disabled { opacity: 0.45; cursor: default; background: transparent; }
+.stack-summary { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 4px 0 6px; font-size: 13px; }
+.stack-summary dt { color: var(--muted); }
+.stack-summary dd { margin: 0; word-break: break-all; }
 select:disabled { opacity: 0.6; }
 
 .pill {

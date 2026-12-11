@@ -30,6 +30,12 @@
     'kind-llmd': { describe: 'service monitoring/prometheus-k8s:9090', source: 'Prometheus CR' },
     'prod-us-east': null
   };
+  var STACKS = [
+    { name: 'ds-lite dev', context: 'kind-llmd', namespace: 'llm-d', pool: 'ds-lite', epp: 'ds-lite-router-epp',
+      prometheus: null, template: 'uncached-concurrency' },
+    { name: 'qwen P/D', context: 'kind-llmd', namespace: 'llm-d-pd', pool: 'qwen-pd', epp: 'qwen-pd-epp',
+      prometheus: 'service monitoring/prometheus-operated:9090', template: 'kv-cache' }
+  ];
   var CANDIDATES = [
     { index: 1, describe: 'service openshift-monitoring/thanos-querier:9091', source: 'Thanos Service' },
     { index: 2, describe: 'service monitoring/prometheus-operated:9090', source: 'Prometheus CR' }
@@ -72,17 +78,33 @@
       case 'GET /api/namespaces':
         if (!POOLS[ctx]) return reply(400, { error: 'There is no kube context named ' + ctx + '.' });
         return reply(200, { namespaces: POOLS[ctx].map(function (p) { return p.namespace; }).concat(['default']).sort(), current: 'default' });
-      case 'GET /api/prom': return reply(200, promShape(ctx), PROM[ctx] ? 150 : 900);
+      case 'GET /api/prom': return reply(200, promShape(ctx, u.searchParams.get('stack')), PROM[ctx] ? 150 : 900);
       case 'POST /api/prom':
+        var chosen;
         if (body.url) {
           if (!/^https?:\/\//.test(body.url)) return reply(400, { error: 'The URL must start with http:// or https://.' });
-          PROM[ctx] = { describe: body.url, source: 'URL' + (body.token ? ', with the kube token' : '') + (body.insecure ? ', TLS not verified' : '') };
+          chosen = { describe: body.url, source: 'URL' + (body.token ? ', with the kube token' : '') + (body.insecure ? ', TLS not verified' : '') };
         } else {
           var c = CANDIDATES.find(function (x) { return x.index === body.index; });
           if (!c) return reply(400, { error: 'There is no candidate ' + body.index + '.' });
-          PROM[ctx] = { describe: c.describe, source: c.source };
+          chosen = { describe: c.describe, source: c.source };
         }
-        return reply(200, promShape(ctx));
+        var own = body.stack && findStack(body.stack);
+        if (own) own.prometheus = chosen.describe; else PROM[ctx] = chosen;
+        return reply(200, promShape(ctx, body.stack));
+      case 'GET /api/stacks': return reply(200, { stacks: STACKS });
+      case 'POST /api/stacks':
+        var name = (body.name || '').trim();
+        if (!name) return reply(400, { error: 'A stack needs a name.' });
+        var from = body.stack && findStack(body.stack);
+        var rec = { name: name, context: body.context, namespace: body.namespace, pool: body.pool, epp: body.epp || '',
+          prometheus: from && from.prometheus ? from.prometheus : PROM[body.context] ? PROM[body.context].describe : null, template: body.template || null };
+        STACKS = STACKS.filter(function (x) { return x.name !== name; }).concat([rec]).sort(function (a, b) { return a.name < b.name ? -1 : 1; });
+        return reply(200, { stacks: STACKS, saved: name });
+      case 'POST /api/stacks/remove':
+        if (!findStack(body.name)) return reply(404, { error: 'There is no saved stack named ' + body.name + '.' });
+        STACKS = STACKS.filter(function (x) { return x.name !== body.name; });
+        return reply(200, { stacks: STACKS });
       case 'POST /api/check':
         return reply(200, { template: body.template, failed: false, broken: false, warned: true, verdict: 'compatible, with warnings',
           results: [
@@ -98,7 +120,10 @@
     return reply(404, { error: 'No such API: ' + method + ' ' + u.pathname + '.' });
   };
 
-  function promShape(ctx) {
+  function findStack(name) { return STACKS.find(function (x) { return x.name === name; }) || null; }
+  function promShape(ctx, stack) {
+    var own = stack && findStack(stack);
+    if (own && own.prometheus) return { selected: { describe: own.prometheus, source: 'saved stack', stack: true }, candidates: [] };
     return PROM[ctx] ? { selected: PROM[ctx], candidates: [] } : { selected: null, candidates: CANDIDATES };
   }
 

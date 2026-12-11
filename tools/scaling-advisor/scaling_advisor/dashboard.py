@@ -36,7 +36,10 @@ class ApiError(Exception):
 
 
 class State:
-    """Per-context kubectl and Prometheus, and the stacks discovered so far."""
+    """Per-context kubectl and Prometheus, and the stacks discovered so far.
+
+    A call may name a saved stack (`stack`): its Prometheus, when it has one, replaces the
+    context's."""
 
     def __init__(self, kubeconfig: Optional[str], context: Optional[str],
                  prom_url: Optional[str], prom_token: bool, insecure: bool):
@@ -46,7 +49,7 @@ class State:
         self.override = ((context or self.kube(None).current_context()), prom_url, prom_token,
                          insecure) if prom_url else None
         self.lock = threading.Lock()
-        self.proms: Dict[str, prom.Prom] = {}
+        self.proms: Dict[Tuple, prom.Prom] = {}       # (context, endpoint key or None)
         self.candidates: Dict[str, List[prom.Endpoint]] = {}
         self.stacks: Dict[Tuple, Tuple[float, discover.Stack]] = {}
         self.locks: Dict[Tuple, threading.Lock] = {}
@@ -59,10 +62,26 @@ class State:
         names = [n for n in k.run(["config", "get-contexts", "-o", "name"]).split() if n]
         return {"contexts": names, "current": self.context or k.current_context()}
 
-    def prom_for(self, ctx: str) -> prom.Prom:
+    def saved(self, ctx: str, name: Optional[str]) -> Optional[dict]:
+        """The saved stack `name`, or None when no name is given. It must be on `ctx`."""
+        if not name:
+            return None
+        st = config.get_stack(str(name))
+        if st is None:
+            raise ApiError(404, f"There is no saved stack named {name}.")
+        if st.get("context") != ctx:
+            raise ApiError(400, f"Stack {name} is on context {st.get('context')}, not {ctx}.")
+        return st
+
+    def prom_for(self, ctx: str, stack: Optional[str] = None) -> prom.Prom:
+        saved = self.saved(ctx, stack)
+        if saved and saved.get("prometheus"):
+            ep = prom.Endpoint.from_dict(saved["prometheus"])
+            with self.lock:
+                return self.proms.setdefault((ctx, ep.key), prom.Prom(self.kube(ctx), ep))
         with self.lock:
-            if ctx in self.proms:
-                return self.proms[ctx]
+            if (ctx, None) in self.proms:
+                return self.proms[(ctx, None)]
         kube = self.kube(ctx)
         if self.override and self.override[0] == ctx:
             _, url, tok, ins = self.override
@@ -83,13 +102,15 @@ class State:
                 config.set_prometheus(ctx, eps[0].to_dict())
                 p = prom.Prom(kube, eps[0])
         with self.lock:
-            self.proms[ctx] = p
+            self.proms[(ctx, None)] = p
         return p
 
-    def prom_info(self, ctx: str) -> dict:
+    def prom_info(self, ctx: str, stack: Optional[str] = None) -> dict:
+        saved = self.saved(ctx, stack)
         try:
-            p = self.prom_for(ctx)
-            return {"selected": {"describe": p.ep.describe(), "source": p.ep.source},
+            p = self.prom_for(ctx, stack)
+            return {"selected": {"describe": p.ep.describe(), "source": p.ep.source,
+                                 "stack": bool(saved and saved.get("prometheus"))},
                     "candidates": []}
         except ApiError:
             eps = self.candidates.get(ctx, [])
@@ -112,14 +133,56 @@ class State:
             if not isinstance(i, int) or not 1 <= i <= len(eps):
                 raise ApiError(400, f"Pick a candidate between 1 and {len(eps)}.")
             ep = eps[i - 1]
+        name = body.get("stack") or None
+        saved = self.saved(ctx, name)
         ok, msg = prom.probe(prom.Prom(kube, ep, timeout=15))
         if not ok:
             raise ApiError(502, f"Prometheus at {ep.describe()} is unreachable: {msg}")
-        config.set_prometheus(ctx, ep.to_dict())
         with self.lock:
-            self.proms[ctx] = prom.Prom(kube, ep)
+            if saved is not None:           # the saved stack keeps its own choice
+                config.save_stack(name, {**saved, "prometheus": ep.to_dict()})
+            else:
+                config.set_prometheus(ctx, ep.to_dict())
+                self.proms[(ctx, None)] = prom.Prom(kube, ep)
             self.stacks = {k: v for k, v in self.stacks.items() if k[0] != ctx}
-        return self.prom_info(ctx)
+        return self.prom_info(ctx, name)
+
+    def list_stacks(self) -> dict:
+        out = []
+        for name, st in sorted(config.stacks().items()):
+            ep = st.get("prometheus")
+            out.append({"name": name, **{k: st.get(k) for k in config.STACK_FIELDS
+                                         if k != "prometheus"},
+                        "prometheus": prom.Endpoint.from_dict(ep).describe() if ep else None})
+        return {"stacks": out}
+
+    def save_stack(self, body: dict) -> dict:
+        """Save the context, namespace, pool and template the page shows, with the
+        Prometheus it reads now: the saved stack's (`stack`) or the context's."""
+        ctx = str(body.get("context") or "")
+        ns, pool = str(body.get("namespace") or ""), str(body.get("pool") or "")
+        if not ctx or not ns or not pool:
+            raise ApiError(400, "A stack needs a context, a namespace and a pool.")
+        try:
+            name = config.check_stack_name(str(body.get("name") or ""))
+        except ValueError as e:
+            raise ApiError(400, _sentence(str(e))) from None
+        try:
+            ep = self.prom_for(ctx, body.get("stack") or None).ep.to_dict()
+        except ApiError as e:
+            if not e.extra.get("needProm"):
+                raise
+            ep = None                       # none chosen yet: the context's, once it is
+        config.save_stack(name, {"context": ctx, "namespace": ns, "pool": pool,
+                                 "epp": str(body.get("epp") or ""), "prometheus": ep,
+                                 "template": str(body.get("template") or "") or None})
+        return {**self.list_stacks(), "saved": name}
+
+    def remove_stack(self, body: dict) -> dict:
+        name = str(body.get("name") or "")
+        if not config.remove_stack(name):
+            raise ApiError(404, f"There is no saved stack named {name}.")
+        return self.list_stacks()
 
     def setup(self, body: dict):
         ctx = str(body.get("context") or self.context or self.kube(None).current_context())
@@ -130,9 +193,9 @@ class State:
                  if v is not None and str(v) != ""}
         ns, pool = body.get("namespace") or None, body.get("pool") or None
         kube = self.kube(ctx)
-        p = self.prom_for(ctx)
+        p = self.prom_for(ctx, body.get("stack") or None)
         deps = tuple(sorted((k, v) for k, v in given.items() if k.endswith(".deployment")))
-        key = (ctx, ns, pool, tpl, deps)
+        key = (ctx, ns, pool, tpl, deps, p.ep.key)
         with self.lock:
             lock = self.locks.setdefault(key, threading.Lock())
             cached = self.stacks.get(key)
@@ -155,8 +218,10 @@ class State:
             raise ApiError(400, "No template given.")
         given = {str(k): str(v) for k, v in (body.get("set") or {}).items()
                  if v is not None and str(v) != ""}
+        stack = body.get("stack") or None
+        self.saved(ctx, stack)
         try:
-            p = self.prom_for(ctx)
+            p = self.prom_for(ctx, stack)
         except ApiError:
             p = None                        # check reports the missing Prometheus itself
         rep = check.check(self.kube(ctx), p, tpl, body.get("namespace") or None,
@@ -249,13 +314,20 @@ class Handler(BaseHTTPRequestHandler):
             elif method == "GET" and path == "/api/templates":
                 out = _templates()
             elif method == "GET" and path == "/api/prom":
-                out = st.prom_info(ctx or st.kube(None).current_context())
+                out = st.prom_info(ctx or st.kube(None).current_context(),
+                                   (query.get("stack") or [None])[0] or None)
             elif method == "POST" and path == "/api/prom":
                 out = st.set_prom(body)
             elif method == "POST" and path == "/api/timeline":
                 out = st.timeline(body)
             elif method == "POST" and path == "/api/check":
                 out = st.check(body)
+            elif method == "GET" and path == "/api/stacks":
+                out = st.list_stacks()
+            elif method == "POST" and path == "/api/stacks":
+                out = st.save_stack(body)
+            elif method == "POST" and path == "/api/stacks/remove":
+                out = st.remove_stack(body)
             else:
                 raise ApiError(404, "Not found.")
         except ApiError as e:
@@ -319,10 +391,13 @@ def _sentence(s: str) -> str:
     return s if s.endswith((".", "?", "!")) else s + "."
 
 
-def serve(state: State, port: int, open_browser: bool) -> int:
+def serve(state: State, port: int, open_browser: bool, stack: Optional[str] = None) -> int:
+    """`stack` opens the page on a saved stack."""
     handler = type("BoundHandler", (Handler,), {"state": state})
     httpd = ThreadingHTTPServer(("127.0.0.1", port), handler)
     url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    if stack:
+        url += "#" + urllib.parse.urlencode({"stack": stack}, quote_via=urllib.parse.quote)
     print(f"scaling-advisor dashboard on {url}  (Ctrl-C stops it)", flush=True)
     if open_browser:
         webbrowser.open(url)

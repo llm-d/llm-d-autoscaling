@@ -627,6 +627,55 @@ class CLI(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("--set nope: the template does not use it", err)
 
+    def saved(self):
+        with open(self.env["SCALING_ADVISOR_CONFIG"]) as f:
+            return json.load(f)["stacks"]
+
+    def test_saved_stacks(self):
+        code, out, _ = self.cli("stack", "list")
+        self.assertEqual((code, out), (0, "no saved stack; `scaling-advisor stack save NAME` "
+                                          "saves one\n"))
+        code, out, err = self.cli("stack", "save", "dev", "-n", "llm-d",
+                                  "-t", "uncached-concurrency")
+        self.assertEqual(code, 0, err)
+        self.assertIn("saved stack dev in", out)
+        self.assertIn("context fake, llm-d/ds-lite, EPP ds-lite-router-epp; Prometheus svc/",
+                      " ".join(out.split()))
+        saved = self.saved()["dev"]
+        self.assertEqual({k: saved[k] for k in ("context", "namespace", "pool", "template")},
+                         {"context": "fake", "namespace": "llm-d", "pool": "ds-lite",
+                          "template": "uncached-concurrency"})
+        self.assertEqual(saved["prometheus"]["kind"], "service")
+        # --stack fills the context, the pool, the Prometheus and the template.
+        log = os.path.join(self.tmp.name, "kubectl.log")
+        code, out, err = self.cli("--stack", "dev", "run", "--once", kubectl_log=log)
+        self.assertEqual(code, 0, err)
+        self.assertIn("llm-d/ds-lite  template uncached-concurrency", out)
+        with open(log) as f:
+            self.assertIn("--context fake", f.read())
+        # Saving again keeps the template and the Prometheus it does not name.
+        code, out, _ = self.cli("stack", "save", "dev", "--pool", "ds-lite")
+        self.assertIn("updated stack dev", out)
+        self.assertEqual(self.saved()["dev"], saved)
+        code, out, _ = self.cli("stack", "save", "bare", "--pool", "ds-lite")
+        code, out, _ = self.cli("stack", "list")
+        self.assertIn("bare\n  context fake, llm-d/ds-lite", out)
+        self.assertIn("dev\n  context fake, llm-d/ds-lite", out)
+        with self.assertRaises(SystemExit) as e:     # bare has no template: a usage error
+            self.cli("--stack", "bare", "run", "--once")
+        self.assertEqual(e.exception.code, 2)
+        with self.assertRaises(SystemExit) as e:
+            self.cli("--stack", "dev", "--context", "other", "show", "inflight")
+        self.assertIn("stack dev is on context fake, not other", str(e.exception.code))
+        self.assertEqual(self.cli("stack", "remove", "dev")[1], "removed stack dev\n")
+        self.assertEqual(self.cli("stack", "remove", "dev")[0], 1)
+        with self.assertRaises(SystemExit) as e:
+            self.cli("--stack", "dev", "discover")
+        self.assertIn("no saved stack 'dev'", str(e.exception.code))
+        with self.assertRaises(SystemExit) as e:
+            self.cli("stack", "save", " ")
+        self.assertIn("a stack needs a name", str(e.exception.code))
+
 
 if __name__ == "__main__":
     unittest.main()

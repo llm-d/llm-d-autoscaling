@@ -44,6 +44,28 @@ the server never answers.
                 "parameters": {"decode.maxReplicas": "6", "slo.itl": "0.05", "...": "..."}}]}
 ```
 
+### Saved stacks
+
+`GET /api/stacks` lists the saved stacks, sorted by name. `prometheus` is the endpoint's
+description, or null when the stack reads its context's.
+
+```json
+{"stacks": [{"name": "dev", "context": "C", "namespace": "llm-d", "pool": "ds-lite",
+             "epp": "ds-lite-router-epp", "template": "uncached-concurrency",
+             "prometheus": "svc/monitoring/prometheus-k8s:9090"}]}
+```
+
+`POST /api/stacks` saves one: body `{"name", "context", "namespace", "pool", "epp",
+"template", "stack"}`. It records the Prometheus in use, the one of `stack` (the saved stack
+the page shows, if any) or the context's. Saving under an existing name replaces it. Returns
+the list and `"saved": "<name>"`. `POST /api/stacks/remove` with `{"name"}` forgets one and
+returns the list; 404 when there is none by that name.
+
+`GET /api/prom`, `POST /api/prom`, `POST /api/check` and `POST /api/timeline` take an
+optional `stack` (a query parameter for the GET, a body field otherwise): the saved stack's
+Prometheus, when it has one, replaces the context's, and `POST /api/prom` saves the choice
+with the stack. A `stack` that does not exist is a 404; one on another context, a 400.
+
 ### `GET /api/prom?context=C`
 
 ```json
@@ -51,7 +73,8 @@ the server never answers.
  "candidates": [{"index": 1, "describe": "...", "source": "..."}]}
 ```
 
-`selected` is null when the context has no saved choice. `candidates` is only filled when
+`selected` is null when the context has no saved choice. With `&stack=S`, `selected.stack`
+is true when the Prometheus is the saved stack's own. `candidates` is only filled when
 `selected` is null (discovery is slow).
 
 ### `POST /api/prom`

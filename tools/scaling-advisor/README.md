@@ -44,6 +44,8 @@ scaling-advisor check inflight -n llm-d             # is the stack compatible wi
 scaling-advisor run uncached-concurrency -n llm-d   # a recommendation every pollingInterval
 scaling-advisor run uncached-concurrency -n llm-d --interval 1m --set decode.concurrency=274
 scaling-advisor run uncached-concurrency -n llm-d --once --show-signals
+scaling-advisor stack save dev -n llm-d -t uncached-concurrency   # name this stack "dev"
+scaling-advisor --stack dev run --once              # its context, pool, Prometheus and template
 ```
 
 | Flag | Meaning |
@@ -55,6 +57,7 @@ scaling-advisor run uncached-concurrency -n llm-d --once --show-signals
 | `-i`, `--interval` | Time between recommendations. Defaults to the template's `pollingInterval` |
 | `--once`, `--count N` | Stop after one, or after N, recommendations |
 | `--show-signals` | Also print each trigger's latest value |
+| `--stack NAME` | A saved stack: its context, namespace, pool, Prometheus and template. A flag given with it wins, except a different `--context` |
 | `--context`, `--kubeconfig` | Passed to kubectl |
 | `--prom URL`, `--prom-token`, `--insecure` | Use this Prometheus instead of the saved or discovered one |
 
@@ -89,6 +92,7 @@ scaling-advisor dashboard --open                    # http://127.0.0.1:8787/
 `scaling-advisor dashboard` serves a local web page backed by the same replay. It runs on
 127.0.0.1 only and reads the cluster with your kubectl credentials. The page lets you:
 
+- pick a saved stack, or save the one shown (see [Saved stacks](#saved-stacks));
 - pick the kube context, the namespace to search (empty for all, with suggestions from the
   namespaces or OpenShift projects you may list), the InferencePool and the template, and
   the Prometheus when the context has none saved;
@@ -230,6 +234,37 @@ use, then saves the choice per kube context in `~/.config/llm-d-scaling-advisor/
 It queries through the API server's service proxy, so it uses kubectl's credentials. A
 plain URL works too, with the kubeconfig bearer token behind an auth proxy.
 `scaling-advisor prom list|select|show|set|forget` manages the choice.
+
+### Saved stacks
+
+A saved stack names one llm-d stack to come back to: the kube context, the InferencePool's
+namespace and name, its EPP, the Prometheus to read, and optionally a template. Stacks are
+saved in the same `config.json` as the Prometheus choice, so the CLI and the dashboard share
+them.
+
+```bash
+scaling-advisor stack save dev -n llm-d --pool ds-lite -t uncached-concurrency
+scaling-advisor stack save prod --context prod-us-east --prom https://thanos.example.com --prom-token
+scaling-advisor stack list                          # the saved stacks
+scaling-advisor stack show dev
+scaling-advisor --stack prod check                  # any command takes --stack
+scaling-advisor --stack dev dashboard --open        # the page opens on it
+scaling-advisor stack remove dev
+```
+
+`stack save` checks that the pool exists. It records the Prometheus in use: `--prom`, else
+the one the stack already has, else the context's (found and saved as for any command).
+Saving under an existing name replaces that stack, but keeps its template and Prometheus
+unless `-t` or `--prom` names new ones. A stack's Prometheus applies to that stack only: two
+stacks on one cluster may read different ones, such as the platform's and a user-workload
+Prometheus.
+
+In the dashboard, **Saved stack** lists them. Picking one sets the cluster, namespace, stack,
+template and Prometheus. The save button next to it saves what the page shows, with the
+Prometheus it reads now, and the remove button forgets the stack picked. Changing the
+cluster, namespace or pool by hand leaves the saved stack, and the page reads the context's
+Prometheus again. While a saved stack is shown, choosing a Prometheus saves the choice with
+the stack, not for the whole cluster. `#stack=NAME` in the page URL opens it.
 
 ### Discovery
 

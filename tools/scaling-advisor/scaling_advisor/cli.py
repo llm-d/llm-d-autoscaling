@@ -113,7 +113,7 @@ class Setup:
 
     @classmethod
     def from_args(cls, args, kube: Kube, need_prom: bool = True) -> "Setup":
-        p = prom.resolve(kube, args.prom, args.prom_token, args.insecure) if need_prom else None
+        p = _prom(args, kube) if need_prom else None
         return cls(kube, args.template, args.namespace, args.pool, parse_set(args.set), p,
                    use_deployed=not getattr(args, "no_deployed", False))
 
@@ -144,6 +144,29 @@ def _notes(notes: List[str]) -> None:
         print(dim(f"note: {n}"), file=sys.stderr)
 
 
+def _prom(args, kube: Kube) -> prom.Prom:
+    """--prom, else the Prometheus of the --stack, else the context's."""
+    return prom.resolve(kube, args.prom, args.prom_token, args.insecure,
+                        saved=getattr(args, "stack_prom", None))
+
+
+def use_stack(args) -> None:
+    """Fill the flags a saved --stack names: context, namespace, pool, template and
+    Prometheus. A flag given with --stack wins over the stack's own field."""
+    st = config.get_stack(args.stack)
+    if st is None:
+        raise SystemExit(f"scaling-advisor: no saved stack {args.stack!r}; "
+                         "`scaling-advisor stack list` lists them")
+    if args.context and args.context != st.get("context"):
+        raise SystemExit(f"scaling-advisor: stack {args.stack} is on context "
+                         f"{st.get('context')}, not {args.context}")
+    args.context = st.get("context")
+    for k in ("namespace", "pool", "template"):
+        if hasattr(args, k) and not getattr(args, k):
+            setattr(args, k, st.get(k) or None)
+    args.stack_prom = st.get("prometheus")
+
+
 # ---------------------------------------------------------------- commands
 
 def cmd_templates(args, kube: Kube) -> int:
@@ -157,7 +180,7 @@ def cmd_templates(args, kube: Kube) -> int:
 
 
 def cmd_discover(args, kube: Kube) -> int:
-    p = None if args.no_prom else prom.resolve(kube, args.prom, args.prom_token, args.insecure)
+    p = None if args.no_prom else _prom(args, kube)
     found, scope = discover.search_pools(kube, args.namespace)
     if scope and not args.namespace:
         print(dim(f"you may not list stacks in every namespace; searched {scope}. "
@@ -293,7 +316,7 @@ def cmd_run(args, kube: Kube) -> int:
 def cmd_check(args, kube: Kube) -> int:
     from . import check
     try:
-        p = prom.resolve(kube, args.prom, args.prom_token, args.insecure)
+        p = _prom(args, kube)
     except SystemExit as e:             # several candidates and none chosen, or none found
         print(dim(str(e.code)), file=sys.stderr)
         p = None
@@ -321,7 +344,73 @@ def cmd_dashboard(args, kube: Kube) -> int:
     from . import dashboard
     state = dashboard.State(args.kubeconfig, args.context, args.prom, args.prom_token,
                             args.insecure)
-    return dashboard.serve(state, args.port, args.open)
+    return dashboard.serve(state, args.port, args.open, stack=args.stack)
+
+
+def _describe_stack(st: dict) -> str:
+    ep = st.get("prometheus")
+    return (f"context {st.get('context')}, {st.get('namespace')}/{st.get('pool')}"
+            + (f", EPP {st['epp']}" if st.get("epp") else "")
+            + f"; Prometheus {prom.Endpoint.from_dict(ep).describe() if ep else 'of the context'}"
+            + (f"; template {st['template']}" if st.get("template") else ""))
+
+
+def cmd_stack(args, kube: Kube) -> int:
+    if args.action == "list":
+        saved = config.stacks()
+        if not saved:
+            print("no saved stack; `scaling-advisor stack save NAME` saves one")
+            return 0
+        for name, st in sorted(saved.items()):
+            print(bold(name))
+            print(_wrap(_describe_stack(st), 2))
+        return 0
+    if not args.name:
+        raise SystemExit(f"scaling-advisor: usage: scaling-advisor stack {args.action} NAME")
+    if args.action == "remove":
+        if not config.remove_stack(args.name):
+            print(f"no saved stack {args.name!r}", file=sys.stderr)
+            return 1
+        print(f"removed stack {args.name}")
+        return 0
+    if args.action == "show":
+        st = config.get_stack(args.name)
+        if st is None:
+            print(f"no saved stack {args.name!r}", file=sys.stderr)
+            return 1
+        print(bold(args.name))
+        print(_wrap(_describe_stack(st), 2))
+        print(dim(f"  saved in {config.path()}"))
+        return 0
+    # save: the pool must be there. The Prometheus is --prom, else the one the stack
+    # already reads, else the context's; the template is -t, else the stack's.
+    try:
+        name = config.check_stack_name(args.name)
+    except ValueError as e:
+        raise SystemExit(f"scaling-advisor: {e}") from None
+    kube.check()
+    old = config.get_stack(name)
+    if old and old.get("context") != kube.current_context():
+        old = {}                                # a new context: nothing carries over
+    found = discover.pick_pool(kube, args.namespace, args.pool)
+    args.stack_prom = (old or {}).get("prometheus")
+    p = _prom(args, kube)
+    tpl = args.template or (old or {}).get("template")
+    if args.template:
+        template.load(tpl)                      # a TemplateError names what is wrong
+        if os.path.isfile(tpl):
+            tpl = os.path.abspath(tpl)
+    existed = old is not None
+    path = config.save_stack(name, {"context": kube.current_context(),
+                                    "namespace": found["namespace"], "pool": found["name"],
+                                    "epp": found.get("epp") or "",
+                                    "prometheus": p.ep.to_dict(), "template": tpl})
+    ok, msg = prom.probe(prom.Prom(kube, p.ep, timeout=15))
+    print(f"{'updated' if existed else 'saved'} stack {name} in {path}")
+    print(_wrap(_describe_stack(config.get_stack(name)), 2))
+    if not ok:
+        print(warn(f"  the Prometheus is unreachable: {msg}"))
+    return 0
 
 
 def cmd_prom(args, kube: Kube) -> int:
@@ -385,12 +474,16 @@ def _globals(p: argparse.ArgumentParser, suppress: bool) -> None:
     g.add_argument("--prom-token", action="store_true",
                    help="send the kubeconfig user's bearer token to --prom", **d)
     g.add_argument("--insecure", action="store_true", help="skip TLS verification for --prom", **d)
+    g.add_argument("--stack", metavar="NAME", help="a saved stack (see `scaling-advisor stack "
+                                                   "list`): its context, namespace, pool, "
+                                                   "Prometheus and template", **d)
 
 
 def _stack_args(p: argparse.ArgumentParser, template_required: bool = True) -> None:
     if template_required:
-        p.add_argument("template", help="built-in template name (see `scaling-advisor templates`) "
-                                        "or a template file")
+        p.add_argument("template", nargs="?",
+                       help="built-in template name (see `scaling-advisor templates`) or a "
+                            "template file; default: the --stack's")
     g = p.add_argument_group("which stack")
     g.add_argument("-n", "--namespace", help="the InferencePool's namespace (default: search all)")
     g.add_argument("--pool", help="the InferencePool's name (needed when there is more than one)")
@@ -456,6 +549,14 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("arg", nargs="?", help="select: candidate number; set: URL")
     sp.add_argument("--no-probe", action="store_true", help="list: do not test each candidate")
     sp.add_argument("--token", action="store_true", help="set: send the kubeconfig bearer token")
+
+    ss = sub.add_parser("stack", help="save, list and remove stacks: a context, an "
+                                      "InferencePool and the Prometheus to read")
+    _globals(ss, suppress=True)
+    ss.add_argument("action", choices=["list", "show", "save", "remove"])
+    ss.add_argument("name", nargs="?", help="the stack's name")
+    _stack_args(ss, template_required=False)
+    ss.add_argument("-t", "--template", help="save: the template to use with the stack")
     return ap
 
 
@@ -465,11 +566,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     if not args.cmd:
         ap.print_help()
         return 2
+    if args.stack and args.cmd not in ("stack", "templates"):
+        use_stack(args)
+    if args.cmd in ("show", "run", "check") and not args.template:
+        ap.error(f"{args.cmd}: name a template, or a --stack saved with one")
     kube = Kube(args.context, args.kubeconfig)
-    if args.cmd != "templates":
+    if args.cmd not in ("templates", "stack"):
         kube.check()
     cmds = {"templates": cmd_templates, "discover": cmd_discover, "show": cmd_show,
-            "run": cmd_run, "prom": cmd_prom, "dashboard": cmd_dashboard, "check": cmd_check}
+            "run": cmd_run, "prom": cmd_prom, "dashboard": cmd_dashboard, "check": cmd_check,
+            "stack": cmd_stack}
     try:
         return cmds[args.cmd](args, kube)
     except (template.TemplateError, discover.DiscoveryError) as e:
