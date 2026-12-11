@@ -17,10 +17,10 @@
       <span class="field-label" id="saved-label">Saved stack</span>
       <div class="saved-row">
         <select id="sel-saved" aria-labelledby="saved-label"></select>
-        <button type="button" id="btn-save-stack" class="btn btn-ghost btn-icon" title="Save this stack: its cluster, namespace, InferencePool, Prometheus and template" aria-label="Save this stack">
+        <button type="button" id="btn-save-stack" class="btn btn-ghost btn-stack" title="Save this stack: its cluster, namespace, InferencePool, Prometheus and template" aria-label="Save this stack">
           <svg class="stack-icon" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 1.8l5 2.5-5 2.5-5-2.5z" fill="currentColor" fill-opacity=".14"/><path d="M2.5 7.5l5 2.5 5-2.5"/><path d="M2.5 10.7l5 2.5 1-.5"/></g><circle cx="6.4" cy="4.1" r=".55" fill="currentColor"/><circle cx="8.6" cy="4.1" r=".55" fill="currentColor"/><path d="M6.9 5.05q.6.45 1.2 0" fill="none" stroke="currentColor" stroke-width=".6" stroke-linecap="round"/><circle class="badge-add" cx="12.2" cy="11.6" r="3.2"/><path class="badge-sign" d="M12.2 10.3v2.6M10.9 11.6h2.6"/></svg>
         </button>
-        <button type="button" id="btn-remove-stack" class="btn btn-ghost btn-icon" title="Remove this saved stack" aria-label="Remove this saved stack" disabled>
+        <button type="button" id="btn-remove-stack" class="btn btn-ghost btn-stack" title="Remove this saved stack" aria-label="Remove this saved stack" disabled>
           <svg class="stack-icon" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 1.8l5 2.5-5 2.5-5-2.5z" fill="currentColor" fill-opacity=".14"/><path d="M2.5 7.5l5 2.5 5-2.5"/><path d="M2.5 10.7l5 2.5 1-.5"/></g><circle cx="6.4" cy="4.1" r=".55" fill="currentColor"/><circle cx="8.6" cy="4.1" r=".55" fill="currentColor"/><path d="M6.9 5.05q.6.45 1.2 0" fill="none" stroke="currentColor" stroke-width=".6" stroke-linecap="round"/><circle class="badge-remove" cx="12.2" cy="11.6" r="3.2"/><path class="badge-sign" d="M10.9 11.6h2.6"/></svg>
         </button>
       </div>
@@ -29,10 +29,10 @@
     <label class="field field-ns"><span class="field-label">Namespace</span><input type="text" id="in-ns" list="ns-list" placeholder="All namespaces" aria-label="Namespace to search for stacks" autocomplete="off" spellcheck="false"><datalist id="ns-list"></datalist></label>
     <label class="field"><span class="field-label">Stack</span><select id="sel-pool" aria-label="InferencePool"></select></label>
     <label class="field"><span class="field-label">Scaling template</span><select id="sel-template" aria-label="KEDA scaling template"></select></label>
-    <div class="deployed-wrap">
-      <button type="button" id="deployed-pill" class="kpill" aria-haspopup="dialog" aria-expanded="false" hidden></button>
-      <div id="deployed-pop" class="deployed-pop" role="dialog" aria-label="Deployed KEDA against the template" hidden></div>
-    </div>
+  </div>
+  <div class="deployed-wrap">
+    <button type="button" id="deployed-pill" class="kpill" aria-haspopup="dialog" aria-expanded="false" hidden></button>
+    <div id="deployed-pop" class="deployed-pop" role="dialog" aria-label="Deployed KEDA against the template" hidden></div>
   </div>
   <button type="button" id="prom-pill" class="pill" title="Prometheus in use. Click to change.">
     <span class="pill-dot" aria-hidden="true"></span><span class="pill-text">Prometheus</span>
