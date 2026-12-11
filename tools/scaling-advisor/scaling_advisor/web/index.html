@@ -5,26 +5,44 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>llm-d scaling advisor</title>
 <link rel="stylesheet" href="style.css">
+<link rel="icon" href="llm-d-favicon.svg" type="image/svg+xml">
 </head>
 <body>
-<header class="topbar">
+<header class="context-bar">
   <div class="brand">
-    <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="13" width="4" height="8" rx="1"/><rect x="10" y="8" width="4" height="13" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/></svg>
-    <span class="brand-name"><strong>llm-d</strong> scaling advisor</span>
+    <picture>
+      <source srcset="llm-d-icon-dark.svg" media="(prefers-color-scheme: dark)">
+      <img class="brand-mark" src="llm-d-icon.svg" alt="" width="30" height="34">
+    </picture>
+    <span class="brand-name"><strong>llm-d</strong><span>scaling advisor</span></span>
   </div>
   <div class="selectors">
-    <label class="field"><span class="field-label">Cluster</span><select id="sel-context" aria-label="Kube context"></select></label>
-    <label class="field field-ns"><span class="field-label">Namespace</span><input type="text" id="in-ns" list="ns-list" placeholder="All namespaces" aria-label="Namespace to search for stacks" autocomplete="off" spellcheck="false"><datalist id="ns-list"></datalist></label>
+    <div class="field field-ctx">
+      <span class="field-label" id="context-label">Context</span>
+      <div class="field-row">
+        <select id="sel-context" aria-labelledby="context-label"></select>
+        <button type="button" id="btn-contexts" class="btn btn-ghost btn-square" title="Manage contexts: create, edit, rename and delete them" aria-label="Manage contexts">
+          <svg class="stack-icon" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 1.8l5 2.5-5 2.5-5-2.5z" fill="currentColor" fill-opacity=".14"/><path d="M2.5 7.5l5 2.5 5-2.5"/><path d="M2.5 10.7l5 2.5 1-.5"/></g><circle cx="6.4" cy="4.1" r=".55" fill="currentColor"/><circle cx="8.6" cy="4.1" r=".55" fill="currentColor"/><path d="M6.9 5.05q.6.45 1.2 0" fill="none" stroke="currentColor" stroke-width=".6" stroke-linecap="round"/><circle class="badge-add" cx="12.2" cy="11.6" r="3.2"/><path class="badge-cog" fill-rule="evenodd" d="M14.47 11.22 L14.47 11.98 L13.75 12.18 L13.47 12.65 L13.67 13.37 L13.00 13.76 L12.48 13.23 L11.92 13.23 L11.40 13.76 L10.73 13.37 L10.93 12.65 L10.65 12.18 L9.93 11.98 L9.93 11.22 L10.65 11.02 L10.93 10.55 L10.73 9.83 L11.40 9.44 L11.92 9.97 L12.48 9.97 L13.00 9.44 L13.67 9.83 L13.47 10.55 L13.75 11.02ZM12.95 11.6a.75 .75 0 1 0 -1.5 0a.75 .75 0 1 0 1.5 0Z"/></svg>
+        </button>
+      </div>
+    </div>
+    <label class="field"><span class="field-label">Cluster</span><select id="sel-cluster" aria-label="Cluster: a kube context"></select></label>
+    <label class="field"><span class="field-label">Namespace</span><select id="sel-ns" aria-label="Namespace to search for stacks"></select></label>
     <label class="field"><span class="field-label">Stack</span><select id="sel-pool" aria-label="InferencePool"></select></label>
-    <label class="field"><span class="field-label">Scaling template</span><select id="sel-template" aria-label="KEDA scaling template"></select></label>
-    <div class="deployed-wrap">
-      <button type="button" id="deployed-pill" class="kpill" aria-haspopup="dialog" aria-expanded="false" hidden></button>
-      <div id="deployed-pop" class="deployed-pop" role="dialog" aria-label="Deployed KEDA against the template" hidden></div>
+    <div class="field field-tpl">
+      <span class="field-label" id="tpl-label">Scaling template</span>
+      <div class="field-row">
+        <select id="sel-template" aria-labelledby="tpl-label"></select>
+        <div class="deployed-wrap">
+          <button type="button" id="deployed-pill" class="kpill" aria-haspopup="dialog" aria-expanded="false" hidden></button>
+          <div id="deployed-pop" class="deployed-pop" role="dialog" aria-label="Deployed KEDA against the template" hidden></div>
+        </div>
+      </div>
     </div>
   </div>
-  <button type="button" id="prom-pill" class="pill" title="Prometheus in use. Click to change.">
-    <span class="pill-dot" aria-hidden="true"></span><span class="pill-text">Prometheus</span>
-  </button>
+  <span class="mode-pill" tabindex="0" role="note" aria-label="Read-only: the advisor reads the cluster and Prometheus with your kubectl credentials and changes nothing. Changing ScaledObjects from here is planned." title="Read-only: the advisor reads the cluster and Prometheus with your kubectl credentials and changes nothing. Changing ScaledObjects from here is planned.">
+    <svg class="mode-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.2v-1.5M4.9 4.1l-.8-1.2M11.1 4.1l.8-1.2" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/><path d="M1.6 8.6Q8 1.4 14.4 8.6Q8 15.2 1.6 8.6z" fill="currentColor" fill-opacity=".1" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><circle cx="8" cy="8.5" r="2.5" fill="currentColor"/><circle class="mode-shine" cx="8.9" cy="7.6" r=".8"/><rect class="mode-lock" x="10.3" y="11.2" width="5" height="4" rx="1"/><path class="mode-shackle" d="M11.5 11.2v-1.1a1.3 1.3 0 0 1 2.6 0v1.1"/><circle class="mode-shine" cx="12.8" cy="13.2" r=".55"/></svg><span class="mode-text">Read-only</span>
+  </span>
 </header>
 <div id="progress" class="progress" aria-hidden="true"></div>
 
@@ -68,7 +86,6 @@
   <div id="empty" class="empty" hidden></div>
   <section id="compat" class="compat" aria-live="polite" hidden></section>
   <div id="content" hidden>
-    <div id="stackline" class="stackline"></div>
     <section class="kpis" id="kpis" aria-label="Summary"></section>
     <section id="slo" class="card" aria-labelledby="slo-title"></section>
     <div id="roles"></div>
@@ -139,7 +156,71 @@
   </form>
 </dialog>
 
+<dialog id="ctx-dialog" class="ctx-dialog" aria-labelledby="ctx-title">
+  <div class="ctx-head">
+    <h2 id="ctx-title">Contexts</h2>
+    <p class="hint">A context names one llm-d stack and how to watch it: its cluster, namespace and InferencePool, the Prometheus to read and the template. The command line reads them too: <code>scaling-advisor --use NAME</code>.</p>
+  </div>
+  <div class="ctx-body">
+    <nav class="ctx-side" aria-label="Saved contexts">
+      <ul id="ctx-items" class="ctx-items"></ul>
+      <button type="button" class="btn btn-small" id="ctx-new">+ New context</button>
+      <button type="button" class="btn btn-ghost btn-small btn-danger ctx-reset" id="ctx-reset">Reset to factory…</button>
+    </nav>
+    <form id="ctx-form" class="ctx-form" novalidate>
+      <label class="form-col"><span>Name</span><input type="text" id="ctx-name" maxlength="64" required autofocus autocomplete="off" spellcheck="false"></label>
+      <div class="ctx-grid">
+        <label class="form-col"><span>Cluster</span><select id="ctx-cluster"></select></label>
+        <label class="form-col"><span>Namespace</span><select id="ctx-ns" aria-label="Namespace to search for stacks"></select></label>
+        <label class="form-col"><span>Stack</span><select id="ctx-pool"></select><small class="hint" id="ctx-epp"></small></label>
+        <label class="form-col"><span>Scaling template</span><select id="ctx-template"></select></label>
+      </div>
+      <fieldset class="ctx-prom">
+        <legend>Prometheus</legend>
+        <div id="ctx-prom-options" class="prom-cands" role="radiogroup" aria-label="Prometheus"></div>
+        <div id="ctx-prom-url" class="ctx-prom-url" hidden>
+          <input type="url" id="ctx-url" placeholder="https://prometheus.example.com" autocomplete="url" aria-label="Prometheus query URL">
+          <label class="check"><input type="checkbox" id="ctx-token"> Send the kubeconfig bearer token</label>
+          <label class="check"><input type="checkbox" id="ctx-insecure"> Skip TLS certificate verification</label>
+        </div>
+      </fieldset>
+      <p class="form-error" id="ctx-error" hidden></p>
+      <div class="dialog-foot">
+        <button type="button" class="btn btn-ghost btn-danger" id="ctx-delete">Delete</button>
+        <div class="spacer"></div>
+        <button type="button" class="btn btn-ghost" id="ctx-close">Close</button>
+        <button type="submit" class="btn" id="ctx-save">Save</button>
+        <button type="button" class="btn btn-primary" id="ctx-open">Save and open</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+
+<dialog id="reset-dialog" class="reset-dialog" aria-labelledby="reset-title" aria-describedby="reset-text">
+  <form method="dialog" id="reset-form">
+    <h2 id="reset-title" class="reset-title">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8l6.6 11.6H1.4z" fill="var(--warning)" stroke="var(--warning)" stroke-width="1.2" stroke-linejoin="round"/><path d="M8 6.2v3.3M8 11.6v.1" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg>
+      Reset contexts to factory settings?
+    </h2>
+    <div id="reset-text">
+      <p>This deletes, for this page and for the <code>scaling-advisor</code> command line alike:</p>
+      <ul class="reset-list">
+        <li id="reset-contexts">every saved context</li>
+        <li>the Prometheus chosen for each cluster: the advisor looks for one again, and asks when it finds several</li>
+        <li>the namespace this page remembers for each cluster</li>
+      </ul>
+      <p class="hint">Templates, SLO settings and your overrides stay. This cannot be undone.</p>
+    </div>
+    <p class="form-error" id="reset-error" hidden></p>
+    <div class="dialog-foot">
+      <button type="button" class="btn btn-ghost" id="reset-cancel">Cancel</button>
+      <button type="submit" class="btn btn-danger-solid" id="reset-confirm">Reset to factory</button>
+    </div>
+  </form>
+</dialog>
+
 <div id="tooltip" class="tooltip" role="status" hidden></div>
+<div id="tip" class="tooltip tip" role="tooltip" hidden></div>
 
 <script>
   if (/[?&]mock(&|=|$)/.test(location.search)) document.write('<script src="mock.js"><\/script>');

@@ -1,4 +1,4 @@
-"""The saved Prometheus choice, one per kube context.
+"""The saved Prometheus choice, one per kube context, and the saved contexts.
 
 Adapted from llm-d-autoscaling-research tools/cv.
 """
@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
-from typing import Optional
+from typing import Dict, Optional
 
 
 def path() -> Path:
@@ -48,3 +48,87 @@ def set_prometheus(context: str, endpoint: Optional[dict]) -> Path:
     else:
         ctx["prometheus"] = endpoint
     return save(cfg)
+
+
+# A context names what the advisor watches: the cluster (a kube context), the
+# InferencePool's namespace and name (the llm-d stack), its EPP, the Prometheus to read
+# (None: the cluster's choice above) and the template last used with it. Contexts are
+# saved under "saved_contexts"; "contexts" holds each kube context's Prometheus choice.
+CONTEXT_FIELDS = ("cluster", "namespace", "pool", "epp", "prometheus", "template")
+MAX_NAME = 64
+
+
+def check_context_name(name: str) -> str:
+    """The name trimmed, or ValueError when it is empty, too long or has control
+    characters."""
+    name = (name or "").strip()
+    if not name:
+        raise ValueError("a context needs a name")
+    if len(name) > MAX_NAME:
+        raise ValueError(f"a context name has at most {MAX_NAME} characters")
+    if any(not c.isprintable() for c in name):
+        raise ValueError("a context name cannot hold control characters")
+    return name
+
+
+def _saved(cfg: dict) -> Dict[str, dict]:
+    """The saved contexts in `cfg`, moving those an earlier version saved as "stacks",
+    with the cluster as "context", to their current place."""
+    old = cfg.pop("stacks", None)
+    if isinstance(old, dict):
+        for name, st in old.items():
+            if isinstance(st, dict):
+                st = dict(st)
+                st.setdefault("cluster", st.pop("context", None))
+                cfg.setdefault("saved_contexts", {}).setdefault(name, st)
+    raw = cfg.get("saved_contexts")
+    if not isinstance(raw, dict):
+        raw = cfg["saved_contexts"] = {}
+    return raw
+
+
+def saved_contexts() -> Dict[str, dict]:
+    return {k: v for k, v in _saved(load()).items() if isinstance(v, dict)}
+
+
+def get_context(name: str) -> Optional[dict]:
+    return saved_contexts().get(name)
+
+
+def save_context(name: str, ctx: dict) -> Path:
+    name = check_context_name(name)
+    if not ctx.get("cluster") or not ctx.get("pool"):
+        raise ValueError("a context needs a cluster and a stack")
+    cfg = load()
+    _saved(cfg)[name] = {k: ctx.get(k) for k in CONTEXT_FIELDS}
+    return save(cfg)
+
+
+def remove_context(name: str) -> bool:
+    """Forget a saved context. False when there is none by that name."""
+    cfg = load()
+    saved = _saved(cfg)
+    if name not in saved:
+        return False
+    del saved[name]
+    save(cfg)
+    return True
+
+
+def reset_contexts() -> Dict[str, int]:
+    """Forget every saved context and every cluster's Prometheus choice: the settings the
+    contexts read. Returns how many of each it forgot."""
+    cfg = load()
+    n = len(_saved(cfg))
+    cfg.pop("saved_contexts", None)
+    clusters = cfg.get("contexts") or {}
+    proms = 0
+    for name in list(clusters):
+        if isinstance(clusters[name], dict) and clusters[name].pop("prometheus", None) is not None:
+            proms += 1
+        if not clusters[name]:
+            del clusters[name]
+    if not clusters:
+        cfg.pop("contexts", None)
+    save(cfg)
+    return {"contexts": n, "prometheus": proms}

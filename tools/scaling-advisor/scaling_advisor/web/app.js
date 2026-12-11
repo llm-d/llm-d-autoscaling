@@ -122,8 +122,9 @@
   var STORE_KEY = 'llm-d-scaling-advisor.dashboard';
   var RANGES = [[900, '15m'], [3600, '1h'], [10800, '3h'], [21600, '6h'], [43200, '12h'], [86400, '24h']];
   var state = {
-    context: null, pool: null, template: null,
-    ns: {},       // context -> the namespace to search, '' for all
+    cluster: null, pool: null, template: null,   // cluster: a kube context
+    context: null, // the saved context shown, or null when the selection is not one
+    ns: {},       // cluster -> the namespace to search, '' for all
     mode: 'live', range: 3600, from: null, to: null, refresh: 30, paused: false,
     queue: null, itlMs: null, attPct: null, horizon: 30,
     overrides: {} // template name -> {param: value}
@@ -132,8 +133,12 @@
 
   function loadState() {
     try {
-      var saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
-      if (saved && typeof saved === 'object') Object.assign(state, saved);
+      var kept = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+      // Before contexts had that name, "context" held the cluster and "stack" the context.
+      if (kept && typeof kept === 'object' && 'stack' in kept) {
+        kept.cluster = kept.context; kept.context = kept.stack; delete kept.stack;
+      }
+      if (kept && typeof kept === 'object') Object.assign(state, kept);
     } catch (e) { /* ignore */ }
     if (location.hash.length > 1) applyHash(location.hash.slice(1));
     if (typeof state.overrides !== 'object' || !state.overrides) state.overrides = {};
@@ -142,9 +147,10 @@
   function applyHash(h) {
     var p = new URLSearchParams(h);
     var num = function (k) { var v = p.get(k); return v != null && v !== '' && isFinite(+v) ? +v : null; };
-    if (p.get('ctx')) state.context = p.get('ctx');
+    if (p.has('context')) state.context = p.get('context') || null;
+    if (p.get('cluster')) state.cluster = p.get('cluster');
     if (p.get('pool')) state.pool = p.get('pool');
-    if (p.has('ns') && state.context) { if (typeof state.ns !== 'object' || !state.ns) state.ns = {}; state.ns[state.context] = p.get('ns'); }
+    if (p.has('ns') && state.cluster) { if (typeof state.ns !== 'object' || !state.ns) state.ns = {}; state.ns[state.cluster] = p.get('ns'); }
     if (p.get('tpl')) state.template = p.get('tpl');
     if (p.get('mode') === 'hist' || p.get('mode') === 'live') state.mode = p.get('mode');
     if (num('range')) state.range = num('range');
@@ -162,9 +168,10 @@
   function saveState() {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
     var p = new URLSearchParams();
-    if (state.context) p.set('ctx', state.context);
+    if (state.context) p.set('context', state.context);
+    if (state.cluster) p.set('cluster', state.cluster);
     if (state.pool) p.set('pool', state.pool);
-    if (state.context && state.ns[state.context]) p.set('ns', state.ns[state.context]);
+    if (state.cluster && state.ns[state.cluster]) p.set('ns', state.ns[state.cluster]);
     if (state.template) p.set('tpl', state.template);
     p.set('mode', state.mode);
     if (state.mode === 'live') { p.set('range', state.range); p.set('every', state.refresh); }
@@ -180,7 +187,8 @@
   function currentOverrides() { return (state.template && state.overrides[state.template]) || {}; }
 
   // Server-side lists and the latest data.
-  var contexts = [], pools = [], templates = [], prom = null;
+  var clusters = [], pools = [], templates = [], prom = null;
+  var contexts = [];              // the saved contexts, from /api/contexts
   var poolScope = '';          // where the last pool search looked: a namespace, or '' for all
   var data = null;             // the last good /api/timeline answer
   var dataKey = null;          // the stack it belongs to
@@ -239,6 +247,44 @@
     items.forEach(function (it) { sel.appendChild(el('option', { value: it.value, text: it.label, title: it.title })); });
     sel.value = value;
   }
+  // A selector with a blank first choice: picking it stops the page until something is
+  // picked. With nothing to list, the placeholder alone, disabled.
+  function fillChoice(sel, items, value, blank, placeholder) {
+    if (!items.length) { fillSelect(sel, [], '', placeholder); return; }
+    fillSelect(sel, [{ value: '', label: blank }].concat(items), value || '');
+  }
+  // A namespace list: all of them (blank), those the user may list, the one asked for when
+  // it is not among them, and Other, which asks for a name. `scope` is where the server
+  // searched when it could not search all of them.
+  var OTHER_NS = '\u0000other';
+  function fillNamespaces(sel, names, value, scope) {
+    var items = names.slice();
+    if (value && items.indexOf(value) < 0) items.push(value);
+    items.sort();
+    clear(sel);
+    sel.disabled = false;
+    sel.appendChild(el('option', { value: '', text: scope ? 'Only ' + scope + ' (yours)' : 'All namespaces' }));
+    items.forEach(function (n) { sel.appendChild(el('option', { value: n, text: n })); });
+    sel.appendChild(el('option', { value: OTHER_NS, text: 'Other namespace…' }));
+    sel.value = value || '';
+  }
+  // Other namespace…: the name typed, or null when cancelled (the list goes back).
+  function otherNamespace(sel, current) {
+    if (sel.value !== OTHER_NS) return sel.value;
+    var v = window.prompt('The namespace to search for stacks:', current || '');
+    v = v == null ? null : v.trim();
+    if (v == null || v === current) { sel.value = current || ''; return null; }
+    if (v && ![].some.call(sel.options, function (o) { return o.value === v; })) sel.insertBefore(el('option', { value: v, text: v }), sel.lastChild);
+    sel.value = v;
+    return v;
+  }
+  // What is still to pick before there is anything to show, as a title and a sentence.
+  function missingChoice() {
+    if (!state.cluster) return ['Pick a cluster', 'Choose a cluster in the context bar, or open a saved context.'];
+    if (!state.pool) return ['Pick a stack', 'Choose the llm-d stack to watch on ' + state.cluster + '.'];
+    if (!state.template) return ['Pick a scaling template', 'Choose the KEDA template to replay against ' + state.pool + '.'];
+    return null;
+  }
   // A LeaderWorkerSet's replica is a group of pods, and its GPUs are the group's.
   function gpuUnit(r) {
     var g = r.gpusPerPod + ' GPU' + (r.gpusPerPod === 1 ? '' : 's');
@@ -249,124 +295,409 @@
   }
   function poolKey(p) { return p.namespace + '/' + p.name; }
   function currentPool() { return pools.find(function (p) { return poolKey(p) === state.pool; }) || null; }
+  function enc(v) { return encodeURIComponent(v); }
+
+  // ---------- contexts ----------
+  // A context names a cluster (a kube context), an llm-d stack (its InferencePool), the
+  // Prometheus to read (the cluster's when it has none of its own) and a template. Picking
+  // one fills the selectors; changing the cluster, namespace or pool by hand leaves it.
+  function savedContext(name) {
+    name = name === undefined ? state.context : name;
+    return contexts.find(function (x) { return x.name === name; }) || null;
+  }
+  // A context as a tip: its name, then one setting per row (label TAB value).
+  function describeContext(x) {
+    return [x.name].concat([['Cluster', x.cluster], ['Namespace', x.namespace], ['Stack', x.pool],
+      ['EPP', x.epp || 'none found'], ['Prometheus', x.prometheus || 'the cluster\'s'],
+      ['Template', x.template || 'the one the page shows']].map(function (r) { return r[0] + '\t' + r[1]; })).join('\n');
+  }
+  // The page's selection as the same tip, when it is no saved context: what the bar shows,
+  // with the EPP and the Prometheus the last answer used.
+  function describeSelection() {
+    var p = currentPool(), st = (data && data.stack) || {};
+    if (!state.cluster) return 'Pick a context, or create one with the button next to this list.';
+    return ['Unsaved selection'].concat([['Cluster', state.cluster], ['Namespace', p ? p.namespace : state.ns[state.cluster] || 'all'],
+      ['Stack', p ? p.name : 'none picked'], ['EPP', (p && p.epp) || st.epp || 'none found'],
+      ['Prometheus', st.prometheus || (prom && prom.selected ? prom.selected.describe : 'none chosen yet')],
+      ['Template', state.template || 'none picked']].map(function (r) { return r[0] + '\t' + r[1]; }))
+      .concat(['The button next to this list saves it as a context.']).join('\n');
+  }
+  function renderSaved() {
+    var sel = $('sel-context');
+    clear(sel);
+    sel.appendChild(el('option', { value: '', text: contexts.length ? 'No context' : 'None yet' }));
+    contexts.forEach(function (x) { sel.appendChild(el('option', { value: x.name, text: x.name, title: describeContext(x) })); });
+    sel.value = savedContext() ? state.context : '';
+    var cur = savedContext();
+    sel.title = cur ? describeContext(cur) : describeSelection();
+  }
+  // Point the selectors at a context. False when its cluster is not in kubectl's.
+  function applyContext(x) {
+    state.context = x.name;
+    if (clusters.indexOf(x.cluster) < 0) {
+      showError('Context ' + x.name + ' is on cluster ' + x.cluster + ', which kubectl does not have.');
+      state.context = null;
+      return false;
+    }
+    state.cluster = x.cluster;
+    state.ns[x.cluster] = x.namespace;
+    state.pool = x.namespace + '/' + x.pool;
+    if (x.template && templates.some(function (t) { return t.name === x.template; })) state.template = x.template;
+    $('sel-cluster').value = state.cluster;
+    $('sel-template').value = state.template;
+    return true;
+  }
+  function contextPicked(name) {
+    var x = savedContext(name);
+    data = null;
+    if (!x) {               // back to an unsaved selection: the cluster's Prometheus
+      state.context = null; renderSaved(); saveState();
+      promReady = false;
+      loadProm(state.cluster).then(function () { if (promReady) loadTimeline(); else openProm(); }).catch(showError);
+      return;
+    }
+    hideError();
+    if (!applyContext(x)) { renderSaved(); return; }
+    renderSaved(); saveState();
+    clusterChanged();
+  }
+  // A selector changed by hand: the page no longer shows the context. True when it did.
+  function leaveContext() {
+    if (!state.context) return false;
+    state.context = null;
+    renderSaved();
+    return true;
+  }
+
+  // ---------- context manager ----------
+  // The saved contexts on the left; on the right, the one being edited, or a new one filled
+  // in from the page. Each list below the form loads for the cluster picked in it.
+  var cm = { editing: null, pools: [], prom: null, promChoice: null, poolSeq: 0, promSeq: 0, nsSeq: 0 };
+  function openContexts(name) {
+    var dlg = $('ctx-dialog');
+    if (!dlg.open) { if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', ''); }
+    editContext(name === undefined ? state.context : name);
+    api('/api/contexts').then(function (r) { contexts = r.contexts || []; renderSaved(); renderContextList(); }).catch(cmError);
+  }
+  function renderContextList() {
+    var ul = $('ctx-items');
+    clear(ul);
+    if (!contexts.length) ul.appendChild(el('li', { class: 'ctx-empty', text: 'No context yet. The form starts from the stack the page shows.' }));
+    contexts.forEach(function (x) {
+      ul.appendChild(el('li', null, el('button', {
+        type: 'button', class: 'ctx-item', 'aria-current': String(cm.editing === x.name), title: describeContext(x) + '\nDouble-click to open it.',
+        onclick: function () { editContext(x.name); },
+        ondblclick: function () { $('ctx-dialog').close(); contextPicked(x.name); }
+      }, el('b', null, x.name, x.name === state.context ? el('span', { class: 'tag', text: 'open' }) : null),
+        el('small', { text: x.cluster + ' · ' + x.namespace + '/' + x.pool }))));
+    });
+  }
+  function cmError(e) {
+    var p = $('ctx-error');
+    p.classList.remove('form-ok');
+    p.textContent = e instanceof Error ? e.message : String(e);
+    p.hidden = false;
+  }
+  function cmNote(text) {
+    var p = $('ctx-error');
+    p.classList.add('form-ok');
+    p.textContent = text;
+    p.hidden = false;
+  }
+  function editContext(name) {
+    var x = savedContext(name), p = currentPool();
+    cm.editing = x ? x.name : null;
+    cm.promChoice = null;
+    $('ctx-error').hidden = true;
+    renderContextList();
+    var f = x || { name: p ? p.name : '', cluster: state.cluster, namespace: p ? p.namespace : (state.ns[state.cluster] || ''),
+      pool: p ? p.name : '', template: state.template };
+    $('ctx-name').value = f.name;
+    fillSelect($('ctx-cluster'), clusters.map(function (c) { return { value: c, label: c }; }), f.cluster, 'No cluster');
+    fillSelect($('ctx-template'), [{ value: '', label: 'None: keep the one the page shows' }].concat(
+      templates.map(function (t) { return { value: t.name, label: t.name, title: t.description }; })), f.template || '', '');
+    cm.namespaces = [];
+    fillNamespaces($('ctx-ns'), [], f.namespace || '', '');
+    $('ctx-delete').hidden = !x;
+    $('ctx-open').textContent = x && x.name === state.context ? 'Save and reopen' : 'Save and open';
+    cm.ns = f.namespace || '';
+    cmCluster({ namespace: f.namespace, name: f.pool });
+  }
+  function cmCluster(want) {
+    var cluster = $('ctx-cluster').value, my = ++cm.nsSeq;
+    api('/api/namespaces?cluster=' + enc(cluster)).then(function (r) {
+      if (my !== cm.nsSeq) return;
+      cm.namespaces = r.namespaces || [];
+      fillNamespaces($('ctx-ns'), cm.namespaces, $('ctx-ns').value, '');
+    }).catch(function () { /* the list then holds what is asked for, and Other */ });
+    cmPools(want);
+    cmProm();
+  }
+  function cmPools(want) {
+    var cluster = $('ctx-cluster').value, ns = $('ctx-ns').value, my = ++cm.poolSeq;
+    fillSelect($('ctx-pool'), [], '', 'Looking for stacks…');
+    $('ctx-epp').textContent = '';
+    api('/api/pools?cluster=' + enc(cluster) + '&namespace=' + enc(ns)).then(function (r) {
+      if (my !== cm.poolSeq) return;
+      cm.pools = r.pools || [];
+      var key = want && want.name ? want.namespace + '/' + want.name : null;
+      var found = key && cm.pools.some(function (p) { return poolKey(p) === key; });
+      fillSelect($('ctx-pool'), cm.pools.map(function (p) { return { value: poolKey(p), label: poolKey(p) }; }),
+        found ? key : cm.pools.length ? poolKey(cm.pools[0]) : '', ns ? 'No stack in ' + ns : 'No stack found');
+      cmEpp(key && !found ? 'Stack ' + key + ' is not on ' + cluster + ' any more.' : null);
+    }).catch(function (e) {
+      if (my !== cm.poolSeq) return;
+      cm.pools = [];
+      fillSelect($('ctx-pool'), [], '', 'Cannot list the stacks');
+      cmError(e);
+    });
+  }
+  function cmEpp(warning) {
+    var p = cm.pools.find(function (x) { return poolKey(x) === $('ctx-pool').value; });
+    $('ctx-epp').textContent = warning || (p ? (p.epp ? 'EPP ' + p.epp : 'No EPP found') + (p.note ? '. ' + p.note : '') : '');
+  }
+  function cmProm() {
+    var cluster = $('ctx-cluster').value, my = ++cm.promSeq, box = $('ctx-prom-options');
+    clear(box);
+    box.appendChild(el('p', { class: 'hint', text: 'Looking for Prometheus on ' + cluster + '…' }));
+    $('ctx-prom-url').hidden = true;
+    api('/api/prom?cluster=' + enc(cluster) + '&find=1').then(function (r) {
+      if (my !== cm.promSeq) return;
+      cm.prom = r;
+      renderPromOptions();
+    }).catch(function (e) {
+      if (my !== cm.promSeq) return;
+      cm.prom = { selected: null, candidates: [] };
+      renderPromOptions();
+      cmError(e);
+    });
+  }
+  // The context's own Prometheus (when it has one on this cluster), the cluster's default,
+  // the others discovery finds, and a URL.
+  function renderPromOptions() {
+    var box = $('ctx-prom-options'), r = cm.prom || {}, x = savedContext(cm.editing);
+    var own = x && x.cluster === $('ctx-cluster').value ? x.prometheus : null;
+    var dflt = r.selected && !r.selected.own ? r.selected.describe : null;
+    var opts = [];
+    if (own) opts.push({ value: 'keep', label: own, sub: 'This context\'s own' });
+    opts.push({ value: 'default', label: dflt || 'None chosen yet', sub: dflt ? 'The cluster\'s default' : 'The cluster\'s default: the page asks for one when it opens the context' });
+    (r.candidates || []).forEach(function (c) {
+      if (c.describe === dflt || c.describe === own) return;
+      opts.push({ value: 'cand:' + c.index, label: c.describe, sub: 'Found: ' + c.source });
+    });
+    opts.push({ value: 'url', label: 'Another URL', sub: 'A Prometheus the advisor did not find' });
+    var want = cm.promChoice || (own ? 'keep' : 'default');
+    if (!opts.some(function (o) { return o.value === want; })) want = opts[0].value;
+    clear(box);
+    opts.forEach(function (o) {
+      box.appendChild(el('label', { class: 'prom-cand' },
+        el('input', { type: 'radio', name: 'ctx-prom', value: o.value, checked: o.value === want,
+          onchange: function () { cm.promChoice = o.value; $('ctx-prom-url').hidden = o.value !== 'url'; } }),
+        el('span', null, o.label, el('small', { text: o.sub }))));
+    });
+    $('ctx-prom-url').hidden = want !== 'url';
+  }
+  function saveContext(open) {
+    var name = $('ctx-name').value.trim();
+    var p = cm.pools.find(function (x) { return poolKey(x) === $('ctx-pool').value; });
+    if (!name) { cmError('Give the context a name.'); $('ctx-name').focus(); return; }
+    if (!p) { cmError('Pick a stack.'); return; }
+    var choice = (document.querySelector('input[name="ctx-prom"]:checked') || {}).value || 'default';
+    var prometheus = choice;
+    if (choice.indexOf('cand:') === 0) prometheus = { index: +choice.slice(5) };
+    if (choice === 'url') {
+      var url = $('ctx-url').value.trim();
+      if (!url) { cmError('Enter the Prometheus URL.'); $('ctx-url').focus(); return; }
+      prometheus = { url: url, token: $('ctx-token').checked, insecure: $('ctx-insecure').checked };
+    }
+    var previous = cm.editing, wasOpen = !!previous && previous === state.context;
+    ['ctx-save', 'ctx-open'].forEach(function (id) { $(id).disabled = true; });
+    api('/api/contexts', { name: name, previous: previous, cluster: $('ctx-cluster').value, namespace: p.namespace, pool: p.name,
+      epp: p.epp, template: $('ctx-template').value || null, prometheus: prometheus }).then(function (r) {
+      contexts = r.contexts || [];
+      if (wasOpen) state.context = r.saved;       // renamed while open
+      editContext(r.saved);
+      renderSaved();
+      if (open || wasOpen) { if (open) $('ctx-dialog').close(); contextPicked(r.saved); }
+      cmNote('Saved ' + r.saved + '.');
+    }).catch(cmError).then(function () { ['ctx-save', 'ctx-open'].forEach(function (id) { $(id).disabled = false; }); });
+  }
+  function deleteContext() {
+    var x = savedContext(cm.editing);
+    if (!x) return;
+    var open = x.name === state.context;
+    if (!window.confirm('Delete the context ' + x.name + '?' + (open ? ' The page keeps showing ' + x.namespace + '/' + x.pool + '.' : ''))) return;
+    api('/api/contexts/remove', { name: x.name }).then(function (r) {
+      contexts = r.contexts || [];
+      if (open) contextPicked('');
+      editContext(contexts.length ? contexts[0].name : null);
+      renderSaved();
+      cmNote('Deleted ' + x.name + '.');
+    }).catch(cmError);
+  }
+  // Factory settings: no context, no Prometheus per cluster, no remembered namespace.
+  function openReset() {
+    $('reset-error').hidden = true;
+    $('reset-contexts').textContent = contexts.length
+      ? 'every saved context: ' + contexts.map(function (x) { return x.name; }).join(', ')
+      : 'every saved context (there are none now)';
+    var dlg = $('reset-dialog');
+    if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
+    $('reset-cancel').focus();     // the safe choice first
+  }
+  function submitReset(ev) {
+    ev.preventDefault();
+    $('reset-confirm').disabled = true;
+    api('/api/contexts/reset', {}).then(function (r) {
+      contexts = r.contexts || [];
+      // Factory settings: every selector blank, nothing remembered.
+      state.context = null; state.ns = {};
+      state.cluster = ''; state.pool = ''; state.template = '';
+      data = null;
+      $('sel-cluster').value = ''; $('sel-template').value = '';
+      saveState(); renderSaved();
+      $('reset-dialog').close();
+      $('ctx-dialog').close();
+      hideError();
+      clusterChanged();
+    }).catch(function (e) {
+      $('reset-error').textContent = e.message; $('reset-error').hidden = false;
+    }).then(function () { $('reset-confirm').disabled = false; });
+  }
+  function loadProm(cluster) {
+    var use = state.context;
+    return api('/api/prom?cluster=' + enc(cluster) + (use ? '&use=' + enc(use) : '')).then(function (r) {
+      if (cluster !== state.cluster || use !== state.context) return;
+      prom = r; promReady = !!r.selected;
+    });
+  }
 
   function boot() {
     loadState();
     bindUI();
     renderToolbar();
-    showEmpty('Loading', 'Reading the kube contexts and templates.');
+    showEmpty('Loading', 'Reading the clusters and templates.');
     setLoading(true);
-    Promise.all([api('/api/contexts'), api('/api/templates')]).then(function (r) {
-      contexts = r[0].contexts || [];
+    Promise.all([api('/api/clusters'), api('/api/templates'), api('/api/contexts')]).then(function (r) {
+      clusters = r[0].clusters || [];
       templates = r[1].templates || [];
-      if (contexts.indexOf(state.context) < 0) state.context = r[0].current || contexts[0] || null;
-      if (!templates.some(function (t) { return t.name === state.template; })) state.template = templates.length ? templates[0].name : null;
-      fillSelect($('sel-context'), contexts.map(function (c) { return { value: c, label: c }; }), state.context, 'No contexts');
-      fillSelect($('sel-template'), templates.map(function (t) { return { value: t.name, label: t.name, title: t.description }; }), state.template, 'No templates');
-      if (!contexts.length) { setLoading(false); showEmpty('No kube context', 'kubectl has no contexts. Configure one and reload.'); return; }
+      contexts = r[2].contexts || [];
+      if (state.context && !(savedContext() && applyContext(savedContext()))) state.context = null;
+      renderSaved();
+      // Never picked: the current cluster and the first template. Picked blank: blank.
+      if (state.cluster !== '' && clusters.indexOf(state.cluster) < 0) state.cluster = r[0].current || clusters[0] || '';
+      if (state.template !== '' && !templates.some(function (t) { return t.name === state.template; })) state.template = templates.length ? templates[0].name : '';
+      fillChoice($('sel-cluster'), clusters.map(function (c) { return { value: c, label: c }; }), state.cluster, 'No cluster', 'No clusters');
+      fillChoice($('sel-template'), templates.map(function (t) { return { value: t.name, label: t.name, title: t.description }; }), state.template, 'No template', 'No templates');
+      if (!clusters.length) { setLoading(false); showEmpty('No cluster', 'kubectl has no contexts: configure one and reload.'); return; }
       if (!templates.length) { setLoading(false); showEmpty('No templates', 'The advisor found no scaling templates.'); return; }
-      return contextChanged();
+      return clusterChanged();
     }).catch(function (e) { setLoading(false); showError(e); showEmpty('Cannot reach the advisor', 'Check that scaling-advisor dashboard is still running.'); });
   }
 
-  function contextChanged() {
-    var ctx = state.context;
+  function clusterChanged() {
+    var cluster = state.cluster, use = state.context;
     pools = []; prom = null; promReady = false;
+    if (!cluster) {
+      fillSelect($('sel-pool'), [], '', 'Pick a cluster first');
+      fillSelect($('sel-ns'), [], '', 'Pick a cluster first');
+      renderSaved(); saveState();
+      loadTimeline();
+      return Promise.resolve();
+    }
     fillSelect($('sel-pool'), [], '', 'Loading stacks');
-    renderProm();
     setLoading(true);
-    loadNamespaces(ctx);
-    var poolsP = loadPools(ctx);
-    var promP = api('/api/prom?context=' + encodeURIComponent(ctx)).then(function (r) {
-      if (ctx !== state.context) return;
-      prom = r; promReady = !!r.selected;
-      renderProm();
-    });
+    loadNamespaces(cluster);
+    var poolsP = loadPools(cluster);
+    var promP = loadProm(cluster);
     return Promise.all([poolsP, promP]).then(function () {
-      if (ctx !== state.context) return;
+      if (cluster !== state.cluster) return;
+      // The context's stack is gone: the cluster's Prometheus, not the context's.
+      if (use && !state.context) return loadProm(cluster);
+    }).then(function () {
+      if (cluster !== state.cluster) return;
       saveState();
-      if (!pools.length) { setLoading(false); showNoPools(ctx); return; }
+      if (!pools.length) { setLoading(false); showNoPools(cluster); return; }
+      if (missingChoice()) { setLoading(false); loadTimeline(); return; }
       if (!promReady) { setLoading(false); showEmpty('Choose a Prometheus', 'The advisor needs a Prometheus to read the signals from.'); openProm(); return; }
       loadTimeline();
     }).catch(function (e) { setLoading(false); showError(e); if (!data) showEmpty('Cannot read the cluster', 'See the message above.'); });
   }
 
-  // The namespaces the user may list feed the field's suggestions; any other can be typed.
-  function loadNamespaces(ctx) {
-    var list = $('ns-list');
-    clear(list);
-    api('/api/namespaces?context=' + encodeURIComponent(ctx)).then(function (r) {
-      if (ctx !== state.context) return;
-      (r.namespaces || []).forEach(function (n) { list.appendChild(el('option', { value: n })); });
-    }).catch(function () { /* suggestions only: the field still takes a typed namespace */ });
+  // The namespaces the user may list fill the list; Other takes any other.
+  var namespaces = [];
+  function renderNamespaces() {
+    var asked = state.ns[state.cluster] || '';
+    fillNamespaces($('sel-ns'), namespaces, asked, asked ? '' : poolScope);
+    $('sel-ns').title = !asked && poolScope
+      ? 'You may not list stacks in every namespace, so the advisor searched ' + poolScope + ', your namespace on this cluster. Pick another to search it.'
+      : 'The namespace to search for stacks, or all of them.';
   }
-  function loadPools(ctx) {
-    var asked = state.ns[ctx] || '';
-    $('in-ns').value = asked;
-    return api('/api/pools?context=' + encodeURIComponent(ctx) + '&namespace=' + encodeURIComponent(asked)).then(function (r) {
-      if (ctx !== state.context) return;
+  function loadNamespaces(cluster) {
+    namespaces = [];
+    api('/api/namespaces?cluster=' + encodeURIComponent(cluster)).then(function (r) {
+      if (cluster !== state.cluster) return;
+      namespaces = r.namespaces || [];
+      renderNamespaces();
+    }).catch(function () { /* the list then holds what is asked for, and Other */ });
+  }
+  function loadPools(cluster) {
+    var asked = state.ns[cluster] || '';
+    poolScope = '';
+    renderNamespaces();
+    return api('/api/pools?cluster=' + encodeURIComponent(cluster) + '&namespace=' + encodeURIComponent(asked)).then(function (r) {
+      if (cluster !== state.cluster) return;
       pools = r.pools || [];
       poolScope = r.namespace || '';
-      // Not allowed to search every namespace: the server looked in the context's own.
-      var fellBack = !asked && poolScope;
-      $('in-ns').value = asked || poolScope;
-      $('in-ns').title = fellBack
-        ? 'You may not list stacks in every namespace, so the advisor searched ' + poolScope + ', the context\'s namespace. Enter another to search it.'
-        : 'The namespace to search for stacks. Leave it empty to search all of them.';
-      if (!currentPool()) state.pool = pools.length ? poolKey(pools[0]) : null;
-      fillSelect($('sel-pool'), pools.map(function (p) { return { value: poolKey(p), label: poolKey(p), title: 'EPP ' + p.epp + (p.note ? '. ' + p.note : '') }; }), state.pool, 'No InferencePool');
+      // Not allowed to search every namespace: the server looked in the user's own.
+      renderNamespaces();
+      if (!currentPool() && state.pool !== '') {      // '' is a blank picked on purpose
+        if (state.context) { showError('Context ' + state.context + ': ' + cluster + ' has no InferencePool ' + state.pool + ' any more.'); leaveContext(); }
+        state.pool = pools.length ? poolKey(pools[0]) : '';
+      }
+      fillChoice($('sel-pool'), pools.map(function (p) { return { value: poolKey(p), label: poolKey(p), title: 'EPP ' + p.epp + (p.note ? '. ' + p.note : '') }; }), state.pool, 'No stack', 'No InferencePool');
+      renderSaved();
     });
   }
-  function showNoPools(ctx) {
-    var asked = state.ns[ctx] || '';
-    if (asked) showEmpty('No llm-d stack in ' + asked, 'No InferencePool or EPP pod is visible in namespace ' + asked + '. Check the name, or enter another namespace.');
-    else if (poolScope) showEmpty('No llm-d stack in ' + poolScope, 'You may not list stacks in every namespace, so the advisor searched ' + poolScope + ', the namespace of context ' + ctx + '. Enter the namespace of your stack above.');
-    else showEmpty('No llm-d stack in ' + ctx, 'No InferencePool or EPP pod is visible in this context. Enter a namespace above to search only that one.');
+  function showNoPools(cluster) {
+    var asked = state.ns[cluster] || '';
+    compat = null; compatKey = null; renderCompat();      // the last stack's check is moot
+    if (asked) showEmpty('No llm-d stack in ' + asked, 'No InferencePool or EPP pod is visible in namespace ' + asked + '. Check the name, or pick another namespace.');
+    else if (poolScope) showEmpty('No llm-d stack in ' + poolScope, 'You may not list stacks in every namespace, so the advisor searched ' + poolScope + ', your namespace on cluster ' + cluster + '. Pick the namespace of your stack above, or Other namespace to name it.');
+    else showEmpty('No llm-d stack in ' + cluster, 'No InferencePool or EPP pod is visible on this cluster. Pick a namespace above to search only that one.');
   }
   function namespaceChanged() {
-    var ctx = state.context, v = $('in-ns').value.trim();
-    var asked = state.ns[ctx] || '';
-    if (v === asked || (!asked && v === poolScope)) return;   // unchanged, or the fallback shown
-    state.ns[ctx] = v; state.pool = null; data = null;
+    var cluster = state.cluster, asked = state.ns[cluster] || '';
+    if (!cluster) return;
+    var v = otherNamespace($('sel-ns'), asked);
+    if (v === null || v === asked) return;                    // cancelled, or unchanged
+    state.ns[cluster] = v; state.pool = null; data = null;
+    var left = leaveContext();
+    if (left) promReady = false;
     fillSelect($('sel-pool'), [], '', 'Loading stacks');
     setLoading(true);
-    loadPools(ctx).then(function () {
-      if (ctx !== state.context) return;
+    Promise.all([loadPools(cluster), left ? loadProm(cluster) : null]).then(function () {
+      if (cluster !== state.cluster) return;
       saveState();
-      if (!pools.length) { setLoading(false); showNoPools(ctx); return; }
+      if (!pools.length) { setLoading(false); showNoPools(cluster); return; }
       if (!promReady) { setLoading(false); showEmpty('Choose a Prometheus', 'The advisor needs a Prometheus to read the signals from.'); openProm(); return; }
       hideError();
       loadTimeline();
     }).catch(function (e) { setLoading(false); showError(e); showEmpty('Cannot list the stacks', 'See the message above.'); });
   }
 
-  function renderProm() {
-    var pill = $('prom-pill');
-    pill.classList.remove('ok', 'missing');
-    var text = pill.querySelector('.pill-text');
-    if (!prom) { text.textContent = 'Prometheus: looking'; return; }
-    if (prom.selected) {
-      pill.classList.add('ok');
-      text.textContent = prom.selected.describe;
-      pill.title = 'Prometheus: ' + prom.selected.describe + (prom.selected.source ? ' (' + prom.selected.source + ')' : '') + '. Click to change.';
-    } else {
-      pill.classList.add('missing');
-      text.textContent = 'Choose a Prometheus';
-      pill.title = 'No Prometheus is selected for this context.';
-    }
-  }
-
   // ---------- Prometheus dialog ----------
   function openProm() {
     var dlg = $('prom-dialog');
     $('prom-error').hidden = true;
-    $('prom-current').textContent = prom && prom.selected
+    $('prom-current').textContent = (prom && prom.selected
       ? 'In use: ' + prom.selected.describe + (prom.selected.source ? ' (' + prom.selected.source + ')' : '') + '.'
-      : 'No Prometheus is selected for ' + state.context + '. Pick one the advisor found, or enter a URL.';
+      : 'No Prometheus is selected for ' + state.cluster + '. Pick one the advisor found, or enter a URL.') +
+      (state.context ? ' Your choice is saved with context ' + state.context + ', not for the whole cluster.' : '');
     var box = $('prom-candidates');
-    clear(box);
-    var cands = (prom && prom.candidates) || [];
-    if (cands.length) {
+    var fill = function (cands) {
+      clear(box);
+      if (!cands.length) return;
       var list = el('div', { class: 'prom-cands', role: 'radiogroup', 'aria-label': 'Prometheus found in the cluster' });
       cands.forEach(function (c, i) {
         list.appendChild(el('label', { class: 'prom-cand' },
@@ -374,6 +705,14 @@
           el('span', null, c.describe, el('small', { text: c.source }))));
       });
       box.appendChild(list);
+    };
+    var cands = (prom && prom.candidates) || [];
+    fill(cands);
+    if (!cands.length) {           // one is in use: look for the others too
+      var cluster = state.cluster;
+      box.appendChild(el('p', { class: 'hint', text: 'Looking for other Prometheus on ' + cluster + '…' }));
+      api('/api/prom?cluster=' + enc(cluster) + '&find=1').then(function (r) { if (cluster === state.cluster) fill(r.candidates || []); })
+        .catch(function () { clear(box); });
     }
     $('in-prom-url').value = '';
     if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
@@ -381,7 +720,7 @@
   function submitProm(ev) {
     ev.preventDefault();
     var url = $('in-prom-url').value.trim();
-    var body = { context: state.context };
+    var body = { cluster: state.cluster, use: state.context };
     if (url) {
       body.url = url; body.token = $('in-prom-token').checked; body.insecure = $('in-prom-insecure').checked;
     } else {
@@ -392,8 +731,8 @@
     $('prom-save').disabled = true;
     api('/api/prom', body).then(function (res) {
       prom = res; promReady = !!res.selected;
-      renderProm();
       $('prom-dialog').close();
+      if (state.context) api('/api/contexts').then(function (r) { contexts = r.contexts || []; renderSaved(); }).catch(function () { /* the list only */ });
       if (promReady && state.pool) loadTimeline();
     }).catch(function (e) {
       $('prom-error').textContent = e.message; $('prom-error').hidden = false;
@@ -432,12 +771,32 @@
   }
 
   function bindUI() {
-    $('sel-context').addEventListener('change', function (e) { state.context = e.target.value; state.pool = null; data = null; saveState(); contextChanged(); });
-    $('in-ns').addEventListener('change', namespaceChanged);
-    $('in-ns').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); namespaceChanged(); } });
-    $('sel-pool').addEventListener('change', function (e) { state.pool = e.target.value; saveState(); loadTimeline(); });
+    $('sel-context').addEventListener('change', function (e) { contextPicked(e.target.value); });
+    $('btn-contexts').addEventListener('click', function () { openContexts(); });
+    $('ctx-new').addEventListener('click', function () { editContext(null); $('ctx-name').select(); });
+    $('ctx-form').addEventListener('submit', function (e) { e.preventDefault(); saveContext(false); });
+    $('ctx-open').addEventListener('click', function () { saveContext(true); });
+    $('ctx-delete').addEventListener('click', deleteContext);
+    $('ctx-reset').addEventListener('click', openReset);
+    $('reset-form').addEventListener('submit', submitReset);
+    $('reset-cancel').addEventListener('click', function () { $('reset-dialog').close(); });
+    $('ctx-close').addEventListener('click', function () { $('ctx-dialog').close(); });
+    $('ctx-cluster').addEventListener('change', function () { cm.promChoice = null; fillNamespaces($('ctx-ns'), [], '', ''); cmCluster(null); });
+    $('ctx-ns').addEventListener('change', function (e) {
+      if (otherNamespace(e.target, cm.ns) !== null) { cm.ns = e.target.value; cmPools(null); }
+    });
+    $('ctx-pool').addEventListener('change', function () { cmEpp(); });
+    $('sel-cluster').addEventListener('change', function (e) { state.cluster = e.target.value; state.pool = null; data = null; leaveContext(); saveState(); clusterChanged(); });
+    $('sel-ns').addEventListener('change', namespaceChanged);
+    $('sel-pool').addEventListener('change', function (e) {
+      state.pool = e.target.value;
+      var left = leaveContext();
+      saveState();
+      if (!left || !state.pool) { loadTimeline(); return; }
+      promReady = false;
+      loadProm(state.cluster).then(function () { if (promReady) loadTimeline(); else openProm(); }).catch(showError);
+    });
     $('sel-template').addEventListener('change', function (e) { state.template = e.target.value; saveState(); loadTimeline(); });
-    $('prom-pill').addEventListener('click', openProm);
     $('deployed-pill').addEventListener('click', function (e) {
       e.stopPropagation();
       var pop = $('deployed-pop'), open = pop.hidden;
@@ -490,10 +849,11 @@
     $('zoom-close').addEventListener('click', closeZoom);
     $('zoom-scrim').addEventListener('click', closeZoom);
     window.addEventListener('hashchange', function () {
-      var before = state.context;
+      var before = state.cluster, beforeStack = state.context;
       applyHash(location.hash.slice(1));
       renderToolbar();
-      if (state.context !== before) { $('sel-context').value = state.context; contextChanged(); }
+      if (state.context !== beforeStack) { var x = state.context; state.context = beforeStack; contextPicked(x); }
+      else if (state.cluster !== before) { $('sel-cluster').value = state.cluster; clusterChanged(); }
       else { $('sel-pool').value = state.pool; $('sel-template').value = state.template; loadTimeline(); }
     });
     var lastW = 0, rt = null;
@@ -592,7 +952,8 @@
     if (templateParam('slo.attainment') !== undefined) set['slo.attainment'] = cleanFloat(s.attPct / 100);
     var live = state.mode === 'live';
     return {
-      context: state.context, namespace: p.namespace, pool: p.name, template: state.template, set: set,
+      cluster: state.cluster, namespace: p.namespace, pool: p.name, template: state.template, set: set,
+      use: state.context,
       start: live ? -state.range : state.from, end: live ? null : state.to,
       predict: { horizon: state.horizon * 60 }
     };
@@ -601,14 +962,14 @@
   var compat = null, compatKey = null, compatSeq = 0, compatOpen = false, compatPassed = false;
   function runCheck(force) {
     var p = currentPool();
-    if (!p || !state.template || !state.context) return;
-    var key = [state.context, poolKey(p), state.template].join('|');
+    if (!p || !state.template || !state.cluster) return;
+    var key = [state.cluster, poolKey(p), state.template, state.context].join('|');
     if (!force && key === compatKey) return;
     compatKey = key;
     var my = ++compatSeq;
     compat = { pending: true, template: state.template, pool: poolKey(p) };
     renderCompat();
-    api('/api/check', { context: state.context, namespace: p.namespace, pool: p.name, template: state.template, set: requestBody().set })
+    api('/api/check', { cluster: state.cluster, namespace: p.namespace, pool: p.name, template: state.template, set: requestBody().set, use: state.context })
       .then(function (r) { if (my !== compatSeq) return; compat = r; compat.pool = poolKey(p); compatOpen = !!(r.failed || r.broken); renderCompat(); })
       .catch(function (e) { if (my !== compatSeq) return; compat = { error: e.message, template: state.template, pool: poolKey(p) }; renderCompat(); });
   }
@@ -660,6 +1021,18 @@
 
   function loadTimeline(opts) {
     var background = !!(opts && opts.background);
+    var miss = missingChoice();
+    if (miss) {                     // a blank selector: nothing to replay
+      clearTimeout(refreshTimer);
+      if (inflight) { inflight.abort(); inflight = null; }
+      data = null; dataKey = null;
+      compat = null; compatKey = null; renderCompat();
+      $('deployed-pill').hidden = true; $('deployed-pop').hidden = true;
+      setLoading(false); setLoading(false, true);
+      showEmpty(miss[0], miss[1]);
+      renderUpdated();
+      return;
+    }
     runCheck();                     // a no-op unless the stack or the template changed
     clearTimeout(refreshTimer);
     if (background && inflight) return;   // a load the user asked for is on its way
@@ -670,7 +1043,7 @@
     inflight = ctrl;
     var my = ++seq;
     var body = requestBody();
-    var key = [body.context, body.namespace, body.pool, body.template].join('|');
+    var key = [body.cluster, body.namespace, body.pool, body.template, body.use].join('|');
     background = background && !!data && dataKey === key;
     if (dataKey !== key) { $('deployed-pill').hidden = true; $('deployed-pop').hidden = true; }
     setLoading(true, background);
@@ -684,9 +1057,7 @@
       showError(e);
       if (e && e.needProm) {          // the saved Prometheus is gone: pick again
         promReady = false;
-        api('/api/prom?context=' + encodeURIComponent(state.context)).then(function (r) {
-          prom = r; promReady = !!r.selected; renderProm(); openProm();
-        }).catch(showError);
+        loadProm(state.cluster).then(openProm).catch(showError);
       }
       if (!data || dataKey !== key) {
         if (!data) showEmpty('No data yet', 'The advisor could not build the timeline. See the message above.');
@@ -729,7 +1100,8 @@
     $('empty').hidden = true;
     $('content').hidden = false;
     charts = [];
-    renderStackline(d);
+    renderSaved();                  // its tip names the EPP and Prometheus just read
+    $('sel-template').title = (d.template && d.template.description) || '';
     renderDeployed(d);
     renderKpis(d);
     renderSlo(d);
@@ -742,19 +1114,6 @@
     if (window.scrollX !== sx || window.scrollY !== sy) window.scrollTo(sx, sy);
     if (zoomId) drawZoom();         // the zoomed chart follows the refresh
     restoreHover();
-  }
-
-  function renderStackline(d) {
-    var box = $('stackline');
-    clear(box);
-    var st = d.stack || {};
-    append(box, [
-      el('span', null, 'Stack ', el('b', { text: (st.namespace || '') + '/' + (st.pool || '') })),
-      st.epp ? el('span', null, 'EPP ', el('b', { text: st.epp })) : null,
-      el('span', null, 'Template ', el('b', { text: (d.template && d.template.name) || state.template })),
-      el('span', null, 'Resolution ', el('b', { text: d.step < 60 ? d.step + ' s' : fmtDuration(d.step) })),
-      d.template && d.template.description ? el('span', { class: 'desc', text: d.template.description }) : null
-    ]);
   }
 
   function tile(label, value, sub, status) {
@@ -937,7 +1296,6 @@
     var x = function (v) { return m.left + v / xHi * pw; };
     var y = function (v) { return m.top + ph - (v - yLo) / (1 - yLo || 1) * ph; };
     var svg = sv('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': spec.title + ', ' + spec.sub });
-    svg.appendChild(sv('title', { text: spec.title + ': ' + spec.sub }));
     svg.appendChild(sv('rect', { class: 'miss-wash', x: m.left, y: y(c.target), width: pw, height: m.top + ph - y(c.target) }));
     var gAxis = sv('g', { class: 'axis' });
     yTicks(yLo, 1, 4).forEach(function (v) {
@@ -1479,7 +1837,6 @@
     var y = function (v) { return m.top + ph - (v - lo) / (hi - lo || 1) * ph; };
 
     var svg = sv('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': spec.title + (spec.sub ? ', ' + spec.sub : '') });
-    svg.appendChild(sv('title', { text: spec.title + (spec.sub ? ': ' + spec.sub : '') }));
     var clipId = 'clip-' + spec.id;
     svg.appendChild(sv('defs', null, sv('clipPath', { id: clipId }, sv('rect', { x: m.left, y: m.top - 4, width: pw, height: ph + 8 }))));
 
@@ -1661,5 +2018,85 @@
     tt.style.top = Math.max(8, top) + 'px';
   }
 
+  // ---------- tooltips ----------
+  // Every title on the page shows in one styled box instead of the browser's own: on hover,
+  // the element's title moves to data-tip (so the browser draws nothing), and the box
+  // describes it while shown. Keyboard focus shows it too. Options keep the browser's.
+  var tipFor = null, tipTimer = null;
+  function tipTarget(n) {
+    for (; n && n.nodeType === 1; n = n.parentNode) {
+      if (n.tagName === 'OPTION') return null;
+      var t = n.getAttribute('title');
+      if (t) { n.setAttribute('data-tip', t); n.removeAttribute('title'); }
+      if (n.getAttribute('data-tip')) return n;
+    }
+    return null;
+  }
+  // Plain text, or a table when lines hold a TAB (label TAB value): the first other line
+  // is its heading, the rest notes under it.
+  function fillTip(tip, text) {
+    clear(tip);
+    var lines = text.split('\n');
+    var table = lines.some(function (l) { return l.indexOf('\t') > 0; });
+    tip.classList.toggle('tip-table', table);
+    if (!table) { tip.textContent = text; return; }
+    var head = null, rows = el('div', { class: 'tip-rows' }), notes = [];
+    lines.forEach(function (l, i) {
+      var k = l.indexOf('\t');
+      if (k > 0) append(rows, [el('span', { class: 'tip-k', text: l.slice(0, k) }), el('span', { class: 'tip-v', text: l.slice(k + 1) })]);
+      else if (i === 0) head = el('div', { class: 'tip-head', text: l });
+      else if (l) notes.push(el('div', { class: 'tip-note', text: l }));
+    });
+    append(tip, [head, rows, notes]);
+  }
+  function placeTip(n) {
+    var tip = $('tip'), r = n.getBoundingClientRect();
+    var w = tip.offsetWidth, h = tip.offsetHeight;
+    var left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), window.innerWidth - w - 8);
+    var top = r.bottom + 8;
+    if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 8);
+    tip.style.left = left + 'px';
+    tip.style.top = top + 'px';
+  }
+  function showTip(n) {
+    var tip = $('tip');
+    // A modal dialog sits in the top layer: the box goes in it to stay in front.
+    var host = n.closest('dialog[open]') || document.body;
+    if (tip.parentNode !== host) host.appendChild(tip);
+    fillTip(tip, n.getAttribute('data-tip'));
+    tip.hidden = false;
+    placeTip(n);
+    n.setAttribute('aria-describedby', 'tip');
+  }
+  function hideTip() {
+    clearTimeout(tipTimer);
+    if (tipFor) tipFor.removeAttribute('aria-describedby');
+    tipFor = null;
+    $('tip').hidden = true;
+  }
+  function bindTips() {
+    document.addEventListener('mouseover', function (e) {
+      var n = tipTarget(e.target);
+      if (n === tipFor) return;
+      hideTip();
+      if (!n) return;
+      tipFor = n;
+      tipTimer = setTimeout(function () { if (tipFor === n && n.isConnected) showTip(n); }, 350);
+    });
+    document.addEventListener('mouseout', function (e) {
+      if (tipFor && !(e.relatedTarget && tipFor.contains(e.relatedTarget))) hideTip();
+    });
+    document.addEventListener('focusin', function (e) {
+      var n = tipTarget(e.target);
+      hideTip();
+      if (n && e.target.matches(':focus-visible')) { tipFor = n; showTip(n); }
+    });
+    document.addEventListener('focusout', hideTip);
+    document.addEventListener('mousedown', hideTip, true);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hideTip(); });
+    window.addEventListener('scroll', hideTip, true);
+  }
+
+  document.addEventListener('DOMContentLoaded', bindTips);
   document.addEventListener('DOMContentLoaded', boot);
 })();

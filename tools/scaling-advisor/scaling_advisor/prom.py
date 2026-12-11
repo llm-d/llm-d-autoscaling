@@ -340,22 +340,24 @@ def select(kube: Kube, interactive: Optional[bool] = None) -> Endpoint:
     else:
         if interactive is None:
             interactive = sys.stdin.isatty()
-        sys.stderr.write(f"scaling-advisor: {len(eps)} Prometheus endpoints found for context {ctx}:\n")
+        sys.stderr.write(f"scaling-advisor: {len(eps)} Prometheus endpoints found for kube context {ctx}:\n")
         print_candidates(kube, eps)
         if not interactive:
             raise SystemExit("scaling-advisor: more than one candidate; pick one with `scaling-advisor prom select N` "
                              "or pass --prom URL")
         ep = eps[_ask(f"Select [1-{len(eps)}]: ", len(eps))]
     p = config.set_prometheus(ctx, ep.to_dict())
-    sys.stderr.write(f"scaling-advisor: using {ep.describe()} for context {ctx} (saved in {p})\n")
+    sys.stderr.write(f"scaling-advisor: using {ep.describe()} for kube context {ctx} (saved in {p})\n")
     return ep
 
 
 def resolve(kube: Kube, url: Optional[str] = None, token: bool = False,
-            insecure: bool = False) -> Prom:
+            insecure: bool = False, saved: Optional[dict] = None) -> Prom:
+    """--prom's URL, else `saved` (a saved context's endpoint), else the kube context's
+    choice."""
     if url:
         return Prom(kube, Endpoint(kind="url", source="--prom", url=url, token=token,
                                    insecure=insecure))
-    saved = config.get_prometheus(kube.current_context())
+    saved = saved or config.get_prometheus(kube.current_context())
     ep = Endpoint.from_dict(saved) if saved else select(kube)
     return Prom(kube, ep)

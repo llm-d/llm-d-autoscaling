@@ -249,7 +249,7 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
     return {
         "now": now, "start": start_t, "end": end_t, "step": step, "live": live,
         "times": times,
-        "stack": {"context": setup.context, "namespace": st.namespace, "pool": st.pool, "epp": st.epp_service,
+        "stack": {"cluster": setup.context, "namespace": st.namespace, "pool": st.pool, "epp": st.epp_service,
                   "prometheus": setup.prom.ep.describe() if setup.prom else ""},
         "template": {"name": t.name, "description": t.description},
         "values": [{"name": n, "value": setup.values.get(n, t.parameters.get(n, "")),

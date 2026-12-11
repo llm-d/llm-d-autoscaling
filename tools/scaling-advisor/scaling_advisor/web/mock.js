@@ -30,6 +30,12 @@
     'kind-llmd': { describe: 'service monitoring/prometheus-k8s:9090', source: 'Prometheus CR' },
     'prod-us-east': null
   };
+  var CONTEXTS = [
+    { name: 'ds-lite dev', cluster: 'kind-llmd', namespace: 'llm-d', pool: 'ds-lite', epp: 'ds-lite-router-epp',
+      prometheus: null, template: 'uncached-concurrency' },
+    { name: 'qwen P/D', cluster: 'kind-llmd', namespace: 'llm-d-pd', pool: 'qwen-pd', epp: 'qwen-pd-epp',
+      prometheus: 'service monitoring/prometheus-operated:9090', template: 'kv-cache' }
+  ];
   var CANDIDATES = [
     { index: 1, describe: 'service openshift-monitoring/thanos-querier:9091', source: 'Thanos Service' },
     { index: 2, describe: 'service monitoring/prometheus-operated:9090', source: 'Prometheus CR' }
@@ -61,28 +67,65 @@
       if (!/application\/json/.test(header(init, 'Content-Type') || '')) return reply(400, { error: 'POST bodies must be JSON.' }, 0);
       try { body = JSON.parse(init.body); } catch (e) { return reply(400, { error: 'The body is not valid JSON.' }, 0); }
     }
-    var ctx = u.searchParams.get('context') || (body && body.context);
+    var ctx = u.searchParams.get('cluster') || (body && body.cluster);
     switch (method + ' ' + u.pathname) {
-      case 'GET /api/contexts': return reply(200, { contexts: Object.keys(POOLS), current: 'kind-llmd' });
+      case 'GET /api/clusters': return reply(200, { clusters: Object.keys(POOLS), current: 'kind-llmd' });
       case 'GET /api/templates': return reply(200, { templates: TEMPLATES });
       case 'GET /api/pools':
-        if (!POOLS[ctx]) return reply(400, { error: 'There is no kube context named ' + ctx + '.' });
+        if (!POOLS[ctx]) return reply(400, { error: 'There is no cluster named ' + ctx + '.' });
         var ns = u.searchParams.get('namespace') || '';
         return reply(200, { pools: POOLS[ctx].filter(function (p) { return !ns || p.namespace === ns; }), namespace: ns });
       case 'GET /api/namespaces':
-        if (!POOLS[ctx]) return reply(400, { error: 'There is no kube context named ' + ctx + '.' });
+        if (!POOLS[ctx]) return reply(400, { error: 'There is no cluster named ' + ctx + '.' });
         return reply(200, { namespaces: POOLS[ctx].map(function (p) { return p.namespace; }).concat(['default']).sort(), current: 'default' });
-      case 'GET /api/prom': return reply(200, promShape(ctx), PROM[ctx] ? 150 : 900);
+      case 'GET /api/prom':
+        var shape = promShape(ctx, u.searchParams.get('use'));
+        if (u.searchParams.get('find') === '1') shape.candidates = CANDIDATES;
+        return reply(200, shape, PROM[ctx] && u.searchParams.get('find') !== '1' ? 150 : 900);
       case 'POST /api/prom':
+        var chosen;
         if (body.url) {
           if (!/^https?:\/\//.test(body.url)) return reply(400, { error: 'The URL must start with http:// or https://.' });
-          PROM[ctx] = { describe: body.url, source: 'URL' + (body.token ? ', with the kube token' : '') + (body.insecure ? ', TLS not verified' : '') };
+          chosen = { describe: body.url, source: 'URL' + (body.token ? ', with the kube token' : '') + (body.insecure ? ', TLS not verified' : '') };
         } else {
           var c = CANDIDATES.find(function (x) { return x.index === body.index; });
           if (!c) return reply(400, { error: 'There is no candidate ' + body.index + '.' });
-          PROM[ctx] = { describe: c.describe, source: c.source };
+          chosen = { describe: c.describe, source: c.source };
         }
-        return reply(200, promShape(ctx));
+        var own = body.use && findContext(body.use);
+        if (own) own.prometheus = chosen.describe; else PROM[ctx] = chosen;
+        return reply(200, promShape(ctx, body.use));
+      case 'GET /api/contexts': return reply(200, { contexts: CONTEXTS });
+      case 'POST /api/contexts':
+        var name = (body.name || '').trim();
+        if (!name) return reply(400, { error: 'A context needs a name.' });
+        var old = body.previous ? findContext(body.previous) : null;
+        if (body.previous && !old) return reply(404, { error: 'There is no saved context named ' + body.previous + '.' });
+        if (name !== body.previous && findContext(name)) return reply(409, { error: 'A context named ' + name + ' already exists.' });
+        var pc = body.prometheus || 'default', promDesc = null;
+        if (pc === 'keep') promDesc = old && old.cluster === body.cluster ? old.prometheus : null;
+        else if (pc.url) {
+          if (!/^https?:\/\//.test(pc.url)) return reply(400, { error: 'The URL must start with http:// or https://.' });
+          promDesc = pc.url;
+        } else if (pc.index) {
+          var cand = CANDIDATES.find(function (x) { return x.index === pc.index; });
+          if (!cand) return reply(400, { error: 'There is no candidate ' + pc.index + '.' });
+          promDesc = cand.describe;
+        }
+        var rec = { name: name, cluster: body.cluster, namespace: body.namespace, pool: body.pool, epp: body.epp || '',
+          prometheus: promDesc, template: body.template || null };
+        CONTEXTS = CONTEXTS.filter(function (x) { return x.name !== name && x.name !== body.previous; }).concat([rec])
+          .sort(function (a, b) { return a.name < b.name ? -1 : 1; });
+        return reply(200, { contexts: CONTEXTS, saved: name }, 400);
+      case 'POST /api/contexts/reset':
+        var n = CONTEXTS.length;
+        CONTEXTS = [];
+        Object.keys(PROM).forEach(function (k) { PROM[k] = null; });
+        return reply(200, { contexts: [], removed: { contexts: n, prometheus: 1 } }, 500);
+      case 'POST /api/contexts/remove':
+        if (!findContext(body.name)) return reply(404, { error: 'There is no saved context named ' + body.name + '.' });
+        CONTEXTS = CONTEXTS.filter(function (x) { return x.name !== body.name; });
+        return reply(200, { contexts: CONTEXTS });
       case 'POST /api/check':
         return reply(200, { template: body.template, failed: false, broken: false, warned: true, verdict: 'compatible, with warnings',
           results: [
@@ -98,7 +141,10 @@
     return reply(404, { error: 'No such API: ' + method + ' ' + u.pathname + '.' });
   };
 
-  function promShape(ctx) {
+  function findContext(name) { return CONTEXTS.find(function (x) { return x.name === name; }) || null; }
+  function promShape(ctx, use) {
+    var own = use && findContext(use);
+    if (own && own.prometheus) return { selected: { describe: own.prometheus, source: 'saved context', own: true }, candidates: [] };
     return PROM[ctx] ? { selected: PROM[ctx], candidates: [] } : { selected: null, candidates: CANDIDATES };
   }
 
@@ -202,7 +248,7 @@
 
     var out = {
       now: nowReal, start: start, end: end, step: step, live: live, times: times,
-      stack: { context: req.context, namespace: req.namespace, pool: req.pool, epp: req.pool + '-router-epp', prometheus: (PROM[req.context] || {}).describe },
+      stack: { cluster: req.cluster, namespace: req.namespace, pool: req.pool, epp: req.pool + '-router-epp', prometheus: (findContext(req.use) || {}).prometheus || (PROM[req.cluster] || {}).describe },
       template: { name: req.template, description: TEMPLATES.find(function (x) { return x.name === req.template; }).description },
       values: [],
       notes: ['decode: some pods have more than one vllm series; the advisor sums them per pod.'],
