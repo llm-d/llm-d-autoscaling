@@ -1,0 +1,161 @@
+# Single-pool #1595 staging experiment: engine-running requests.
+# See benchmark/protocol/verdicts/optimized-baseline/single-pool-signals.md.
+# Delta from kv-only.yaml: trigger name, query and target.
+
+scenario:
+  - name: "optimized-baseline"
+
+    model:
+      name: Qwen/Qwen3-8B
+      shortName: qwen3-8b
+      path: models/Qwen/Qwen3-8B
+      huggingfaceId: Qwen/Qwen3-8B
+      maxModelLen: 32768
+      size: 20Gi
+
+    modelservice:
+      enabled: true
+
+      uriProtocol: hf
+
+      # EPP and Envoy sidecar without Gateway API objects.
+      gateway:
+        className: epponly
+
+      # vLLM binds the service port directly.
+      routing:
+        proxy:
+          enabled: false
+
+      router:
+        epp:
+          replicas: 1
+          pluginsConfigFile: single-pool-signals.yaml
+          pluginsCustomConfig:
+            single-pool-signals.yaml: |
+              apiVersion: llm-d.ai/v1
+              kind: EndpointPickerConfig
+              plugins:
+              - type: approx-prefix-cache-producer
+              - type: inflight-load-producer
+              - type: prefix-cache-affinity-filter
+              - type: token-load-scorer
+              schedulingProfiles:
+              - name: default
+                plugins:
+                - pluginRef: prefix-cache-affinity-filter
+                - pluginRef: token-load-scorer
+          resources:
+            requests:
+              cpu: "100m"
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 2Gi
+        proxy:
+          resources:
+            requests:
+              cpu: "50m"
+              memory: 128Mi
+            limits:
+              cpu: "500m"
+              memory: 512Mi
+        monitoring:
+          interval: "5s"
+          prometheus:
+            enabled: true
+
+    # One colocated serving Deployment.
+    decode:
+      replicas: 1
+      accelerator:
+        count: 1
+      parallelism:
+        tensor: 1
+        data: 1
+        dataLocal: 1
+        workers: 1
+      extraContainerConfig:
+        ports:
+          - containerPort: 8000
+            name: metrics
+            protocol: TCP
+      monitoring:
+        podmonitor:
+          enabled: false
+
+    prefill:
+      enabled: false
+      replicas: 0
+
+    standalone:
+      enabled: false
+
+    monitoring:
+      podmonitor:
+        enabled: true
+      scrapeInterval: "5s"
+
+    keda:
+      enabled: true
+      namespace: ""
+      prometheus:
+        baseUrl: http://prometheus-operated.monitoring.svc.cluster.local
+        port: 9090
+      scaledObjects:
+        - name: single-pool-signals
+          scaleTargetRef:
+            kind: Deployment
+            name: ${model.idLabel}-decode
+          minReplicas: 1
+          maxReplicas: 4
+          triggers:
+            - name: engine-running-only
+              type: prometheus
+              metricType: AverageValue
+              query: |
+                sum(max by (pod) (
+                  vllm:num_requests_running{namespace="${namespace.name}",pod=~"${model.idLabel}-decode-.+"}
+                ))
+              threshold: "24"
+              ignoreNullValues: false
+          behavior:
+            scaleUp:
+              stabilizationWindowSeconds: 0
+            scaleDown:
+              stabilizationWindowSeconds: 300
+
+    vllmCommon:
+      shmMemory: 500Mi
+      volumes:
+        - name: dshm
+          type: emptyDir
+          emptyDir:
+            medium: Memory
+            sizeLimit: 500Mi
+      volumeMounts:
+        - name: dshm
+          mountPath: /dev/shm
+
+    storage:
+      workloadPvc:
+        accessModes:
+          - ReadWriteMany
+        storageClassName: auto
+      modelPvc:
+        size: 20Gi
+        accessModes:
+          - ReadWriteMany
+        storageClassName: auto
+
+    timeouts:
+      controlWait: 300
+      harnessWait: 900000
+
+    harness:
+      name: inference-perf
+      experimentProfile: sanity_random.yaml
+      pvcSize: 3Gi
+      resources:
+        cpu: "2"
+        memory: 4Gi

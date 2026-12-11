@@ -1,0 +1,652 @@
+{
+  "deadline_seconds": 311,
+  "evaluation_seeds": [
+    149,
+    163,
+    179,
+    191,
+    199,
+    223,
+    239,
+    257
+  ],
+  "horizon_seconds": 900,
+  "knee_brackets": {
+    "balanced": [
+      1,
+      1.5
+    ],
+    "blend": [
+      1,
+      1.5
+    ],
+    "decode": [
+      0.8,
+      1
+    ],
+    "memory": [
+      0.25,
+      0.5
+    ],
+    "prefill": [
+      2,
+      2.5
+    ],
+    "shared": [
+      1,
+      1.5
+    ]
+  },
+  "knees": {
+    "balanced": 1,
+    "blend": 1,
+    "decode": 0.8,
+    "memory": 0.25,
+    "prefill": 2,
+    "shared": 1
+  },
+  "policies": {
+    "inflight": {
+      "autoscaler": {
+        "analyzer": {
+          "kind": "threshold",
+          "min_replicas": 1,
+          "signal": "in_flight",
+          "target": 24
+        },
+        "hpa_scrape_delay": {
+          "mean": 7.5
+        },
+        "interval_us": 15000000,
+        "scale_down_stabilization_window_us": 300000000
+      },
+      "instance_lifecycle": {
+        "drain_policy": "WAIT",
+        "loading_delay": {
+          "mean": 120
+        },
+        "warm_start_initial_instances": true
+      },
+      "node_pools": [
+        {
+          "gpu_memory_gib": 79.1895752,
+          "gpu_type": "h100",
+          "gpus_per_node": 8,
+          "initial_nodes": 1,
+          "max_nodes": 1,
+          "min_nodes": 1,
+          "name": "h100-budget"
+        }
+      ]
+    },
+    "kv": {
+      "autoscaler": {
+        "analyzer": {
+          "kind": "threshold",
+          "min_replicas": 1,
+          "signal": "kv_utilization",
+          "target": 0.15
+        },
+        "hpa_scrape_delay": {
+          "mean": 7.5
+        },
+        "interval_us": 15000000,
+        "scale_down_stabilization_window_us": 300000000
+      },
+      "instance_lifecycle": {
+        "drain_policy": "WAIT",
+        "loading_delay": {
+          "mean": 120
+        },
+        "warm_start_initial_instances": true
+      },
+      "node_pools": [
+        {
+          "gpu_memory_gib": 79.1895752,
+          "gpu_type": "h100",
+          "gpus_per_node": 8,
+          "initial_nodes": 1,
+          "max_nodes": 1,
+          "min_nodes": 1,
+          "name": "h100-budget"
+        }
+      ]
+    },
+    "running": {
+      "autoscaler": {
+        "analyzer": {
+          "kind": "threshold",
+          "min_replicas": 1,
+          "signal": "running",
+          "target": 24
+        },
+        "hpa_scrape_delay": {
+          "mean": 7.5
+        },
+        "interval_us": 15000000,
+        "scale_down_stabilization_window_us": 300000000
+      },
+      "instance_lifecycle": {
+        "drain_policy": "WAIT",
+        "loading_delay": {
+          "mean": 120
+        },
+        "warm_start_initial_instances": true
+      },
+      "node_pools": [
+        {
+          "gpu_memory_gib": 79.1895752,
+          "gpu_type": "h100",
+          "gpus_per_node": 8,
+          "initial_nodes": 1,
+          "max_nodes": 1,
+          "min_nodes": 1,
+          "name": "h100-budget"
+        }
+      ]
+    }
+  },
+  "replay_sha256": {
+    "memory/inflight": "a5432fec5d2468dd762294af5ee09cd960dae0ce644395fa43461d6cf7968af1",
+    "memory/kv": "1ad7660c3dc2641df4c881ef103687407397d190f48ec6d4a2cefacb3b1ae62f",
+    "memory/running": "49577fec23b4451378ca864b47cf87fb009f6faadf90de0b159da480110913d6",
+    "overload/inflight": "82d3ecc59c2e49dcdd3bbeec5dc4d87148e10ec6940b156c3172b91d7dd6e9eb",
+    "overload/kv": "21a18602c003a938163797549a384bd4ca9d606adb99d2a566c821d1e5eb1ac3",
+    "overload/running": "5e87642df0be0482abe2ff81a7bdc846f8405caa857f1c3286ec10e917efe935",
+    "shared/inflight": "bbd4f82f2b59e566dc03f42015ac15220f7d9a47ca699b0280f94218ac4c7529",
+    "shared/kv": "694b8329d0ae2532d41f9a891ac82bff7c2c01fa10557fef8278342f206c6030",
+    "shared/running": "0bae8a7c34c2f21d4551a8870428ce0e45b2315f4663ddf1b5759991666c111e"
+  },
+  "startup_seconds": 120,
+  "thresholds": {
+    "higher": {
+      "inflight": 24,
+      "kv": 0.15,
+      "running": 24
+    },
+    "lower": {
+      "inflight": 48,
+      "kv": 0.4,
+      "running": 48
+    }
+  },
+  "workloads": {
+    "memory": {
+      "aggregate_rate": 0,
+      "clients": [
+        {
+          "arrival": {
+            "process": "poisson"
+          },
+          "id": "stage-0-0",
+          "input_distribution": {
+            "params": {
+              "value": 24576
+            },
+            "type": "constant"
+          },
+          "lifecycle": {
+            "windows": [
+              {
+                "end_us": 120000000,
+                "start_us": 0,
+                "trace_rate": 0.1375
+              }
+            ]
+          },
+          "output_distribution": {
+            "params": {
+              "value": 512
+            },
+            "type": "constant"
+          },
+          "rate_fraction": 1,
+          "slo_class": "standard",
+          "streaming": true
+        },
+        {
+          "arrival": {
+            "process": "poisson"
+          },
+          "id": "stage-1-0",
+          "input_distribution": {
+            "params": {
+              "value": 24576
+            },
+            "type": "constant"
+          },
+          "lifecycle": {
+            "windows": [
+              {
+                "end_us": 420000000,
+                "start_us": 120000000,
+                "trace_rate": 1.2
+              }
+            ]
+          },
+          "output_distribution": {
+            "params": {
+              "value": 512
+            },
+            "type": "constant"
+          },
+          "rate_fraction": 1,
+          "slo_class": "standard",
+          "streaming": true
+        },
+        {
+          "arrival": {
+            "process": "poisson"
+          },
+          "id": "stage-2-0",
+          "input_distribution": {
+            "params": {
+              "value": 24576
+            },
+            "type": "constant"
+          },
+          "lifecycle": {
+            "windows": [
+              {
+                "end_us": 570000000,
+                "start_us": 420000000,
+                "trace_rate": 0.1375
+              }
+            ]
+          },
+          "output_distribution": {
+            "params": {
+              "value": 512
+            },
+            "type": "constant"
+          },
+          "rate_fraction": 1,
+          "slo_class": "standard",
+          "streaming": true
+        }
+      ],
+      "seed": 149,
+      "version": "2"
+    },
+    "overload": {
+      "aggregate_rate": 0,
+      "clients": [
+        {
+          "arrival": {
+            "process": "poisson"
+          },
+          "id": "stage-0-0",
+          "input_distribution": {
+            "params": {
+              "value": 8192
+            },
+            "type": "constant"
+          },
+          "lifecycle": {
+            "windows": [
+              {
+                "end_us": 120000000,
+                "start_us": 0,
+                "trace_rate": 0.16666666666666666
+              }
+            ]
+          },
+          "output_distribution": {
+            "params": {
+              "value": 256
+            },
+            "type": "constant"
+          },
+          "rate_fraction": 1,
+          "slo_class": "standard",
+          "streaming": true
+        },
+        {
+          "arrival": {
+            "process": "poisson"
+          },
+          "id": "stage-0-1",
+          "input_distribution": {
+            "params": {
+              "value": 2048
+            },
+            "type": "constant"
+          },
+          "lifecycle": {
+            "windows": [
+              {
+                "end_us": 120000000,
+                "start_us": 0,
+                "trace_rate": 0.16666666666666666
+              }
+            ]
+          },
+          "output_distribution": {
+            "params": {
+              "value": 2048
+            },
+            "type": "constant"
+          },
+          "rate_fraction": 1,
+          "slo_class": "standard",
+          "streaming": true
+        },
+        {
+          "arrival": {
+            "process": "poisson"
+          },
+          "id": "stage-0-2",
+          "input_distribution": {
+            "params": {
+              "value": 256
+            },
+            "type": "constant"
+          },
+          "lifecycle": {
+            "windows": [
+              {
+                "end_us": 120000000,
+                "start_us": 0,
+                "trace_rate": 0.16666666666666666
+              }
+            ]
+          },
+          "output_distribution": {
+            "params": {
+              "value": 4096
+            },
+            "type": "constant"
+          },
+          "rate_fraction": 1,
+          "slo_class": "standard",
+          "streaming": true
+        },
+        {
+          "arrival": {
+            "process": "poisson"
+          },
+          "id": "stage-1-0",
+          "input_distribution": {
+            "params": {
+              "value": 8192
+            },
+            "type": "constant"
+          },
+          "lifecycle": {
+            "windows": [
+              {
+                "end_us": 480000000,
+                "start_us": 120000000,
+                "trace_rate": 1.6666666666666665
+              }
+            ]
+          },
+          "output_distribution": {
+            "params": {
+              "value": 256
+            },
+            "type": "constant"
+          },
+          "rate_fraction": 1,
+          "slo_class": "standard",
+          "streaming": true
+        },
+        {
+          "arrival": {
+            "process": "poisson"
+          },
+          "id": "stage-1-1",
+          "input_distribution": {
+            "params": {
+              "value": 2048
+            },
+            "type": "constant"
+          },
+          "lifecycle": {
+            "windows": [
+              {
+                "end_us": 480000000,
+                "start_us": 120000000,
+                "trace_rate": 1.6666666666666665
+              }
+            ]
+          },
+          "output_distribution": {
+            "params": {
+              "value": 2048
+            },
+            "type": "constant"
+          },
+          "rate_fraction": 1,
+          "slo_class": "standard",
+          "streaming": true
+        },
+        {
+          "arrival": {
+            "process": "poisson"
+          },
+          "id": "stage-1-2",
+          "input_distribution": {
+            "params": {
+              "value": 256
+            },
+            "type": "constant"
+          },
+          "lifecycle": {
+            "windows": [
+              {
+                "end_us": 480000000,
+                "start_us": 120000000,
+                "trace_rate": 1.6666666666666665
+              }
+            ]
+          },
+          "output_distribution": {
+            "params": {
+              "value": 4096
+            },
+            "type": "constant"
+          },
+          "rate_fraction": 1,
+          "slo_class": "standard",
+          "streaming": true
+        },
+        {
+          "arrival": {
+            "process": "poisson"
+          },
+          "id": "stage-2-0",
+          "input_distribution": {
+            "params": {
+              "value": 8192
+            },
+            "type": "constant"
+          },
+          "lifecycle": {
+            "windows": [
+              {
+                "end_us": 570000000,
+                "start_us": 480000000,
+                "trace_rate": 0.16666666666666666
+              }
+            ]
+          },
+          "output_distribution": {
+            "params": {
+              "value": 256
+            },
+            "type": "constant"
+          },
+          "rate_fraction": 1,
+          "slo_class": "standard",
+          "streaming": true
+        },
+        {
+          "arrival": {
+            "process": "poisson"
+          },
+          "id": "stage-2-1",
+          "input_distribution": {
+            "params": {
+              "value": 2048
+            },
+            "type": "constant"
+          },
+          "lifecycle": {
+            "windows": [
+              {
+                "end_us": 570000000,
+                "start_us": 480000000,
+                "trace_rate": 0.16666666666666666
+              }
+            ]
+          },
+          "output_distribution": {
+            "params": {
+              "value": 2048
+            },
+            "type": "constant"
+          },
+          "rate_fraction": 1,
+          "slo_class": "standard",
+          "streaming": true
+        },
+        {
+          "arrival": {
+            "process": "poisson"
+          },
+          "id": "stage-2-2",
+          "input_distribution": {
+            "params": {
+              "value": 256
+            },
+            "type": "constant"
+          },
+          "lifecycle": {
+            "windows": [
+              {
+                "end_us": 570000000,
+                "start_us": 480000000,
+                "trace_rate": 0.16666666666666666
+              }
+            ]
+          },
+          "output_distribution": {
+            "params": {
+              "value": 4096
+            },
+            "type": "constant"
+          },
+          "rate_fraction": 1,
+          "slo_class": "standard",
+          "streaming": true
+        }
+      ],
+      "seed": 149,
+      "version": "2"
+    },
+    "shared": {
+      "aggregate_rate": 0,
+      "clients": [
+        {
+          "arrival": {
+            "process": "poisson"
+          },
+          "id": "stage-0-0",
+          "input_distribution": {
+            "params": {
+              "value": 288
+            },
+            "type": "constant"
+          },
+          "lifecycle": {
+            "windows": [
+              {
+                "end_us": 120000000,
+                "start_us": 0,
+                "trace_rate": 0.55
+              }
+            ]
+          },
+          "output_distribution": {
+            "params": {
+              "value": 1024
+            },
+            "type": "constant"
+          },
+          "prefix_group": "shared-system",
+          "prefix_length": 12000,
+          "rate_fraction": 1,
+          "slo_class": "standard",
+          "streaming": true
+        },
+        {
+          "arrival": {
+            "process": "poisson"
+          },
+          "id": "stage-1-0",
+          "input_distribution": {
+            "params": {
+              "value": 288
+            },
+            "type": "constant"
+          },
+          "lifecycle": {
+            "windows": [
+              {
+                "end_us": 420000000,
+                "start_us": 120000000,
+                "trace_rate": 2.1
+              }
+            ]
+          },
+          "output_distribution": {
+            "params": {
+              "value": 1024
+            },
+            "type": "constant"
+          },
+          "prefix_group": "shared-system",
+          "prefix_length": 12000,
+          "rate_fraction": 1,
+          "slo_class": "standard",
+          "streaming": true
+        },
+        {
+          "arrival": {
+            "process": "poisson"
+          },
+          "id": "stage-2-0",
+          "input_distribution": {
+            "params": {
+              "value": 288
+            },
+            "type": "constant"
+          },
+          "lifecycle": {
+            "windows": [
+              {
+                "end_us": 570000000,
+                "start_us": 420000000,
+                "trace_rate": 0.55
+              }
+            ]
+          },
+          "output_distribution": {
+            "params": {
+              "value": 1024
+            },
+            "type": "constant"
+          },
+          "prefix_group": "shared-system",
+          "prefix_length": 12000,
+          "rate_fraction": 1,
+          "slo_class": "standard",
+          "streaming": true
+        }
+      ],
+      "seed": 149,
+      "version": "2"
+    }
+  }
+}
