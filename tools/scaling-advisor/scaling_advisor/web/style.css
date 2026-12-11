@@ -340,6 +340,13 @@ details.snippet[open] > summary::before { transform: rotate(45deg); }
 }
 .tooltip { position: fixed; z-index: 50; pointer-events: none; min-width: 200px; max-width: 380px; }
 .tip { min-width: 0; white-space: pre-line; overflow-wrap: anywhere; }
+/* A table tip: one setting per row, the label bold, the value light, a size down. */
+.tip.tip-table { white-space: normal; font-size: 12.5px; max-width: 460px; }
+.tip-head { font-family: var(--font-display); font-weight: 700; font-size: 14px; letter-spacing: -0.01em; margin-bottom: 6px; }
+.tip-rows { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; }
+.tip-k { font-weight: 600; }
+.tip-v { font-weight: 300; overflow-wrap: anywhere; }
+.tip-note { margin-top: 7px; color: var(--muted); }
 .tt-time { color: var(--muted); font-size: 12.5px; margin-bottom: 5px; font-variant-numeric: tabular-nums; }
 .tt-time .tag { margin-left: 6px; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; font-size: 10.5px; }
 .tt-row { display: grid; grid-template-columns: 14px auto 1fr; gap: 8px; align-items: center; padding: 2px 0; }

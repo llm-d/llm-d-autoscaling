@@ -301,9 +301,11 @@
     name = name === undefined ? state.stack : name;
     return saved.find(function (x) { return x.name === name; }) || null;
   }
+  // A context as a tip: its name, then one setting per row (label TAB value).
   function describeStack(x) {
-    return 'Cluster ' + x.context + ', stack ' + x.namespace + '/' + x.pool + (x.epp ? ', EPP ' + x.epp : '') +
-      ', Prometheus ' + (x.prometheus || 'of the cluster') + (x.template ? ', template ' + x.template : '');
+    return [x.name].concat([['Cluster', x.context], ['Namespace', x.namespace], ['Stack', x.pool],
+      ['EPP', x.epp || 'none found'], ['Prometheus', x.prometheus || 'the cluster\'s'],
+      ['Template', x.template || 'the one the page shows']].map(function (r) { return r[0] + '\t' + r[1]; })).join('\n');
   }
   function renderSaved() {
     var sel = $('sel-saved');
@@ -369,7 +371,7 @@
     if (!saved.length) ul.appendChild(el('li', { class: 'ctx-empty', text: 'No context yet. The form starts from the stack the page shows.' }));
     saved.forEach(function (x) {
       ul.appendChild(el('li', null, el('button', {
-        type: 'button', class: 'ctx-item', 'aria-current': String(cm.editing === x.name), title: describeStack(x) + '. Double-click to open it.',
+        type: 'button', class: 'ctx-item', 'aria-current': String(cm.editing === x.name), title: describeStack(x) + '\nDouble-click to open it.',
         onclick: function () { editContext(x.name); },
         ondblclick: function () { $('ctx-dialog').close(); stackPicked(x.name); }
       }, el('b', null, x.name, x.name === state.stack ? el('span', { class: 'tag', text: 'open' }) : null),
@@ -2035,6 +2037,23 @@
     }
     return null;
   }
+  // Plain text, or a table when lines hold a TAB (label TAB value): the first other line
+  // is its heading, the rest notes under it.
+  function fillTip(tip, text) {
+    clear(tip);
+    var lines = text.split('\n');
+    var table = lines.some(function (l) { return l.indexOf('\t') > 0; });
+    tip.classList.toggle('tip-table', table);
+    if (!table) { tip.textContent = text; return; }
+    var head = null, rows = el('div', { class: 'tip-rows' }), notes = [];
+    lines.forEach(function (l, i) {
+      var k = l.indexOf('\t');
+      if (k > 0) append(rows, [el('span', { class: 'tip-k', text: l.slice(0, k) }), el('span', { class: 'tip-v', text: l.slice(k + 1) })]);
+      else if (i === 0) head = el('div', { class: 'tip-head', text: l });
+      else if (l) notes.push(el('div', { class: 'tip-note', text: l }));
+    });
+    append(tip, [head, rows, notes]);
+  }
   function placeTip(n) {
     var tip = $('tip'), r = n.getBoundingClientRect();
     var w = tip.offsetWidth, h = tip.offsetHeight;
@@ -2049,7 +2068,7 @@
     // A modal dialog sits in the top layer: the box goes in it to stay in front.
     var host = n.closest('dialog[open]') || document.body;
     if (tip.parentNode !== host) host.appendChild(tip);
-    tip.textContent = n.getAttribute('data-tip');
+    fillTip(tip, n.getAttribute('data-tip'));
     tip.hidden = false;
     placeTip(n);
     n.setAttribute('aria-describedby', 'tip');
