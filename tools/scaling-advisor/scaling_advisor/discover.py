@@ -171,7 +171,7 @@ def refresh(kube: Kube, ns: str, role: Role) -> None:
 def search_pools(kube: Kube, namespace: Optional[str]) -> Tuple[List[dict], str]:
     """InferencePools the user can see, in `namespace` or everywhere, and where it looked:
     the namespace, or "" for all of them. A user who may not list across namespaces gets
-    the context's namespace instead."""
+    the kube context's namespace instead."""
     scope, denied = namespace or "", ""
     for res in POOL_RESOURCES:
         try:
@@ -213,7 +213,7 @@ def search_pools(kube: Kube, namespace: Optional[str]) -> Tuple[List[dict], str]
 
 
 def _search(kube: Kube, scope: str, res: str) -> Tuple[Optional[List[dict]], str]:
-    """List `res` in `scope`, or everywhere when it is "", falling back to the context's
+    """List `res` in `scope`, or everywhere when it is "", falling back to the kube context's
     namespace when listing everywhere is forbidden. None when it cannot be listed."""
     try:
         return kube.json(["get", res] + (["-n", scope] if scope else ["-A"]),

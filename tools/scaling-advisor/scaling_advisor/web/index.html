@@ -18,15 +18,15 @@
   </div>
   <div class="selectors">
     <div class="field field-ctx">
-      <span class="field-label" id="saved-label">Context</span>
+      <span class="field-label" id="context-label">Context</span>
       <div class="field-row">
-        <select id="sel-saved" aria-labelledby="saved-label"></select>
+        <select id="sel-context" aria-labelledby="context-label"></select>
         <button type="button" id="btn-contexts" class="btn btn-ghost btn-square" title="Manage contexts: create, edit, rename and delete them" aria-label="Manage contexts">
           <svg class="stack-icon" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 1.8l5 2.5-5 2.5-5-2.5z" fill="currentColor" fill-opacity=".14"/><path d="M2.5 7.5l5 2.5 5-2.5"/><path d="M2.5 10.7l5 2.5 1-.5"/></g><circle cx="6.4" cy="4.1" r=".55" fill="currentColor"/><circle cx="8.6" cy="4.1" r=".55" fill="currentColor"/><path d="M6.9 5.05q.6.45 1.2 0" fill="none" stroke="currentColor" stroke-width=".6" stroke-linecap="round"/><circle class="badge-add" cx="12.2" cy="11.6" r="3.2"/><path class="badge-cog" fill-rule="evenodd" d="M14.47 11.22 L14.47 11.98 L13.75 12.18 L13.47 12.65 L13.67 13.37 L13.00 13.76 L12.48 13.23 L11.92 13.23 L11.40 13.76 L10.73 13.37 L10.93 12.65 L10.65 12.18 L9.93 11.98 L9.93 11.22 L10.65 11.02 L10.93 10.55 L10.73 9.83 L11.40 9.44 L11.92 9.97 L12.48 9.97 L13.00 9.44 L13.67 9.83 L13.47 10.55 L13.75 11.02ZM12.95 11.6a.75 .75 0 1 0 -1.5 0a.75 .75 0 1 0 1.5 0Z"/></svg>
         </button>
       </div>
     </div>
-    <label class="field"><span class="field-label">Cluster</span><select id="sel-context" aria-label="Kube context"></select></label>
+    <label class="field"><span class="field-label">Cluster</span><select id="sel-cluster" aria-label="Cluster: a kube context"></select></label>
     <label class="field"><span class="field-label">Namespace</span><select id="sel-ns" aria-label="Namespace to search for stacks"></select></label>
     <label class="field"><span class="field-label">Stack</span><select id="sel-pool" aria-label="InferencePool"></select></label>
     <div class="field field-tpl">
@@ -159,7 +159,7 @@
 <dialog id="ctx-dialog" class="ctx-dialog" aria-labelledby="ctx-title">
   <div class="ctx-head">
     <h2 id="ctx-title">Contexts</h2>
-    <p class="hint">A context is one llm-d stack to come back to: its cluster, namespace and InferencePool, the Prometheus to read and the template. The command line reads them too: <code>scaling-advisor --stack NAME</code>.</p>
+    <p class="hint">A context names one llm-d stack and how to watch it: its cluster, namespace and InferencePool, the Prometheus to read and the template. The command line reads them too: <code>scaling-advisor --use NAME</code>.</p>
   </div>
   <div class="ctx-body">
     <nav class="ctx-side" aria-label="Saved contexts">

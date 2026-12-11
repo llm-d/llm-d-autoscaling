@@ -44,8 +44,8 @@ scaling-advisor check inflight -n llm-d             # is the stack compatible wi
 scaling-advisor run uncached-concurrency -n llm-d   # a recommendation every pollingInterval
 scaling-advisor run uncached-concurrency -n llm-d --interval 1m --set decode.concurrency=274
 scaling-advisor run uncached-concurrency -n llm-d --once --show-signals
-scaling-advisor stack save dev -n llm-d -t uncached-concurrency   # name this stack "dev"
-scaling-advisor --stack dev run --once              # its context, pool, Prometheus and template
+scaling-advisor context save dev -n llm-d -t uncached-concurrency   # save a context "dev"
+scaling-advisor --use dev run --once                # its kube context, stack, Prometheus and template
 ```
 
 | Flag | Meaning |
@@ -57,7 +57,7 @@ scaling-advisor --stack dev run --once              # its context, pool, Prometh
 | `-i`, `--interval` | Time between recommendations. Defaults to the template's `pollingInterval` |
 | `--once`, `--count N` | Stop after one, or after N, recommendations |
 | `--show-signals` | Also print each trigger's latest value |
-| `--stack NAME` | A saved stack: its context, namespace, pool, Prometheus and template. A flag given with it wins, except a different `--context` |
+| `--use CONTEXT` | A saved [context](#contexts): its kube context, namespace, stack, Prometheus and template. A flag given with it wins, except a different `--context` |
 | `--context`, `--kubeconfig` | Passed to kubectl |
 | `--prom URL`, `--prom-token`, `--insecure` | Use this Prometheus instead of the saved or discovered one |
 
@@ -96,9 +96,8 @@ internet: the llm-d icon and fonts (Geist, Geist Mono and Bricolage Grotesque, a
 prism.llm-d.ai) ship with it, under the SIL Open Font License
 ([`FONTS-LICENSE.txt`](scaling_advisor/web/FONTS-LICENSE.txt)). The page lets you:
 
-- pick a context, a saved stack, and create, edit or delete them (see
-  [Saved stacks](#saved-stacks));
-- pick the kube context, the namespace to search (all of them, one of the namespaces or
+- pick a context, and create, edit or delete them (see [Contexts](#contexts));
+- pick the cluster (a kube context), the namespace to search (all of them, one of the namespaces or
   OpenShift projects you may list, or any other by name), the InferencePool and the template, and
   the Prometheus when the cluster has none saved;
 - view a live range (the last 15 minutes to 24 hours, refreshed every few seconds) or a
@@ -240,45 +239,49 @@ It queries through the API server's service proxy, so it uses kubectl's credenti
 plain URL works too, with the kubeconfig bearer token behind an auth proxy.
 `scaling-advisor prom list|select|show|set|forget` manages the choice.
 
-### Saved stacks
+### Contexts
 
-A saved stack names one llm-d stack to come back to: the kube context, the InferencePool's
-namespace and name, its EPP, the Prometheus to read, and optionally a template. Stacks are
-saved in the same `config.json` as the Prometheus choice, so the CLI and the dashboard share
-them.
+A **context** names one llm-d stack and how to watch it: the kube context (the dashboard calls
+it the cluster), the InferencePool's namespace and name, its EPP, the Prometheus to read, and
+optionally a template. Contexts are saved in the same `config.json` as the Prometheus choice,
+so the CLI and the dashboard share them. A *stack* is always the llm-d stack itself; a
+context is the saved way to come back to one.
 
 ```bash
-scaling-advisor stack save dev -n llm-d --pool ds-lite -t uncached-concurrency
-scaling-advisor stack save prod --context prod-us-east --prom https://thanos.example.com --prom-token
-scaling-advisor stack list                          # the saved stacks
-scaling-advisor stack show dev
-scaling-advisor --stack prod check                  # any command takes --stack
-scaling-advisor --stack dev dashboard --open        # the page opens on it
-scaling-advisor stack remove dev
+scaling-advisor context save dev -n llm-d --pool ds-lite -t uncached-concurrency
+scaling-advisor context save prod --context prod-us-east --prom https://thanos.example.com --prom-token
+scaling-advisor context list                        # the saved contexts
+scaling-advisor context show dev
+scaling-advisor --use prod check                    # any command takes --use
+scaling-advisor --use dev dashboard --open          # the page opens on it
+scaling-advisor context remove dev
+scaling-advisor context reset --yes                 # forget every context and Prometheus choice
 ```
 
-`stack save` checks that the pool exists. It records the Prometheus in use: `--prom`, else
-the one the stack already has, else the context's (found and saved as for any command).
-Saving under an existing name replaces that stack, but keeps its template and Prometheus
-unless `-t` or `--prom` names new ones. A stack's Prometheus applies to that stack only: two
-stacks on one cluster may read different ones, such as the platform's and a user-workload
-Prometheus.
+`--use` picks a saved context; `--context` stays kubectl's. `context save` checks that the
+stack exists. It records the Prometheus in use: `--prom`, else the one the context already
+has, else the kube context's (found and saved as for any command). Saving under an existing
+name replaces that context, but keeps its template and Prometheus unless `-t` or `--prom`
+names new ones. A context's Prometheus applies to that context only: two contexts on one
+cluster may read different ones, such as the platform's and a user-workload Prometheus.
 
-The dashboard calls a saved stack a **context**. Picking one in the Context list sets the
-cluster, namespace, stack, template and Prometheus. The button next to the list opens the
-context manager, which you can resize from its corner: the saved contexts on one side, and a
-form to create, edit, rename or delete one on the other. **Reset to factory**, after a warning,
-deletes every saved context, the Prometheus chosen for each cluster, and the namespaces the
-page remembers; the command line shares the first two. Templates, SLO settings and overrides
-stay. It also leaves every selector in the context bar blank. Each selector has a blank
-choice (No context, No cluster, No stack, No template); while one is blank the page asks for
-it instead of picking one. On a first visit, the page picks the current kube context, its
-first stack and the first template. A new context starts from what the page shows. Its Prometheus is the
+In the dashboard, picking one in the **Context** list sets the cluster, namespace, stack,
+template and Prometheus. The button next to the list opens the context manager, which you can
+resize from its corner: the saved contexts on one side, and a form to create, edit, rename or
+delete one on the other. A new context starts from what the page shows. Its Prometheus is the
 cluster's default, one that discovery finds or a URL, probed before it is saved. Changing the
-cluster, namespace or pool by hand leaves the context, and the page reads the cluster's
-Prometheus again. The Context list's tooltip shows the context, or the unsaved selection, one setting a row:
-cluster, namespace, stack, EPP, Prometheus and template. `#stack=NAME` in the page URL
-opens a context.
+cluster, namespace or stack by hand leaves the context, and the page reads the cluster's
+Prometheus again. The Context list's tooltip shows the context, or the unsaved selection, one
+setting a row: cluster, namespace, stack, EPP, Prometheus and template. `#context=NAME` in
+the page URL opens a context.
+
+**Reset to factory**, after a warning, deletes every saved context, the Prometheus chosen for
+each cluster, and the namespaces the page remembers; the command line shares the first two,
+as `context reset --yes` does. Templates, SLO settings and overrides stay. It also leaves
+every selector in the context bar blank. Each selector has a blank choice (No context, No
+cluster, No stack, No template); while one is blank the page asks for it instead of picking
+one. On a first visit, the page picks the current cluster, its first stack and the first
+template.
 
 ### Discovery
 

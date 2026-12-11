@@ -360,8 +360,8 @@ class Server(unittest.TestCase):
             return e.code, json.loads(e.read())
 
     def test_api_needs_the_header(self):
-        self.assertEqual(self.call("/api/contexts", headers={})[0], 403)
-        code, _ = self.call("/api/contexts", headers={"X-Scaling-Advisor": "1",
+        self.assertEqual(self.call("/api/clusters", headers={})[0], 403)
+        code, _ = self.call("/api/clusters", headers={"X-Scaling-Advisor": "1",
                                                       "Origin": "https://evil.example"})
         self.assertEqual(code, 403)
 
@@ -378,23 +378,23 @@ class Server(unittest.TestCase):
             self.assertNotIn("googleapis", f.read())
 
     def test_lists(self):
-        self.assertEqual(self.call("/api/contexts")[1], {"contexts": ["fake", "other"],
+        self.assertEqual(self.call("/api/clusters")[1], {"clusters": ["fake", "other"],
                                                          "current": "fake"})
-        self.assertEqual(self.call("/api/pools?context=fake")[1]["pools"][0]["name"], "ds-lite")
-        self.assertEqual(self.call("/api/pools?context=fake&namespace=llm-d")[1],
+        self.assertEqual(self.call("/api/pools?cluster=fake")[1]["pools"][0]["name"], "ds-lite")
+        self.assertEqual(self.call("/api/pools?cluster=fake&namespace=llm-d")[1],
                          {"pools": [{"namespace": "llm-d", "name": "ds-lite",
                                      "epp": "ds-lite-router-epp", "note": ""}],
                           "namespace": "llm-d"})
-        self.assertEqual(self.call("/api/pools?context=fake&namespace=other")[1],
+        self.assertEqual(self.call("/api/pools?cluster=fake&namespace=other")[1],
                          {"pools": [], "namespace": "other"})
-        self.assertEqual(self.call("/api/namespaces?context=fake")[1],
+        self.assertEqual(self.call("/api/namespaces?cluster=fake")[1],
                          {"namespaces": ["default", "llm-d"], "current": "default"})
         names = [t["name"] for t in self.call("/api/templates")[1]["templates"]]
         self.assertIn("uncached-concurrency", names)
 
     def test_timeline(self):
         code, d = self.call("/api/timeline", {
-            "context": "fake", "namespace": "llm-d", "pool": "ds-lite",
+            "cluster": "fake", "namespace": "llm-d", "pool": "ds-lite",
             "template": "uncached-concurrency", "start": -3600, "end": None,
             "set": {"slo.itl": "0.1"}})
         self.assertEqual(code, 200, d)
@@ -476,7 +476,7 @@ class Server(unittest.TestCase):
         self.assertIn("formula: \"max(conc / 510,", dec["scaling"])
 
     def test_check(self):
-        code, d = self.call("/api/check", {"context": "fake", "namespace": "llm-d",
+        code, d = self.call("/api/check", {"cluster": "fake", "namespace": "llm-d",
                                            "pool": "ds-lite", "template": "queue"})
         self.assertEqual(code, 200, d)
         # The fake EPP runs without Flow Control, which the queue template needs.
@@ -492,14 +492,14 @@ class Server(unittest.TestCase):
                        "fix": "Check that the template is meant for this topology.",
                        "runtime": False},
                       d["results"])
-        code, d = self.call("/api/check", {"context": "fake"})
+        code, d = self.call("/api/check", {"cluster": "fake"})
         self.assertEqual(code, 400)
 
     def test_historical_range_has_no_prediction(self):
         import time
         end = time.time() - 600
         code, d = self.call("/api/timeline", {
-            "context": "fake", "template": "uncached-concurrency", "start": end - 1800,
+            "cluster": "fake", "template": "uncached-concurrency", "start": end - 1800,
             "end": end})
         self.assertEqual(code, 200, d)
         self.assertFalse(d["live"])
@@ -513,7 +513,7 @@ class Server(unittest.TestCase):
         real, ticks = collect.time.time, iter(range(10**6))
         collect.time.time = lambda: real() + 15 * next(ticks)
         try:
-            code, d = self.call("/api/timeline", {"context": "fake",
+            code, d = self.call("/api/timeline", {"cluster": "fake",
                                                   "template": "uncached-concurrency",
                                                   "start": -900})
         finally:
@@ -524,23 +524,23 @@ class Server(unittest.TestCase):
     def test_display_grid_is_at_most_720_points(self):
         import time
         end = (time.time() // 120 - 10) * 120
-        code, d = self.call("/api/timeline", {"context": "fake",
+        code, d = self.call("/api/timeline", {"cluster": "fake",
                                               "template": "uncached-concurrency",
                                               "start": end - 86400, "end": end})
         self.assertEqual(code, 200, d)
         self.assertLessEqual(len(d["times"]), 720)
 
     def test_bad_input(self):
-        code, d = self.call("/api/timeline", {"context": "fake",
+        code, d = self.call("/api/timeline", {"cluster": "fake",
                                               "template": "uncached-concurrency",
                                               "start": -200000})
         self.assertEqual(code, 400)
         self.assertIn("24 hours", d["error"])
-        code, d = self.call("/api/timeline", {"context": "fake",
+        code, d = self.call("/api/timeline", {"cluster": "fake",
                                               "template": "uncached-concurrency",
                                               "set": {"nope": "1"}})
         self.assertEqual(code, 400)
-        code, d = self.call("/api/timeline", {"context": "fake",
+        code, d = self.call("/api/timeline", {"cluster": "fake",
                                               "template": "uncached-concurrency",
                                               "set": {"slo.queue": "inf"}})
         self.assertEqual(code, 400, d)
@@ -551,71 +551,71 @@ class Server(unittest.TestCase):
             urllib.request.urlopen(req, timeout=10)
         self.assertEqual(e.exception.code, 400)
 
-    def test_saved_stacks(self):
-        self.assertEqual(self.call("/api/stacks")[1], {"stacks": []})
-        pool = {"context": "fake", "namespace": "llm-d", "pool": "ds-lite",
+    def test_saved_contexts(self):
+        self.assertEqual(self.call("/api/contexts")[1], {"contexts": []})
+        pool = {"cluster": "fake", "namespace": "llm-d", "pool": "ds-lite",
                 "epp": "ds-lite-router-epp", "template": "inflight"}
-        code, d = self.call("/api/stacks", {**pool, "name": " "})
+        code, d = self.call("/api/contexts", {**pool, "name": " "})
         self.assertEqual((code, d["error"]), (400, "A context needs a name."))
         # By default a context reads its cluster's Prometheus.
-        code, d = self.call("/api/stacks", {**pool, "name": "dev"})
+        code, d = self.call("/api/contexts", {**pool, "name": "dev"})
         self.assertEqual(code, 200, d)
         self.assertEqual(d["saved"], "dev")
-        self.assertEqual(d["stacks"], [{"name": "dev", **pool, "prometheus": None}])
-        ctx_prom = self.call("/api/prom?context=fake")[1]["selected"]["describe"]
-        code, d = self.call("/api/stacks", {**pool, "name": "dev"})
+        self.assertEqual(d["contexts"], [{"name": "dev", **pool, "prometheus": None}])
+        ctx_prom = self.call("/api/prom?cluster=fake")[1]["selected"]["describe"]
+        code, d = self.call("/api/contexts", {**pool, "name": "dev"})
         self.assertEqual((code, d["error"]), (409, "A context named dev already exists."))
         try:
             # A candidate discovery finds, probed before it is saved.
-            info = self.call("/api/prom?context=fake&find=1")[1]
+            info = self.call("/api/prom?cluster=fake&find=1")[1]
             self.assertEqual(info["candidates"][0]["index"], 1)
-            code, d = self.call("/api/stacks", {**pool, "name": "dev", "previous": "dev",
+            code, d = self.call("/api/contexts", {**pool, "name": "dev", "previous": "dev",
                                                 "prometheus": {"index": 1}})
             self.assertEqual(code, 200, d)
-            self.assertEqual(d["stacks"][0]["prometheus"], info["candidates"][0]["describe"])
+            self.assertEqual(d["contexts"][0]["prometheus"], info["candidates"][0]["describe"])
             # A context with a Prometheus of its own reads it, not the cluster's.
             own = {"kind": "service", "source": "test", "namespace": "metrics",
                    "name": "thanos", "port": "9091"}
-            dashboard.config.save_stack("dev", {**pool, "prometheus": own})
-            sel = self.call("/api/prom?context=fake&stack=dev")[1]["selected"]
-            self.assertEqual((sel["describe"], sel["stack"]), ("svc/metrics/thanos:9091", True))
-            self.assertFalse(self.call("/api/prom?context=fake")[1]["selected"]["stack"])
-            code, t = self.call("/api/timeline", {**pool, "stack": "dev", "start": -900})
+            dashboard.config.save_context("dev", {**pool, "prometheus": own})
+            sel = self.call("/api/prom?cluster=fake&use=dev")[1]["selected"]
+            self.assertEqual((sel["describe"], sel["own"]), ("svc/metrics/thanos:9091", True))
+            self.assertFalse(self.call("/api/prom?cluster=fake")[1]["selected"]["own"])
+            code, t = self.call("/api/timeline", {**pool, "use": "dev", "start": -900})
             self.assertEqual(code, 200, t)
             self.assertEqual(t["stack"]["prometheus"], "svc/metrics/thanos:9091")
             code, t = self.call("/api/timeline", {**pool, "start": -900})
             self.assertEqual(t["stack"]["prometheus"], ctx_prom)
-            code, c = self.call("/api/check", {**pool, "stack": "dev"})
+            code, c = self.call("/api/check", {**pool, "use": "dev"})
             self.assertEqual(code, 200, c)
             self.assertIn("svc/metrics/thanos:9091",
                           " ".join(r["text"] for r in c["results"] if r["area"] == "prometheus"))
             # Renaming keeps the Prometheus when asked to.
-            code, d = self.call("/api/stacks", {**pool, "name": "prod", "previous": "dev",
+            code, d = self.call("/api/contexts", {**pool, "name": "prod", "previous": "dev",
                                                 "prometheus": "keep"})
-            self.assertEqual([(x["name"], x["prometheus"]) for x in d["stacks"]],
+            self.assertEqual([(x["name"], x["prometheus"]) for x in d["contexts"]],
                              [("prod", "svc/metrics/thanos:9091")])
-            code, d = self.call("/api/timeline", {**pool, "context": "other", "stack": "prod"})
+            code, d = self.call("/api/timeline", {**pool, "cluster": "other", "use": "prod"})
             self.assertEqual((code, d["error"]), (400, "Context prod is on cluster fake, not other."))
-            code, d = self.call("/api/prom?context=fake&stack=nope")
+            code, d = self.call("/api/prom?cluster=fake&use=nope")
             self.assertEqual((code, d["error"]), (404, "There is no saved context named nope."))
         finally:
             for name in ("dev", "prod"):
-                self.call("/api/stacks/remove", {"name": name})
-        self.assertEqual(self.call("/api/stacks")[1], {"stacks": []})
-        self.assertEqual(self.call("/api/stacks/remove", {"name": "dev"})[0], 404)
+                self.call("/api/contexts/remove", {"name": name})
+        self.assertEqual(self.call("/api/contexts")[1], {"contexts": []})
+        self.assertEqual(self.call("/api/contexts/remove", {"name": "dev"})[0], 404)
 
     def test_reset_to_factory(self):
-        pool = {"context": "fake", "namespace": "llm-d", "pool": "ds-lite"}
-        self.assertEqual(self.call("/api/prom?context=fake")[0], 200)   # saves the choice
-        self.assertEqual(self.call("/api/stacks", {**pool, "name": "a"})[0], 200)
-        self.assertEqual(self.call("/api/stacks", {**pool, "name": "b"})[0], 200)
-        code, d = self.call("/api/stacks/reset", {})
+        pool = {"cluster": "fake", "namespace": "llm-d", "pool": "ds-lite"}
+        self.assertEqual(self.call("/api/prom?cluster=fake")[0], 200)   # saves the choice
+        self.assertEqual(self.call("/api/contexts", {**pool, "name": "a"})[0], 200)
+        self.assertEqual(self.call("/api/contexts", {**pool, "name": "b"})[0], 200)
+        code, d = self.call("/api/contexts/reset", {})
         self.assertEqual(code, 200, d)
-        self.assertEqual(d, {"stacks": [], "removed": {"contexts": 2, "prometheus": 1}})
+        self.assertEqual(d, {"contexts": [], "removed": {"contexts": 2, "prometheus": 1}})
         self.assertIsNone(dashboard.config.get_prometheus("fake"))
         self.assertNotIn("contexts", dashboard.config.load())
         # The page still finds the cluster's only Prometheus again, and saves it.
-        self.assertIsNotNone(self.call("/api/prom?context=fake")[1]["selected"])
+        self.assertIsNotNone(self.call("/api/prom?cluster=fake")[1]["selected"])
 
 if __name__ == "__main__":
     unittest.main()

@@ -629,53 +629,75 @@ class CLI(unittest.TestCase):
 
     def saved(self):
         with open(self.env["SCALING_ADVISOR_CONFIG"]) as f:
-            return json.load(f)["stacks"]
+            return json.load(f)["saved_contexts"]
 
-    def test_saved_stacks(self):
-        code, out, _ = self.cli("stack", "list")
-        self.assertEqual((code, out), (0, "no saved stack; `scaling-advisor stack save NAME` "
+    def test_saved_contexts(self):
+        code, out, _ = self.cli("context", "list")
+        self.assertEqual((code, out), (0, "no saved context; `scaling-advisor context save NAME` "
                                           "saves one\n"))
-        code, out, err = self.cli("stack", "save", "dev", "-n", "llm-d",
+        code, out, err = self.cli("context", "save", "dev", "-n", "llm-d",
                                   "-t", "uncached-concurrency")
         self.assertEqual(code, 0, err)
-        self.assertIn("saved stack dev in", out)
-        self.assertIn("context fake, llm-d/ds-lite, EPP ds-lite-router-epp; Prometheus svc/",
-                      " ".join(out.split()))
+        self.assertIn("saved context dev in", out)
+        self.assertIn("kube context fake, stack llm-d/ds-lite, EPP ds-lite-router-epp; "
+                      "Prometheus svc/", " ".join(out.split()))
         saved = self.saved()["dev"]
-        self.assertEqual({k: saved[k] for k in ("context", "namespace", "pool", "template")},
-                         {"context": "fake", "namespace": "llm-d", "pool": "ds-lite",
+        self.assertEqual({k: saved[k] for k in ("cluster", "namespace", "pool", "template")},
+                         {"cluster": "fake", "namespace": "llm-d", "pool": "ds-lite",
                           "template": "uncached-concurrency"})
         self.assertEqual(saved["prometheus"]["kind"], "service")
-        # --stack fills the context, the pool, the Prometheus and the template.
+        # --use fills the kube context, the stack, the Prometheus and the template.
         log = os.path.join(self.tmp.name, "kubectl.log")
-        code, out, err = self.cli("--stack", "dev", "run", "--once", kubectl_log=log)
+        code, out, err = self.cli("--use", "dev", "run", "--once", kubectl_log=log)
         self.assertEqual(code, 0, err)
         self.assertIn("llm-d/ds-lite  template uncached-concurrency", out)
         with open(log) as f:
             self.assertIn("--context fake", f.read())
         # Saving again keeps the template and the Prometheus it does not name.
-        code, out, _ = self.cli("stack", "save", "dev", "--pool", "ds-lite")
-        self.assertIn("updated stack dev", out)
+        code, out, _ = self.cli("context", "save", "dev", "--pool", "ds-lite")
+        self.assertIn("updated context dev", out)
         self.assertEqual(self.saved()["dev"], saved)
-        code, out, _ = self.cli("stack", "save", "bare", "--pool", "ds-lite")
-        code, out, _ = self.cli("stack", "list")
-        self.assertIn("bare\n  context fake, llm-d/ds-lite", out)
-        self.assertIn("dev\n  context fake, llm-d/ds-lite", out)
+        code, out, _ = self.cli("context", "save", "bare", "--pool", "ds-lite")
+        code, out, _ = self.cli("context", "list")
+        self.assertIn("bare\n  kube context fake, stack llm-d/ds-lite", out)
+        self.assertIn("dev\n  kube context fake, stack llm-d/ds-lite", out)
         with self.assertRaises(SystemExit) as e:     # bare has no template: a usage error
-            self.cli("--stack", "bare", "run", "--once")
+            self.cli("--use", "bare", "run", "--once")
         self.assertEqual(e.exception.code, 2)
         with self.assertRaises(SystemExit) as e:
-            self.cli("--stack", "dev", "--context", "other", "show", "inflight")
-        self.assertIn("stack dev is on context fake, not other", str(e.exception.code))
-        self.assertEqual(self.cli("stack", "remove", "dev")[1], "removed stack dev\n")
-        self.assertEqual(self.cli("stack", "remove", "dev")[0], 1)
+            self.cli("--use", "dev", "--context", "other", "show", "inflight")
+        self.assertIn("context dev is on kube context fake, not other", str(e.exception.code))
+        self.assertEqual(self.cli("context", "remove", "dev")[1], "removed context dev\n")
+        self.assertEqual(self.cli("context", "remove", "dev")[0], 1)
         with self.assertRaises(SystemExit) as e:
-            self.cli("--stack", "dev", "discover")
-        self.assertIn("no saved stack 'dev'", str(e.exception.code))
+            self.cli("--use", "dev", "discover")
+        self.assertIn("no saved context 'dev'", str(e.exception.code))
         with self.assertRaises(SystemExit) as e:
-            self.cli("stack", "save", " ")
-        self.assertIn("a stack needs a name", str(e.exception.code))
+            self.cli("context", "save", " ")
+        self.assertIn("a context needs a name", str(e.exception.code))
+        # reset forgets the contexts and the Prometheus choices, and asks first.
+        with self.assertRaises(SystemExit) as e:
+            self.cli("context", "reset")
+        self.assertIn("pass --yes", str(e.exception.code))
+        self.assertEqual(self.cli("context", "reset", "--yes")[1],
+                         "forgot 1 saved context and 1 Prometheus choice\n")
+        self.assertEqual(self.cli("context", "list")[1][:16], "no saved context")
 
+    def test_contexts_saved_as_stacks_carry_over(self):
+        # An earlier version saved contexts as "stacks", the kube context as "context".
+        with open(self.env["SCALING_ADVISOR_CONFIG"], "w") as f:
+            json.dump({"stacks": {"old": {"context": "fake", "namespace": "llm-d",
+                                          "pool": "ds-lite", "epp": "", "prometheus": None,
+                                          "template": "inflight"}}}, f)
+        code, out, _ = self.cli("context", "show", "old")
+        self.assertEqual(code, 0, out)
+        self.assertIn("kube context fake, stack llm-d/ds-lite", out)
+        self.cli("context", "save", "new", "--pool", "ds-lite")
+        with open(self.env["SCALING_ADVISOR_CONFIG"]) as f:
+            cfg = json.load(f)
+        self.assertNotIn("stacks", cfg)
+        self.assertEqual(sorted(cfg["saved_contexts"]), ["new", "old"])
+        self.assertEqual(cfg["saved_contexts"]["old"]["cluster"], "fake")
 
 if __name__ == "__main__":
     unittest.main()

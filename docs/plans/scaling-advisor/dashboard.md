@@ -16,7 +16,7 @@ SLO attainment and predictions, over a live or historical time range.
 ## API
 
 All responses are JSON. An error is `{"error": "<sentence>"}` with HTTP 400 (bad input),
-409 with `"needProm": true` (the context has no Prometheus chosen yet: `GET /api/prom`
+409 with `"needProm": true` (the cluster has no Prometheus chosen yet: `GET /api/prom`
 lists the candidates) or 502 (cluster or Prometheus failure). Times are Unix seconds.
 
 The server reads the cluster with the user's kubectl credentials. It listens on 127.0.0.1
@@ -25,13 +25,15 @@ only. It answers an `/api` call only when the call carries `X-Scaling-Advisor: 1
 `application/json`. Another site cannot send that header without a CORS preflight, which
 the server never answers.
 
-### `GET /api/contexts`
+### `GET /api/clusters`
+
+The kube contexts, which the page calls clusters.
 
 ```json
-{"contexts": ["ctx-a", "ctx-b"], "current": "ctx-a"}
+{"clusters": ["ctx-a", "ctx-b"], "current": "ctx-a"}
 ```
 
-### `GET /api/pools?context=C`
+### `GET /api/pools?cluster=C`
 
 ```json
 {"pools": [{"namespace": "llm-d", "name": "ds-lite", "epp": "ds-lite-router-epp"}]}
@@ -44,55 +46,57 @@ the server never answers.
                 "parameters": {"decode.maxReplicas": "6", "slo.itl": "0.05", "...": "..."}}]}
 ```
 
-### Saved stacks
+### Contexts
 
-`GET /api/stacks` lists the saved stacks, sorted by name. `prometheus` is the endpoint's
-description, or null when the stack reads its context's.
+A context names an llm-d stack, its cluster and Prometheus, and a template.
+`GET /api/contexts` lists the saved contexts, sorted by name. `prometheus` is the endpoint's
+description, or null when the context reads its cluster's.
 
 ```json
-{"stacks": [{"name": "dev", "context": "C", "namespace": "llm-d", "pool": "ds-lite",
+{"contexts": [{"name": "dev", "cluster": "C", "namespace": "llm-d", "pool": "ds-lite",
              "epp": "ds-lite-router-epp", "template": "uncached-concurrency",
              "prometheus": "svc/monitoring/prometheus-k8s:9090"}]}
 ```
 
-`POST /api/stacks` creates or edits one (the page calls it a context): body `{"name",
-"previous", "context", "namespace", "pool", "epp", "template", "prometheus"}`. `previous`
+`POST /api/contexts` creates or edits one: body `{"name",
+"previous", "cluster", "namespace", "pool", "epp", "template", "prometheus"}`. `previous`
 names the one being edited, so a different `name` renames it; without it, a `name` that
 exists is a 409. `prometheus` is `"default"` (the cluster's, the default), `"keep"` (the one
 `previous` has, on the same cluster), a discovered candidate's `{"index"}`, or `{"url",
 "token", "insecure"}`; a candidate or a URL is probed first, 502 when it does not answer.
-Returns the list and `"saved": "<name>"`. `POST /api/stacks/remove` with `{"name"}` forgets one and
-returns the list; 404 when there is none by that name. `POST /api/stacks/reset` restores the
-factory settings: no saved stack and no Prometheus chosen per context (a `--prom` given to
+Returns the list and `"saved": "<name>"`. `POST /api/contexts/remove` with `{"name"}` forgets one and
+returns the list; 404 when there is none by that name. `POST /api/contexts/reset` restores the
+factory settings: no saved context and no Prometheus chosen per cluster (a `--prom` given to
 the dashboard still applies). It returns the empty list and what it forgot, as
 `"removed": {"contexts": 2, "prometheus": 1}`.
 
 `GET /api/prom`, `POST /api/prom`, `POST /api/check` and `POST /api/timeline` take an
-optional `stack` (a query parameter for the GET, a body field otherwise): the saved stack's
-Prometheus, when it has one, replaces the context's, and `POST /api/prom` saves the choice
-with the stack. A `stack` that does not exist is a 404; one on another context, a 400.
+optional `use`, a saved context's name (a query parameter for the GET, a body field
+otherwise): its Prometheus, when it has one, replaces the cluster's, and `POST /api/prom`
+saves the choice with the context. A `use` that does not exist is a 404; one on another
+cluster, a 400.
 
-### `GET /api/prom?context=C`
+### `GET /api/prom?cluster=C`
 
 ```json
 {"selected": {"describe": "service monitoring/prometheus-k8s:9090", "source": "Prometheus CR"} ,
  "candidates": [{"index": 1, "describe": "...", "source": "..."}]}
 ```
 
-`selected` is null when the context has no saved choice. With `&stack=S`, `selected.stack`
-is true when the Prometheus is the saved stack's own. With `&find=1`, `candidates` lists what
+`selected` is null when the cluster has no saved choice. With `&use=S`, `selected.own`
+is true when the Prometheus is the context's own. With `&find=1`, `candidates` lists what
 discovery finds whether or not one is selected. `candidates` is only filled when
 `selected` is null (discovery is slow).
 
 ### `POST /api/prom`
 
-Body `{"context": "C", "index": 2}` picks a discovered candidate, or
-`{"context": "C", "url": "https://...", "token": true, "insecure": false}` sets a URL.
+Body `{"cluster": "C", "index": 2}` picks a discovered candidate, or
+`{"cluster": "C", "url": "https://...", "token": true, "insecure": false}` sets a URL.
 Returns the `GET` shape.
 
 ### `POST /api/check`
 
-`scaling-advisor check` for the page. Body `{"context", "namespace", "pool", "template",
+`scaling-advisor check` for the page. Body `{"cluster", "namespace", "pool", "template",
 "set"}`. Returns:
 
 ```json
@@ -102,7 +106,7 @@ Returns the `GET` shape.
               "fix": "Find which series are negative, ..."}]}
 ```
 
-`status` is `ok`, `warn` or `fail`. The page calls it once per context, pool and
+`status` is `ok`, `warn` or `fail`. The page calls it once per cluster, pool and
 template, when one of them changes, not on each refresh; Re-check calls it again.
 
 ### `POST /api/timeline`
@@ -110,7 +114,7 @@ template, when one of them changes, not on each refresh; Re-check calls it again
 The dashboard's main call. Body:
 
 ```json
-{"context": "C", "namespace": "llm-d", "pool": "ds-lite", "template": "uncached-concurrency",
+{"cluster": "C", "namespace": "llm-d", "pool": "ds-lite", "template": "uncached-concurrency",
  "set": {"slo.itl": "0.04", "slo.queue": "0.5", "slo.attainment": "0.95"},
  "start": 1765000000, "end": null,
  "predict": {"horizon": 1800}}
@@ -125,7 +129,7 @@ Response:
 {
   "now": 1765003600, "start": 1765000000, "end": 1765003600, "step": 15, "live": true,
   "times": [1765000000, 1765000015, "..."],
-  "stack": {"context": "C", "namespace": "llm-d", "pool": "ds-lite", "epp": "ds-lite-router-epp",
+  "stack": {"cluster": "C", "namespace": "llm-d", "pool": "ds-lite", "epp": "ds-lite-router-epp",
             "prometheus": "service monitoring/prometheus-k8s:9090"},
   "template": {"name": "uncached-concurrency", "description": "..."},
   "values": [{"name": "decode.concurrency", "value": "510", "source": "default", "default": "510"},
@@ -232,7 +236,7 @@ Response:
   within the horizon.
 - GPUs are replicas × `gpusPerPod` (the sum of the pod template's `*/gpu` resource limits).
 
-The server keeps each stack's discovery in memory for 10 minutes, keyed by context,
+The server keeps each stack's discovery in memory for 10 minutes, keyed by cluster,
 namespace, pool, template and any `<role>.deployment` in `set`. The Deployments' replicas
 are re-read on each call. The client sends `slo.*` entries only when the template has
 those parameters, because the server refuses a `set` entry the template does not use.
