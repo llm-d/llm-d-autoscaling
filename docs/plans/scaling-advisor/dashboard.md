@@ -55,10 +55,13 @@ description, or null when the stack reads its context's.
              "prometheus": "svc/monitoring/prometheus-k8s:9090"}]}
 ```
 
-`POST /api/stacks` saves one: body `{"name", "context", "namespace", "pool", "epp",
-"template", "stack"}`. It records the Prometheus in use, the one of `stack` (the saved stack
-the page shows, if any) or the context's. Saving under an existing name replaces it. Returns
-the list and `"saved": "<name>"`. `POST /api/stacks/remove` with `{"name"}` forgets one and
+`POST /api/stacks` creates or edits one (the page calls it a context): body `{"name",
+"previous", "context", "namespace", "pool", "epp", "template", "prometheus"}`. `previous`
+names the one being edited, so a different `name` renames it; without it, a `name` that
+exists is a 409. `prometheus` is `"default"` (the cluster's, the default), `"keep"` (the one
+`previous` has, on the same cluster), a discovered candidate's `{"index"}`, or `{"url",
+"token", "insecure"}`; a candidate or a URL is probed first, 502 when it does not answer.
+Returns the list and `"saved": "<name>"`. `POST /api/stacks/remove` with `{"name"}` forgets one and
 returns the list; 404 when there is none by that name.
 
 `GET /api/prom`, `POST /api/prom`, `POST /api/check` and `POST /api/timeline` take an
@@ -74,7 +77,8 @@ with the stack. A `stack` that does not exist is a 404; one on another context, 
 ```
 
 `selected` is null when the context has no saved choice. With `&stack=S`, `selected.stack`
-is true when the Prometheus is the saved stack's own. `candidates` is only filled when
+is true when the Prometheus is the saved stack's own. With `&find=1`, `candidates` lists what
+discovery finds whether or not one is selected. `candidates` is only filled when
 `selected` is null (discovery is slow).
 
 ### `POST /api/prom`

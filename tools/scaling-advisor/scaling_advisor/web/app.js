@@ -123,7 +123,7 @@
   var RANGES = [[900, '15m'], [3600, '1h'], [10800, '3h'], [21600, '6h'], [43200, '12h'], [86400, '24h']];
   var state = {
     context: null, pool: null, template: null,
-    stack: null,  // the saved stack shown, or null when the selection is not one
+    stack: null,  // the context shown (a saved stack), or null when the selection is not one
     ns: {},       // context -> the namespace to search, '' for all
     mode: 'live', range: 3600, from: null, to: null, refresh: 30, paused: false,
     queue: null, itlMs: null, attPct: null, horizon: 30,
@@ -184,7 +184,7 @@
 
   // Server-side lists and the latest data.
   var contexts = [], pools = [], templates = [], prom = null;
-  var saved = [];              // the saved stacks, from /api/stacks
+  var saved = [];              // the contexts, from /api/stacks
   var poolScope = '';          // where the last pool search looked: a namespace, or '' for all
   var data = null;             // the last good /api/timeline answer
   var dataKey = null;          // the stack it belongs to
@@ -255,35 +255,33 @@
   function currentPool() { return pools.find(function (p) { return poolKey(p) === state.pool; }) || null; }
   function enc(v) { return encodeURIComponent(v); }
 
-  // ---------- saved stacks ----------
-  // A saved stack names a context, an InferencePool and the Prometheus to read (the
-  // context's when it has none of its own). Picking one fills the selectors; changing the
-  // context, namespace or pool by hand leaves it.
+  // ---------- contexts ----------
+  // A context (a saved stack on the server) names a cluster, an InferencePool, the
+  // Prometheus to read (the cluster's when it has none of its own) and a template. Picking
+  // one fills the selectors; changing the cluster, namespace or pool by hand leaves it.
   function savedStack(name) {
     name = name === undefined ? state.stack : name;
     return saved.find(function (x) { return x.name === name; }) || null;
   }
   function describeStack(x) {
-    return x.context + ', ' + x.namespace + '/' + x.pool + (x.epp ? ', EPP ' + x.epp : '') +
-      ', Prometheus ' + (x.prometheus || 'of the context') + (x.template ? ', template ' + x.template : '');
+    return 'Cluster ' + x.context + ', stack ' + x.namespace + '/' + x.pool + (x.epp ? ', EPP ' + x.epp : '') +
+      ', Prometheus ' + (x.prometheus || 'of the cluster') + (x.template ? ', template ' + x.template : '');
   }
   function renderSaved() {
     var sel = $('sel-saved');
     clear(sel);
-    sel.appendChild(el('option', { value: '', text: saved.length ? 'Not saved' : 'None saved yet' }));
+    sel.appendChild(el('option', { value: '', text: saved.length ? 'Unsaved' : 'None yet' }));
     saved.forEach(function (x) { sel.appendChild(el('option', { value: x.name, text: x.name, title: describeStack(x) })); });
     sel.value = savedStack() ? state.stack : '';
     sel.disabled = !saved.length;
     var cur = savedStack();
-    sel.title = cur ? describeStack(cur) : 'Pick a saved stack, or save the one shown with the button next to this list.';
-    $('btn-remove-stack').disabled = !cur;
-    $('btn-save-stack').disabled = !currentPool();
+    sel.title = cur ? describeStack(cur) : 'Pick a context, or create one with the button next to this list.';
   }
-  // Point the selectors at a saved stack. False when its context is not in kubectl's.
+  // Point the selectors at a context. False when its cluster is not in kubectl's.
   function applyStack(x) {
     state.stack = x.name;
     if (contexts.indexOf(x.context) < 0) {
-      showError('Stack ' + x.name + ' is on context ' + x.context + ', which kubectl does not have.');
+      showError('Context ' + x.name + ' is on cluster ' + x.context + ', which kubectl does not have.');
       state.stack = null;
       return false;
     }
@@ -298,7 +296,7 @@
   function stackPicked(name) {
     var x = savedStack(name);
     data = null;
-    if (!x) {               // back to an unsaved selection: the context's Prometheus
+    if (!x) {               // back to an unsaved selection: the cluster's Prometheus
       state.stack = null; renderSaved(); saveState();
       promReady = false;
       loadProm(state.context).then(function () { if (promReady) loadTimeline(); else openProm(); }).catch(showError);
@@ -309,62 +307,187 @@
     renderSaved(); saveState();
     contextChanged();
   }
-  // A selector changed by hand: the page no longer shows the saved stack. True when it did.
+  // A selector changed by hand: the page no longer shows the context. True when it did.
   function leaveStack() {
     if (!state.stack) return false;
     state.stack = null;
     renderSaved();
     return true;
   }
-  function openSaveStack() {
-    var p = currentPool();
-    if (!p) return;
-    $('stack-error').hidden = true;
-    var name = $('in-stack-name');
-    name.value = state.stack || p.name;
-    var box = $('stack-summary');
-    clear(box);
-    [['Cluster', state.context], ['Stack', poolKey(p)], ['EPP', p.epp || 'none found'],
-     ['Prometheus', prom && prom.selected ? prom.selected.describe : 'the context\'s, once one is chosen'],
-     ['Template', state.template]].forEach(function (r) {
-      append(box, [el('dt', { text: r[0] }), el('dd', { text: r[1] || '' })]);
+
+  // ---------- context manager ----------
+  // The saved contexts on the left; on the right, the one being edited, or a new one filled
+  // in from the page. Each list below the form loads for the cluster picked in it.
+  var cm = { editing: null, pools: [], prom: null, promChoice: null, poolSeq: 0, promSeq: 0, nsSeq: 0 };
+  function openContexts(name) {
+    var dlg = $('ctx-dialog');
+    if (!dlg.open) { if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', ''); }
+    editContext(name === undefined ? state.stack : name);
+    api('/api/stacks').then(function (r) { saved = r.stacks || []; renderSaved(); renderContextList(); }).catch(cmError);
+  }
+  function renderContextList() {
+    var ul = $('ctx-items');
+    clear(ul);
+    if (!saved.length) ul.appendChild(el('li', { class: 'ctx-empty', text: 'No context yet. The form starts from the stack the page shows.' }));
+    saved.forEach(function (x) {
+      ul.appendChild(el('li', null, el('button', {
+        type: 'button', class: 'ctx-item', 'aria-current': String(cm.editing === x.name), title: describeStack(x) + '. Double-click to open it.',
+        onclick: function () { editContext(x.name); },
+        ondblclick: function () { $('ctx-dialog').close(); stackPicked(x.name); }
+      }, el('b', null, x.name, x.name === state.stack ? el('span', { class: 'tag', text: 'open' }) : null),
+        el('small', { text: x.context + ' · ' + x.namespace + '/' + x.pool }))));
     });
-    var label = function () { $('stack-save').textContent = savedStack(name.value.trim()) ? 'Replace' : 'Save'; };
-    name.oninput = label; label();
-    var dlg = $('stack-dialog');
-    if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
-    name.select();
   }
-  function submitSaveStack(ev) {
-    ev.preventDefault();
-    var p = currentPool();
-    if (!p) return;
-    $('stack-save').disabled = true;
-    api('/api/stacks', { name: $('in-stack-name').value.trim(), context: state.context, namespace: p.namespace, pool: p.name,
-      epp: p.epp, template: state.template, stack: state.stack }).then(function (r) {
-      saved = r.stacks || [];
-      state.stack = r.saved;
-      renderSaved(); saveState(); if (data) renderStackline(data);
-      $('stack-dialog').close();
-      loadProm(state.context).catch(showError);
+  function cmError(e) {
+    var p = $('ctx-error');
+    p.classList.remove('form-ok');
+    p.textContent = e instanceof Error ? e.message : String(e);
+    p.hidden = false;
+  }
+  function cmNote(text) {
+    var p = $('ctx-error');
+    p.classList.add('form-ok');
+    p.textContent = text;
+    p.hidden = false;
+  }
+  function editContext(name) {
+    var x = savedStack(name), p = currentPool();
+    cm.editing = x ? x.name : null;
+    cm.promChoice = null;
+    $('ctx-error').hidden = true;
+    renderContextList();
+    var f = x || { name: p ? p.name : '', context: state.context, namespace: p ? p.namespace : (state.ns[state.context] || ''),
+      pool: p ? p.name : '', template: state.template };
+    $('ctx-name').value = f.name;
+    fillSelect($('ctx-cluster'), contexts.map(function (c) { return { value: c, label: c }; }), f.context, 'No kube context');
+    fillSelect($('ctx-template'), [{ value: '', label: 'None: keep the one the page shows' }].concat(
+      templates.map(function (t) { return { value: t.name, label: t.name, title: t.description }; })), f.template || '', '');
+    $('ctx-ns').value = f.namespace || '';
+    $('ctx-delete').hidden = !x;
+    $('ctx-open').textContent = x && x.name === state.stack ? 'Save and reopen' : 'Save and open';
+    cmCluster({ namespace: f.namespace, name: f.pool });
+  }
+  function cmCluster(want) {
+    var ctx = $('ctx-cluster').value, my = ++cm.nsSeq, list = $('ctx-ns-list');
+    clear(list);
+    api('/api/namespaces?context=' + enc(ctx)).then(function (r) {
+      if (my !== cm.nsSeq) return;
+      (r.namespaces || []).forEach(function (n) { list.appendChild(el('option', { value: n })); });
+    }).catch(function () { /* suggestions only */ });
+    cmPools(want);
+    cmProm();
+  }
+  function cmPools(want) {
+    var ctx = $('ctx-cluster').value, ns = $('ctx-ns').value.trim(), my = ++cm.poolSeq;
+    fillSelect($('ctx-pool'), [], '', 'Looking for stacks…');
+    $('ctx-epp').textContent = '';
+    api('/api/pools?context=' + enc(ctx) + '&namespace=' + enc(ns)).then(function (r) {
+      if (my !== cm.poolSeq) return;
+      cm.pools = r.pools || [];
+      var key = want && want.name ? want.namespace + '/' + want.name : null;
+      var found = key && cm.pools.some(function (p) { return poolKey(p) === key; });
+      fillSelect($('ctx-pool'), cm.pools.map(function (p) { return { value: poolKey(p), label: poolKey(p) }; }),
+        found ? key : cm.pools.length ? poolKey(cm.pools[0]) : '', ns ? 'No stack in ' + ns : 'No stack found');
+      cmEpp(key && !found ? 'Stack ' + key + ' is not on ' + ctx + ' any more.' : null);
     }).catch(function (e) {
-      $('stack-error').textContent = e.message; $('stack-error').hidden = false;
-    }).then(function () { $('stack-save').disabled = false; });
+      if (my !== cm.poolSeq) return;
+      cm.pools = [];
+      fillSelect($('ctx-pool'), [], '', 'Cannot list the stacks');
+      cmError(e);
+    });
   }
-  function removeStack() {
-    var x = savedStack();
-    if (!x || !window.confirm('Remove the saved stack ' + x.name + '? The page keeps showing ' + x.namespace + '/' + x.pool + '.')) return;
+  function cmEpp(warning) {
+    var p = cm.pools.find(function (x) { return poolKey(x) === $('ctx-pool').value; });
+    $('ctx-epp').textContent = warning || (p ? (p.epp ? 'EPP ' + p.epp : 'No EPP found') + (p.note ? '. ' + p.note : '') : '');
+  }
+  function cmProm() {
+    var ctx = $('ctx-cluster').value, my = ++cm.promSeq, box = $('ctx-prom-options');
+    clear(box);
+    box.appendChild(el('p', { class: 'hint', text: 'Looking for Prometheus on ' + ctx + '…' }));
+    $('ctx-prom-url').hidden = true;
+    api('/api/prom?context=' + enc(ctx) + '&find=1').then(function (r) {
+      if (my !== cm.promSeq) return;
+      cm.prom = r;
+      renderPromOptions();
+    }).catch(function (e) {
+      if (my !== cm.promSeq) return;
+      cm.prom = { selected: null, candidates: [] };
+      renderPromOptions();
+      cmError(e);
+    });
+  }
+  // The context's own Prometheus (when it has one on this cluster), the cluster's default,
+  // the others discovery finds, and a URL.
+  function renderPromOptions() {
+    var box = $('ctx-prom-options'), r = cm.prom || {}, x = savedStack(cm.editing);
+    var own = x && x.context === $('ctx-cluster').value ? x.prometheus : null;
+    var dflt = r.selected && !r.selected.stack ? r.selected.describe : null;
+    var opts = [];
+    if (own) opts.push({ value: 'keep', label: own, sub: 'This context\'s own' });
+    opts.push({ value: 'default', label: dflt || 'None chosen yet', sub: dflt ? 'The cluster\'s default' : 'The cluster\'s default: the page asks for one when it opens the context' });
+    (r.candidates || []).forEach(function (c) {
+      if (c.describe === dflt || c.describe === own) return;
+      opts.push({ value: 'cand:' + c.index, label: c.describe, sub: 'Found: ' + c.source });
+    });
+    opts.push({ value: 'url', label: 'Another URL', sub: 'A Prometheus the advisor did not find' });
+    var want = cm.promChoice || (own ? 'keep' : 'default');
+    if (!opts.some(function (o) { return o.value === want; })) want = opts[0].value;
+    clear(box);
+    opts.forEach(function (o) {
+      box.appendChild(el('label', { class: 'prom-cand' },
+        el('input', { type: 'radio', name: 'ctx-prom', value: o.value, checked: o.value === want,
+          onchange: function () { cm.promChoice = o.value; $('ctx-prom-url').hidden = o.value !== 'url'; } }),
+        el('span', null, o.label, el('small', { text: o.sub }))));
+    });
+    $('ctx-prom-url').hidden = want !== 'url';
+  }
+  function saveContext(open) {
+    var name = $('ctx-name').value.trim();
+    var p = cm.pools.find(function (x) { return poolKey(x) === $('ctx-pool').value; });
+    if (!name) { cmError('Give the context a name.'); $('ctx-name').focus(); return; }
+    if (!p) { cmError('Pick a stack.'); return; }
+    var choice = (document.querySelector('input[name="ctx-prom"]:checked') || {}).value || 'default';
+    var prometheus = choice;
+    if (choice.indexOf('cand:') === 0) prometheus = { index: +choice.slice(5) };
+    if (choice === 'url') {
+      var url = $('ctx-url').value.trim();
+      if (!url) { cmError('Enter the Prometheus URL.'); $('ctx-url').focus(); return; }
+      prometheus = { url: url, token: $('ctx-token').checked, insecure: $('ctx-insecure').checked };
+    }
+    var previous = cm.editing, wasOpen = !!previous && previous === state.stack;
+    ['ctx-save', 'ctx-open'].forEach(function (id) { $(id).disabled = true; });
+    api('/api/stacks', { name: name, previous: previous, context: $('ctx-cluster').value, namespace: p.namespace, pool: p.name,
+      epp: p.epp, template: $('ctx-template').value || null, prometheus: prometheus }).then(function (r) {
+      saved = r.stacks || [];
+      if (wasOpen) state.stack = r.saved;       // renamed while open
+      editContext(r.saved);
+      renderSaved();
+      if (open || wasOpen) { if (open) $('ctx-dialog').close(); stackPicked(r.saved); }
+      cmNote('Saved ' + r.saved + '.');
+    }).catch(cmError).then(function () { ['ctx-save', 'ctx-open'].forEach(function (id) { $(id).disabled = false; }); });
+  }
+  function deleteContext() {
+    var x = savedStack(cm.editing);
+    if (!x) return;
+    var open = x.name === state.stack;
+    if (!window.confirm('Delete the context ' + x.name + '?' + (open ? ' The page keeps showing ' + x.namespace + '/' + x.pool + '.' : ''))) return;
     api('/api/stacks/remove', { name: x.name }).then(function (r) {
       saved = r.stacks || [];
-      stackPicked('');
-    }).catch(showError);
+      if (open) stackPicked('');
+      editContext(saved.length ? saved[0].name : null);
+      renderSaved();
+      cmNote('Deleted ' + x.name + '.');
+    }).catch(cmError);
+  }
+  // The Prometheus link under the bar: a context's is edited with the context.
+  function changeProm() {
+    if (state.stack) openContexts(state.stack); else openProm();
   }
   function loadProm(ctx) {
     var stack = state.stack;
     return api('/api/prom?context=' + enc(ctx) + (stack ? '&stack=' + enc(stack) : '')).then(function (r) {
       if (ctx !== state.context || stack !== state.stack) return;
       prom = r; promReady = !!r.selected;
-      renderProm();
     });
   }
 
@@ -394,14 +517,13 @@
     var ctx = state.context, stack = state.stack;
     pools = []; prom = null; promReady = false;
     fillSelect($('sel-pool'), [], '', 'Loading stacks');
-    renderProm();
     setLoading(true);
     loadNamespaces(ctx);
     var poolsP = loadPools(ctx);
     var promP = loadProm(ctx);
     return Promise.all([poolsP, promP]).then(function () {
       if (ctx !== state.context) return;
-      // The saved stack's pool is gone: the context's Prometheus, not the stack's.
+      // The context's pool is gone: the cluster's Prometheus, not the context's.
       if (stack && !state.stack) return loadProm(ctx);
     }).then(function () {
       if (ctx !== state.context) return;
@@ -435,7 +557,7 @@
         ? 'You may not list stacks in every namespace, so the advisor searched ' + poolScope + ', the context\'s namespace. Enter another to search it.'
         : 'The namespace to search for stacks. Leave it empty to search all of them.';
       if (!currentPool()) {
-        if (state.stack) { showError('Saved stack ' + state.stack + ': ' + ctx + ' has no InferencePool ' + state.pool + ' any more.'); leaveStack(); }
+        if (state.stack) { showError('Context ' + state.stack + ': ' + ctx + ' has no InferencePool ' + state.pool + ' any more.'); leaveStack(); }
         state.pool = pools.length ? poolKey(pools[0]) : null;
       }
       fillSelect($('sel-pool'), pools.map(function (p) { return { value: poolKey(p), label: poolKey(p), title: 'EPP ' + p.epp + (p.note ? '. ' + p.note : '') }; }), state.pool, 'No InferencePool');
@@ -467,23 +589,6 @@
     }).catch(function (e) { setLoading(false); showError(e); showEmpty('Cannot list the stacks', 'See the message above.'); });
   }
 
-  function renderProm() {
-    var pill = $('prom-pill');
-    pill.classList.remove('ok', 'missing');
-    var text = pill.querySelector('.pill-text');
-    if (!prom) { text.textContent = 'Prometheus: looking'; return; }
-    if (prom.selected) {
-      pill.classList.add('ok');
-      text.textContent = prom.selected.describe;
-      pill.title = 'Prometheus: ' + prom.selected.describe + (prom.selected.source ? ' (' + prom.selected.source + ')' : '') +
-        (prom.selected.stack ? ', saved with stack ' + state.stack : '') + '. Click to change.';
-    } else {
-      pill.classList.add('missing');
-      text.textContent = 'Choose a Prometheus';
-      pill.title = 'No Prometheus is selected for this context.';
-    }
-  }
-
   // ---------- Prometheus dialog ----------
   function openProm() {
     var dlg = $('prom-dialog');
@@ -491,11 +596,11 @@
     $('prom-current').textContent = (prom && prom.selected
       ? 'In use: ' + prom.selected.describe + (prom.selected.source ? ' (' + prom.selected.source + ')' : '') + '.'
       : 'No Prometheus is selected for ' + state.context + '. Pick one the advisor found, or enter a URL.') +
-      (state.stack ? ' Your choice is saved with stack ' + state.stack + ', not for the whole cluster.' : '');
+      (state.stack ? ' Your choice is saved with context ' + state.stack + ', not for the whole cluster.' : '');
     var box = $('prom-candidates');
-    clear(box);
-    var cands = (prom && prom.candidates) || [];
-    if (cands.length) {
+    var fill = function (cands) {
+      clear(box);
+      if (!cands.length) return;
       var list = el('div', { class: 'prom-cands', role: 'radiogroup', 'aria-label': 'Prometheus found in the cluster' });
       cands.forEach(function (c, i) {
         list.appendChild(el('label', { class: 'prom-cand' },
@@ -503,6 +608,14 @@
           el('span', null, c.describe, el('small', { text: c.source }))));
       });
       box.appendChild(list);
+    };
+    var cands = (prom && prom.candidates) || [];
+    fill(cands);
+    if (!cands.length) {           // one is in use: look for the others too
+      var ctx = state.context;
+      box.appendChild(el('p', { class: 'hint', text: 'Looking for other Prometheus on ' + ctx + '…' }));
+      api('/api/prom?context=' + enc(ctx) + '&find=1').then(function (r) { if (ctx === state.context) fill(r.candidates || []); })
+        .catch(function () { clear(box); });
     }
     $('in-prom-url').value = '';
     if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
@@ -521,7 +634,6 @@
     $('prom-save').disabled = true;
     api('/api/prom', body).then(function (res) {
       prom = res; promReady = !!res.selected;
-      renderProm();
       $('prom-dialog').close();
       if (state.stack) api('/api/stacks').then(function (r) { saved = r.stacks || []; renderSaved(); }).catch(function () { /* the list only */ });
       if (promReady && state.pool) loadTimeline();
@@ -563,10 +675,16 @@
 
   function bindUI() {
     $('sel-saved').addEventListener('change', function (e) { stackPicked(e.target.value); });
-    $('btn-save-stack').addEventListener('click', openSaveStack);
-    $('btn-remove-stack').addEventListener('click', removeStack);
-    $('stack-form').addEventListener('submit', submitSaveStack);
-    $('stack-cancel').addEventListener('click', function () { $('stack-dialog').close(); });
+    $('btn-contexts').addEventListener('click', function () { openContexts(); });
+    $('ctx-new').addEventListener('click', function () { editContext(null); $('ctx-name').select(); });
+    $('ctx-form').addEventListener('submit', function (e) { e.preventDefault(); saveContext(false); });
+    $('ctx-open').addEventListener('click', function () { saveContext(true); });
+    $('ctx-delete').addEventListener('click', deleteContext);
+    $('ctx-close').addEventListener('click', function () { $('ctx-dialog').close(); });
+    $('ctx-cluster').addEventListener('change', function () { cm.promChoice = null; $('ctx-ns').value = ''; cmCluster(null); });
+    $('ctx-ns').addEventListener('change', function () { cmPools(null); });
+    $('ctx-ns').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); cmPools(null); } });
+    $('ctx-pool').addEventListener('change', function () { cmEpp(); });
     $('sel-context').addEventListener('change', function (e) { state.context = e.target.value; state.pool = null; data = null; leaveStack(); saveState(); contextChanged(); });
     $('in-ns').addEventListener('change', namespaceChanged);
     $('in-ns').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); namespaceChanged(); } });
@@ -579,7 +697,6 @@
       loadProm(state.context).then(function () { if (promReady) loadTimeline(); else openProm(); }).catch(showError);
     });
     $('sel-template').addEventListener('change', function (e) { state.template = e.target.value; saveState(); loadTimeline(); });
-    $('prom-pill').addEventListener('click', openProm);
     $('deployed-pill').addEventListener('click', function (e) {
       e.stopPropagation();
       var pop = $('deployed-pop'), open = pop.hidden;
@@ -891,9 +1008,11 @@
     clear(box);
     var st = d.stack || {};
     append(box, [
-      state.stack ? el('span', null, 'Saved as ', el('b', { text: state.stack })) : null,
+      state.stack ? el('span', null, 'Context ', el('b', { text: state.stack })) : null,
       el('span', null, 'Stack ', el('b', { text: (st.namespace || '') + '/' + (st.pool || '') })),
       st.epp ? el('span', null, 'EPP ', el('b', { text: st.epp })) : null,
+      st.prometheus ? el('span', null, 'Prometheus ', el('b', { text: st.prometheus }), ' ',
+        el('button', { type: 'button', class: 'linkish', text: 'Change', title: state.stack ? 'Edit context ' + state.stack : 'Choose the Prometheus for ' + state.context, onclick: changeProm })) : null,
       el('span', null, 'Template ', el('b', { text: (d.template && d.template.name) || state.template })),
       el('span', null, 'Resolution ', el('b', { text: d.step < 60 ? d.step + ' s' : fmtDuration(d.step) })),
       d.template && d.template.description ? el('span', { class: 'desc', text: d.template.description }) : null

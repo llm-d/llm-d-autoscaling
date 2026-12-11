@@ -93,10 +93,11 @@ scaling-advisor dashboard --open                    # http://127.0.0.1:8787/
 127.0.0.1 only and reads the cluster with your kubectl credentials. It is read-only, as the
 badge in its context bar says: it changes nothing on the cluster. The page lets you:
 
-- pick a saved stack, or save the one shown (see [Saved stacks](#saved-stacks));
+- pick a context, a saved stack, and create, edit or delete them (see
+  [Saved stacks](#saved-stacks));
 - pick the kube context, the namespace to search (empty for all, with suggestions from the
   namespaces or OpenShift projects you may list), the InferencePool and the template, and
-  the Prometheus when the context has none saved;
+  the Prometheus when the cluster has none saved;
 - view a live range (the last 15 minutes to 24 hours, refreshed every few seconds) or a
   historical one;
 - see, per role, the requested, Ready and recommended replicas and GPUs, the replicas each
@@ -260,12 +261,15 @@ unless `-t` or `--prom` names new ones. A stack's Prometheus applies to that sta
 stacks on one cluster may read different ones, such as the platform's and a user-workload
 Prometheus.
 
-In the dashboard, **Saved stack** lists them. Picking one sets the cluster, namespace, stack,
-template and Prometheus. The save button next to it saves what the page shows, with the
-Prometheus it reads now, and the remove button forgets the stack picked. Changing the
-cluster, namespace or pool by hand leaves the saved stack, and the page reads the context's
-Prometheus again. While a saved stack is shown, choosing a Prometheus saves the choice with
-the stack, not for the whole cluster. `#stack=NAME` in the page URL opens it.
+The dashboard calls a saved stack a **context**. Picking one in the Context list sets the
+cluster, namespace, stack, template and Prometheus. The button next to the list opens the
+context manager: the saved contexts on one side, and a form to create, edit, rename or delete
+one on the other. A new context starts from what the page shows. Its Prometheus is the
+cluster's default, one that discovery finds or a URL, probed before it is saved. Changing the
+cluster, namespace or pool by hand leaves the context, and the page reads the cluster's
+Prometheus again. The line under the context bar names the Prometheus in use; its Change link
+edits the context, or picks the cluster's Prometheus when no context is open. `#stack=NAME`
+in the page URL opens a context.
 
 ### Discovery
 

@@ -104,20 +104,19 @@ button, input, select { font: inherit; color: inherit; }
 .brand-name span { font-size: 12.5px; color: var(--ink-2); }
 /* The dashboard only reads; the badge says so until it can change ScaledObjects. */
 .mode-pill {
-  display: inline-flex; align-items: center; gap: 6px; align-self: center; flex: none;
-  height: 28px; padding: 0 10px 0 7px; border-radius: 999px; cursor: help;
+  display: inline-flex; align-items: center; gap: 6px; flex: none; margin-left: auto;
+  height: 32px; padding: 0 11px 0 8px; border-radius: 999px; cursor: help;
   background: var(--surface-2); color: var(--ink-2); font-size: 12px; font-weight: 600;
 }
 .mode-icon { width: 18px; height: 18px; flex: none; }
 .mode-icon .mode-lock { fill: var(--accent); stroke: var(--surface-2); stroke-width: 1.1; }
 .mode-icon .mode-shackle { fill: none; stroke: var(--accent); stroke-width: 1.1; stroke-linecap: round; }
 .mode-icon .mode-shine { fill: var(--surface-2); }
-/* The fields share the row evenly; each label sits 2px over a 32px control, and the brand
-   and the pills line up with the controls. */
+/* Each label sits 2px over a 32px control. Context and Scaling template carry a 32px
+   square beside their list, so their columns are wider by about that much. */
 .selectors {
   display: grid; align-items: end; gap: 10px 12px; flex: 1; min-width: 0;
-  /* Saved stack holds two buttons beside its list, so its column is the wider one. */
-  grid-template-columns: minmax(200px, 1.4fr) repeat(4, minmax(140px, 1fr));
+  grid-template-columns: minmax(180px, 1.25fr) repeat(3, minmax(140px, 1fr)) minmax(180px, 1.25fr);
 }
 .field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .field select, .field input { width: 100%; max-width: none; }
@@ -130,34 +129,19 @@ select, input[type="number"], input[type="text"], input[type="url"], input[type=
   min-height: 32px;
 }
 select { padding-right: 24px; max-width: 280px; }
-.saved-row { display: flex; align-items: center; gap: 2px; }
-.saved-row select { flex: 1; width: auto; min-width: 0; }
-.btn.btn-stack { padding: 0; width: 32px; justify-content: center; flex: none; }
+.context-bar select, .context-bar input { height: 32px; font: inherit; }
+.field-row { display: flex; align-items: center; gap: 4px; }
+.field-row select { flex: 1; width: auto; min-width: 0; }
+.btn.btn-square { padding: 0; width: 32px; height: 32px; min-height: 32px; justify-content: center; flex: none; }
 .btn .stack-icon { width: 20px; height: 20px; flex: none; }
 .stack-icon .badge-add, .stack-icon .badge-remove { stroke: var(--surface); stroke-width: 1.1; }
 .stack-icon .badge-add { fill: var(--accent); }
 .stack-icon .badge-remove { fill: var(--critical); }
 .stack-icon .badge-sign { fill: none; stroke: #fff; stroke-width: 1.3; stroke-linecap: round; }
+.stack-icon .badge-cog { fill: #fff; }
 .btn:disabled .stack-icon .badge-add, .btn:disabled .stack-icon .badge-remove { fill: var(--muted); }
 .btn:disabled { opacity: 0.45; cursor: default; background: transparent; }
-.stack-summary { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 4px 0 6px; font-size: 13px; }
-.stack-summary dt { color: var(--muted); }
-.stack-summary dd { margin: 0; word-break: break-all; }
 select:disabled { opacity: 0.6; }
-
-.pill {
-  display: inline-flex; align-items: center; gap: 8px;
-  padding: 0 12px; border-radius: 999px;
-  border: 1px solid var(--border-strong); background: var(--surface);
-  cursor: pointer; max-width: 380px; font-size: 13px; color: var(--ink-2);
-  height: 32px; flex: 0 1 auto; min-width: 0;
-}
-.pill:hover { background: var(--surface-2); }
-.pill-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pill-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--axis-ink); flex: none; }
-.pill.ok .pill-dot { background: var(--good); }
-.pill.missing { border-color: var(--warning); color: var(--ink); }
-.pill.missing .pill-dot { background: var(--warning); }
 
 .progress { height: 2px; background: transparent; position: sticky; top: 0; z-index: 21; overflow: hidden; }
 .progress.on::after {
@@ -405,16 +389,17 @@ dialog h2 { font-size: 17px; margin-bottom: 6px; }
   main { padding: 12px; }
   .chart-grid { grid-template-columns: 1fr; }
 }
-/* Too narrow for the brand, the fields and the pills on one row: the fields get their own,
-   and below that they wrap into even columns, Saved stack across two. */
-@media (max-width: 1640px) {
+/* Too narrow for the brand, the fields and the badge on one row: the fields get their own,
+   and below that they wrap into even columns. */
+@media (max-width: 1180px) {
   .selectors { order: 3; flex-basis: 100%; }
 }
 @media (max-width: 900px) {
   .mode-text { display: none; }
-  .mode-pill { padding: 0 5px; }
-  .selectors { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
-  .field-saved { grid-column: span 2; }
+  .mode-pill { padding: 0; width: 32px; justify-content: center; }
+  .selectors { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+  .ctx-body { grid-template-columns: 1fr; }
+  .ctx-grid { grid-template-columns: 1fr; }
 }
 @media (forced-colors: active) {
   .series { forced-color-adjust: none; }
@@ -489,10 +474,7 @@ body.zoom-open { overflow: hidden; }
 .compat-list > .btn { align-self: flex-start; margin-top: 4px; }
 
 /* Deployed KEDA against the template: a pill by the template selector, a popover, a note. */
-/* The pills share the right end of the bar; the deployed-KEDA one takes no room while it
-   is hidden. */
-.deployed-wrap { position: relative; margin-left: auto; height: 32px; }
-.deployed-wrap:not(:has(> .kpill:not([hidden]))) { width: 0; margin-right: -20px; }
+.deployed-wrap { position: relative; flex: none; display: flex; }
 .kpill { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--ink-2); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .kpill svg { width: 14px; height: 14px; flex: none; }
 .kpill.ok { color: var(--good-ink); }
@@ -509,7 +491,7 @@ body.zoom-open { overflow: hidden; }
 .callout.deployed-note .callout-title, .callout.deployed-note > svg { color: var(--warning-ink); }
 .badge.deployed { color: var(--good-ink); border-color: var(--good); background: rgba(12, 163, 12, 0.08); }
 .values td.src .default { margin-top: 2px; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
-.kpill.icon-only { width: 32px; height: 32px; padding: 0; justify-content: center; border-radius: 50%; color: var(--ink-2); }
+.kpill.icon-only { width: 32px; height: 32px; padding: 0; justify-content: center; border-radius: 7px; color: var(--ink-2); }
 .kpill.icon-only .match-icon { width: 26px; height: 26px; transition: transform 0.15s; }
 .kpill.icon-only:hover .match-icon, .kpill.icon-only:focus-visible .match-icon { transform: rotate(-6deg) scale(1.08); }
 @media (prefers-reduced-motion: reduce) { .kpill.icon-only .match-icon { transition: none; } }
@@ -520,3 +502,33 @@ body.zoom-open { overflow: hidden; }
 .cal-hover { fill: none; stroke: var(--ink); stroke-width: 1.5; pointer-events: none; }
 .refline.data-knee { stroke: var(--s2); stroke-dasharray: 5 3; stroke-width: 1.5; }
 .axis-title { fill: var(--muted); font-size: 11px; }
+
+/* Contexts: the saved ones on the left, the one being edited on the right. */
+.ctx-dialog { width: min(860px, 96vw); max-height: min(760px, 94vh); padding: 0; overflow: hidden; }
+.ctx-dialog[open] { display: flex; flex-direction: column; }
+.ctx-head { padding: 18px 22px 4px; }
+.ctx-body { display: grid; grid-template-columns: 230px 1fr; border-top: 1px solid var(--border); flex: 1; min-height: 0; }
+.ctx-side { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-right: 1px solid var(--border); background: var(--page); }
+.ctx-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; overflow: auto; min-height: 0; }
+.ctx-side .btn { align-self: flex-start; }
+.ctx-item { display: block; width: 100%; text-align: left; border: 1px solid transparent; background: transparent; border-radius: 8px; padding: 7px 9px; cursor: pointer; color: var(--ink); font: inherit; }
+.ctx-item:hover { background: var(--surface-2); }
+.ctx-item[aria-current="true"] { background: var(--surface); border-color: var(--border-strong); }
+.ctx-item b { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13.5px; }
+.ctx-item small { display: block; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctx-item .tag { font-size: 10.5px; font-weight: 600; color: var(--accent-ink); background: var(--accent-wash); border-radius: 4px; padding: 0 5px; }
+.ctx-empty { color: var(--muted); font-size: 13px; padding: 6px 4px; }
+/* The form scrolls; its buttons stay in view. */
+.ctx-form { padding: 14px 22px 0; min-width: 0; overflow: auto; }
+.ctx-form .dialog-foot { position: sticky; bottom: 0; background: var(--surface); margin: 10px -22px 0; padding: 12px 22px 16px; border-top: 1px solid var(--border); }
+.ctx-prom .prom-cand { padding: 6px 10px; }
+.ctx-form select, .ctx-form input[type="text"], .ctx-form input[type="url"] { width: 100%; max-width: none; height: 32px; font: inherit; }
+.ctx-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+.ctx-grid .hint { margin: 2px 0 0; font-size: 12px; min-height: 1em; }
+.ctx-prom { margin-top: 6px; }
+.ctx-prom .prom-cand small { word-break: break-all; }
+.ctx-prom-url { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 0 28px; }
+.btn-danger { color: var(--critical-ink); }
+.btn-danger:hover { background: var(--critical-wash, rgba(208, 59, 59, 0.08)); color: var(--critical-ink); }
+.linkish { border: 0; background: none; padding: 0; color: var(--accent-ink); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.form-error.form-ok { color: var(--good-ink); }

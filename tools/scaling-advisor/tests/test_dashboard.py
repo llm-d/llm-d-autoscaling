@@ -544,14 +544,24 @@ class Server(unittest.TestCase):
         pool = {"context": "fake", "namespace": "llm-d", "pool": "ds-lite",
                 "epp": "ds-lite-router-epp", "template": "inflight"}
         code, d = self.call("/api/stacks", {**pool, "name": " "})
-        self.assertEqual((code, d["error"]), (400, "A stack needs a name."))
+        self.assertEqual((code, d["error"]), (400, "A context needs a name."))
+        # By default a context reads its cluster's Prometheus.
         code, d = self.call("/api/stacks", {**pool, "name": "dev"})
         self.assertEqual(code, 200, d)
         self.assertEqual(d["saved"], "dev")
+        self.assertEqual(d["stacks"], [{"name": "dev", **pool, "prometheus": None}])
         ctx_prom = self.call("/api/prom?context=fake")[1]["selected"]["describe"]
-        self.assertEqual(d["stacks"], [{"name": "dev", **pool, "prometheus": ctx_prom}])
+        code, d = self.call("/api/stacks", {**pool, "name": "dev"})
+        self.assertEqual((code, d["error"]), (409, "A context named dev already exists."))
         try:
-            # A stack with a Prometheus of its own reads it, not the context's.
+            # A candidate discovery finds, probed before it is saved.
+            info = self.call("/api/prom?context=fake&find=1")[1]
+            self.assertEqual(info["candidates"][0]["index"], 1)
+            code, d = self.call("/api/stacks", {**pool, "name": "dev", "previous": "dev",
+                                                "prometheus": {"index": 1}})
+            self.assertEqual(code, 200, d)
+            self.assertEqual(d["stacks"][0]["prometheus"], info["candidates"][0]["describe"])
+            # A context with a Prometheus of its own reads it, not the cluster's.
             own = {"kind": "service", "source": "test", "namespace": "metrics",
                    "name": "thanos", "port": "9091"}
             dashboard.config.save_stack("dev", {**pool, "prometheus": own})
@@ -567,20 +577,20 @@ class Server(unittest.TestCase):
             self.assertEqual(code, 200, c)
             self.assertIn("svc/metrics/thanos:9091",
                           " ".join(r["text"] for r in c["results"] if r["area"] == "prometheus"))
-            # Saving from a stack keeps its Prometheus.
-            code, d = self.call("/api/stacks", {**pool, "name": "copy", "stack": "dev"})
-            self.assertEqual([x["prometheus"] for x in d["stacks"]],
-                             ["svc/metrics/thanos:9091"] * 2)
-            code, d = self.call("/api/timeline", {**pool, "context": "other", "stack": "dev"})
-            self.assertEqual((code, d["error"]), (400, "Stack dev is on context fake, not other."))
+            # Renaming keeps the Prometheus when asked to.
+            code, d = self.call("/api/stacks", {**pool, "name": "prod", "previous": "dev",
+                                                "prometheus": "keep"})
+            self.assertEqual([(x["name"], x["prometheus"]) for x in d["stacks"]],
+                             [("prod", "svc/metrics/thanos:9091")])
+            code, d = self.call("/api/timeline", {**pool, "context": "other", "stack": "prod"})
+            self.assertEqual((code, d["error"]), (400, "Context prod is on cluster fake, not other."))
             code, d = self.call("/api/prom?context=fake&stack=nope")
-            self.assertEqual((code, d["error"]), (404, "There is no saved stack named nope."))
+            self.assertEqual((code, d["error"]), (404, "There is no saved context named nope."))
         finally:
-            for name in ("dev", "copy"):
+            for name in ("dev", "prod"):
                 self.call("/api/stacks/remove", {"name": name})
         self.assertEqual(self.call("/api/stacks")[1], {"stacks": []})
         self.assertEqual(self.call("/api/stacks/remove", {"name": "dev"})[0], 404)
-
 
 if __name__ == "__main__":
     unittest.main()

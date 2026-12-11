@@ -78,7 +78,10 @@
       case 'GET /api/namespaces':
         if (!POOLS[ctx]) return reply(400, { error: 'There is no kube context named ' + ctx + '.' });
         return reply(200, { namespaces: POOLS[ctx].map(function (p) { return p.namespace; }).concat(['default']).sort(), current: 'default' });
-      case 'GET /api/prom': return reply(200, promShape(ctx, u.searchParams.get('stack')), PROM[ctx] ? 150 : 900);
+      case 'GET /api/prom':
+        var shape = promShape(ctx, u.searchParams.get('stack'));
+        if (u.searchParams.get('find') === '1') shape.candidates = CANDIDATES;
+        return reply(200, shape, PROM[ctx] && u.searchParams.get('find') !== '1' ? 150 : 900);
       case 'POST /api/prom':
         var chosen;
         if (body.url) {
@@ -95,14 +98,27 @@
       case 'GET /api/stacks': return reply(200, { stacks: STACKS });
       case 'POST /api/stacks':
         var name = (body.name || '').trim();
-        if (!name) return reply(400, { error: 'A stack needs a name.' });
-        var from = body.stack && findStack(body.stack);
+        if (!name) return reply(400, { error: 'A context needs a name.' });
+        var old = body.previous ? findStack(body.previous) : null;
+        if (body.previous && !old) return reply(404, { error: 'There is no saved context named ' + body.previous + '.' });
+        if (name !== body.previous && findStack(name)) return reply(409, { error: 'A context named ' + name + ' already exists.' });
+        var pc = body.prometheus || 'default', promDesc = null;
+        if (pc === 'keep') promDesc = old && old.context === body.context ? old.prometheus : null;
+        else if (pc.url) {
+          if (!/^https?:\/\//.test(pc.url)) return reply(400, { error: 'The URL must start with http:// or https://.' });
+          promDesc = pc.url;
+        } else if (pc.index) {
+          var cand = CANDIDATES.find(function (x) { return x.index === pc.index; });
+          if (!cand) return reply(400, { error: 'There is no candidate ' + pc.index + '.' });
+          promDesc = cand.describe;
+        }
         var rec = { name: name, context: body.context, namespace: body.namespace, pool: body.pool, epp: body.epp || '',
-          prometheus: from && from.prometheus ? from.prometheus : PROM[body.context] ? PROM[body.context].describe : null, template: body.template || null };
-        STACKS = STACKS.filter(function (x) { return x.name !== name; }).concat([rec]).sort(function (a, b) { return a.name < b.name ? -1 : 1; });
-        return reply(200, { stacks: STACKS, saved: name });
+          prometheus: promDesc, template: body.template || null };
+        STACKS = STACKS.filter(function (x) { return x.name !== name && x.name !== body.previous; }).concat([rec])
+          .sort(function (a, b) { return a.name < b.name ? -1 : 1; });
+        return reply(200, { stacks: STACKS, saved: name }, 400);
       case 'POST /api/stacks/remove':
-        if (!findStack(body.name)) return reply(404, { error: 'There is no saved stack named ' + body.name + '.' });
+        if (!findStack(body.name)) return reply(404, { error: 'There is no saved context named ' + body.name + '.' });
         STACKS = STACKS.filter(function (x) { return x.name !== body.name; });
         return reply(200, { stacks: STACKS });
       case 'POST /api/check':
@@ -227,7 +243,7 @@
 
     var out = {
       now: nowReal, start: start, end: end, step: step, live: live, times: times,
-      stack: { context: req.context, namespace: req.namespace, pool: req.pool, epp: req.pool + '-router-epp', prometheus: (PROM[req.context] || {}).describe },
+      stack: { context: req.context, namespace: req.namespace, pool: req.pool, epp: req.pool + '-router-epp', prometheus: (findStack(req.stack) || {}).prometheus || (PROM[req.context] || {}).describe },
       template: { name: req.template, description: TEMPLATES.find(function (x) { return x.name === req.template; }).description },
       values: [],
       notes: ['decode: some pods have more than one vllm series; the advisor sums them per pod.'],
