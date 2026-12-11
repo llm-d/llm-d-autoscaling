@@ -30,8 +30,11 @@ Scripts in this directory (standard library Python, bash):
 - `scripts/arm.sh` sets a run's starting state;
 - `scripts/trigger_series.py` exports the trigger and replica series from
   Prometheus;
-- `scripts/selftest.py` checks `arm.sh` and `trigger_series.py` against a stub
-  kubectl and a stub Prometheus (`python3 -I scripts/selftest.py`).
+- `scripts/transport_gate.py` and `scripts/gpu_gate.py` gate each run on the
+  plant's health: KV-cache transfer rate per decode pod, and decode
+  inter-token latency (optionally, each GPU's SM clock), over the run's window;
+- `scripts/selftest.py` checks `arm.sh`, `trigger_series.py` and both gates
+  against a stub kubectl and a stub Prometheus (`python3 -I scripts/selftest.py`).
 
 Both take the ScaledObject's `scaleTargetRef` as it is: a Deployment, a
 StatefulSet, or a `DisaggregatedSetRoleScaler` (one role of a DisaggregatedSet).
@@ -92,7 +95,8 @@ header, the run set's inputs, and the run table with every run *pending*:
 
 Commit it. Send one minute of smoke load and check that every trigger leaves
 0 (`trigger_series.py` over that minute). A trigger that stays at 0 stops the
-evaluation: fix the metric path first.
+evaluation: fix the metric path first. Run the plant gates
+(`transport_gate.py`, `gpu_gate.py --clock`, Step 3) over the same minute.
 
 ## Step 3: Run each run
 
@@ -120,6 +124,9 @@ for so in <so>...; do                    # every ScaledObject, e.g. one per Disa
     --prom <url> [--insecure] --start $(cat $RUN/start) --end $(cat $RUN/end) --out $RUN/triggers
 done
 kubectl -n $NS get events --sort-by=.lastTimestamp > $RUN/events.txt
+W=(--namespace $NS --prom <url> [--insecure] --start $(cat $RUN/start) --end $(cat $RUN/end))
+python3 -I $S/transport_gate.py "${W[@]}" --json $RUN/transport.json   # P/D only
+python3 -I $S/gpu_gate.py "${W[@]}" --clock --json $RUN/gpu.json
 ```
 
 A Deployment target's replica series are `triggers/replicas-ready.json` and
@@ -148,6 +155,35 @@ Capture the ScaledObject during or right after the run, before any patch for
 the next one. Then apply the gate (run-set.md §4, §5.5). A run that fails it
 for an infrastructure fault is discarded and rerun; its summary row says so,
 with the session and the reason.
+
+**The plant gates run after every run, not only at standup.** Pods created
+after standup, by a scale-up or a rollout, land on nodes no standup check
+saw. Both gates read the run's window from Prometheus, so they also judge
+pods gone by the end of the run:
+
+- `transport_gate.py`: every decode pod with at least 5 KV transfers in the
+  run pulled at 2 GB/s or more per transfer (`--min-gbps`, `--min-transfers`).
+  Failed transfers are reported, not gated.
+- `gpu_gate.py`: every decode pod's mean inter-token latency is within 1.5 x
+  the median of the other decode pods (`--max-itl-ratio`; pods with fewer
+  than 1000 tokens are skipped). With `--clock`, every GPU of every Ready
+  prefill and decode pod reads an SM clock of 1000 MHz or more
+  (`--min-mhz`), read now, not over the run. A GPU may downclock when idle:
+  read it right after the run, and drop `--clock` on a plant whose idle
+  GPUs read low.
+
+The default pod selectors are `.*-decode-.*` (PromQL, `--decode-pods`) and
+`-(prefill|decode)-` (`--serving-pods`); without P/D, pass the serving pods
+as `--decode-pods` and skip the transport gate. Exit 0 is PASS, 1 FAIL, 3 no
+verdict (a query failed, or too few samples to judge, as for a pinned run on
+one decode pod): a no verdict is not a pass, and says so in the run's row.
+
+On a FAIL: discard the run (keep it under `discarded/<reason>/` with the
+gate's JSON), find the node of the failing pod (`kubectl get pod -o wide`,
+or its `Scheduled` event in `events.txt` if the pod is gone), keep the
+roles' pods off that node with a node anti-affinity (record it in the
+summary: it changes where pods schedule), roll out, run both gates on a
+minute of smoke load, and rerun.
 
 ## Step 4: Report each run as it finishes
 
