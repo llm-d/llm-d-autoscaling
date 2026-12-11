@@ -97,9 +97,11 @@ button, input, select { font: inherit; color: inherit; }
   border-bottom: 1px solid var(--border);
   position: sticky; top: 0; z-index: 20;
 }
-.brand { display: flex; align-items: center; gap: 10px; font-size: 15px; white-space: nowrap; height: 32px; }
-.brand-mark { width: 22px; height: 22px; fill: var(--accent); }
-.brand-name strong { font-weight: 700; }
+.brand { display: flex; align-items: center; gap: 9px; white-space: nowrap; align-self: center; }
+.brand-mark { width: 28px; height: 28px; fill: var(--accent); }
+.brand-name { display: flex; flex-direction: column; line-height: 1.15; }
+.brand-name strong { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+.brand-name span { font-size: 12.5px; color: var(--ink-2); }
 /* The fields share the row evenly; each label sits 2px over a 32px control, and the brand
    and the pills line up with the controls. */
 .selectors {
