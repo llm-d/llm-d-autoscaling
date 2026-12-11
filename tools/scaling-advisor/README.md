@@ -267,7 +267,10 @@ context manager, which you can resize from its corner: the saved contexts on one
 form to create, edit, rename or delete one on the other. **Reset to factory**, after a warning,
 deletes every saved context, the Prometheus chosen for each cluster, and the namespaces the
 page remembers; the command line shares the first two. Templates, SLO settings and overrides
-stay. A new context starts from what the page shows. Its Prometheus is the
+stay. It also leaves every selector in the context bar blank. Each selector has a blank
+choice (No context, No cluster, No stack, No template); while one is blank the page asks for
+it instead of picking one. On a first visit, the page picks the current kube context, its
+first stack and the first template. A new context starts from what the page shows. Its Prometheus is the
 cluster's default, one that discovery finds or a URL, probed before it is saved. Changing the
 cluster, namespace or pool by hand leaves the context, and the page reads the cluster's
 Prometheus again. The line under the context bar names the Prometheus in use; its Change link
