@@ -228,7 +228,13 @@ scenario:
         data: 1
         dataLocal: 1
         workers: 1
+      # Drain in-flight requests on scale-down and rollout (#1602).
+      terminationGracePeriodSeconds: 75
       extraContainerConfig:
+        lifecycle:
+          preStop:
+            exec:
+              command: ["/bin/sleep", "15"]
         ports:
           - containerPort: 8200 # metrics; matches modelservice decode metricsPort
             name: metrics
@@ -253,7 +259,13 @@ scenario:
         data: 1
         dataLocal: 1
         workers: 1
+      # Drain in-flight requests on scale-down and rollout (#1602).
+      terminationGracePeriodSeconds: 75
       extraContainerConfig:
+        lifecycle:
+          preStop:
+            exec:
+              command: ["/bin/sleep", "15"]
         ports:
           - containerPort: 8000 # metrics; matches modelservice prefill metricsPort
             name: metrics

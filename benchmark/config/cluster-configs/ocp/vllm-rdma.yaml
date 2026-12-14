@@ -175,6 +175,7 @@ decode:
       runAsUser: 0
     imagePullPolicy: Always
   vllm:
+    # Drain in-flight requests after the 15s preStop (#1602).
     customCommand: |
       ${accelerator.runtimePreamble}
       . /shared-config/llmdbench_env.sh
@@ -189,6 +190,7 @@ decode:
       --kv-transfer-config '{"kv_connector":"NixlConnector", "kv_role":"kv_both"${accelerator.kvBufferDeviceJson}}' \
       --disable-uvicorn-access-log \
       --disable-access-log-for-endpoints=/health,/metrics,/v1/models \
+      --shutdown-timeout=45 \
       ${accelerator.dtypeArgs} \
       ${accelerator.executionArgs}
 
@@ -236,6 +238,7 @@ prefill:
       runAsUser: 0
     imagePullPolicy: Always
   vllm:
+    # Drain in-flight requests after the 15s preStop (#1602).
     customCommand: |
       ${accelerator.runtimePreamble}
       . /shared-config/llmdbench_env.sh
@@ -250,5 +253,6 @@ prefill:
       --kv-transfer-config '{"kv_connector":"NixlConnector", "kv_role":"kv_both"${accelerator.kvBufferDeviceJson}}' \
       --disable-uvicorn-access-log \
       --disable-access-log-for-endpoints=/health,/metrics,/v1/models \
+      --shutdown-timeout=45 \
       ${accelerator.dtypeArgs} \
       ${accelerator.executionArgs}
