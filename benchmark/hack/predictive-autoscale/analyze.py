@@ -20,6 +20,7 @@ import argparse
 from collections.abc import Mapping, Sequence
 import csv
 import dataclasses
+import datetime
 import io
 import json
 import logging
@@ -30,6 +31,235 @@ import tarfile
 from typing import Any
 
 import yaml
+
+
+DEFAULT_MAX_ERROR_RATE = 0.99
+DEFAULT_MAX_UNSCHEDULED_POD_S = 420.0
+_NODE_LOSS_REASONS = frozenset({
+    "Terminated",
+    "NodeShutdown",
+    "Shutdown",
+    "Evicted",
+})
+
+
+def _parse_event_epoch(val: Any) -> float | None:
+    """Parses a float epoch or ISO-8601 timestamp into epoch seconds."""
+    if val is None:
+        return None
+    if isinstance(val, (int, float)):
+        return float(val)
+    if isinstance(val, str):
+        s = val.strip()
+        if not s:
+            return None
+        try:
+            return float(s)
+        except ValueError:
+            pass
+        try:
+            return datetime.datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            return None
+    return None
+
+
+def classify_unplanned_disruptions(
+    timeline_entries: Sequence[Mapping[str, Any]],
+    executed_faults: Sequence[Mapping[str, Any]],
+    window_start: float,
+    window_end: float,
+    *,
+    scaleup_events_doc: Mapping[str, Any] | None = None,
+    max_unscheduled_pod_s: float = DEFAULT_MAX_UNSCHEDULED_POD_S,
+) -> list[str]:
+    """Identifies unplanned spot preemptions, stockouts, or crashes during an episode."""
+    scripted_epp_windows = [
+        (float(f["executed_epoch"]) - 5.0, float(f["executed_epoch"]) + 45.0)
+        for f in executed_faults
+        if f.get("kind") == "epp_restart" and f.get("executed_epoch") is not None
+    ]
+    scripted_quota_windows: list[tuple[float, float]] = []
+    for f in executed_faults:
+        if f.get("kind") == "quota_cap" and f.get("executed_epoch") is not None:
+            lo = float(f["executed_epoch"]) - 5.0
+            hi = (
+                float(f["reverted_epoch"]) + 45.0
+                if f.get("reverted_epoch") is not None
+                else window_end + 60.0
+            )
+            scripted_quota_windows.append((lo, hi))
+    scripted_kill_pods: set[str] = set()
+    for f in executed_faults:
+        if f.get("kind") == "pod_kill_wave":
+            scripted_kill_pods.update(f.get("affected_pods") or [])
+
+    def _in_quota_window(ts: float) -> bool:
+        return any(lo <= ts <= hi for lo, hi in scripted_quota_windows)
+
+    unplanned: list[str] = []
+    seen: set[str] = set()
+
+    def _add(desc: str) -> None:
+        if desc not in seen:
+            seen.add(desc)
+            unplanned.append(desc)
+
+    if scaleup_events_doc:
+        gave_up = scaleup_events_doc.get("gave_up")
+        if gave_up and not scripted_quota_windows:
+            _add(f"cluster autoscaler gave up: {gave_up}")
+        for ev in scaleup_events_doc.get("events") or []:
+            if str(ev.get("reason") or "") != "FailedScaleUp":
+                continue
+            ev_first = _parse_event_epoch(ev.get("first"))
+            ev_last = _parse_event_epoch(ev.get("last"))
+            if ev_first is not None or ev_last is not None:
+                ev_lo = ev_first if ev_first is not None else ev_last
+                ev_hi = ev_last if ev_last is not None else ev_first
+                assert ev_lo is not None and ev_hi is not None
+                overlaps = (ev_hi >= window_start - 60.0) and (
+                    ev_lo <= window_end + 60.0
+                )
+                in_quota = any(
+                    lo <= ev_lo and ev_hi <= hi for lo, hi in scripted_quota_windows
+                )
+            else:
+                overlaps = True
+                in_quota = bool(scripted_quota_windows)
+            if overlaps and not in_quota:
+                pod_ref = str(ev.get("pod") or "").strip()
+                msg = str(ev.get("message") or "").strip()
+                prefix = (
+                    f"cluster autoscaler FailedScaleUp on {pod_ref}"
+                    if pod_ref
+                    else "cluster autoscaler FailedScaleUp"
+                )
+                _add(f"{prefix}: {msg}" if msg else prefix)
+
+    prev_restarts: dict[str, int] = {}
+    epp_uids_seen: set[str] = set()
+    serving_dep_snapshots = 0
+    serving_dep_spec_pos = False
+    serving_dep_ready_sum = 0
+    has_pod_records = False
+    unsched_start: dict[str, float] = {}
+    unsched_max_s: dict[str, tuple[str, float]] = {}
+    dep_shortfall_start: float | None = None
+    dep_shortfall_max_s = 0.0
+
+    for entry in timeline_entries:
+        ts = float(entry.get("epoch") or 0.0)
+        if ts < window_start - 5.0 or ts > window_end + 5.0:
+            continue
+
+        dep_spec = 0
+        dep_ready = 0
+        saw_serving_dep = False
+        for dep in entry.get("deployments") or []:
+            dep_name = str(dep.get("name") or "")
+            if "decode" in dep_name or "prefill" in dep_name:
+                saw_serving_dep = True
+                dep_spec += int(dep.get("spec_replicas") or 0)
+                dep_ready += int(dep.get("ready_replicas") or 0)
+        if saw_serving_dep:
+            serving_dep_snapshots += 1
+            if dep_spec > 0:
+                serving_dep_spec_pos = True
+            serving_dep_ready_sum += dep_ready
+            if dep_spec > 0 and dep_ready < dep_spec and not _in_quota_window(ts):
+                if dep_shortfall_start is None:
+                    dep_shortfall_start = ts
+                else:
+                    dep_shortfall_max_s = max(
+                        dep_shortfall_max_s, ts - dep_shortfall_start
+                    )
+            else:
+                dep_shortfall_start = None
+
+        cur_unsched_uids: set[str] = set()
+        for pod in entry.get("pods") or []:
+            has_pod_records = True
+            name = str(pod.get("name") or "")
+            uid = str(pod.get("uid") or name)
+            role = str(pod.get("role") or "")
+            phase = str(pod.get("phase") or "")
+            reason = str(pod.get("reason") or "")
+            msg = str(pod.get("message") or "")
+            restarts = int(pod.get("restarts") or 0)
+
+            if (
+                reason in _NODE_LOSS_REASONS or "node shutdown" in msg.lower()
+            ) and name not in scripted_kill_pods:
+                _add(
+                    f"unplanned node-loss on {role} pod {name}: {reason} {msg}".strip()
+                )
+
+            if role in ("epp", "loadgen"):
+                prev = prev_restarts.get(uid)
+                if prev is not None and restarts > prev:
+                    in_scripted = role == "epp" and any(
+                        lo <= ts <= hi for lo, hi in scripted_epp_windows
+                    )
+                    if not in_scripted:
+                        _add(
+                            f"unplanned container restart on {role} pod {name}"
+                            f" ({prev}->{restarts})"
+                        )
+                prev_restarts[uid] = restarts
+
+            if role == "epp" and uid:
+                if epp_uids_seen and uid not in epp_uids_seen:
+                    in_scripted = any(
+                        lo <= ts <= hi for lo, hi in scripted_epp_windows
+                    )
+                    if not in_scripted:
+                        _add(f"unplanned EPP pod replacement: {name}")
+                epp_uids_seen.add(uid)
+
+            if (
+                role in ("decode", "prefill")
+                and phase == "Pending"
+                and not pod.get("node")
+                and not _in_quota_window(ts)
+            ):
+                cur_unsched_uids.add(uid)
+                if uid not in unsched_start:
+                    unsched_start[uid] = ts
+                dur = ts - unsched_start[uid]
+                prev_name, prev_dur = unsched_max_s.get(uid, (name, 0.0))
+                if dur >= prev_dur:
+                    unsched_max_s[uid] = (name or prev_name, dur)
+
+        for uid in list(unsched_start):
+            if uid not in cur_unsched_uids:
+                del unsched_start[uid]
+
+    if (
+        serving_dep_snapshots > 0
+        and serving_dep_spec_pos
+        and serving_dep_ready_sum == 0
+        and not scripted_quota_windows
+    ):
+        _add(
+            "zero ready serving replicas throughout episode"
+            " (avg_ready_replicas == 0)"
+        )
+
+    if has_pod_records:
+        for _, (pod_name, max_dur) in sorted(unsched_max_s.items()):
+            if max_dur > max_unscheduled_pod_s:
+                _add(
+                    f"sustained unscheduled Pending pod {pod_name} for {max_dur:.0f}s"
+                    f" (> {max_unscheduled_pod_s:.0f}s)"
+                )
+    elif dep_shortfall_max_s > max_unscheduled_pod_s:
+        _add(
+            f"sustained replica shortfall (ready < spec) for"
+            f" {dep_shortfall_max_s:.0f}s (> {max_unscheduled_pod_s:.0f}s)"
+        )
+
+    return unplanned
 
 
 @dataclasses.dataclass(frozen=True)
@@ -424,6 +654,7 @@ def _compute_episode_from_parts(
     faults_exec: Sequence[Mapping[str, Any]],
     *,
     single_replica_rps: float = 0.0,
+    scaleup_events_doc: Mapping[str, Any] | None = None,
 ) -> tuple[EpisodeMetrics, dict[str, Any]]:
     duration_s = max(1.0, t_end - t0)
 
@@ -473,15 +704,15 @@ def _compute_episode_from_parts(
         ready_area = sum(ready[i] * dt[i] for i in range(len(dt)))
         avg_prov = prov_area / span
         avg_ready = ready_area / span
-        gpu_hours = prov_area / 3600.0
+        gpu_hours = ready_area / 3600.0
     elif len(rel_t) == 1:
         avg_prov = prov[0]
         avg_ready = ready[0]
-        gpu_hours = avg_prov * duration_s / 3600.0
+        gpu_hours = avg_ready * duration_s / 3600.0
     else:
         avg_prov = float(spec.min_replicas)
         avg_ready = float(spec.min_replicas)
-        gpu_hours = avg_prov * duration_s / 3600.0
+        gpu_hours = avg_ready * duration_s / 3600.0
 
     peak_desired = int(max(desired)) if desired else spec.min_replicas
     scale_ups = 0
@@ -524,6 +755,22 @@ def _compute_episode_from_parts(
     )
     oracle_gpuh, oracle_peak = compute_oracle_bound(spec, duration_s, cap_rps)
 
+    error_rate = 1.0 - (success_reqs / max(total_reqs, 1))
+    if total_reqs > 0 and (
+        success_reqs == 0 or error_rate > DEFAULT_MAX_ERROR_RATE
+    ):
+        valid = False
+    if valid:
+        disruptions = classify_unplanned_disruptions(
+            timeline_entries,
+            faults_exec,
+            t0,
+            t_end,
+            scaleup_events_doc=scaleup_events_doc,
+        )
+        if disruptions:
+            valid = False
+
     metrics = EpisodeMetrics(
         spec_name=spec.name,
         family=spec.family,
@@ -532,7 +779,7 @@ def _compute_episode_from_parts(
         valid=valid,
         total_requests=total_reqs,
         success_requests=success_reqs,
-        error_rate=1.0 - (success_reqs / max(total_reqs, 1)),
+        error_rate=error_rate,
         slo_attainment=slo_met / max(total_reqs, 1),
         critical_slo_attainment=(
             crit_met / crit_total if crit_total > 0 else float("nan")
@@ -575,6 +822,7 @@ def analyze_episode(
     rep: int,
     *,
     single_replica_rps: float = 0.0,
+    scaleup_events_doc: Mapping[str, Any] | None = None,
 ) -> tuple[EpisodeMetrics, dict[str, Any]]:
     """Computes EpisodeMetrics and time-series arrays for one (arm, rep)."""
     rep_dir = Path(run_dir) / arm_name / f"rep{rep}"
@@ -615,6 +863,14 @@ def analyze_episode(
         if faults_path.exists()
         else []
     )
+    scaleup_doc = scaleup_events_doc
+    if scaleup_doc is None:
+        scaleup_path = Path(run_dir) / arm_name / "scaleup_events.json"
+        if scaleup_path.exists():
+            try:
+                scaleup_doc = json.loads(scaleup_path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError as exc:
+                logging.warning("Skipping malformed %s: %s", scaleup_path, exc)
     return _compute_episode_from_parts(
         spec,
         arm_name,
@@ -626,6 +882,7 @@ def analyze_episode(
         timeline_entries,
         faults_exec,
         single_replica_rps=single_replica_rps,
+        scaleup_events_doc=scaleup_doc,
     )
 
 
@@ -779,10 +1036,10 @@ def _write_outputs(
         "# llm-d Autoscaling Evaluation Summary",
         "",
         "| Spec | Arm | Rep | Valid | SLO% | Crit SLO% | TTFT p90 (s) |"
-        " TPOT p90 (ms) | Avg N | GPU-h | Oracle+% | OvSht | Drain (s) |"
-        " ScaleUps |",
+        " TPOT p90 (ms) | Avg N | Avg Rdy | GPU-h | Oracle+% | OvSht |"
+        " Drain (s) | ScaleUps |",
         "| :--- | :--- | ---: | :---: | ---: | ---: | ---: | ---: | ---: |"
-        " ---: | ---: | ---: | ---: | ---: |",
+        " ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for m in metrics:
         crit_str = (
@@ -794,6 +1051,7 @@ def _write_outputs(
             f"| {m.spec_name} | {m.arm} | {m.rep} | {'Y' if m.valid else 'N'} |"
             f" {100 * m.slo_attainment:.1f}% | {crit_str} | {m.ttft_p90_s:.3f} |"
             f" {1000 * m.tpot_p90_s:.1f} | {m.avg_replicas:.2f} |"
+            f" {m.avg_ready_replicas:.2f} |"
             f" {m.gpu_hours:.3f} | {m.oracle_overhead_pct:+.1f}% |"
             f" {m.peak_overshoot_ratio:.2f}x | {m.drain_time_s:.0f} |"
             f" {m.scale_up_events} |"
