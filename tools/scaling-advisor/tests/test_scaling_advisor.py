@@ -510,6 +510,26 @@ class Review(unittest.TestCase):
         self.assertTrue(rx.fullmatch("x-decode-7d9f6c5b4-abcde"))
         self.assertFalse(rx.fullmatch("x-decode-canary-7d9f6c5b4-abcde"))
 
+    def test_pod_regex_matches_cut_pod_names(self):
+        import re as _re
+
+        def pod(deployment, template_hash):
+            # The API server cuts "<replicaset>-" to 58 characters and appends 5 more.
+            return f"{deployment}-{template_hash}-"[:58] + "x7k2p"
+
+        long_name = "ms-inference-scheduling-llm-d-modelservice-decode"
+        self.assertEqual(pod(long_name, "8ff7fd5b8c"),
+                         long_name + "-8ff7fd5bx7k2p")     # no hyphen before the suffix
+        names = [long_name] + ["a" * n for n in range(40, 64)]
+        for name in names:
+            for h in ("5f6d7c8", "5f6d7c8b94"):
+                rx = _re.compile(discover.pod_regex(name))
+                self.assertTrue(rx.fullmatch(pod(name, h)), pod(name, h))
+        rx = _re.compile(discover.pod_regex(long_name))
+        self.assertFalse(rx.fullmatch(pod(long_name + "-canary", "5f6d7c8b94")))
+        self.assertFalse(rx.fullmatch(pod(long_name + "-experimental", "5f6d7c8b94")))
+        self.assertFalse(rx.fullmatch(pod(long_name.replace("decode", "prefill"), "5f6d7c8b94")))
+
 
 class CLI(unittest.TestCase):
     """End to end: discovery, Prometheus through the service proxy, and the report."""

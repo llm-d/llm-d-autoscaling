@@ -405,8 +405,10 @@ From the InferencePool, discovery finds:
   Prometheus has that job, otherwise the only EPP job in the namespace.
 - `<role>.selector`, the matchers for one role's vLLM series:
   `namespace`, `pod=~"<deployment>-[0-9a-z]+-[0-9a-z]{5}"` (anchored on the ReplicaSet hash,
-  so `x-decode` does not match `x-decode-canary`) and, when the series carry one, the role
-  label (`role`, as the benchmark PodMonitors stamp it, or `llm_d_ai_role`).
+  so `x-decode` does not match `x-decode-canary`; a Deployment name of 47 characters or more
+  also matches the 63-character pod names Kubernetes cuts; near 57 characters the cut removes what
+  tells a sibling apart, so `<deployment>-canary` can match too) and, when the series carry one,
+  the role label (`role`, as the benchmark PodMonitors stamp it, or `llm_d_ai_role`).
 - `<role>.size`, the pods per replica: a LeaderWorkerSet's group size, otherwise 1.
 - `epp.selector`, which is `namespace` and `job`. When each role has its own EPP behind a
   Coordinator, it matches every role's EPP job (`job=~"a|b"`).

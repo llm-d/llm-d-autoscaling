@@ -43,15 +43,22 @@ class DiscoveryError(RuntimeError):
 
 def pod_regex(name: str, kind: str = "Deployment", identity: str = "") -> str:
     """The pods of one workload. A Deployment's are <name>-<pod-template-hash>-<5 characters>,
-    anchored on the hash, so `x-decode` does not match the pods of `x-decode-canary`. A
-    LeaderWorkerSet's are <name>-<group> (the leaders) and <name>-<group>-<worker>; with
-    groupIdentity Hash its leaders are the pods of its leader Deployment, and each group's
-    workers are <leader pod>-<worker>."""
+    anchored on the hash, so `x-decode` does not match the pods of `x-decode-canary`. The API
+    server cuts the part before those 5 characters to 58, so the pods of a long name lose the
+    hyphen after the hash: they are exactly 63 characters. A LeaderWorkerSet's are
+    <name>-<group> (the leaders) and <name>-<group>-<worker>; with groupIdentity Hash its leaders
+    are the pods of its leader Deployment, and each group's workers are <leader pod>-<worker>."""
     if kind == "LeaderWorkerSet" and identity == "Hash":
         return name.replace(".", "\\.") + "-[0-9a-z]+-[0-9a-z]{5}(-[0-9]+)?"
     if kind == "LeaderWorkerSet":
         return name.replace(".", "\\.") + "-[0-9]+(-[0-9]+)?"
-    return name.replace(".", "\\.") + "-[0-9a-z]+-[0-9a-z]{5}"
+    regex = name.replace(".", "\\.") + "-[0-9a-z]+-[0-9a-z]{5}"
+    if len(name) >= 47:     # with a hash of up to 10 characters, past 58
+        head = (name + "-")[:58]
+        # only the characters Kubernetes generates in hashes and suffixes, which keeps out most
+        # longer siblings; a name near 57 characters is cut before they differ
+        regex += "|" + head.replace(".", "\\.") + "[bcdfghjklmnpqrstvwxz2456789]{%d}" % (63 - len(head))
+    return regex
 
 
 def _re_literal(v: str) -> str:
