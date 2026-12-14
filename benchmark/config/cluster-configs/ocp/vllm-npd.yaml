@@ -116,6 +116,7 @@ decode:
         - name: shared-config
           mountPath: /shared-config
   vllm:
+    # Drain in-flight requests after the 15s preStop (#1602).
     customCommand: |
       ${accelerator.runtimePreamble}
       . /shared-config/llmdbench_env.sh
@@ -128,5 +129,6 @@ decode:
       --gpu-memory-utilization $VLLM_ACCELERATOR_MEM_UTIL \
       --disable-uvicorn-access-log \
       --disable-access-log-for-endpoints=/health,/metrics,/v1/models \
+      --shutdown-timeout=45 \
       ${accelerator.dtypeArgs} \
       ${accelerator.executionArgs}

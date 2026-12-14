@@ -121,6 +121,7 @@ decode:
       configMap:
         name: vllm-sim-model-config
   vllm:
+    # Drain in-flight requests after the 15s preStop (#1602).
     customCommand: >-
       vllm serve /model
       --tokenizer=Qwen/Qwen3-32B
@@ -133,6 +134,7 @@ decode:
       --enforce-eager
       --no-enable-log-requests
       --disable-uvicorn-access-log
+      --shutdown-timeout=45
       --kv-transfer-config
       '{"kv_connector":"SimulatedNixlConnector","kv_role":"kv_consumer","kv_connector_extra_config":{"bandwidth_gbps":100,"handshake_ms":2}}'
 
@@ -181,6 +183,7 @@ prefill:
       configMap:
         name: vllm-sim-model-config
   vllm:
+    # Drain in-flight requests after the 15s preStop (#1602).
     customCommand: >-
       vllm serve /model
       --tokenizer=Qwen/Qwen3-32B
@@ -193,6 +196,7 @@ prefill:
       --enforce-eager
       --no-enable-log-requests
       --disable-uvicorn-access-log
+      --shutdown-timeout=45
       --kv-transfer-config
       '{"kv_connector":"SimulatedNixlConnector","kv_role":"kv_producer","kv_connector_extra_config":{"bandwidth_gbps":100,"handshake_ms":2}}'
 
