@@ -294,6 +294,15 @@
     return (r.kind && r.kind !== 'Deployment' ? r.kind + ' ' : '') + r.deployment + (r.owner ? ' of DisaggregatedSet ' + r.owner : '');
   }
   function poolKey(p) { return p.namespace + '/' + p.name; }
+  // What fronts a stack, in words: its Coordinator and the pool of each role it sends work
+  // to, or its EPP.
+  function frontOf(p) {
+    if (p.coordinator) {
+      var roles = Object.keys(p.pools || {}).sort();
+      return 'Coordinator ' + p.coordinator + (roles.length ? ': ' + roles.map(function (r) { return r + ' pool ' + p.pools[r]; }).join(', ') : '');
+    }
+    return p.epp ? 'EPP ' + p.epp : 'No EPP found';
+  }
   function currentPool() { return pools.find(function (p) { return poolKey(p) === state.pool; }) || null; }
   function enc(v) { return encodeURIComponent(v); }
 
@@ -308,7 +317,7 @@
   // A context as a tip: its name, then one setting per row (label TAB value).
   function describeContext(x) {
     return [x.name].concat([['Cluster', x.cluster], ['Namespace', x.namespace], ['Stack', x.pool],
-      ['EPP', x.epp || 'none found'], ['Prometheus', x.prometheus || 'the cluster\'s'],
+      x.coordinator ? ['Coordinator', x.coordinator] : ['EPP', x.epp || 'none found'], ['Prometheus', x.prometheus || 'the cluster\'s'],
       ['Template', x.template || 'the one the page shows']].map(function (r) { return r[0] + '\t' + r[1]; })).join('\n');
   }
   // The page's selection as the same tip, when it is no saved context: what the bar shows,
@@ -317,10 +326,11 @@
     var p = currentPool(), st = (data && data.stack) || {};
     if (!state.cluster) return 'Pick a context, or create one with the button next to this list.';
     return ['Unsaved selection'].concat([['Cluster', state.cluster], ['Namespace', p ? p.namespace : state.ns[state.cluster] || 'all'],
-      ['Stack', p ? p.name : 'none picked'], ['EPP', (p && p.epp) || st.epp || 'none found']]
-      .concat((p && p.coordinator) || st.coordinator ? [['Coordinator', (p && p.coordinator) || st.coordinator]] : [])
-      .concat([['Prometheus', st.prometheus || (prom && prom.selected ? prom.selected.describe : 'none chosen yet')],
-      ['Template', state.template || 'none picked']]).map(function (r) { return r[0] + '\t' + r[1]; }))
+      ['Stack', p ? p.name : 'none picked'],
+      (p && p.coordinator) || st.coordinator ? ['Coordinator', (p && p.coordinator) || st.coordinator]
+        : ['EPP', (p && p.epp) || st.epp || 'none found'],
+      ['Prometheus', st.prometheus || (prom && prom.selected ? prom.selected.describe : 'none chosen yet')],
+      ['Template', state.template || 'none picked']].map(function (r) { return r[0] + '\t' + r[1]; }))
       .concat(['The button next to this list saves it as a context.']).join('\n');
   }
   function renderSaved() {
@@ -455,7 +465,7 @@
   }
   function cmEpp(warning) {
     var p = cm.pools.find(function (x) { return poolKey(x) === $('ctx-pool').value; });
-    $('ctx-epp').textContent = warning || (p ? (p.epp ? 'EPP ' + p.epp : 'No EPP found') + (p.note ? '. ' + p.note : '') : '');
+    $('ctx-epp').textContent = warning || (p ? frontOf(p) + (p.note ? '. ' + p.note : '') : '');
   }
   function cmProm() {
     var cluster = $('ctx-cluster').value, my = ++cm.promSeq, box = $('ctx-prom-options');
@@ -514,7 +524,7 @@
     var previous = cm.editing, wasOpen = !!previous && previous === state.context;
     ['ctx-save', 'ctx-open'].forEach(function (id) { $(id).disabled = true; });
     api('/api/contexts', { name: name, previous: previous, cluster: $('ctx-cluster').value, namespace: p.namespace, pool: p.name,
-      epp: p.epp, template: $('ctx-template').value || null, prometheus: prometheus }).then(function (r) {
+      epp: p.epp, coordinator: p.coordinator || '', template: $('ctx-template').value || null, prometheus: prometheus }).then(function (r) {
       contexts = r.contexts || [];
       if (wasOpen) state.context = r.saved;       // renamed while open
       editContext(r.saved);
@@ -656,7 +666,7 @@
         if (state.context) { showError('Context ' + state.context + ': ' + cluster + ' has no InferencePool ' + state.pool + ' any more.'); leaveContext(); }
         state.pool = pools.length ? poolKey(pools[0]) : '';
       }
-      fillChoice($('sel-pool'), pools.map(function (p) { return { value: poolKey(p), label: poolKey(p), title: 'EPP ' + p.epp + (p.note ? '. ' + p.note : '') }; }), state.pool, 'No stack', 'No InferencePool');
+      fillChoice($('sel-pool'), pools.map(function (p) { return { value: poolKey(p), label: poolKey(p), title: frontOf(p) + (p.note ? '. ' + p.note : '') }; }), state.pool, 'No stack', 'No InferencePool');
       renderSaved();
     });
   }

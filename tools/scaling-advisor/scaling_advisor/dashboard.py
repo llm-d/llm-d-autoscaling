@@ -203,7 +203,9 @@ class State:
             raise ApiError(400, "prometheus is \"default\", \"keep\" or a choice.")
         with self.lock:
             config.save_context(name, {"cluster": cluster, "namespace": ns, "pool": pool,
-                                     "epp": str(body.get("epp") or ""), "prometheus": ep,
+                                     "epp": str(body.get("epp") or ""),
+                                     "coordinator": str(body.get("coordinator") or ""),
+                                     "prometheus": ep,
                                      "template": str(body.get("template") or "") or None})
             if previous and previous != name:
                 config.remove_context(previous)
@@ -348,7 +350,8 @@ class Handler(BaseHTTPRequestHandler):
                 found, scope = discover.search_pools(st.kube(cluster), ns)
                 out = {"pools": [{"namespace": x["namespace"], "name": x["name"],
                                   "epp": x["epp"], "note": x.get("note", ""),
-                                  "coordinator": x.get("coordinator", "")}
+                                  "coordinator": x.get("coordinator", ""),
+                                  "pools": x.get("pools") or {}}
                                  for x in found],
                        "namespace": scope}
             elif method == "GET" and path == "/api/namespaces":

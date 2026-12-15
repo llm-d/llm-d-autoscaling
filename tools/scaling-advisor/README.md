@@ -243,8 +243,8 @@ plain URL works too, with the kubeconfig bearer token behind an auth proxy.
 ### Contexts
 
 A **context** names one llm-d stack and how to watch it: the kube context (the dashboard calls
-it the cluster), the InferencePool's namespace and name, its EPP, the Prometheus to read, and
-optionally a template. Contexts are saved in the same `config.json` as the Prometheus choice,
+it the cluster), the InferencePool's namespace and name, its EPP (or the Coordinator that
+fronts it), the Prometheus to read, and optionally a template. Contexts are saved in the same `config.json` as the Prometheus choice,
 so the CLI and the dashboard share them. A *stack* is always the llm-d stack itself; a
 context is the saved way to come back to one.
 
@@ -329,7 +329,9 @@ one EPP and InferencePool per role (the "3 EPPs" variant of llm-d's coord-disagg
 guide). In the second case, discovery joins the role pools into one stack when a
 Coordinator is in the namespace and each role has one pool. A pool's role is its
 selector's role label, or a `-prefill`, `-decode` or `-encode` name suffix. The joined
-stack is named for the pools' common name prefix. Its selector is the labels the pools'
+stack is named for the Coordinator (or, when several are in the namespace and none
+matches, for the pools' common name prefix), and the dashboard lists it with the
+Coordinator and its role pools rather than the EPPs. Its selector is the labels the pools'
 selectors share, minus the role, and its EPP is decode's. This works from InferencePools,
 and from EPP pods when InferencePools cannot be read: each role's EPP then names its pool
 with `--pool-name` or picks its pods with `--endpoint-selector`.

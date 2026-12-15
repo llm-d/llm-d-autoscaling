@@ -384,7 +384,7 @@ class Server(unittest.TestCase):
         self.assertEqual(self.call("/api/pools?cluster=fake&namespace=llm-d")[1],
                          {"pools": [{"namespace": "llm-d", "name": "ds-lite",
                                      "epp": "ds-lite-router-epp", "note": "",
-                                     "coordinator": ""}],
+                                     "coordinator": "", "pools": {}}],
                           "namespace": "llm-d"})
         self.assertEqual(self.call("/api/pools?cluster=fake&namespace=other")[1],
                          {"pools": [], "namespace": "other"})
@@ -552,10 +552,22 @@ class Server(unittest.TestCase):
             urllib.request.urlopen(req, timeout=10)
         self.assertEqual(e.exception.code, 400)
 
+    def test_pools_behind_a_coordinator(self):
+        # One pool per role behind a Coordinator: the list has one stack, the Coordinator's.
+        os.environ["FAKE_COORDINATOR"] = "3epp"
+        try:
+            pools = self.call("/api/pools?cluster=fake&namespace=llm-d")[1]["pools"]
+        finally:
+            os.environ.pop("FAKE_COORDINATOR")
+        self.assertEqual([(p["name"], p["coordinator"], p["pools"]) for p in pools],
+                         [("llm-d-coordinator", "llm-d-coordinator",
+                           {"prefill": "ds-lite-prefill", "decode": "ds-lite-decode"})])
+        self.assertNotIn("EPP", pools[0]["note"])
+
     def test_saved_contexts(self):
         self.assertEqual(self.call("/api/contexts")[1], {"contexts": []})
         pool = {"cluster": "fake", "namespace": "llm-d", "pool": "ds-lite",
-                "epp": "ds-lite-router-epp", "template": "inflight"}
+                "epp": "ds-lite-router-epp", "coordinator": "", "template": "inflight"}
         code, d = self.call("/api/contexts", {**pool, "name": " "})
         self.assertEqual((code, d["error"]), (400, "A context needs a name."))
         # By default a context reads its cluster's Prometheus.

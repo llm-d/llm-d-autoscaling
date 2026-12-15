@@ -112,7 +112,7 @@
           if (!cand) return reply(400, { error: 'There is no candidate ' + pc.index + '.' });
           promDesc = cand.describe;
         }
-        var rec = { name: name, cluster: body.cluster, namespace: body.namespace, pool: body.pool, epp: body.epp || '',
+        var rec = { name: name, cluster: body.cluster, namespace: body.namespace, pool: body.pool, epp: body.epp || '', coordinator: body.coordinator || '',
           prometheus: promDesc, template: body.template || null };
         CONTEXTS = CONTEXTS.filter(function (x) { return x.name !== name && x.name !== body.previous; }).concat([rec])
           .sort(function (a, b) { return a.name < b.name ? -1 : 1; });

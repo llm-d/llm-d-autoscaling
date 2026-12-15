@@ -601,7 +601,7 @@ class CLI(unittest.TestCase):
         for fake in ({}, {"no_pool_access": "1"}):
             code, out, err = self.cli("discover", coordinator="3epp", **fake)
             self.assertEqual(code, 0, out + err)
-            self.assertIn("Stack llm-d/ds-lite  EPPs decode ds-lite-decode-epp, prefill "
+            self.assertIn("Stack llm-d/llm-d-coordinator  EPPs decode ds-lite-decode-epp, prefill "
                           "ds-lite-prefill-epp\n", out)
             self.assertIn("prefill  Deployment ds-lite-prefill: 2 replicas", out)
             self.assertIn("decode   Deployment ds-lite-decode: 2 replicas", out)
@@ -610,15 +610,14 @@ class CLI(unittest.TestCase):
             self.assertIn('prefill.epp.selector = namespace="llm-d",job="ds-lite-prefill-epp"',
                           out)
             self.assertIn("Coordinator llm-d-coordinator sends each phase to its own pool: "
-                          "prefill to ds-lite-prefill (EPP ds-lite-prefill-epp), decode to "
-                          "ds-lite-decode (EPP ds-lite-decode-epp)", err)
+                          "prefill to ds-lite-prefill, decode to ds-lite-decode", err)
         self.assertIn("InferencePools cannot be read, so the stack comes from the EPP pods of "
                       "ds-lite-decode-epp, ds-lite-prefill-epp", err)
 
     def test_check_behind_a_coordinator(self):
         code, out, err = self.cli("check", "token-aware-pd", coordinator="3epp")
         out = " ".join(out.split())
-        self.assertIn("✓ Stack llm-d/ds-lite: InferencePool ds-lite-decode for decode (EPP "
+        self.assertIn("✓ Stack llm-d/llm-d-coordinator: InferencePool ds-lite-decode for decode (EPP "
                       "ds-lite-decode-epp), InferencePool ds-lite-prefill for prefill (EPP "
                       "ds-lite-prefill-epp), behind Coordinator llm-d-coordinator.", out)
         self.assertNotIn("! Coordinator llm-d-coordinator sends", out)
@@ -659,7 +658,7 @@ class CLI(unittest.TestCase):
         self.assertEqual(discover.coordinated(K([]), pools), pools)    # no Coordinator
         [st] = discover.coordinated(K([co]), pools)
         self.assertEqual((st["name"], st["epp"], st["selector"], st["coordinator"]),
-                         ("x", "x-decode-epp", {"app": "x"}, "co"))
+                         ("co", "x-decode-epp", {"app": "x"}, "co"))
         # Two pools for one role: which belongs to the stack is unknown, so none is joined.
         two = pools + [pool("y-decode", "decode")]
         self.assertEqual([p["name"] for p in discover.coordinated(K([co]), two)],

@@ -510,11 +510,12 @@ def _joined(kube: Kube, ns: str, parts: Dict[str, dict],
     sel = sel or _shared_role_labels(kube, ns)
     c = coordinator.pick(cos, sel)
     main = parts.get("decode") or parts[sorted(parts)[0]]
-    by_role = ", ".join(f"{r} to {p['name']} (EPP {p['epp'] or 'not named'})"
+    by_role = ", ".join(f"{r} to {p['name']}"
                         for r, p in sorted(parts.items(), key=lambda x: PHASE_ROLES.index(x[0])
                                            if x[0] in PHASE_ROLES else 9))
     who = f"Coordinator {c.deployment}" if c else f"a Coordinator in {ns}"
-    st = {"namespace": ns, "name": prefix.rstrip("-.") or (c.deployment if c else main["name"]),
+    # The stack is the Coordinator's, which clients reach; its pools are an implementation.
+    st = {"namespace": ns, "name": c.deployment if c else prefix.rstrip("-.") or main["name"],
           "selector": sel, "epp": main["epp"],
           "epps": {r: p["epp"] for r, p in parts.items()},
           "epp_deployments": {r: p.get("epp_deployment", "") for r, p in parts.items()},
