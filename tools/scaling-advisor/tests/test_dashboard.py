@@ -255,11 +255,12 @@ class Diagnose(unittest.TestCase):
     def setUp(self):
         self.decode = scalers()["decode"]
 
-    def run_(self, decisions, asked, actual, ready, att, live=True, idle=False):
+    def run_(self, decisions, asked, actual, ready, att, live=True, idle=False,
+             advice=None, calibration=None):
         times = [1_800_000_000 + 15 * i for i in range(len(att))]
         return diagnose.diagnose(self.decode, "inter-token latency", att, 0.9, decisions,
                                  asked, actual, ready, 15, template.params(UNCACHED, "decode"),
-                                 None, live, len(att) * 15, times, idle)
+                                 advice, live, len(att) * 15, times, idle, calibration)
 
     def test_met_target_has_no_diagnosis(self):
         self.assertIsNone(self.run_([D(2, 2)] * 40, [2] * 40, [2] * 40, [2] * 40, [0.95] * 40))
@@ -297,6 +298,30 @@ class Diagnose(unittest.TestCase):
         dg = self.run_([D(2, 2)] * 40, [2] * 40, [2] * 40, [2] * 40, [0.8] * 40)
         self.assertEqual(dg["causes"][0]["cause"], "capacity")
         self.assertIn("found decode's replicas enough", dg["causes"][0]["text"])
+        # With no data on where the misses begin, it still names the setting to change.
+        self.assertEqual(dg["causes"][0]["title"], "Lower decode.concurrency, or calibrate it")
+
+    def test_the_capacity_fix_names_a_value_from_the_data(self):
+        args = ([D(2, 2)] * 40, [2] * 40, [2] * 40, [2] * 40, [0.8] * 40)
+        # The range's calibration verdict says where the misses begin.
+        cal = {"verdict": "too-high", "title": "decode.concurrency is too high for this data",
+               "text": "Try decode.concurrency at about 300.", "set": {"decode.concurrency": "300"},
+               "value": 510, "per": "replica", "target": 0.9, "points": []}
+        c = self.run_(*args, calibration=cal)["causes"][0]
+        self.assertEqual((c["title"], c["set"]), (cal["title"], cal["set"]))
+        self.assertIn("Try decode.concurrency at about 300.", c["text"])
+        # Without one, the load each replica carried at the misses bounds the value.
+        pts = [[0, 400, 0.8]] * 5 + [[0, 200, 0.95]] * 5
+        c = self.run_(*args, calibration=dict(cal, verdict="no-data", set=None,
+                                              points=pts))["causes"][0]
+        self.assertEqual(c["title"], "Lower decode.concurrency below 400")
+        self.assertIn("decode.concurrency is 510 requests per replica", c["text"])
+        self.assertIn("each replica carried about 400 requests", c["text"])
+        # Advice from the latest decision is used when the range gives no value.
+        adv = {"kind": "capacity", "title": "Lower decode.concurrency below 250", "text": "t",
+               "set": None}
+        c = self.run_(*args, advice=adv)["causes"][0]
+        self.assertEqual(c["title"], "Lower decode.concurrency below 250")
 
     def test_past_misses_say_when_and_that_nothing_arrives_now(self):
         # Capped at the end of a load, then the load stops and attainment recovers.

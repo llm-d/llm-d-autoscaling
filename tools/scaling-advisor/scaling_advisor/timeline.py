@@ -243,7 +243,8 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
             m["diagnosis"] = diagnose.diagnose(
                 sc, m["says"], m["values"], slo_out["target"], decs, asked, actual, ready,
                 step, template.params(setup.tpl, sc.name), cap, live, end_t - start_t,
-                times, idle=live and _idle(sc, hists[setup.scalers.index(sc)]))
+                times, idle=live and _idle(sc, hists[setup.scalers.index(sc)]),
+                calibration=roles[setup.scalers.index(sc)]["calibration"])
 
     t = setup.tpl
     return {

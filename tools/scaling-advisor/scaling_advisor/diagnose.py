@@ -46,6 +46,55 @@ def _cause(s: Scaler, d: Decision, asked: Optional[int], actual: int,
     return "capacity"
 
 
+def _f(v: float) -> str:
+    return f"{v:,.0f}" if v >= 100 else f"{v:.2g}"
+
+
+def _capacity_fix(s: Scaler, t: str, role: str, advice: Optional[dict],
+                  cal: Optional[dict]) -> dict:
+    """The capacity cause: the replicas were enough by the configuration, yet attainment
+    missed. What to fix is the capacity the configuration assumes per replica, the
+    scaler's tuning parameter, at a value from the range's data when it shows one."""
+    found = (f"For {t}, the configuration found {role}'s replicas enough, but attainment "
+             f"missed: each replica holds less load within the SLO than the configuration "
+             f"assumes")
+    cap = s.capacity
+    if cap is None:
+        return {"title": "Lower the capacity each replica is sized to",
+                "text": found + ". Check first that the triggers measure all the work "
+                        f"{role} does. If they do, lower the per-replica figure the "
+                        "configuration divides the load by, so it adds replicas at a lower "
+                        "load."}
+    if cal and cal.get("verdict") in ("too-high", "tight") and cal.get("set"):
+        return {"title": cal["title"], "text": found + ". " + cal["text"], "set": cal["set"]}
+    if advice:
+        return {"title": advice["title"], "text": advice["text"], "set": advice.get("set")}
+    per = (cal or {}).get("per") or "replica"
+    unit = f" {cap.unit}" if cap.unit else ""
+    value = (cal or {}).get("value")
+    target = (cal or {}).get("target")
+    loads = sorted(p[1] for p in (cal or {}).get("points") or []
+                   if target is not None and p[2] < target)
+    text = found
+    if value is not None:
+        text += (f": {cap.parameter} is {_f(value)}" +
+                 (f", so each {per} is sized to {_f(value * cap.scale)}{unit}"
+                  if cap.scale != 1 else f"{unit} per {per}"))
+    text += ". "
+    if loads:
+        at = loads[len(loads) // 2]
+        below = at / cap.scale
+        text += (f"At the misses, each {per} carried about {_f(at)}{unit} (the median). "
+                 f"Lower {cap.parameter} below {_f(below)} so the configuration adds "
+                 f"replicas before that load, then measure the knee with a knee run "
+                 f"(benchmark/protocol/) to set it.")
+        return {"title": f"Lower {cap.parameter} below {_f(below)}", "text": text}
+    text += (f"Lower {cap.parameter}, and measure the knee with a knee run "
+             f"(benchmark/protocol/) to set it. If the triggers miss part of {role}'s work, "
+             f"fix them first: {cap.load} is the load {cap.parameter} sizes.")
+    return {"title": f"Lower {cap.parameter}, or calibrate it", "text": text}
+
+
 def startup(actual: List[int], ready: List[Optional[int]], step: int) -> List[float]:
     """Seconds from each increase of the requested replicas to Ready catching up."""
     out = []
@@ -67,9 +116,11 @@ def diagnose(s: Scaler, says: str, attainment: List[Optional[float]], target: fl
              decisions: List[Decision], asked: List[Optional[int]], actual: List[int],
              ready: List[Optional[int]], step: int, params: Dict[str, str],
              capacity: Optional[dict], live: bool, span: float, times: List[float],
-             idle: bool = False) -> Optional[dict]:
+             idle: bool = False, calibration: Optional[dict] = None) -> Optional[dict]:
     """None when attainment never missed the target over the range. `idle` says no work
-    arrives at the role now, so past misses are not read as the state now."""
+    arrives at the role now, so past misses are not read as the state now. `capacity` is
+    the tuning advice of that kind, if any, and `calibration` the range's verdict on the
+    scaler's capacity parameter (calibrate.assess)."""
     miss = [i for i, a in enumerate(attainment) if a is not None and a < target]
     if not miss:
         return None
@@ -138,17 +189,7 @@ def diagnose(s: Scaler, says: str, attainment: List[Optional[float]], target: fl
             if pods and "scaleUpPods" in params:
                 out["set"] = {params["scaleUpPods"]: str(2 * pods.value)}
         else:
-            ev = (capacity or {}).get("evidence")
-            out["title"] = (capacity["title"] if ev else
-                            "The pods hold less than the configuration assumes")
-            out["text"] = (f"For {t}, the configuration found {role}'s replicas enough, but "
-                           f"attainment missed: each pod holds less load within the SLO "
-                           f"than the configuration assumes, or a signal misses part of the "
-                           f"load." + (f" Attainment met the target at up to {ev['held']:g} "
-                                       f"per pod and missed it from about {ev['missed']:g}."
-                                       if ev else ""))
-            if ev:
-                out["set"] = capacity.get("set")
+            out.update(_capacity_fix(s, t, role, capacity, calibration))
         return out
 
     items = sorted((item(c, ix) for c, ix in causes.items()

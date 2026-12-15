@@ -181,7 +181,7 @@ target gets the first cause that holds there; the causes are added up, the one n
 | The signals asked for more than the maximum | Raise the maximum |
 | The scale-up window held back replicas the signals asked for | Shorten the window |
 | The rate policy held them back | Allow larger steps |
-| None of these: the configuration found the replicas enough | The pods hold less than the configuration assumes, or a signal misses part of the load: lower the capacity parameter |
+| None of these: the configuration found the replicas enough | The pods hold less than the configuration assumes, or a signal misses part of the load. It names the capacity parameter (`tuning.capacity`) to lower and a value: where the range's calibration shows the misses begin, else the tuning advice's bound, else below the median load per replica at the misses. Then calibrate it with a knee run |
 
 Settings that are template parameters come with **Try it**.
 
