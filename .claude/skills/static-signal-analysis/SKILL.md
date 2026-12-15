@@ -65,6 +65,12 @@ the default maximum applies unless the rendered object shows otherwise.
   prefill/decode, `inflight_tokens` on the prefill pool counts until the first
   token, which comes from the decode pool, so it carries the KV transfer and
   decode delays.
+- **Drain on removal.** Each scaled role needs a 15 s `preStop` sleep, vLLM
+  `--shutdown-timeout` at least the slowest request that meets the SLO, and
+  `terminationGracePeriodSeconds` at least `15 + shutdown-timeout + 15`
+  (step 1 §1.4). Read them from the rendered role and the backend overlay's
+  vLLM command. A missing or shorter drain is a predicted failure: every
+  scale-in under load cuts the removed pod's streams.
 - **`behavior`.** Slow scale-up policies bound the swing of a non-proportional
   signal but do not stop it oscillating. An exploding signal pins at
   `maxReplicaCount`; that is harmless only if the true need is already at the
@@ -179,7 +185,8 @@ the wrong replica count, with the computation.>
 - **Driver in normal operation:** <trigger, or "none">.
 - **Who decides where:** <per trigger: the conditions under which it sets the
   count>.
-- **Scale-in:** <what drives the pool down, and whether it can go below need>.
+- **Scale-in:** <what drives the pool down, and whether it can go below need;
+  whether a removed pod drains: preStop, --shutdown-timeout, grace period>.
 - **behavior and bounds:** <effect of the scale-up/scale-down policies and of
   maxReplicaCount>.
 - **Isolation:** <per neighbour N1–N4 (step 1 §1.2, P10): whether any

@@ -427,5 +427,22 @@ The procedure that applies §1.2 and §1.3 is in two places:
 A configuration with no trigger that passes P1–P4 in its intended load range is
 **rejected** at this step; running it measures a known failure.
 
+Step 1 also checks that a removed pod drains. Every scale-in deletes a pod, and
+its in-flight requests fail unless each scaled role has all three of:
+
+- a `preStop` sleep of 15 s, so the router stops picking the pod before
+  `SIGTERM`;
+- vLLM `--shutdown-timeout` at least the slowest request that meets the SLO,
+  `TTFT + longest OSL × TPOT` ([run set §1](run-set.md#1-load-slo-and-capacity));
+  210 s for the run set's 256:4096 mix at 50 ms TPOT;
+- `terminationGracePeriodSeconds` of at least `15 + shutdown-timeout + 15`.
+
+A missing or shorter drain is a predicted failure: each scale-in under load
+cuts the removed pod's streams (PF9 in
+[`verdicts/pd-disaggregation/uncached-concurrency.md`](verdicts/pd-disaggregation/uncached-concurrency.md)).
+The grace period and `preStop` are on the scenario's role, `--shutdown-timeout`
+on the backend overlay's vLLM command; a kustomize guide sets them in its
+model-server patches.
+
 Verdicts are kept in [`verdicts/`](verdicts/), one file per scenario, for
 example [`verdicts/pd-disaggregation/kv-early.md`](verdicts/pd-disaggregation/kv-early.md).

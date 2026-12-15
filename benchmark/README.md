@@ -106,6 +106,12 @@ Rules:
   `llm_d_epp_inflight_tokens`, so it adds the EPP `inflight-load-producer`
   plugin (a producer, referenced from no scheduling profile, so routing is
   unchanged).
+- **Keep the drain.** Each scaled role in `baseline.yaml` sets
+  `terminationGracePeriodSeconds: 240` and a 15 s `preStop` sleep, and every
+  backend overlay that runs `vllm serve` passes `--shutdown-timeout=210`, so a pod removed at
+  scale-in finishes its requests. A variant copied from `baseline.yaml` keeps
+  them; a new guide directory or backend overlay must set all three, sized as
+  in [step 1 §1.4](protocol/1-static-signal-analysis.md#14-running-the-analysis).
 - **Promote a winner** by copying its `keda:` block back into
   `scenarios/guides/<guide>.yaml`; retire the losing variants.
 - A guide with no recommended strategy in this repo yet (e.g.
