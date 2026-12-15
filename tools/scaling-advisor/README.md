@@ -70,8 +70,9 @@ each result ✓ (passes), ! (warns) or ✗ (fails), with a fix:
 | Area | Checks |
 |---|---|
 | template | It loads, and every placeholder gets a value |
-| stack | The InferencePool, its EPP Service, one Deployment per role, and `*/gpu` limits on the pods. Warns when the pool has Deployments for roles the template does not scale |
-| epp | The EPP's configuration emits each EPP metric the template's signals use. It follows the InferencePool's EPP Service to the Deployment, its `epp` container's `--config-file` (or `--config-text`) and `--feature-gates`, and the ConfigMap key mounted at that path; without either flag, the EPP's built-in default. `flow_control_*` needs the `flowControl` feature gate; `inflight_*` an `inflight-load-producer`, listed or created for `token-load-scorer`, `active-request-scorer` or `concurrency-detector`, named as `producer_name` selects; `prefix_prompt_tokens` a prefix cache producer, named as `plugin_name` selects, and a scheduling profile named `prefill` for `endpoint_role="prefill"`. It checks the image version where a metric needs one (in-flight v0.10.0, prefix v1.0.0) and warns about in-flight series that go below zero on v1.0.0 and earlier. A missing metric fails for a KEDA trigger and warns for an observed signal |
+| stack | The InferencePool (or the role pools joined behind a Coordinator), its EPP Service, one Deployment per role, and `*/gpu` limits on the pods. Warns when the pool has Deployments for roles the template does not scale |
+| epp | The EPP's configuration emits each EPP metric the template's signals use, read for each role from that role's own EPP when the roles have one each (see Discovery). It follows the InferencePool's EPP Service to the Deployment, its `epp` container's `--config-file` (or `--config-text`) and `--feature-gates`, and the ConfigMap key mounted at that path; without either flag, the EPP's built-in default. `flow_control_*` needs the `flowControl` feature gate; `inflight_*` an `inflight-load-producer`, listed or created for `token-load-scorer`, `active-request-scorer` or `concurrency-detector`, named as `producer_name` selects; `prefix_prompt_tokens` a prefix cache producer, named as `plugin_name` selects, and a scheduling profile named `prefill` for `endpoint_role="prefill"`. It checks the image version where a metric needs one (in-flight v0.10.0, prefix v1.0.0) and warns about in-flight series that go below zero on v1.0.0 and earlier. A missing metric fails for a KEDA trigger and warns for an observed signal |
+| coordinator | When an llm-d-router Coordinator fronts the stack: its Deployment, image and pipeline, read from the ConfigMap mounted at its `--config`. Warns when the pipeline has no step for a role the template scales, and for each signal that reads `llm_d_epp_request_total`, `_running` or `_error_total`, which count each phase the Coordinator sends through the EPP (up to one per `conditional-decode`, `encode`, `prefill` and `decode` step), not client requests: `llm_d_coordinator_request_total{${coordinator.selector}}` counts those once |
 | prometheus | Reachable |
 | signals | Each trigger's query returns the one series KEDA needs. No series fails when `ignoreNullValues` is false (KEDA errors, then falls back) and warns otherwise (it reads zero); several series, or a value below zero, fails. For each metric a query uses, it says whether the metric is missing or only lacks the query's labels. Most EPP series appear only after the first request (and Flow Control's go again after 5 idle minutes), so an EPP metric the configuration emits but Prometheus does not have yet passes; one it does not emit is explained in `epp`. For other metrics it gives a hint: a ServiceMonitor, a PodMonitor or kube-state-metrics. Observed signals warn instead of failing |
 | slos | The latency histograms have buckets |
@@ -310,6 +311,29 @@ runs one LeaderWorkerSet per revision; the advisor follows the largest and says 
 EPP's Prometheus `job` is taken from the series its own pods emit when the job names
 match no Service, as with a PodMonitor.
 
+#### The Coordinator
+
+llm-d-router's Coordinator is the other way to run P/D. Instead of a routing sidecar on each
+decode pod, a Deployment behind the Gateway's client routes runs each request through a
+pipeline (for example `conditional-decode → prefill → decode`). It sends each phase back
+through the Gateway with an `x-llm-d-epp-profile` header, and the EPP places it. Its
+configuration names the Gateway's address but no pod, pool or selector, so discovery finds
+it by its container image (`llm-d-router-coordinator`, or any image named `*coordinator*`).
+It reads the pipeline from the ConfigMap mounted at the container's `--config` (default
+`/config/coordinator/coordinator.yaml`). When the namespace has several Coordinators,
+discovery picks the one whose pods share a label with the pool's selector, or none; pass
+`--set coordinator.deployment=NAME`.
+
+A Coordinator may front one EPP and InferencePool with a scheduling profile per phase, or
+one EPP and InferencePool per role (the "3 EPPs" variant of llm-d's coord-disaggregation
+guide). In the second case, discovery joins the role pools into one stack when a
+Coordinator is in the namespace and each role has one pool. A pool's role is its
+selector's role label, or a `-prefill`, `-decode` or `-encode` name suffix. The joined
+stack is named for the pools' common name prefix. Its selector is the labels the pools'
+selectors share, minus the role, and its EPP is decode's. This works from InferencePools,
+and from EPP pods when InferencePools cannot be read: each role's EPP then names its pool
+with `--pool-name` or picks its pods with `--endpoint-selector`.
+
 From the InferencePool, discovery finds:
 
 - `namespace`, `pool` and `epp.service`, the pool's `endpointPickerRef`.
@@ -322,7 +346,12 @@ From the InferencePool, discovery finds:
   `namespace`, `pod=~"<deployment>-[0-9a-z]+-[0-9a-z]{5}"` (anchored on the ReplicaSet hash,
   so `x-decode` does not match `x-decode-canary`) and, when the series carry one, the role
   label (`role`, as the benchmark PodMonitors stamp it, or `llm_d_ai_role`).
-- `epp.selector`, which is `namespace` and `job`.
+- `epp.selector`, which is `namespace` and `job`. When each role has its own EPP behind a
+  Coordinator, it matches every role's EPP job (`job=~"a|b"`).
+- `<role>.epp.selector`, the EPP series of the one EPP that places that role's work:
+  `epp.selector`, or the role's own EPP job when it has one.
+- `coordinator.deployment` and `coordinator.selector` (`namespace` and the Coordinator's
+  pods), when a Coordinator fronts the stack, for its `llm_d_coordinator_*` metrics.
 
 `scaling-advisor discover` prints these values. `--set` replaces any of them, for example
 `--set decode.deployment=my-decode`.

@@ -317,9 +317,10 @@
     var p = currentPool(), st = (data && data.stack) || {};
     if (!state.cluster) return 'Pick a context, or create one with the button next to this list.';
     return ['Unsaved selection'].concat([['Cluster', state.cluster], ['Namespace', p ? p.namespace : state.ns[state.cluster] || 'all'],
-      ['Stack', p ? p.name : 'none picked'], ['EPP', (p && p.epp) || st.epp || 'none found'],
-      ['Prometheus', st.prometheus || (prom && prom.selected ? prom.selected.describe : 'none chosen yet')],
-      ['Template', state.template || 'none picked']].map(function (r) { return r[0] + '\t' + r[1]; }))
+      ['Stack', p ? p.name : 'none picked'], ['EPP', (p && p.epp) || st.epp || 'none found']]
+      .concat((p && p.coordinator) || st.coordinator ? [['Coordinator', (p && p.coordinator) || st.coordinator]] : [])
+      .concat([['Prometheus', st.prometheus || (prom && prom.selected ? prom.selected.describe : 'none chosen yet')],
+      ['Template', state.template || 'none picked']]).map(function (r) { return r[0] + '\t' + r[1]; }))
       .concat(['The button next to this list saves it as a context.']).join('\n');
   }
   function renderSaved() {

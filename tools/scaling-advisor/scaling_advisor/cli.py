@@ -104,7 +104,8 @@ class Setup:
                     {r.name: r.deployment for r in self.stack.roles.values()})
                 self.notes += notes
         self.values = {**self.stack.values(), **self.deployed_values, **self.given}
-        unknown = sorted(set(self.given) - set(self.tpl.placeholders()))
+        unknown = sorted(set(self.given) - set(self.tpl.placeholders())
+                         - set(discover.CHOICES))
         if unknown:
             raise template.TemplateError(f"--set {', '.join(unknown)}: the template does not "
                                          f"use {'it' if len(unknown) == 1 else 'them'}")
@@ -192,13 +193,20 @@ def cmd_discover(args, kube: Kube) -> int:
         return 1
     roles = template.load(args.template).roles() if args.template else ["prefill", "decode"]
     for pl in found:
-        kind = "Stack" if pl.get("epp_deployment") else "InferencePool"
-        print(bold(f"{kind} {pl['namespace']}/{pl['name']}") + f"  EPP {pl['epp']}")
+        kind = "Stack" if pl.get("epp_deployment") or pl.get("pools") else "InferencePool"
+        epps = (", ".join(f"{r} {e}" for r, e in sorted(pl["epps"].items()))
+                if pl.get("epps") else pl["epp"])
+        print(bold(f"{kind} {pl['namespace']}/{pl['name']}")
+              + f"  EPP{'s' if pl.get('epps') else ''} {epps}")
         try:
             st = discover.stack(kube, p, pl, roles)
         except discover.DiscoveryError as e:
             print(f"  {e}")
             continue
+        c = st.coordinator
+        if c:
+            print(f"  {'coordinator':<8} Deployment {c.deployment}: {c.pipeline()}, "
+                  f"{c.ready} ready")
         for r in st.roles.values():
             print(f"  {r.name:<8} {r.workload()}: {r.counted(r.replicas)}, "
                   f"{r.ready} ready" + (f", {r.gpus} GPUs each" if r.kind != "Deployment"

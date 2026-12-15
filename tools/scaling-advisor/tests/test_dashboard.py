@@ -383,7 +383,8 @@ class Server(unittest.TestCase):
         self.assertEqual(self.call("/api/pools?cluster=fake")[1]["pools"][0]["name"], "ds-lite")
         self.assertEqual(self.call("/api/pools?cluster=fake&namespace=llm-d")[1],
                          {"pools": [{"namespace": "llm-d", "name": "ds-lite",
-                                     "epp": "ds-lite-router-epp", "note": ""}],
+                                     "epp": "ds-lite-router-epp", "note": "",
+                                     "coordinator": ""}],
                           "namespace": "llm-d"})
         self.assertEqual(self.call("/api/pools?cluster=fake&namespace=other")[1],
                          {"pools": [], "namespace": "other"})

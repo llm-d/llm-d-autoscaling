@@ -4,6 +4,8 @@ A static check, with no replay: it reads the cluster and Prometheus as they are 
 
   template    it loads, and every placeholder gets a value
   stack       the InferencePool, its EPP Service, one Deployment per role, GPUs per pod
+  coordinator the llm-d-router Coordinator in front of the stack, if any: its pipeline has
+              a step for each role, and which signals count its phases as requests
   prometheus  reachable
   signals     each trigger's query returns the one series KEDA needs; for each metric it
               uses, whether the metric exists and carries the labels the query selects
@@ -209,11 +211,22 @@ def _epp(rep: Report, kube: Kube, st: discover.Stack, service: str,
         rep.add("epp", WARN, "The InferencePool names no EPP, so its configuration cannot "
                              "be read.")
         return verdicts
+    # Behind a Coordinator, each role may have its own EPP: check each against its own.
+    by_service: Dict[str, List[template.Scaler]] = {}
+    for sc in scalers:
+        by_service.setdefault(st.epps.get(sc.role, service), []).append(sc)
+    for svc, scs in by_service.items():
+        _epp_config(rep, kube, st, svc, scs, verdicts)
+    return verdicts
+
+
+def _epp_config(rep: Report, kube: Kube, st: discover.Stack, service: str,
+                scalers: List[template.Scaler], verdicts: Verdicts) -> None:
     cfg = eppconfig.read(kube, st.namespace, service)
     if cfg.error:
         rep.add("epp", WARN, f"Cannot read the EPP's configuration: {cfg.error}.",
                 "The signal checks below fall back to what Prometheus has now.")
-        return verdicts
+        return
     infl = cfg.producers("inflight-load-producer")
     pref = cfg.producers("prefix")
     rep.add("epp", OK, f"Deployment {cfg.deployment} runs {cfg.image or 'an unknown image'}, "
@@ -250,7 +263,47 @@ def _epp(rep: Report, kube: Kube, st: discover.Stack, service: str,
                                          f"there, so their sum undercounts.",
                             "Use an EPP built after v1.0.0 (llm-d-router#2577 prunes them), or "
                             "restart the EPP after scaling down.")
-    return verdicts
+
+
+# EPP metrics that count each request the EPP schedules: behind a Coordinator, each phase.
+PER_PHASE = ("llm_d_epp_request_total", "llm_d_epp_request_running",
+             "llm_d_epp_request_error_total")
+
+
+def _coordinator(rep: Report, st: discover.Stack, scalers: List[template.Scaler]) -> None:
+    """Does the Coordinator's pipeline send work to each role the template scales, and which
+    signals count its phases as requests?"""
+    c = st.coordinator
+    if c is None:
+        return
+    if c.error:
+        rep.add("coordinator", WARN, f"Deployment {c.deployment} fronts the stack, and its "
+                                     f"configuration cannot be read: {c.error}.",
+                "The checks of its pipeline are skipped.")
+        return
+    rep.add("coordinator", OK, f"Deployment {c.deployment} runs {c.image or 'an unknown image'}, "
+                               f"{c.ready} of {c.replicas} ready, configured by {c.source}: "
+                               f"{c.pipeline()}.")
+    for role in dict.fromkeys(sc.role for sc in scalers):
+        if role not in c.roles():
+            rep.add("coordinator", WARN, f"{role}: the pipeline has no {role} step, so the "
+                                         f"Coordinator sends {role} no work.",
+                    "Check that the template is meant for this pipeline.")
+    if c.calls() < 2:
+        return
+    seen = set()
+    for sc in scalers:
+        for tr in sc.triggers + sc.observed:
+            for metric, _ in selectors(tr.query):
+                if metric not in PER_PHASE or (sc.name, tr.name) in seen:
+                    continue
+                seen.add((sc.name, tr.name))
+                rep.add("coordinator", WARN,
+                        f"{sc.name} {tr.name}: {metric} counts each phase the Coordinator "
+                        f"sends through the EPP, up to {c.calls()} per client request, so it "
+                        f"reads more requests than clients send.",
+                        "For the client request rate, read llm_d_coordinator_request_total"
+                        "{${coordinator.selector}}, which counts each request once.")
 
 
 def _scaledobjects(rep: Report, kube: Kube, st: discover.Stack,
@@ -328,6 +381,12 @@ def check(kube: Kube, prom_: Optional[prom.Prom], tpl_ref: str, namespace: Optio
                                f"{found['namespace']}/{found['name']} comes from its EPP "
                                f"Deployment {found['epp_deployment']}: {found['models']}.",
                 "Ask for read access to inferencepools to use the pool's own selector.")
+    elif found.get("pools"):
+        rep.add("stack", OK, f"Stack {found['namespace']}/{found['name']}: "
+                             + ", ".join(f"InferencePool {p} for {r} (EPP "
+                                         f"{found['epps'].get(r) or 'not named'})"
+                                         for r, p in sorted(found["pools"].items()))
+                             + f", behind {'Coordinator ' + found['coordinator'] if found.get('coordinator') else 'a Coordinator'}.")
     else:
         rep.add("stack", OK, f"InferencePool {found['namespace']}/{found['name']}, EPP "
                              f"{found['epp'] or 'not named'}.")
@@ -357,6 +416,8 @@ def check(kube: Kube, prom_: Optional[prom.Prom], tpl_ref: str, namespace: Optio
             rep.add("stack", WARN, f"{r.name}: the pods request no */gpu resource, so GPU "
                                    f"counts read zero.")
     for n in st.notes:
+        if found.get("pools") and not from_epp and n == found.get("note"):
+            continue                    # the joined pools, which the line above names
         rep.add("stack", WARN, n[:1].upper() + n[1:] + ".")
 
     # The deployed ScaledObjects set the template's parameters where a field is one.
@@ -382,7 +443,7 @@ def check(kube: Kube, prom_: Optional[prom.Prom], tpl_ref: str, namespace: Optio
                                                                      "defaults") + ".")
     values = {**st.values(), **dv, **given}
     try:
-        unknown = sorted(set(given) - set(tpl.placeholders()))
+        unknown = sorted(set(given) - set(tpl.placeholders()) - set(discover.CHOICES))
         if unknown:
             raise template.TemplateError(f"--set {', '.join(unknown)}: the template does not "
                                          f"use {'it' if len(unknown) == 1 else 'them'}")
@@ -400,6 +461,7 @@ def check(kube: Kube, prom_: Optional[prom.Prom], tpl_ref: str, namespace: Optio
             pass                        # a placeholder only --set fills: compare with it
 
     verdicts = _epp(rep, kube, st, found["epp"], scalers)
+    _coordinator(rep, st, scalers)
 
     if prom_ is None:
         rep.add("prometheus", FAIL, "No Prometheus to read.",
