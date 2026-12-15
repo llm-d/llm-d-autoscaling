@@ -1155,9 +1155,9 @@
   function renderKpis(d) {
     var box = $('kpis');
     clear(box);
-    // Two rows: the service level, then the GPUs and each role's replicas.
+    // Two rows: the service level, then each role's replicas.
     var sloRow = el('div', { class: 'kpi-row', role: 'group', 'aria-label': 'Service level' });
-    var capRow = el('div', { class: 'kpi-row', role: 'group', 'aria-label': 'GPUs and replicas' });
+    var capRow = el('div', { class: 'kpi-row', role: 'group', 'aria-label': 'Replicas' });
     var target = d.slo ? d.slo.target : null;
     ((d.slo && d.slo.metrics) || []).forEach(function (m) {
       var ok = isNum(m.latest) && isNum(target) ? m.latest >= target : null;
@@ -1179,26 +1179,6 @@
         statusEl('none', 'No fixed target: it grows with the prompt')));
     }
     var roles = d.roles || [];
-    var gAct = 0, gRec = 0, gOk = true, parts = [];
-    roles.forEach(function (r) {
-      var g = r.gpusPerPod || 0;
-      var fin = r.latest && isNum(r.latest.final) ? r.latest.final : null;
-      if (!isNum(r.replicas) || fin == null) gOk = false;
-      gAct += (r.replicas || 0) * g; gRec += (fin || 0) * g;
-      parts.push(r.name + ' ' + fmtInt((r.replicas || 0) * g) + (fin != null && fin !== r.replicas ? ' → ' + fmtInt(fin * g) : ''));
-    });
-    var diff = gRec - gAct;
-    // GPUs the maximum holds back: the signals ask for them, the configuration cannot add them.
-    var short = 0;
-    roles.forEach(function (r) {
-      var lt = r.latest || {};
-      if (lt.bound === 'max' && isNum(lt.asked) && isNum(lt.final)) short += (lt.asked - lt.final) * (r.gpusPerPod || 0);
-    });
-    var gStatus = !gOk ? statusEl('none', 'Incomplete')
-      : short > 0 ? statusEl('warn', 'The signals ask for ' + short + ' more GPU' + (short === 1 ? '' : 's') + ' than the maximums allow')
-      : diff > 0 ? statusEl('up', 'Add ' + diff + ' GPU' + (diff === 1 ? '' : 's'))
-      : diff < 0 ? el('span', { class: 'status none' }, icon('down'), 'Free ' + (-diff) + ' GPU' + (diff === -1 ? '' : 's')) : statusEl('good', 'Sized right');
-    capRow.appendChild(tile('GPUs, actual → recommended', arrowValue(gAct, gRec), parts.join(' · '), gStatus));
     roles.forEach(function (r) {
       var cur = r.latest && isNum(r.latest.current) ? r.latest.current : r.replicas;
       var fin = r.latest ? r.latest.final : null;
