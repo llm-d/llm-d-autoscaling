@@ -198,14 +198,16 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
                        "reasons": e.reasons, "asked": e.asked, "bound": e.bound or None,
                        "severity": e.severity or None,
                        "unbounded": e.unbounded},
-            "prediction": None,
+            "prediction": None, "forecast": None,
         }
         if live:
             pr = predict.role(sc, h, role.replicas, horizon)
             entry["prediction"] = {
-                "sentences": pr.sentences, "times": pr.times, "need": pr.need, "terms": [],
+                "sentences": pr.sentences,
                 "exceedsCurrentIn": pr.exceeds_current_in, "exceedsMaxIn": pr.exceeds_max_in,
                 "violatesIn": pr.violates_in}
+            # Drawn on the need chart only: the terms that read nothing but rates.
+            entry["forecast"] = predict.forecast(sc, h, horizon)
         entry["deployed"] = _deployed(setup, sc, live_so.get(sc.name), st, times, start_t,
                                       end_t, live, notes) if sc.name in live_so else None
         roles.append(entry)

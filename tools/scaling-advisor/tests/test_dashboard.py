@@ -79,6 +79,54 @@ class Replay(unittest.TestCase):
         self.assertEqual(d.now.terms[0], 2)
 
 
+class Forecast(unittest.TestCase):
+    """The need chart's forecast: only terms that read nothing but rates, each rate extended
+    along its least-squares trend over the last 10 minutes."""
+
+    def setUp(self):
+        s = scalers()
+        self.prefill, self.decode = s["prefill"], s["decode"]
+
+    def test_only_rate_terms_are_forecast(self):
+        # offered grows by 10 tokens/s every 15 s; comp and done hold, so the uncached share
+        # is 1 and term 1 is offered / (0.7 x 53628).
+        sc = self.prefill
+        h = history(sc, lambda name, i, n: PREFILL[name] + (10 * i if name == "offered" else 0),
+                    lambda i, n: 2)
+        f = predict.forecast(sc, h, 1800)
+        self.assertEqual([t["index"] for t in f["terms"]], [0, 1])
+        t = f["terms"][0]
+        off = next(x for x in t["inputs"] if x["name"] == "offered")
+        self.assertAlmostEqual(off["slope"], 10 / 15)
+        self.assertEqual(off["points"], 41)            # 600 s at 15 s, both ends
+        later = off["latest"] + off["slope"] * (f["times"][-1] - f["times"][0])
+        self.assertAlmostEqual(t["values"][-1], later / (0.7 * 53628))
+        self.assertIn("least-squares fit of its reads over the last 10 minutes", f["method"])
+
+    def test_levels_and_latencies_are_not(self):
+        sc = self.decode
+        h = history(sc, flat(DECODE), lambda i, n: 2)
+        f = predict.forecast(sc, h, 1800)
+        self.assertEqual([t["label"] for t in f["terms"]],
+                         ["the output that incoming requests will need"])
+        why = {t["label"]: t["why"] for t in f["skipped"]}
+        self.assertEqual(why["the requests in progress"],
+                         "it reads the requests running and waiting on decode, which is not "
+                         "a rate")
+        self.assertIn("the decode inter-token latency", why["inter-token latency to stay "
+                                                            "under the SLO"])
+        self.assertFalse(predict.is_rate(sc.signal("itl")))
+        self.assertTrue(predict.is_rate(sc.signal("lam")))
+
+    def test_too_few_reads_no_forecast(self):
+        sc = self.prefill
+        h = history(sc, lambda name, i, n: PREFILL[name] if i >= n - 3 else None,
+                    lambda i, n: 2)
+        f = predict.forecast(sc, h, 1800)
+        self.assertEqual(f["terms"], [])
+        self.assertIn("fewer than 4 reads", f["skipped"][0]["why"])
+
+
 class Predict(unittest.TestCase):
     """Predictions read only the latest incoming and outgoing rates."""
 
@@ -113,8 +161,6 @@ class Predict(unittest.TestCase):
                          "replicas in about 4 minutes, and more than its maximum of 6 "
                          "replicas in about 20 minutes. From then on, the SLO is likely to "
                          "be violated.")
-        self.assertAlmostEqual(p.need[0], 600 / 510)
-        self.assertGreater(p.need[-1], p.need[0])
 
     def test_backlog_over_capacity_that_drains(self):
         p = predict.role(self.decode, self.now(self.decode, lam=2, ok=3, conc=1500), 2, 1800)
@@ -448,6 +494,10 @@ class Server(unittest.TestCase):
         self.assertEqual(cal["slo"], "queue-prefill")
         self.assertEqual(dec["calibration"]["parameter"], "decode.concurrency")
         self.assertTrue(dec["prediction"]["sentences"])
+        # The need chart's forecast: decode's output-demand term reads only rates.
+        self.assertNotIn("times", dec["prediction"])
+        self.assertEqual([t["index"] for t in dec["forecast"]["terms"]], [1])
+        self.assertTrue(dec["forecast"]["method"])
         # TTFT and the prompts are distributions; the Flow Control queue, which the fake
         # EPP does not run, is left out.
         self.assertEqual([m["name"] for m in d["slo"]["metrics"]],

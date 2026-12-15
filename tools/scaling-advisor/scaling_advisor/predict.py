@@ -15,11 +15,13 @@ Both assume the two rates hold. They say nothing about a load that turns.
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import Dict, List, Optional
 
+from . import formula
 from .engine import HPA_SYNC, History, Missing, duration
-from .template import Scaler
+from .template import Scaler, Trigger
 
 BALANCED = 0.02     # rates within 2 percent of each other are taken as equal
 
@@ -170,3 +172,92 @@ def attainment(says: str, values: List[Optional[float]], target: float) -> List[
 
     where = "below" if latest < target else "at" if latest == target else "above"
     return [f"{_cap(says)} attainment is {share(latest)} percent, {where} the {pct} target."]
+
+
+# The need forecast. Only a term that reads nothing but rates is forecast: a rate has a
+# trend to extend, while a level (requests in progress, KV cache use) or a latency does not
+# say where it goes next. Each rate is extended along a straight line fitted to its reads
+# over FIT_WINDOW, from its latest read, and the term is recomputed with the formula.
+FIT_WINDOW = 600            # seconds of reads the trend is fitted to
+MIN_FIT_POINTS = 4
+RATE = re.compile(r"\b(rate|irate|increase)\s*\(")
+
+
+def is_rate(tr: Trigger) -> bool:
+    """A trigger whose query is a rate: it takes rate(), irate() or increase(), and no
+    histogram_quantile(), which turns rates into a latency."""
+    return bool(RATE.search(tr.query)) and "histogram_quantile" not in tr.query
+
+
+def _fit(times: List[float], values: List[float]) -> float:
+    """The least-squares slope of values over times, per second."""
+    n = len(times)
+    mt, mv = sum(times) / n, sum(values) / n
+    var = sum((t - mt) ** 2 for t in times)
+    return sum((t - mt) * (v - mv) for t, v in zip(times, values)) / var if var else 0.0
+
+
+def method() -> str:
+    return (f"Only a term whose triggers are all rates is forecast: a trigger whose query takes "
+            f"rate(), irate() or increase(), and no histogram_quantile(). Each of its rates "
+            f"is extended along a straight line, the least-squares fit of its reads over the "
+            f"last {duration(FIT_WINDOW)}, starting from its latest read and never below 0. "
+            f"The term is then recomputed with the formula from those values. A term that "
+            f"reads a level or a latency has no forecast, and the need, the largest term, "
+            f"is not forecast either, since its other terms are not.")
+
+
+def forecast(s: Scaler, h: History, horizon: float) -> dict:
+    """The need forecast of each term that reads only rates, and why the others have none."""
+    now = h.times[-1]
+    step = max(HPA_SYNC, int(math.ceil(horizon / 60 / HPA_SYNC)) * HPA_SYNC)
+    times = [now + k * step for k in range(int(horizon // step) + 1)]
+    out = {"method": method(), "window": FIT_WINDOW, "times": times, "terms": [],
+           "skipped": []}
+    if s.formula:
+        _, nodes = s.compiled()
+        parts = [(label, node, sorted(set(formula.names(node))))
+                 for label, node in zip(s.terms, nodes)]
+    else:
+        parts = [(tr.says, None, [tr.name]) for tr in s.triggers]
+    fits: Dict[str, Optional[dict]] = {}
+
+    def fit(name: str) -> Optional[dict]:
+        if name not in fits:
+            pts = [(t, float(v)) for t, v in zip(h.times, h.reads.get(name, []))
+                   if t >= now - FIT_WINDOW and isinstance(v, (int, float))
+                   and math.isfinite(v)]
+            latest = _latest(s, h, name)
+            fits[name] = None if len(pts) < MIN_FIT_POINTS or latest is None else {
+                "name": name, "says": s.signal(name).says, "latest": latest,
+                "slope": _fit([p[0] for p in pts], [p[1] for p in pts]), "points": len(pts)}
+        return fits[name]
+
+    for j, (label, node, names) in enumerate(parts):
+        trs = [s.signal(n) for n in names]
+        levels = [tr.says for tr in trs if not is_rate(tr)]
+        if levels:
+            out["skipped"].append({"label": label, "index": j,
+                                   "why": f"it reads {', '.join(levels)}, which "
+                                          f"{'is' if len(levels) == 1 else 'are'} not a rate"})
+            continue
+        if node is None and trs[0].metric_type == "Value":
+            out["skipped"].append({"label": label, "index": j,
+                                   "why": "a Value target sizes the pool from its current size"})
+            continue
+        inputs = [fit(n) for n in names]
+        if any(f is None for f in inputs):
+            out["skipped"].append({"label": label, "index": j,
+                                   "why": f"fewer than {MIN_FIT_POINTS} reads in the last "
+                                          f"{duration(FIT_WINDOW)}"})
+            continue
+        values: List[Optional[float]] = []
+        for t in times:
+            env = {f["name"]: max(0.0, f["latest"] + f["slope"] * (t - now)) for f in inputs}
+            if node is None:
+                v = env[names[0]] / trs[0].threshold
+            else:
+                v = formula.evaluate(node, env) / s.target
+            values.append(v if math.isfinite(v) else None)
+        out["terms"].append({"label": label, "index": j, "values": values, "inputs": inputs})
+    return out

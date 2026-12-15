@@ -318,6 +318,9 @@ details.snippet[open] > summary::before { transform: rotate(45deg); }
 .refline.solid { stroke-dasharray: none; }
 .ref-label { fill: var(--muted); font-size: 10.5px; }
 .forecast-wash { fill: var(--forecast-wash); }
+.forecast-note { margin: 8px 0 0; }
+.forecast-note p { margin: 0; }
+.forecast-note ul { margin: 4px 0 0; padding-left: 18px; }
 .forecast-label { fill: var(--muted); font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
 .now-line { stroke: var(--ink-2); stroke-width: 1; stroke-dasharray: 2 2; opacity: 0.7; }
 .miss-wash { fill: var(--miss-wash); }

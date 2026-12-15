@@ -1216,13 +1216,27 @@
     box.appendChild(capRow);
   }
 
+  // How the need chart's forecast is computed, with the numbers it used: the method, each
+  // forecast term's rates (latest read and fitted trend), and why the other terms have none.
+  function forecastNote(fc) {
+    var box = el('div', { class: 'hint forecast-note' }, el('p', null, el('b', { text: 'Forecast. ' }), fc.method));
+    var rows = (fc.terms || []).map(function (t) {
+      return el('li', null, el('b', { text: capital(t.label) + ': ' }),
+        t.inputs.map(function (f) {
+          var perMin = f.slope * 60;
+          return f.says + ' ' + fmtSI(f.latest) + ' now, ' + (perMin >= 0 ? '+' : '') + fmtSI(perMin) + ' per minute (' + f.points + ' reads)';
+        }).join('; ') + '.');
+    }).concat((fc.skipped || []).map(function (t) {
+      return el('li', null, el('b', { text: capital(t.label) + ': ' }), 'no forecast, ' + t.why + '.');
+    }));
+    if (rows.length) box.appendChild(el('ul', null, rows));
+    return box;
+  }
+
   function capital(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
 
-  function xDomain(d) {
-    var hi = d.end;
-    (d.roles || []).forEach(function (r) { if (r.prediction && r.prediction.times && r.prediction.times.length) hi = Math.max(hi, r.prediction.times[r.prediction.times.length - 1]); });
-    return [d.start, hi];
-  }
+  // The range itself: only a role's need chart runs past now, into its forecast.
+  function xDomain(d) { return [d.start, d.end]; }
 
   function callout(title, sentences, chips, quiet) {
     var body = el('div', null, el('div', { class: 'callout-title', text: title }));
@@ -1569,27 +1583,27 @@
       ].concat(dep2 ? [{ label: 'Deployed KEDA would set', color: C_DEPLOYED, values: dep2.recommended, step: true, width: 2.25, dash: '7 4' }] : [])
     }));
     // The need is the largest term: a wide band behind the terms, so the term that drives it shows.
-    var hasForecast = d.live && p && p.times && p.times.length;
+    var fc = d.live && r.forecast && r.forecast.terms && r.forecast.terms.length ? r.forecast : null;
     var needSeries = [{ label: 'Need, the largest', color: C_NEED, values: r.need, width: 9, opacity: 0.2, band: true }];
-    if (hasForecast) needSeries.push({ label: 'Need, forecast', color: C_NEED, values: p.need, times: p.times, width: 9, opacity: 0.14, legend: false, forecast: true, band: true });
     needSeries.push({ label: 'Requested', color: C_ACTUAL, values: r.actual, step: true, width: 1.5 });
     (r.terms || []).forEach(function (t, i) {
       needSeries.push({ label: capital(t.label), color: TERM_COLORS[i % TERM_COLORS.length], values: t.values, width: 2 });
     });
-    if (hasForecast) {
-      (p.terms || []).forEach(function (t) {
-        var i = (r.terms || []).findIndex(function (x) { return x.label === t.label; });
-        if (i < 0) return;
-        needSeries.push({ label: capital(t.label) + ', forecast', color: TERM_COLORS[i % TERM_COLORS.length], values: t.values, times: p.times, width: 2, dash: '5 4', legend: false, forecast: true });
+    if (fc) {
+      fc.terms.forEach(function (t) {
+        needSeries.push({ label: capital(t.label) + ', forecast', color: TERM_COLORS[t.index % TERM_COLORS.length], values: t.values, times: fc.times, width: 2, dash: '5 4', legend: false, forecast: true });
       });
     }
-    grid.appendChild(chartBlock({
+    var needX = fc ? [X[0], Math.max(X[1], fc.times[fc.times.length - 1])] : X;
+    var needBlock = chartBlock({
       id: id + '-need', title: 'Need by signal', sub: 'replicas each signal asks for', height: 220,
       queries: r.formula ? [{ label: 'Not a query: each line is one term of the scaling formula, over the triggers below', query: r.formula }] : null,
-      times: d.times, x: X, now: now, yMin: 0, fmt: fmtReplicas, extraLegend: hasForecast ? [{ label: 'Forecast', color: 'var(--ink-2)', dash: '5 4', width: 2 }] : null,
+      times: d.times, x: needX, now: fc ? now : null, yMin: 0, fmt: fmtReplicas, extraLegend: fc ? [{ label: 'Forecast', color: 'var(--ink-2)', dash: '5 4', width: 2 }] : null,
       refs: [{ y: r.max, label: 'max ' + r.max, solid: true }],
       series: needSeries
-    }));
+    });
+    if (d.live && r.forecast) needBlock.appendChild(forecastNote(r.forecast));
+    grid.appendChild(needBlock);
     card.appendChild(grid);
     if (r.calibration) card.appendChild(calibrationBlock(r));
 

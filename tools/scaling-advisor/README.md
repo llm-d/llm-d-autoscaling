@@ -171,6 +171,17 @@ router's over 1 minute, vLLM's over 5), so during a fast ramp the arriving rate 
 of the leaving one even without a queue. Attainment is shown as it is now, against the
 target.
 
+Predictions are text, in each role's Outlook; no chart draws them. Only the **Need by
+signal** chart has a forecast, and only for the terms of the formula that read nothing but
+rates: triggers whose query takes `rate()`, `irate()` or `increase()`, and no
+`histogram_quantile()`. Each such rate is extended along a straight line, the
+least-squares fit of its reads over the last 10 minutes, from its latest read and never
+below 0, and the term is recomputed with the formula. A term that reads a level (requests
+in progress, KV cache use, a queue) or a latency has no forecast, and neither has the need
+itself, the largest term. Below the chart, the dashboard prints this method, each forecast
+term's rates with their latest read and trend per minute, and why each other term has
+none.
+
 **Why attainment is below the target.** When a role's attainment misses the target in the
 range, the Service level card says why and what should change. Each point below the
 target gets the first cause that holds there; the causes are added up, the one now first:
