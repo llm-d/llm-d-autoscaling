@@ -354,6 +354,8 @@ class Handler(BaseHTTPRequestHandler):
                                   "pools": x.get("pools") or {}}
                                  for x in found],
                        "namespace": scope}
+            elif method == "GET" and path == "/api/auth":
+                out = st.kube(cluster).credentials()
             elif method == "GET" and path == "/api/namespaces":
                 k = st.kube(cluster)
                 out = {"namespaces": discover.namespaces(k), "current": k.current_namespace()}

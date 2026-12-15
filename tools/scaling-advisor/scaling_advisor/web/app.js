@@ -383,7 +383,7 @@
   // ---------- context manager ----------
   // The saved contexts on the left; on the right, the one being edited, or a new one filled
   // in from the page. Each list below the form loads for the cluster picked in it.
-  var cm = { editing: null, pools: [], prom: null, promChoice: null, poolSeq: 0, promSeq: 0, nsSeq: 0 };
+  var cm = { editing: null, pools: [], prom: null, promChoice: null, poolSeq: 0, promSeq: 0, nsSeq: 0, authError: null };
   function openContexts(name) {
     var dlg = $('ctx-dialog');
     if (!dlg.open) { if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', ''); }
@@ -436,6 +436,14 @@
   }
   function cmCluster(want) {
     var cluster = $('ctx-cluster').value, my = ++cm.nsSeq;
+    cm.authError = null;
+    $('ctx-error').hidden = true;
+    // Expired credentials make every list below fail: say so first, and why.
+    api('/api/auth?cluster=' + enc(cluster)).then(function (r) {
+      if (my !== cm.nsSeq || r.ok) return;
+      cm.authError = r.message;
+      cmError(r.message);
+    }).catch(function () { /* the lists below report their own errors */ });
     api('/api/namespaces?cluster=' + enc(cluster)).then(function (r) {
       if (my !== cm.nsSeq) return;
       cm.namespaces = r.namespaces || [];
@@ -460,7 +468,7 @@
       if (my !== cm.poolSeq) return;
       cm.pools = [];
       fillSelect($('ctx-pool'), [], '', 'Cannot list the stacks');
-      cmError(e);
+      cmError(cm.authError || e);
     });
   }
   function cmEpp(warning) {

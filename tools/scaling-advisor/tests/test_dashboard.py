@@ -552,6 +552,16 @@ class Server(unittest.TestCase):
             urllib.request.urlopen(req, timeout=10)
         self.assertEqual(e.exception.code, 400)
 
+    def test_auth(self):
+        self.assertEqual(self.call("/api/auth?cluster=fake")[1]["ok"], True)
+        os.environ["FAKE_AUTH"] = "expired"
+        try:
+            d = self.call("/api/auth?cluster=fake")[1]
+        finally:
+            os.environ.pop("FAKE_AUTH")
+        self.assertEqual((d["ok"], d["expired"]), (False, True))
+        self.assertIn("they have expired or been revoked", d["message"])
+
     def test_pools_behind_a_coordinator(self):
         # One pool per role behind a Coordinator: the list has one stack, the Coordinator's.
         os.environ["FAKE_COORDINATOR"] = "3epp"

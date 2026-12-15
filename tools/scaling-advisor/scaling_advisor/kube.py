@@ -5,10 +5,12 @@ Adapted from llm-d-autoscaling-research tools/cv.
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import shutil
 import subprocess
+import time
 from typing import List, Optional
 
 
@@ -22,6 +24,18 @@ class KubectlError(RuntimeError):
     @property
     def forbidden(self) -> bool:
         return "forbidden" in self.stderr.lower()
+
+    @property
+    def unauthorized(self) -> bool:
+        """The API server rejects the credentials: expired, revoked or wrong (HTTP 401)."""
+        s = self.stderr.lower()
+        return "unauthorized" in s or "must be logged in" in s
+
+    @property
+    def no_credentials(self) -> bool:
+        """kubectl cannot get credentials: an exec plugin or auth provider fails."""
+        s = self.stderr.lower()
+        return "getting credentials" in s or "exec plugin" in s
 
     @property
     def not_found(self) -> bool:
@@ -88,5 +102,59 @@ class Kube:
             return None
         return tok or None
 
+    def credentials(self, now: Optional[float] = None) -> dict:
+        """Whether the cluster accepts the kube context's credentials: {"ok", "expired",
+        "expires" (seconds since the epoch, when the token says), "message"}. A static token
+        that is a JWT gives its expiry without a call; any other (an OpenShift token, an
+        exec plugin, a client certificate) is tried on /api, which only an authenticated
+        user may read."""
+        now = time.time() if now is None else now
+        ctx = self.current_context()
+        exp = jwt_expiry(self.bearer_token() or "")
+        if exp is not None and exp <= now:
+            return {"ok": False, "expired": True, "expires": exp,
+                    "message": f"The token of kube context {ctx} expired "
+                               f"{_ago(now - exp)} ago, at "
+                               f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(exp))}. "
+                               f"Log in again, for example with `oc login`, then pick the "
+                               f"cluster again."}
+        try:
+            self.run(["get", "--raw", "/api"], timeout=20)
+        except KubectlError as e:
+            if e.unauthorized:
+                return {"ok": False, "expired": True, "expires": exp,
+                        "message": f"The cluster rejects the credentials of kube context "
+                                   f"{ctx}: they have expired or been revoked. Log in again, "
+                                   f"for example with `oc login` or your cloud provider's "
+                                   f"CLI, then pick the cluster again."}
+            if e.no_credentials:
+                return {"ok": False, "expired": True, "expires": exp,
+                        "message": f"kubectl cannot get credentials for kube context {ctx}: "
+                                   f"{e.stderr}. Log in again, then pick the cluster again."}
+            return {"ok": False, "expired": False, "expires": exp,
+                    "message": f"Cannot reach the cluster of kube context {ctx}: "
+                               f"{e.stderr or e}."}
+        return {"ok": True, "expired": False, "expires": exp, "message": ""}
+
     def get_raw(self, path: str, timeout: float = 120) -> str:
         return self.run(["get", "--raw", path], timeout=timeout)
+
+
+def jwt_expiry(token: str) -> Optional[float]:
+    """The `exp` claim of a JWT (a service account's or an OIDC token); None for any other."""
+    parts = token.split(".")
+    if len(parts) != 3:
+        return None
+    try:
+        claims = json.loads(base64.urlsafe_b64decode(parts[1] + "=" * (-len(parts[1]) % 4)))
+        return float(claims["exp"])
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+def _ago(seconds: float) -> str:
+    for unit, n in (("day", 86400), ("hour", 3600), ("minute", 60)):
+        if seconds >= n:
+            k = int(seconds // n)
+            return f"{k} {unit}{'' if k == 1 else 's'}"
+    return "less than a minute"

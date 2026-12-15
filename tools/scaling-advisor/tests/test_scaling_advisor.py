@@ -12,6 +12,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
+from scaling_advisor import kube  # noqa: E402
 from scaling_advisor.kube import Kube  # noqa: E402
 from scaling_advisor import cli, coordinator, discover, engine, explain, formula, template, yamlsub  # noqa: E402
 
@@ -678,6 +679,31 @@ class CLI(unittest.TestCase):
     def test_selector_equalities(self):
         self.assertEqual(discover._equalities("a=1, b==2,c!=3,d in (x),e"),
                          {"a": "1", "b": "2"})
+
+    def test_credentials(self):
+        import base64
+
+        def jwt(exp):
+            body = base64.urlsafe_b64encode(json.dumps({"exp": exp}).encode()).decode()
+            return "eyJhbGciOiJSUzI1NiJ9." + body.rstrip("=") + ".c2ln"
+        self.assertEqual(kube.jwt_expiry(jwt(1700000000)), 1700000000)
+        self.assertIsNone(kube.jwt_expiry("sha256~opaque"))          # an OpenShift token
+        cases = [({}, True, ""),
+                 ({"FAKE_TOKEN": jwt(1_000_000 + 3 * 3600)}, True, ""),
+                 ({"FAKE_TOKEN": jwt(1_000_000 - 2 * 3600)}, False,
+                  "The token of kube context fake expired 2 hours ago"),
+                 ({"FAKE_AUTH": "expired"}, False, "The cluster rejects the credentials of "
+                                                   "kube context fake: they have expired")]
+        for env, ok, message in cases:
+            os.environ.update({**self.env, **env})
+            try:
+                got = Kube().credentials(now=1_000_000)
+            finally:
+                for key in list(self.env) + list(env):
+                    os.environ.pop(key, None)
+            self.assertEqual(got["ok"], ok, got)
+            self.assertEqual(got["expired"], not ok, got)
+            self.assertIn(message, got["message"])
 
     def test_namespaces(self):
         os.environ.update(self.env)

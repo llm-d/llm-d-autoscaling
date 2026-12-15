@@ -17,7 +17,8 @@ behind its own Service, and a proxy, behind Service ds-lite-gw, whose config nam
 first EPP's Service. FAKE_COORDINATOR=1 puts an llm-d-router Coordinator (PD-only pipeline)
 in front of the stack; FAKE_COORDINATOR=3epp also gives each role its own InferencePool and
 EPP (ds-lite-prefill, ds-lite-decode). FAKE_COORDINATOR_CONFIG (text) replaces its
-configuration.
+configuration. FAKE_AUTH=expired makes the API server reject the credentials (401);
+FAKE_TOKEN sets the kubeconfig user's static token.
 The latency histograms put 60 % of ITL observations under 50 ms, 97 % of TTFT observations
 under 2 s and 92 % of queue times under 0.5 s; half the prompts are under about 420 tokens.
 There are no Flow Control series.
@@ -301,8 +302,16 @@ def main(argv):
     if argv[:2] == ["config", "view"] and any("context.namespace" in a for a in argv):
         print(os.environ.get("FAKE_NAMESPACE", ""))
         return
+    if argv[:2] == ["config", "view"] and any("user.token" in a for a in argv):
+        print(os.environ.get("FAKE_TOKEN", ""))
+        return
     if argv[:1] in (["config"], ["api-resources"]):
         return
+    if argv[:1] == ["get"] and os.environ.get("FAKE_AUTH") == "expired":
+        sys.stderr.write("error: You must be logged in to the server (Unauthorized)")
+        sys.exit(1)
+    if argv[:3] == ["get", "--raw", "/api"]:
+        out({"kind": "APIVersions", "versions": ["v1"]})
     scoped = os.environ.get("FAKE_NO_CLUSTER_SCOPE") == "1"
     if argv[:1] == ["get"] and scoped and ("-A" in argv or argv[1] == "namespaces"):
         sys.stderr.write(f'Error from server (Forbidden): {argv[1]} is forbidden: User "u" '
