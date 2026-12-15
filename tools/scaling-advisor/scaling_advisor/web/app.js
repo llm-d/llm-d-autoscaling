@@ -257,13 +257,14 @@
   // it is not among them, and Other, which asks for a name. `scope` is where the server
   // searched when it could not search all of them.
   var OTHER_NS = '\u0000other';
-  function fillNamespaces(sel, names, value, scope) {
+  // `blank` labels the empty choice: all namespaces (or the user's own) unless given.
+  function fillNamespaces(sel, names, value, scope, blank) {
     var items = names.slice();
     if (value && items.indexOf(value) < 0) items.push(value);
     items.sort();
     clear(sel);
     sel.disabled = false;
-    sel.appendChild(el('option', { value: '', text: scope ? 'Only ' + scope + ' (yours)' : 'All namespaces' }));
+    sel.appendChild(el('option', { value: '', text: blank || (scope ? 'Only ' + scope + ' (yours)' : 'All namespaces') }));
     items.forEach(function (n) { sel.appendChild(el('option', { value: n, text: n })); });
     sel.appendChild(el('option', { value: OTHER_NS, text: 'Other namespace…' }));
     sel.value = value || '';
@@ -383,6 +384,7 @@
   // ---------- context manager ----------
   // The saved contexts on the left; on the right, the one being edited, or a new one filled
   // in from the page. Each list below the form loads for the cluster picked in it.
+  var CM_NO_NS = 'Pick a namespace';
   var cm = { editing: null, pools: [], prom: null, promChoice: null, poolSeq: 0, promSeq: 0, nsSeq: 0, authError: null };
   function openContexts(name) {
     var dlg = $('ctx-dialog');
@@ -428,7 +430,7 @@
     fillSelect($('ctx-template'), [{ value: '', label: 'None: keep the one the page shows' }].concat(
       templates.map(function (t) { return { value: t.name, label: t.name, title: t.description }; })), f.template || '', '');
     cm.namespaces = [];
-    fillNamespaces($('ctx-ns'), [], f.namespace || '', '');
+    fillNamespaces($('ctx-ns'), [], f.namespace || '', '', CM_NO_NS);
     $('ctx-delete').hidden = !x;
     $('ctx-open').textContent = x && x.name === state.context ? 'Save and reopen' : 'Save and open';
     cm.ns = f.namespace || '';
@@ -447,13 +449,20 @@
     api('/api/namespaces?cluster=' + enc(cluster)).then(function (r) {
       if (my !== cm.nsSeq) return;
       cm.namespaces = r.namespaces || [];
-      fillNamespaces($('ctx-ns'), cm.namespaces, $('ctx-ns').value, '');
+      fillNamespaces($('ctx-ns'), cm.namespaces, $('ctx-ns').value, '', CM_NO_NS);
     }).catch(function () { /* the list then holds what is asked for, and Other */ });
     cmPools(want);
     cmProm();
   }
   function cmPools(want) {
     var cluster = $('ctx-cluster').value, ns = $('ctx-ns').value, my = ++cm.poolSeq;
+    // Search one namespace of one cluster only: across all of them is slow, and rarely meant.
+    if (!cluster || !ns) {
+      cm.pools = [];
+      fillSelect($('ctx-pool'), [], '', cluster ? 'Pick a namespace first' : 'Pick a cluster first');
+      $('ctx-epp').textContent = '';
+      return;
+    }
     fillSelect($('ctx-pool'), [], '', 'Looking for stacks…');
     $('ctx-epp').textContent = '';
     api('/api/pools?cluster=' + enc(cluster) + '&namespace=' + enc(ns)).then(function (r) {
@@ -800,7 +809,7 @@
     $('reset-form').addEventListener('submit', submitReset);
     $('reset-cancel').addEventListener('click', function () { $('reset-dialog').close(); });
     $('ctx-close').addEventListener('click', function () { $('ctx-dialog').close(); });
-    $('ctx-cluster').addEventListener('change', function () { cm.promChoice = null; fillNamespaces($('ctx-ns'), [], '', ''); cmCluster(null); });
+    $('ctx-cluster').addEventListener('change', function () { cm.promChoice = null; fillNamespaces($('ctx-ns'), [], '', '', CM_NO_NS); cmCluster(null); });
     $('ctx-ns').addEventListener('change', function (e) {
       if (otherNamespace(e.target, cm.ns) !== null) { cm.ns = e.target.value; cmPools(null); }
     });

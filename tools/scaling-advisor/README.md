@@ -269,7 +269,8 @@ cluster may read different ones, such as the platform's and a user-workload Prom
 In the dashboard, picking one in the **Context** list sets the cluster, namespace, stack,
 template and Prometheus. The button next to the list opens the context manager, which you can
 resize from its corner: the saved contexts on one side, and a form to create, edit, rename or
-delete one on the other. A new context starts from what the page shows. Picking its cluster
+delete one on the other. A new context starts from what the page shows. The form looks for
+stacks only once both a cluster and a namespace are picked, one namespace at a time. Picking its cluster
 checks that the cluster accepts the kube context's credentials, and the form shows an error
 when they have expired: a static token that is a JWT by its `exp` claim, any other (an
 OpenShift token, an exec plugin, a client certificate) by a 401 from the API server's `/api`,
