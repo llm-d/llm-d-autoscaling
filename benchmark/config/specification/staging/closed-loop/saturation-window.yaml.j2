@@ -1,0 +1,20 @@
+# closed-loop KEDA experiment: saturation-window (staging / test bed).
+# The running-requests half of the shipped saturation guide, with its 300 s
+# scale-up window. The pool-saturation trigger is omitted: this plant leaves
+# flow control off. See the scenario header.
+
+# [REQUIRED]
+{% set base_dir = base_dir | default('../') -%}
+base_dir: {{ base_dir }}
+
+# [REQUIRED] Reuse upstream llm-d-benchmark defaults (sibling clone) — not vendored.
+values_file:
+  path: {{ base_dir }}/../llm-d-benchmark/config/templates/values/defaults.yaml
+
+# [REQUIRED]
+template_dir:
+  path: {{ base_dir }}/../llm-d-benchmark/config/templates/jinja
+
+# [OPTIONAL]
+scenario_file:
+  path: {{ base_dir }}/benchmark/config/scenarios/staging/closed-loop/saturation-window.yaml
