@@ -291,19 +291,30 @@ def _coordinator(rep: Report, st: discover.Stack, scalers: List[template.Scaler]
                     "Check that the template is meant for this pipeline.")
     if c.calls() < 2:
         return
+    # A role's own EPP, behind one EPP per role: its job, exactly matched.
+    role_of = {job: r for r, job in st.epp_jobs.items()
+               if list(st.epp_jobs.values()).count(job) == 1}
     seen = set()
     for sc in scalers:
         for tr in sc.triggers + sc.observed:
-            for metric, _ in selectors(tr.query):
+            for metric, matchers in selectors(tr.query):
                 if metric not in PER_PHASE or (sc.name, tr.name) in seen:
                     continue
+                m = re.search(r'(?<![\w])job="((?:[^"\\]|\\.)*)"', matchers)
+                role = role_of.get(m.group(1)) if m else None
+                if role and c.once(role):
+                    continue                # one phase per request: it counts requests
                 seen.add((sc.name, tr.name))
+                where = (f"the {role} EPP, which the pipeline does not call exactly once per "
+                         f"request" if role else
+                         f"the EPP, up to {c.calls()} times per client request")
                 rep.add("coordinator", WARN,
                         f"{sc.name} {tr.name}: {metric} counts each phase the Coordinator "
-                        f"sends through the EPP, up to {c.calls()} per client request, so it "
-                        f"reads more requests than clients send.",
-                        "For the client request rate, read llm_d_coordinator_request_total"
-                        "{${coordinator.selector}}, which counts each request once.")
+                        f"sends through {where}, so it does not read client requests.",
+                        "Read the EPP of a role whose step runs once per request "
+                        "(${<role>.epp.selector}), behind one EPP per role. "
+                        "llm_d_coordinator_request_total is no substitute: the Coordinator "
+                        "counts a request when it finishes, so its rate lags arrivals.")
 
 
 def _scaledobjects(rep: Report, kube: Kube, st: discover.Stack,

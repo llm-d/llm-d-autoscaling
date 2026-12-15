@@ -660,13 +660,28 @@ class CLI(unittest.TestCase):
                       "ConfigMap llm-d-coordinator-config (--config /etc/coordinator/"
                       "coordinator.yaml): conditional-decode → prefill → decode.", out)
         self.assertIn("! prefill arriving: llm_d_epp_request_total counts each phase the "
-                      "Coordinator sends through the EPP, up to 3 per client request", out)
+                      "Coordinator sends through the EPP, up to 3 times per client request", out)
+        self.assertNotIn("read llm_d_coordinator_request_total", out)
         code, out, err = self.cli("check", "token-aware-pd", coordinator="1",
                                   coordinator_config="pipeline:\n  steps:\n  - type: prefill\n")
         out = " ".join(out.split())
         self.assertIn("! decode: the pipeline has no decode step, so the Coordinator sends "
                       "decode no work.", out)
         self.assertNotIn("counts each phase", out)
+
+    def test_request_rate_from_the_one_epp_a_request_reaches_once(self):
+        # lam reads prefill.epp.selector: the prefill EPP sees each request once when no
+        # conditional-decode decides whether prefill runs.
+        code, out, err = self.cli("check", "uncached-concurrency", coordinator="3epp",
+                                  coordinator_config="pipeline:\n  steps:\n  - type: render\n"
+                                                     "  - type: prefill\n  - type: decode\n")
+        out = " ".join(out.split())
+        self.assertIn("render → prefill → decode.", out)
+        self.assertNotIn("counts each phase", out)
+        code, out, err = self.cli("check", "uncached-concurrency", coordinator="3epp")
+        self.assertIn("! decode lam: llm_d_epp_request_total counts each phase the Coordinator "
+                      "sends through the prefill EPP, which the pipeline does not call exactly "
+                      "once per request", " ".join(out.split()))
 
     def test_coordinated_pools(self):
         class K:
@@ -703,6 +718,11 @@ class CLI(unittest.TestCase):
                           "  - type: encode\n  - type: prefill\n  - type: decode\n", c)
         self.assertEqual(c.roles(), ["decode", "encode", "prefill"])
         self.assertEqual(c.calls(), 4)
+        self.assertFalse(c.once("prefill"))     # conditional-decode decides whether it runs
+        coordinator.parse("pipeline:\n  steps:\n  - type: render\n  - type: prefill\n"
+                          "  - type: decode\n", c)
+        self.assertEqual((c.once("prefill"), c.once("decode"), c.once("encode")),
+                         (True, True, False))
         coordinator.parse("gateway:\n  address: x\n", c)
         self.assertEqual(c.error, "its configuration lists no pipeline steps")
 

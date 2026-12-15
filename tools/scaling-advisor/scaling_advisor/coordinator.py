@@ -19,8 +19,11 @@ Gateway's address, so the advisor finds it by its image, not from the InferenceP
         - type: decode
 
 Each step that calls the Gateway is one EPP request, so the EPP's request metrics count a
-client request once per phase it goes through; the Coordinator's own
-llm_d_coordinator_request_total counts it once.
+client request once per phase it goes through. Behind one EPP per role, the EPP of a role
+whose step runs once for every request counts each request once (see `once`). The
+Coordinator's own llm_d_coordinator_request_total is no substitute: it is incremented when a
+request finishes, so its rate is the departure rate, which lags arrivals by each request's
+duration.
 
 Two topologies: one EPP and InferencePool span every role, with a scheduling profile per
 phase; or one EPP and InferencePool per role (the "3 EPPs" variant), which `discover`
@@ -60,6 +63,14 @@ class Coordinator:
     def calls(self) -> int:
         """How many EPP requests one client request can make: one per phase step."""
         return sum(1 for s in self.steps if s in PHASES)
+
+    def once(self, role: str) -> bool:
+        """Does every client request send exactly one phase to `role`? Its only step must be
+        prefill or decode, and no conditional-decode may decide whether the others run;
+        encode runs only for requests with media."""
+        mine = [s for s in self.steps if PHASES.get(s) == role]
+        return (len(mine) == 1 and mine[0] in ("prefill", "decode")
+                and "conditional-decode" not in self.steps)
 
     def pipeline(self) -> str:
         return " → ".join(self.steps) or "an unknown pipeline"
