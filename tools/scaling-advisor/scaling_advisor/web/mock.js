@@ -75,6 +75,9 @@
         if (!POOLS[ctx]) return reply(400, { error: 'There is no cluster named ' + ctx + '.' });
         var ns = u.searchParams.get('namespace') || '';
         return reply(200, { pools: POOLS[ctx].filter(function (p) { return !ns || p.namespace === ns; }), namespace: ns });
+      case 'GET /api/auth':
+        if (!POOLS[ctx]) return reply(400, { error: 'There is no cluster named ' + ctx + '.' });
+        return reply(200, { ok: true, expired: false, expires: null, message: '' });
       case 'GET /api/namespaces':
         if (!POOLS[ctx]) return reply(400, { error: 'There is no cluster named ' + ctx + '.' });
         return reply(200, { namespaces: POOLS[ctx].map(function (p) { return p.namespace; }).concat(['default']).sort(), current: 'default' });
@@ -112,7 +115,7 @@
           if (!cand) return reply(400, { error: 'There is no candidate ' + pc.index + '.' });
           promDesc = cand.describe;
         }
-        var rec = { name: name, cluster: body.cluster, namespace: body.namespace, pool: body.pool, epp: body.epp || '',
+        var rec = { name: name, cluster: body.cluster, namespace: body.namespace, pool: body.pool, epp: body.epp || '', coordinator: body.coordinator || '',
           prometheus: promDesc, template: body.template || null };
         CONTEXTS = CONTEXTS.filter(function (x) { return x.name !== name && x.name !== body.previous; }).concat([rec])
           .sort(function (a, b) { return a.name < b.name ? -1 : 1; });

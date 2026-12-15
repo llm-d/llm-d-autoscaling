@@ -178,33 +178,42 @@ def _gate_flags(values: List[str]) -> List[Tuple[str, bool]]:
 def _from_volume(kube: Kube, namespace: str, pod: dict, epp: dict, path: str,
                  cfg: EPPConfig) -> str:
     """Read the file at `path` from the ConfigMap mounted over it; return where it is."""
-    mount = max((m for m in epp.get("volumeMounts") or []
+    text, where, error = mounted(kube, namespace, pod, epp, path, "--config-file")
+    if error:
+        cfg.error = error
+    else:
+        parse(text, cfg)
+    return where
+
+
+def mounted(kube: Kube, namespace: str, pod: dict, container: dict, path: str,
+            flag: str) -> Tuple[str, str, str]:
+    """The file at `path` in `container`, read from the ConfigMap mounted over it: its text,
+    where it is in words, and why it cannot be read ("" when it can). `flag` names the
+    flag that gives the path."""
+    mount = max((m for m in container.get("volumeMounts") or []
                  if path == m.get("mountPath") or path.startswith(m.get("mountPath", "").rstrip("/") + "/")),
                 key=lambda m: len(m.get("mountPath", "")), default=None)
     if mount is None:
-        cfg.error = f"no volume is mounted over --config-file {path}"
-        return f"--config-file {path}"
+        return "", f"{flag} {path}", f"no volume is mounted over {flag} {path}"
     vol = next((v for v in pod.get("volumes") or [] if v.get("name") == mount.get("name")), {})
     cm = vol.get("configMap") or {}
     if not cm.get("name"):
-        cfg.error = f"--config-file {path} is on volume {mount.get('name')}, not a ConfigMap"
-        return f"--config-file {path}"
+        return "", f"{flag} {path}", (f"{flag} {path} is on volume {mount.get('name')}, "
+                                      f"not a ConfigMap")
     rel = path[len(mount["mountPath"].rstrip("/")):].lstrip("/") if mount.get("subPath") is None \
         else ""
     key = mount.get("subPath") or next((i["key"] for i in cm.get("items") or []
                                         if i.get("path") == rel), rel)
-    where = f"key {key} of ConfigMap {cm['name']} (--config-file {path})"
+    where = f"key {key} of ConfigMap {cm['name']} ({flag} {path})"
     try:
         data = kube.json(["get", "configmap", cm["name"], "-n", namespace],
                          timeout=30).get("data") or {}
     except KubectlError as e:
-        cfg.error = f"cannot read ConfigMap {cm['name']}: {e.stderr or e}"
-        return where
+        return "", where, f"cannot read ConfigMap {cm['name']}: {e.stderr or e}"
     if key not in data:
-        cfg.error = f"ConfigMap {cm['name']} has no key {key}"
-        return where
-    parse(data[key], cfg)
-    return where
+        return "", where, f"ConfigMap {cm['name']} has no key {key}"
+    return data[key], where, ""
 
 
 def _labels(matchers: str) -> Dict[str, str]:

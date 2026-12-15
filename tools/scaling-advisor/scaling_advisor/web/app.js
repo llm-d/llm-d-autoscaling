@@ -257,13 +257,14 @@
   // it is not among them, and Other, which asks for a name. `scope` is where the server
   // searched when it could not search all of them.
   var OTHER_NS = '\u0000other';
-  function fillNamespaces(sel, names, value, scope) {
+  // `blank` labels the empty choice: all namespaces (or the user's own) unless given.
+  function fillNamespaces(sel, names, value, scope, blank) {
     var items = names.slice();
     if (value && items.indexOf(value) < 0) items.push(value);
     items.sort();
     clear(sel);
     sel.disabled = false;
-    sel.appendChild(el('option', { value: '', text: scope ? 'Only ' + scope + ' (yours)' : 'All namespaces' }));
+    sel.appendChild(el('option', { value: '', text: blank || (scope ? 'Only ' + scope + ' (yours)' : 'All namespaces') }));
     items.forEach(function (n) { sel.appendChild(el('option', { value: n, text: n })); });
     sel.appendChild(el('option', { value: OTHER_NS, text: 'Other namespace…' }));
     sel.value = value || '';
@@ -294,6 +295,15 @@
     return (r.kind && r.kind !== 'Deployment' ? r.kind + ' ' : '') + r.deployment + (r.owner ? ' of DisaggregatedSet ' + r.owner : '');
   }
   function poolKey(p) { return p.namespace + '/' + p.name; }
+  // What fronts a stack, in words: its Coordinator and the pool of each role it sends work
+  // to, or its EPP.
+  function frontOf(p) {
+    if (p.coordinator) {
+      var roles = Object.keys(p.pools || {}).sort();
+      return 'Coordinator ' + p.coordinator + (roles.length ? ': ' + roles.map(function (r) { return r + ' pool ' + p.pools[r]; }).join(', ') : '');
+    }
+    return p.epp ? 'EPP ' + p.epp : 'No EPP found';
+  }
   function currentPool() { return pools.find(function (p) { return poolKey(p) === state.pool; }) || null; }
   function enc(v) { return encodeURIComponent(v); }
 
@@ -308,7 +318,7 @@
   // A context as a tip: its name, then one setting per row (label TAB value).
   function describeContext(x) {
     return [x.name].concat([['Cluster', x.cluster], ['Namespace', x.namespace], ['Stack', x.pool],
-      ['EPP', x.epp || 'none found'], ['Prometheus', x.prometheus || 'the cluster\'s'],
+      x.coordinator ? ['Coordinator', x.coordinator] : ['EPP', x.epp || 'none found'], ['Prometheus', x.prometheus || 'the cluster\'s'],
       ['Template', x.template || 'the one the page shows']].map(function (r) { return r[0] + '\t' + r[1]; })).join('\n');
   }
   // The page's selection as the same tip, when it is no saved context: what the bar shows,
@@ -317,7 +327,9 @@
     var p = currentPool(), st = (data && data.stack) || {};
     if (!state.cluster) return 'Pick a context, or create one with the button next to this list.';
     return ['Unsaved selection'].concat([['Cluster', state.cluster], ['Namespace', p ? p.namespace : state.ns[state.cluster] || 'all'],
-      ['Stack', p ? p.name : 'none picked'], ['EPP', (p && p.epp) || st.epp || 'none found'],
+      ['Stack', p ? p.name : 'none picked'],
+      (p && p.coordinator) || st.coordinator ? ['Coordinator', (p && p.coordinator) || st.coordinator]
+        : ['EPP', (p && p.epp) || st.epp || 'none found'],
       ['Prometheus', st.prometheus || (prom && prom.selected ? prom.selected.describe : 'none chosen yet')],
       ['Template', state.template || 'none picked']].map(function (r) { return r[0] + '\t' + r[1]; }))
       .concat(['The button next to this list saves it as a context.']).join('\n');
@@ -372,7 +384,8 @@
   // ---------- context manager ----------
   // The saved contexts on the left; on the right, the one being edited, or a new one filled
   // in from the page. Each list below the form loads for the cluster picked in it.
-  var cm = { editing: null, pools: [], prom: null, promChoice: null, poolSeq: 0, promSeq: 0, nsSeq: 0 };
+  var CM_NO_NS = 'Pick a namespace';
+  var cm = { editing: null, pools: [], prom: null, promChoice: null, poolSeq: 0, promSeq: 0, nsSeq: 0, authError: null };
   function openContexts(name) {
     var dlg = $('ctx-dialog');
     if (!dlg.open) { if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', ''); }
@@ -417,7 +430,7 @@
     fillSelect($('ctx-template'), [{ value: '', label: 'None: keep the one the page shows' }].concat(
       templates.map(function (t) { return { value: t.name, label: t.name, title: t.description }; })), f.template || '', '');
     cm.namespaces = [];
-    fillNamespaces($('ctx-ns'), [], f.namespace || '', '');
+    fillNamespaces($('ctx-ns'), [], f.namespace || '', '', CM_NO_NS);
     $('ctx-delete').hidden = !x;
     $('ctx-open').textContent = x && x.name === state.context ? 'Save and reopen' : 'Save and open';
     cm.ns = f.namespace || '';
@@ -425,16 +438,31 @@
   }
   function cmCluster(want) {
     var cluster = $('ctx-cluster').value, my = ++cm.nsSeq;
+    cm.authError = null;
+    $('ctx-error').hidden = true;
+    // Expired credentials make every list below fail: say so first, and why.
+    api('/api/auth?cluster=' + enc(cluster)).then(function (r) {
+      if (my !== cm.nsSeq || r.ok) return;
+      cm.authError = r.message;
+      cmError(r.message);
+    }).catch(function () { /* the lists below report their own errors */ });
     api('/api/namespaces?cluster=' + enc(cluster)).then(function (r) {
       if (my !== cm.nsSeq) return;
       cm.namespaces = r.namespaces || [];
-      fillNamespaces($('ctx-ns'), cm.namespaces, $('ctx-ns').value, '');
+      fillNamespaces($('ctx-ns'), cm.namespaces, $('ctx-ns').value, '', CM_NO_NS);
     }).catch(function () { /* the list then holds what is asked for, and Other */ });
     cmPools(want);
     cmProm();
   }
   function cmPools(want) {
     var cluster = $('ctx-cluster').value, ns = $('ctx-ns').value, my = ++cm.poolSeq;
+    // Search one namespace of one cluster only: across all of them is slow, and rarely meant.
+    if (!cluster || !ns) {
+      cm.pools = [];
+      fillSelect($('ctx-pool'), [], '', cluster ? 'Pick a namespace first' : 'Pick a cluster first');
+      $('ctx-epp').textContent = '';
+      return;
+    }
     fillSelect($('ctx-pool'), [], '', 'Looking for stacks…');
     $('ctx-epp').textContent = '';
     api('/api/pools?cluster=' + enc(cluster) + '&namespace=' + enc(ns)).then(function (r) {
@@ -449,12 +477,12 @@
       if (my !== cm.poolSeq) return;
       cm.pools = [];
       fillSelect($('ctx-pool'), [], '', 'Cannot list the stacks');
-      cmError(e);
+      cmError(cm.authError || e);
     });
   }
   function cmEpp(warning) {
     var p = cm.pools.find(function (x) { return poolKey(x) === $('ctx-pool').value; });
-    $('ctx-epp').textContent = warning || (p ? (p.epp ? 'EPP ' + p.epp : 'No EPP found') + (p.note ? '. ' + p.note : '') : '');
+    $('ctx-epp').textContent = warning || (p ? frontOf(p) + (p.note ? '. ' + p.note : '') : '');
   }
   function cmProm() {
     var cluster = $('ctx-cluster').value, my = ++cm.promSeq, box = $('ctx-prom-options');
@@ -513,7 +541,7 @@
     var previous = cm.editing, wasOpen = !!previous && previous === state.context;
     ['ctx-save', 'ctx-open'].forEach(function (id) { $(id).disabled = true; });
     api('/api/contexts', { name: name, previous: previous, cluster: $('ctx-cluster').value, namespace: p.namespace, pool: p.name,
-      epp: p.epp, template: $('ctx-template').value || null, prometheus: prometheus }).then(function (r) {
+      epp: p.epp, coordinator: p.coordinator || '', template: $('ctx-template').value || null, prometheus: prometheus }).then(function (r) {
       contexts = r.contexts || [];
       if (wasOpen) state.context = r.saved;       // renamed while open
       editContext(r.saved);
@@ -655,7 +683,7 @@
         if (state.context) { showError('Context ' + state.context + ': ' + cluster + ' has no InferencePool ' + state.pool + ' any more.'); leaveContext(); }
         state.pool = pools.length ? poolKey(pools[0]) : '';
       }
-      fillChoice($('sel-pool'), pools.map(function (p) { return { value: poolKey(p), label: poolKey(p), title: 'EPP ' + p.epp + (p.note ? '. ' + p.note : '') }; }), state.pool, 'No stack', 'No InferencePool');
+      fillChoice($('sel-pool'), pools.map(function (p) { return { value: poolKey(p), label: poolKey(p), title: frontOf(p) + (p.note ? '. ' + p.note : '') }; }), state.pool, 'No stack', 'No InferencePool');
       renderSaved();
     });
   }
@@ -781,7 +809,7 @@
     $('reset-form').addEventListener('submit', submitReset);
     $('reset-cancel').addEventListener('click', function () { $('reset-dialog').close(); });
     $('ctx-close').addEventListener('click', function () { $('ctx-dialog').close(); });
-    $('ctx-cluster').addEventListener('change', function () { cm.promChoice = null; fillNamespaces($('ctx-ns'), [], '', ''); cmCluster(null); });
+    $('ctx-cluster').addEventListener('change', function () { cm.promChoice = null; fillNamespaces($('ctx-ns'), [], '', '', CM_NO_NS); cmCluster(null); });
     $('ctx-ns').addEventListener('change', function (e) {
       if (otherNamespace(e.target, cm.ns) !== null) { cm.ns = e.target.value; cmPools(null); }
     });

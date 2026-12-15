@@ -54,7 +54,8 @@ def set_prometheus(context: str, endpoint: Optional[dict]) -> Path:
 # InferencePool's namespace and name (the llm-d stack), its EPP, the Prometheus to read
 # (None: the cluster's choice above) and the template last used with it. Contexts are
 # saved under "saved_contexts"; "contexts" holds each kube context's Prometheus choice.
-CONTEXT_FIELDS = ("cluster", "namespace", "pool", "epp", "prometheus", "template")
+CONTEXT_FIELDS = ("cluster", "namespace", "pool", "epp", "coordinator", "prometheus",
+                  "template")
 MAX_NAME = 64
 
 

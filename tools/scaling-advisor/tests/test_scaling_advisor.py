@@ -12,8 +12,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
+from scaling_advisor import kube  # noqa: E402
 from scaling_advisor.kube import Kube  # noqa: E402
-from scaling_advisor import cli, discover, engine, explain, formula, template, yamlsub  # noqa: E402
+from scaling_advisor import cli, coordinator, discover, engine, explain, formula, template, yamlsub  # noqa: E402
 
 UNCACHED = template.load("uncached-concurrency")
 
@@ -576,9 +577,133 @@ class CLI(unittest.TestCase):
         self.assertEqual(best["deployment"], "a")                  # the newest of equals
         self.assertIn("because it is the newest", why)
 
+    def test_coordinator_in_front_of_one_pool(self):
+        # One EPP for every phase: the stack is the pool's, with its Coordinator named.
+        code, out, err = self.cli("discover", coordinator="1")
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("InferencePool llm-d/ds-lite  EPP ds-lite-router-epp\n", out)
+        self.assertIn("coordinator Deployment llm-d-coordinator: conditional-decode → prefill "
+                      "→ decode, 1 ready", out)
+        self.assertIn('coordinator.selector = namespace="llm-d",pod=~"llm-d-coordinator-'
+                      '[0-9a-z]+-[0-9a-z]{5}"', out)
+        self.assertIn('prefill.epp.selector = namespace="llm-d",job="ds-lite-router-epp"', out)
+        code, _, err = self.cli("show", "uncached-concurrency", "--no-prom",
+                                "--set", "coordinator.deployment=nope", coordinator="1")
+        self.assertNotEqual(code, 0)
+        self.assertIn("no Coordinator Deployment llm-d/nope", err)
+        # A template need not use coordinator.deployment for --set to name it.
+        code, _, err = self.cli("show", "uncached-concurrency", "--no-prom",
+                                "--set", "coordinator.deployment=llm-d-coordinator",
+                                coordinator="1")
+        self.assertEqual(code, 0, err)
+
+    def test_coordinator_with_an_epp_per_role(self):
+        # One InferencePool and EPP per role: discover follows them as one stack.
+        for fake in ({}, {"no_pool_access": "1"}):
+            code, out, err = self.cli("discover", coordinator="3epp", **fake)
+            self.assertEqual(code, 0, out + err)
+            self.assertIn("Stack llm-d/llm-d-coordinator  EPPs decode ds-lite-decode-epp, prefill "
+                          "ds-lite-prefill-epp\n", out)
+            self.assertIn("prefill  Deployment ds-lite-prefill: 2 replicas", out)
+            self.assertIn("decode   Deployment ds-lite-decode: 2 replicas", out)
+            self.assertIn('epp.selector = namespace="llm-d",job=~"ds-lite-decode-epp|'
+                          'ds-lite-prefill-epp"', out)
+            self.assertIn('prefill.epp.selector = namespace="llm-d",job="ds-lite-prefill-epp"',
+                          out)
+            self.assertIn("Coordinator llm-d-coordinator sends each phase to its own pool: "
+                          "prefill to ds-lite-prefill, decode to ds-lite-decode", err)
+        self.assertIn("InferencePools cannot be read, so the stack comes from the EPP pods of "
+                      "ds-lite-decode-epp, ds-lite-prefill-epp", err)
+
+    def test_check_behind_a_coordinator(self):
+        code, out, err = self.cli("check", "token-aware-pd", coordinator="3epp")
+        out = " ".join(out.split())
+        self.assertIn("✓ Stack llm-d/llm-d-coordinator: InferencePool ds-lite-decode for decode (EPP "
+                      "ds-lite-decode-epp), InferencePool ds-lite-prefill for prefill (EPP "
+                      "ds-lite-prefill-epp), behind Coordinator llm-d-coordinator.", out)
+        self.assertNotIn("! Coordinator llm-d-coordinator sends", out)
+        # Each role's triggers are checked against its own EPP's configuration.
+        self.assertIn("✓ Deployment ds-lite-prefill-epp runs", out)
+        self.assertIn("✓ Deployment ds-lite-decode-epp runs", out)
+        self.assertIn("✓ Deployment llm-d-coordinator runs ghcr.io/llm-d/llm-d-router-"
+                      "coordinator:v1.0.0, 1 of 1 ready, configured by key coordinator.yaml of "
+                      "ConfigMap llm-d-coordinator-config (--config /etc/coordinator/"
+                      "coordinator.yaml): conditional-decode → prefill → decode.", out)
+        self.assertIn("! prefill arriving: llm_d_epp_request_total counts each phase the "
+                      "Coordinator sends through the EPP, up to 3 per client request", out)
+        code, out, err = self.cli("check", "token-aware-pd", coordinator="1",
+                                  coordinator_config="pipeline:\n  steps:\n  - type: prefill\n")
+        out = " ".join(out.split())
+        self.assertIn("! decode: the pipeline has no decode step, so the Coordinator sends "
+                      "decode no work.", out)
+        self.assertNotIn("counts each phase", out)
+
+    def test_coordinated_pools(self):
+        class K:
+            def __init__(self, deps):
+                self.deps = deps
+
+            def json(self, args, timeout=0):
+                if args[1] == "deployments":
+                    return {"items": self.deps}
+                return {"data": {"coordinator.yaml": "pipeline:\n  steps:\n  - type: decode\n"}}
+        co = {"metadata": {"name": "co"}, "spec": {"template": {"spec": {"containers": [
+            {"name": "main", "image": "ghcr.io/llm-d/llm-d-router-coordinator:v1.0.0",
+             "volumeMounts": [{"name": "c", "mountPath": "/config/coordinator"}]}],
+            "volumes": [{"name": "c", "configMap": {"name": "cfg"}}]}}}}
+
+        def pool(name, role):
+            return {"namespace": "ns", "name": name, "epp": name + "-epp",
+                    "selector": {"app": "x", "llm-d.ai/role": role}}
+        pools = [pool("x-prefill", "prefill"), pool("x-decode", "decode")]
+        self.assertEqual(discover.coordinated(K([]), pools), pools)    # no Coordinator
+        [st] = discover.coordinated(K([co]), pools)
+        self.assertEqual((st["name"], st["epp"], st["selector"], st["coordinator"]),
+                         ("co", "x-decode-epp", {"app": "x"}, "co"))
+        # Two pools for one role: which belongs to the stack is unknown, so none is joined.
+        two = pools + [pool("y-decode", "decode")]
+        self.assertEqual([p["name"] for p in discover.coordinated(K([co]), two)],
+                         ["x-prefill", "x-decode", "y-decode"])
+        [c] = coordinator.find(K([co]), "ns")       # found by its image, default --config
+        self.assertEqual((c.steps, c.roles(), c.calls(), c.error), (["decode"], ["decode"], 1, ""))
+
+    def test_coordinator_pipeline(self):
+        c = coordinator.Coordinator("co", "ns")
+        coordinator.parse("pipeline:\n  steps:\n  - type: render\n  - type: conditional-decode\n"
+                          "  - type: encode\n  - type: prefill\n  - type: decode\n", c)
+        self.assertEqual(c.roles(), ["decode", "encode", "prefill"])
+        self.assertEqual(c.calls(), 4)
+        coordinator.parse("gateway:\n  address: x\n", c)
+        self.assertEqual(c.error, "its configuration lists no pipeline steps")
+
     def test_selector_equalities(self):
         self.assertEqual(discover._equalities("a=1, b==2,c!=3,d in (x),e"),
                          {"a": "1", "b": "2"})
+
+    def test_credentials(self):
+        import base64
+
+        def jwt(exp):
+            body = base64.urlsafe_b64encode(json.dumps({"exp": exp}).encode()).decode()
+            return "eyJhbGciOiJSUzI1NiJ9." + body.rstrip("=") + ".c2ln"
+        self.assertEqual(kube.jwt_expiry(jwt(1700000000)), 1700000000)
+        self.assertIsNone(kube.jwt_expiry("sha256~opaque"))          # an OpenShift token
+        cases = [({}, True, ""),
+                 ({"FAKE_TOKEN": jwt(1_000_000 + 3 * 3600)}, True, ""),
+                 ({"FAKE_TOKEN": jwt(1_000_000 - 2 * 3600)}, False,
+                  "The token of kube context fake expired 2 hours ago"),
+                 ({"FAKE_AUTH": "expired"}, False, "The cluster rejects the credentials of "
+                                                   "kube context fake: they have expired")]
+        for env, ok, message in cases:
+            os.environ.update({**self.env, **env})
+            try:
+                got = Kube().credentials(now=1_000_000)
+            finally:
+                for key in list(self.env) + list(env):
+                    os.environ.pop(key, None)
+            self.assertEqual(got["ok"], ok, got)
+            self.assertEqual(got["expired"], not ok, got)
+            self.assertIn(message, got["message"])
 
     def test_namespaces(self):
         os.environ.update(self.env)

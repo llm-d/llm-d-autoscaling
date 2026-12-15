@@ -14,7 +14,11 @@ sets the context's namespace. FAKE_NO_POOL_ACCESS=1 forbids reading InferencePoo
 FAKE_LWS=1 runs the roles as LeaderWorkerSets of 4-pod groups that a DisaggregatedSet owns
 ("rollout": decode runs two revisions). FAKE_EPPS=1 adds a second EPP for the same pool
 behind its own Service, and a proxy, behind Service ds-lite-gw, whose config names the
-first EPP's Service.
+first EPP's Service. FAKE_COORDINATOR=1 puts an llm-d-router Coordinator (PD-only pipeline)
+in front of the stack; FAKE_COORDINATOR=3epp also gives each role its own InferencePool and
+EPP (ds-lite-prefill, ds-lite-decode). FAKE_COORDINATOR_CONFIG (text) replaces its
+configuration. FAKE_AUTH=expired makes the API server reject the credentials (401);
+FAKE_TOKEN sets the kubeconfig user's static token.
 The latency histograms put 60 % of ITL observations under 50 ms, 97 % of TTFT observations
 under 2 s and 92 % of queue times under 0.5 s; half the prompts are under about 420 tokens.
 There are no Flow Control series.
@@ -91,6 +95,51 @@ def epp_deployment():
 
 LWS_MODE = os.environ.get("FAKE_LWS", "")
 EPPS = os.environ.get("FAKE_EPPS") == "1"
+COORD = os.environ.get("FAKE_COORDINATOR", "")
+COORD_CONFIG = os.environ.get("FAKE_COORDINATOR_CONFIG") or """log_level: 2
+gateway:
+  address: "http://llm-d-inference-gateway-istio.llm-d.svc:80"
+pipeline:
+  kv_connector: kv-nixl
+  steps:
+    - type: conditional-decode
+    - type: prefill
+    - type: decode
+"""
+
+
+def coordinator():
+    return {"metadata": {"name": "llm-d-coordinator", "namespace": NS},
+            "spec": {"replicas": 1, "template": {
+                "metadata": {"labels": {"app": "llm-d-coordinator"}},
+                "spec": {"containers": [{
+                    "name": "coordinator",
+                    "image": "ghcr.io/llm-d/llm-d-router-coordinator:v1.0.0",
+                    "args": ["--config", "/etc/coordinator/coordinator.yaml"],
+                    "volumeMounts": [{"name": "config", "mountPath": "/etc/coordinator"}]}],
+                    "volumes": [{"name": "config",
+                                 "configMap": {"name": "llm-d-coordinator-config"}}]}}},
+            "status": {"readyReplicas": 1}}
+
+
+def role_epp(role):
+    """The EPP of one role's own InferencePool, in the 3-EPP Coordinator topology."""
+    d = epp_deployment()
+    name = f"{STACK}-{role}-epp"
+    c = {**d["spec"]["template"]["spec"]["containers"][0],
+         "args": ["--pool-name", f"{STACK}-{role}", "--config-file", "/config/epp.yaml"]}
+    return {"metadata": {"name": name, "namespace": NS},
+            "spec": {"replicas": 1, "template": {
+                "metadata": {"labels": {"app": name}},
+                "spec": {**d["spec"]["template"]["spec"], "containers": [c]}}},
+            "status": {"readyReplicas": 1}}
+
+
+def epps():
+    """The EPP Deployments: one, or one per role behind a 3-EPP Coordinator."""
+    if COORD == "3epp":
+        return [role_epp(r) for r in ("prefill", "decode")]
+    return [epp_deployment()]
 
 
 def lws(role, rev="5a369303", n=None):
@@ -193,7 +242,10 @@ def prom(api, qs):
     p = urllib.parse.parse_qs(qs)
     expr = p["query"][0]
     if api == "query":
-        if "__name__" in expr and "llm_d_epp_" in expr:
+        if "__name__" in expr and "llm_d_epp_" in expr and COORD == "3epp":
+            res = [{"metric": {"job": f"{STACK}-{r}-epp"}, "value": [0, "1"]}
+                   for r in ("prefill", "decode") if "pod=~" not in expr or f"-{r}-" in expr]
+        elif "__name__" in expr and "llm_d_epp_" in expr:
             res = [{"metric": {"job": f"{STACK}-router-epp"}, "value": [0, "1"]}]
         elif expr.startswith("vllm:num_requests_running{"):
             role = "prefill" if "prefill" in expr else "decode"
@@ -250,8 +302,16 @@ def main(argv):
     if argv[:2] == ["config", "view"] and any("context.namespace" in a for a in argv):
         print(os.environ.get("FAKE_NAMESPACE", ""))
         return
+    if argv[:2] == ["config", "view"] and any("user.token" in a for a in argv):
+        print(os.environ.get("FAKE_TOKEN", ""))
+        return
     if argv[:1] in (["config"], ["api-resources"]):
         return
+    if argv[:1] == ["get"] and os.environ.get("FAKE_AUTH") == "expired":
+        sys.stderr.write("error: You must be logged in to the server (Unauthorized)")
+        sys.exit(1)
+    if argv[:3] == ["get", "--raw", "/api"]:
+        out({"kind": "APIVersions", "versions": ["v1"]})
     scoped = os.environ.get("FAKE_NO_CLUSTER_SCOPE") == "1"
     if argv[:1] == ["get"] and scoped and ("-A" in argv or argv[1] == "namespaces"):
         sys.stderr.write(f'Error from server (Forbidden): {argv[1]} is forbidden: User "u" '
@@ -272,8 +332,9 @@ def main(argv):
         if what == "pods":
             if ns_arg not in (None, NS):
                 out({"items": []})
-            out({"items": [pod(epp_deployment(), "7d9f8c6b5")]
+            out({"items": [pod(e, "7d9f8c6b5") for e in epps()]
                  + [pod(deployment(r), "5f6d7c8b9") for r in ("prefill", "decode")]
+                 + ([pod(coordinator(), "8b7a6c5d4")] if COORD else [])
                  + ([pod(old_epp(), "6c5b4a398", "2026-12-01T00:00:00Z"),
                      pod(old_epp(), "6c5b4a398", "2026-12-01T00:00:00Z")] if EPPS else [])})
         if what == "namespaces":
@@ -283,6 +344,12 @@ def main(argv):
         if what.startswith("inferencepools.inference.networking.k8s.io"):
             if ns_arg not in (None, NS):
                 out({"items": []})
+            if COORD == "3epp":
+                out({"items": [{"metadata": {"name": f"{STACK}-{r}", "namespace": NS},
+                                "spec": {"selector": {"matchLabels": {
+                                    "llm-d.ai/inference-serving": "true", "llm-d.ai/role": r}},
+                                    "endpointPickerRef": {"name": f"{STACK}-{r}-epp"}}}
+                               for r in ("prefill", "decode")]})
             out({"items": [{"metadata": {"name": STACK, "namespace": NS},
                             "spec": {"selector": {"matchLabels":
                                                   {"llm-d.ai/inference-serving": "true"}},
@@ -295,7 +362,8 @@ def main(argv):
         if what == "deployments":
             roles = [] if LWS_MODE else [deployment(r) for r in ("prefill", "decode")]
             extra = [old_epp(), proxy()] if EPPS else []
-            out({"items": roles + [epp_deployment()] + extra + [
+            extra += [coordinator()] if COORD else []
+            out({"items": roles + epps() + extra + [
                 {"metadata": {"name": "unrelated"}, "spec": {"replicas": 1, "template": {
                     "metadata": {"labels": {"app": "other"}}}}}]})
         if what == "deployment":
@@ -315,11 +383,14 @@ def main(argv):
             out({"items": []})
         if what == "service":
             out({"metadata": {"name": argv[2]},
-                 "spec": {"selector": {"app": f"{STACK}-router-epp"}}})
+                 "spec": {"selector": {"app": argv[2] if COORD == "3epp"
+                                       else f"{STACK}-router-epp"}}})
         if what == "configmap" and argv[2] == f"{STACK}-proxy":
             out({"metadata": {"name": argv[2]}, "data": {"envoy.yaml": (
                 f"clusters:\n- name: ext_proc\n  address: {STACK}-router-epp-headless.{NS}.svc\n"
                 f"  port_value: 9002\n")}})
+        if what == "configmap" and argv[2] == "llm-d-coordinator-config":
+            out({"metadata": {"name": argv[2]}, "data": {"coordinator.yaml": COORD_CONFIG}})
         if what == "configmap":
             out({"metadata": {"name": argv[2]}, "data": {"epp.yaml": epp_config}})
         if what == "scaledobjects.keda.sh":

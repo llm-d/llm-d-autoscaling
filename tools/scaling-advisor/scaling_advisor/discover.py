@@ -4,7 +4,12 @@ selectors its metrics carry in Prometheus.
 
 The values it fills, for templates to use:
   namespace, pool, epp.service, epp.job, epp.selector,
-  <role>.deployment, <role>.selector  (one pair per role: prefill, decode, ...)
+  <role>.deployment, <role>.selector, <role>.epp.selector  (per role: prefill, decode, ...)
+  coordinator.deployment, coordinator.selector  (when a Coordinator fronts the stack)
+
+A stack behind an llm-d-router Coordinator may have one InferencePool and EPP per role (see
+coordinator.py). Those pools are followed as one stack: epp.selector picks every role's EPP,
+and <role>.epp.selector the one EPP that places that role's phase.
 """
 from __future__ import annotations
 
@@ -12,6 +17,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
+from . import coordinator
 from .kube import Kube, KubectlError
 from .prom import Prom, PromError
 
@@ -22,6 +28,10 @@ LWS = "leaderworkersets.leaderworkerset.x-k8s.io"
 # Labels a scrape may stamp with the role: the benchmark PodMonitors' `role`, and the pod
 # label `llm-d.ai/role` as Prometheus names it.
 METRIC_ROLE_LABELS = ("role", "llm_d_ai_role")
+
+
+# --set keys that pick what discovery follows, which a template need not use.
+CHOICES = ("coordinator.deployment",)
 
 
 class DiscoveryError(RuntimeError):
@@ -35,6 +45,11 @@ def pod_regex(name: str, kind: str = "Deployment") -> str:
     if kind == "LeaderWorkerSet":
         return name.replace(".", "\\.") + "-[0-9]+(-[0-9]+)?"
     return name.replace(".", "\\.") + "-[0-9a-z]+-[0-9a-z]{5}"
+
+
+def _re_literal(v: str) -> str:
+    """`v` as a PromQL regular expression that matches only itself."""
+    return re.sub(r"([\\.^$*+?()\[\]{}|])", r"\\\1", v)
 
 
 def q(v: str) -> str:
@@ -104,14 +119,27 @@ class Stack:
     epp_deployment: str = ""   # the EPP's Deployment, when known
     roles: Dict[str, Role] = field(default_factory=dict)
     notes: List[str] = field(default_factory=list)
+    # One EPP per role, behind a Coordinator: the role's EPP Service, and its job.
+    epps: Dict[str, str] = field(default_factory=dict)
+    epp_jobs: Dict[str, str] = field(default_factory=dict)
+    coordinator: Optional[coordinator.Coordinator] = None
 
     def values(self) -> Dict[str, str]:
+        ns = q(self.namespace)
+        jobs = sorted(set(self.epp_jobs.values()) | {self.epp_job})
         v = {"namespace": self.namespace, "pool": self.pool, "epp.service": self.epp_service,
              "epp.job": self.epp_job,
-             "epp.selector": f"namespace={q(self.namespace)},job={q(self.epp_job)}"}
+             "epp.selector": f"namespace={ns},job={q(self.epp_job)}" if len(jobs) == 1 else
+             f"namespace={ns},job=~{q('|'.join(map(_re_literal, jobs)))}"}
         for r in self.roles.values():
             v[f"{r.name}.deployment"] = r.deployment
             v[f"{r.name}.selector"] = r.selector
+            v[f"{r.name}.epp.selector"] = (f"namespace={ns},job={q(self.epp_jobs[r.name])}"
+                                           if r.name in self.epp_jobs else v["epp.selector"])
+        if self.coordinator:
+            v["coordinator.deployment"] = self.coordinator.deployment
+            v["coordinator.selector"] = (f"namespace={ns},"
+                                         f"pod=~{q(pod_regex(self.coordinator.deployment))}")
         return v
 
 
@@ -198,13 +226,13 @@ def search_pools(kube: Kube, namespace: Optional[str]) -> Tuple[List[dict], str]
             out.append({"namespace": md.get("namespace", ""), "name": md.get("name", ""),
                         "selector": sel, "epp": ext.get("name", "")})
         if out:
-            return out, scope
+            return coordinated(kube, out), scope
     # No InferencePool to read, or none readable: the EPP pods name their pool.
     found, scope = _search(kube, namespace or "", "pods")
     if found is not None:
         out = epp_stacks(kube, found)
         if out:
-            return out, scope
+            return coordinated(kube, out), scope
     if denied:
         raise DiscoveryError(f"you may not list InferencePools in namespace {denied}, and "
                              f"no EPP pod there names one; enter a namespace you have "
@@ -427,6 +455,86 @@ def _shared_role_labels(kube: Kube, ns: str) -> Dict[str, str]:
     return shared or {}
 
 
+PHASE_ROLES = ("encode", "prefill", "decode")
+
+
+def _pool_role(pool: dict) -> str:
+    """The one role a pool serves: its selector's role label, else a <stack>-<role> name."""
+    sel = pool.get("selector") or {}
+    for k in ROLE_LABELS:
+        if sel.get(k):
+            return sel[k]
+    return next((r for r in PHASE_ROLES if pool["name"].endswith("-" + r)), "")
+
+
+def coordinated(kube: Kube, found: List[dict]) -> List[dict]:
+    """Name each pool's Coordinator, and join the pools a Coordinator sends one phase each
+    (one InferencePool and EPP per role) into one stack."""
+    by_ns: Dict[str, List[dict]] = {}
+    for p in found:
+        by_ns.setdefault(p["namespace"], []).append(p)
+    out = []
+    for ns, ps in by_ns.items():
+        cos = coordinator.find(kube, ns)
+        if not cos:
+            out += ps
+            continue
+        roles: Dict[str, List[dict]] = {}
+        for p in ps:
+            if _pool_role(p):
+                roles.setdefault(_pool_role(p), []).append(p)
+        if len(roles) < 2 or any(len(v) > 1 for v in roles.values()):
+            for p in ps:
+                c = coordinator.pick(cos, p.get("selector") or {})
+                out.append({**p, "coordinator": c.deployment} if c else p)
+            continue
+        parts = {r: v[0] for r, v in roles.items()}
+        out += [p for p in ps if p not in parts.values()]
+        out.append(_joined(kube, ns, parts, cos))
+    return out
+
+
+def _joined(kube: Kube, ns: str, parts: Dict[str, dict],
+            cos: List[coordinator.Coordinator]) -> dict:
+    """One stack from a pool per role. Its EPP is decode's, which a conditional-decode
+    pipeline calls first."""
+    names = [p["name"] for p in parts.values()]
+    prefix = names[0]
+    for n in names[1:]:
+        while not n.startswith(prefix):
+            prefix = prefix[:-1]
+    sel: Optional[Dict[str, str]] = None
+    for p in parts.values():
+        mine = {k: v for k, v in (p.get("selector") or {}).items() if k not in ROLE_LABELS}
+        sel = mine if sel is None else {k: v for k, v in sel.items() if mine.get(k) == v}
+    sel = sel or _shared_role_labels(kube, ns)
+    c = coordinator.pick(cos, sel)
+    main = parts.get("decode") or parts[sorted(parts)[0]]
+    by_role = ", ".join(f"{r} to {p['name']}"
+                        for r, p in sorted(parts.items(), key=lambda x: PHASE_ROLES.index(x[0])
+                                           if x[0] in PHASE_ROLES else 9))
+    who = f"Coordinator {c.deployment}" if c else f"a Coordinator in {ns}"
+    # The stack is the Coordinator's, which clients reach; its pools are an implementation.
+    st = {"namespace": ns, "name": c.deployment if c else prefix.rstrip("-.") or main["name"],
+          "selector": sel, "epp": main["epp"],
+          "epps": {r: p["epp"] for r, p in parts.items()},
+          "epp_deployments": {r: p.get("epp_deployment", "") for r, p in parts.items()},
+          "pools": {r: p["name"] for r, p in parts.items()},
+          "note": f"{who} sends each phase to its own pool: {by_role}; the advisor follows "
+                  f"them as one stack"}
+    if c:
+        st["coordinator"] = c.deployment
+    if main.get("epp_deployment"):
+        # The pools come from their EPP pods: say so, as for a single one.
+        st["epp_deployment"] = main["epp_deployment"]
+        st["models"] = (f"its model servers are the workloads the pools share "
+                        + (", ".join(f"{k}={v}" for k, v in sorted(sel.items())) or "no label"))
+        st["note"] = (f"InferencePools cannot be read, so the stack comes from the EPP pods "
+                      f"of {', '.join(p.get('epp_deployment', '') for p in parts.values())}; "
+                      f"{st['note']}")
+    return st
+
+
 def pools(kube: Kube, namespace: Optional[str]) -> List[dict]:
     """InferencePools the user can see, in `namespace` or everywhere."""
     return search_pools(kube, namespace)[0]
@@ -510,6 +618,8 @@ def stack(kube: Kube, prom: Optional[Prom], pool: dict, roles: List[str],
                                                                            pool["epp"]))
     if pool.get("note"):
         st.notes.append(pool["note"])
+    st.epps = dict(pool.get("epps") or {})
+    _attach_coordinator(kube, st, pool, given.get("coordinator.deployment", ""))
     try:
         everything = workloads(kube, ns)
         by_role = _members(kube, pool, roles)
@@ -541,7 +651,49 @@ def stack(kube: Kube, prom: Optional[Prom], pool: dict, roles: List[str],
         st.roles[r] = Role(name=r, deployment=w.name, replicas=w.replicas, ready=w.ready,
                            gpus=w.gpus, kind=w.kind, size=w.size, owner=w.owner)
     _metric_labels(prom, st, given.get("epp.job", ""))
+    if st.epps:
+        _role_jobs(prom, kube, st, pool.get("epp_deployments") or {})
     return st
+
+
+def _attach_coordinator(kube: Kube, st: Stack, pool: dict, name: str) -> None:
+    cos = coordinator.find(kube, st.namespace)
+    if name and not any(c.deployment == name for c in cos):
+        raise DiscoveryError(f"no Coordinator Deployment {st.namespace}/{name}")
+    st.coordinator = coordinator.pick(cos, pool.get("selector") or {},
+                                      name or pool.get("coordinator", ""))
+    c = st.coordinator
+    if c is None:
+        if len(cos) > 1:
+            st.notes.append(f"{len(cos)} Coordinators in {st.namespace} "
+                            f"({', '.join(x.deployment for x in cos)}); pass --set "
+                            f"coordinator.deployment=NAME to name this stack's")
+        return
+    if c.error:
+        st.notes.append(f"requests reach the stack through Coordinator {c.deployment}, whose "
+                        f"configuration cannot be read: {c.error}")
+
+
+def _role_jobs(prom: Optional[Prom], kube: Kube, st: Stack, deps: Dict[str, str]) -> None:
+    """The job of each role's EPP: its Service's name when Prometheus has it, else the job
+    its own pods' series carry."""
+    jobs: List[str] = []
+    if prom is not None:
+        try:
+            jobs = sorted({r["metric"].get("job", "") for r in prom.query(
+                f'count by (job) ({{__name__=~"llm_d_epp_.*",namespace={q(st.namespace)}}})')}
+                - {""})
+        except PromError:
+            jobs = []
+    for role, svc in st.epps.items():
+        if svc == st.epp_service:
+            st.epp_jobs[role] = st.epp_job
+            continue
+        mine = []
+        if prom is not None and svc not in jobs:
+            mine = _jobs_of(prom, st.namespace, deps.get(role) or _epp_deployment(
+                kube, st.namespace, svc))
+        st.epp_jobs[role] = mine[0] if len(mine) == 1 else svc
 
 
 def _epp_deployment(kube: Kube, ns: str, service: str) -> str:
