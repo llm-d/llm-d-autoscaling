@@ -92,11 +92,12 @@ class Yaml(unittest.TestCase):
 
 class Template(unittest.TestCase):
     def test_needs_only_discovered_values(self):
-        self.assertEqual(UNCACHED.needs(), ["decode.selector", "epp.selector", "prefill.selector"])
+        self.assertEqual(UNCACHED.needs(), ["decode.selector", "epp.selector", "prefill.epp.selector",
+                                            "prefill.selector"])
         self.assertEqual(UNCACHED.roles(), ["prefill", "decode"])
 
     def test_instantiate_matches_the_scenario(self):
-        s = scalers(**{"epp.selector": 'namespace="n",job="j"'})
+        s = scalers(**{"prefill.epp.selector": 'namespace="n",job="j"'})
         p, d = s["prefill"], s["decode"]
         self.assertEqual((p.min_replicas, p.max_replicas, d.min_replicas, d.max_replicas),
                          (2, 4, 2, 6))

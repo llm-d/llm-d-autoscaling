@@ -458,9 +458,9 @@ Its defaults are the scenario's DeepSeek-V2-Lite H100 constants. Its parameters 
 | `pollingInterval` | 15 | KEDA polling interval, seconds |
 
 It assumes Flow Control is off, so that the EPP dispatches each request when it arrives.
-Behind the llm-d router Coordinator, which sends each request's prefill leg to a prefill
-EPP and its decode leg to a decode EPP, point it at the prefill EPP's pool (`--pool`): that
-EPP sees each request once, and its pool holds both roles.
+Its EPP signals read `prefill.epp.selector`. That is the stack's one EPP, or, behind a
+Coordinator with an EPP per role, the prefill EPP, which places each request once.
+`epp.selector` would match every role's EPP there and count each request once per phase.
 
 [`uncached-concurrency-fc`](scaling_advisor/templates/uncached-concurrency-fc.yaml) is
 `uncached-concurrency` for an EPP with the `flowControl` feature gate on. The EPP then
@@ -470,8 +470,8 @@ records prompt tokens and requests at dispatch, so `offered` and `lam` flatten; 
 the excess waits in `llm_d_epp_flow_control_queue_size`. Each scaler adds that queue to its
 need when its stage's `llm_d_epp_flow_control_pool_saturation` is the higher one and at
 least `flowControl.minCeiling`: as requests for decode, and as prompt work over
-`prefill.drain` seconds for prefill. The EPP must see both roles: a single P/D EPP, or the
-Coordinator's prefill EPP.
+`prefill.drain` seconds for prefill. It reads `prefill.epp.selector`, whose pool must hold
+both roles: a single P/D EPP, or a Coordinator's prefill EPP.
 
 Its defaults are for GLM-5.3 on H100 behind the Coordinator, in 4-pod groups of 8 GPUs per
 pod, with `epp.prefixProducer` `prefill-prefix-producer`. `prefill.knee` (63,500 computed

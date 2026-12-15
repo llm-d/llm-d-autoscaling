@@ -14,9 +14,10 @@
 # the point where Flow Control starts holding requests. Decode counts it as requests,
 # prefill as prompt work to clear within prefill.drain seconds.
 #
-# The EPP must see both roles: a single P/D EPP, or, behind the llm-d router Coordinator,
-# the prefill EPP, whose pool holds both roles and which sees each request once. Point the
-# advisor at that EPP's InferencePool (`--pool`); a Coordinator's decode EPP is not read.
+# The signals read prefill.epp.selector: the stack's one EPP, or behind the llm-d router
+# Coordinator with an EPP per role, the prefill EPP. That EPP's pool must hold both roles, as
+# the Coordinator's prefill pool does, for it to report both stages' saturation. It sees each
+# request once; the decode EPP is not read.
 #
 # The defaults are for GLM-5.3 on H100 behind the Coordinator: 4-pod LeaderWorkerSet groups
 # of 8 GPUs per pod, a precise-prefix-cache-producer named prefill-prefix-producer, a router
@@ -139,7 +140,7 @@ scalers:
         explain: The prompt tokens per second the EPP sends to the prefill pods, cached or not. The EPP counts a request when it dispatches it, so this stops growing while Flow Control holds requests back. The queued term covers that.
         metadata:
           query: |
-            sum(rate(llm_d_epp_prefix_prompt_tokens_sum{${epp.selector},plugin_name="${epp.prefixProducer}",endpoint_role="prefill"}[1m]))
+            sum(rate(llm_d_epp_prefix_prompt_tokens_sum{${prefill.epp.selector},plugin_name="${epp.prefixProducer}",endpoint_role="prefill"}[1m]))
           threshold: "1"
           activationThreshold: "0"
           ignoreNullValues: "false"
@@ -169,7 +170,7 @@ scalers:
         explain: The mean prompt tokens per request the EPP dispatches. It turns the requests in the Flow Control queue into prompt work.
         metadata:
           query: |
-            (sum(rate(llm_d_epp_prefix_prompt_tokens_sum{${epp.selector},plugin_name="${epp.prefixProducer}",endpoint_role="prefill"}[5m])) / (sum(rate(llm_d_epp_prefix_prompt_tokens_count{${epp.selector},plugin_name="${epp.prefixProducer}",endpoint_role="prefill"}[5m])) > 0)) or vector(0)
+            (sum(rate(llm_d_epp_prefix_prompt_tokens_sum{${prefill.epp.selector},plugin_name="${epp.prefixProducer}",endpoint_role="prefill"}[5m])) / (sum(rate(llm_d_epp_prefix_prompt_tokens_count{${prefill.epp.selector},plugin_name="${epp.prefixProducer}",endpoint_role="prefill"}[5m])) > 0)) or vector(0)
           threshold: "1"
           activationThreshold: "0"
       - name: queued
@@ -178,7 +179,7 @@ scalers:
         explain: The requests waiting in the EPP's Flow Control queue, summed over its replicas. The EPP holds a request when the prefill or the decode stage is saturated, so the queue counts toward the most saturated one.
         metadata:
           query: |
-            sum(llm_d_epp_flow_control_queue_size{${epp.selector}}) or vector(0)
+            sum(llm_d_epp_flow_control_queue_size{${prefill.epp.selector}}) or vector(0)
           threshold: "1"
           activationThreshold: "0"
       - name: satp
@@ -187,7 +188,7 @@ scalers:
         explain: How saturated the EPP finds the prefill pods, from its saturation detectors. 1 or more holds every request.
         metadata:
           query: |
-            max(llm_d_epp_flow_control_pool_saturation{${epp.selector},stage="prefill"}) or vector(0)
+            max(llm_d_epp_flow_control_pool_saturation{${prefill.epp.selector},stage="prefill"}) or vector(0)
           threshold: "1"
           activationThreshold: "0"
       - name: satd
@@ -196,7 +197,7 @@ scalers:
         explain: How saturated the EPP finds the decode pods. The router caps the requests on each decode engine, so a full decode holds new requests in Flow Control.
         metadata:
           query: |
-            max(llm_d_epp_flow_control_pool_saturation{${epp.selector},stage="decode"}) or vector(0)
+            max(llm_d_epp_flow_control_pool_saturation{${prefill.epp.selector},stage="decode"}) or vector(0)
           threshold: "1"
           activationThreshold: "0"
 
@@ -267,7 +268,7 @@ scalers:
         explain: The requests waiting in the EPP's Flow Control queue. Each needs a decode slot once it is prefilled, so the queue counts toward decode when decode is the most saturated stage.
         metadata:
           query: |
-            sum(llm_d_epp_flow_control_queue_size{${epp.selector}}) or vector(0)
+            sum(llm_d_epp_flow_control_queue_size{${prefill.epp.selector}}) or vector(0)
           threshold: "1"
           activationThreshold: "0"
       - name: satp
@@ -276,7 +277,7 @@ scalers:
         explain: How saturated the EPP finds the prefill pods.
         metadata:
           query: |
-            max(llm_d_epp_flow_control_pool_saturation{${epp.selector},stage="prefill"}) or vector(0)
+            max(llm_d_epp_flow_control_pool_saturation{${prefill.epp.selector},stage="prefill"}) or vector(0)
           threshold: "1"
           activationThreshold: "0"
       - name: satd
@@ -285,7 +286,7 @@ scalers:
         explain: How saturated the EPP finds the decode pods. At the router's cap it reaches 1, and new requests wait in Flow Control.
         metadata:
           query: |
-            max(llm_d_epp_flow_control_pool_saturation{${epp.selector},stage="decode"}) or vector(0)
+            max(llm_d_epp_flow_control_pool_saturation{${prefill.epp.selector},stage="decode"}) or vector(0)
           threshold: "1"
           activationThreshold: "0"
       - name: lam
@@ -294,7 +295,7 @@ scalers:
         explain: The requests per second the EPP dispatches, one per client request, plus those it turns away for lack of capacity or after waiting too long in Flow Control.
         metadata:
           query: |
-            sum(rate(llm_d_epp_request_total{${epp.selector}}[1m])) + (sum(rate(llm_d_epp_request_error_total{${epp.selector},error_code=~"ServiceUnavailable|ResourceExhausted"}[1m])) or vector(0))
+            sum(rate(llm_d_epp_request_total{${prefill.epp.selector}}[1m])) + (sum(rate(llm_d_epp_request_error_total{${prefill.epp.selector},error_code=~"ServiceUnavailable|ResourceExhausted"}[1m])) or vector(0))
           threshold: "1"
           activationThreshold: "0"
           ignoreNullValues: "false"
@@ -382,5 +383,5 @@ slos:
     - name: queue-flow-control
       says: Flow Control queueing
       histogram: llm_d_epp_flow_control_request_queue_duration_seconds
-      selector: ${epp.selector}
+      selector: ${prefill.epp.selector}
       threshold: ${slo.queue}
