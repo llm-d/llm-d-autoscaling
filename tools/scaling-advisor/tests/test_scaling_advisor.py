@@ -169,12 +169,14 @@ class Guides(unittest.TestCase):
         self.assertEqual(s["decode"].triggers[0].threshold, 0.8)
         self.assertIsNone(s["decode"].flow)
 
-    def test_coordinator_gives_the_flow_control_queue_to_the_saturated_stage(self):
-        _, s = self.build("uncached-concurrency-coordinator")
+    def test_fc_gives_the_flow_control_queue_to_the_saturated_stage(self):
+        _, s = self.build("uncached-concurrency-fc")
         pre, dec = s["prefill"], s["decode"]
         self.assertIn('plugin_name="prefill-prefix-producer",endpoint_role="prefill"',
                       pre.signal("offered").query)
         self.assertIn("/ 4", dec.signal("pods").query)
+        _, u = self.build("uncached-concurrency", **{"decode.size": "4"})
+        self.assertIn("/ 4", u["decode"].signal("pods").query)
 
         def now(sc, reads, replicas):
             p = engine.decide(sc, history(sc, flat(reads), lambda i, n: replicas)).now

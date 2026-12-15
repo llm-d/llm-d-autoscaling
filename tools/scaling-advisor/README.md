@@ -416,8 +416,8 @@ overrides both. A placeholder with no value is an error that names it.
 | [`saturation`](scaling_advisor/templates/saturation.yaml) | The same guide, saturation overlay | The model servers to keep the pool's saturation level at 0.7 (a `Value` target), and on running requests (16 per replica). Needs Flow Control |
 | [`token-aware`](scaling_advisor/templates/token-aware.yaml) | llm-d's Token-Aware Autoscaling guide, P+D co-located overlay | The model servers on seconds of prefill backlog (in-flight tokens over a calibrated 15,928 tokens/s, 1.5 s per replica) and pods' worth of KV cache (0.8 per replica) |
 | [`token-aware-pd`](scaling_advisor/templates/token-aware-pd.yaml) | The same guide, P/D overlay | Prefill on seconds of prefill backlog (33,821 tokens/s, 1.5 s per replica); decode on pods' worth of KV cache (0.8 per replica) |
-| [`uncached-concurrency`](scaling_advisor/templates/uncached-concurrency.yaml) | This repo's `pd-disaggregation/uncached-concurrency` scenario | Prefill on uncached prompt work; decode on requests in progress, guarded by output demand, KV cache and ITL |
-| [`uncached-concurrency-coordinator`](scaling_advisor/templates/uncached-concurrency-coordinator.yaml) | `uncached-concurrency`, for the llm-d router Coordinator with one EPP per role | The same signals, read from the prefill EPP, plus the requests Flow Control holds back, counted toward the most saturated stage. Replicas are LeaderWorkerSet groups |
+| [`uncached-concurrency`](scaling_advisor/templates/uncached-concurrency.yaml) | This repo's `pd-disaggregation/uncached-concurrency` scenario | Prefill on uncached prompt work; decode on requests in progress, guarded by output demand, KV cache and ITL. Flow Control off |
+| [`uncached-concurrency-fc`](scaling_advisor/templates/uncached-concurrency-fc.yaml) | `uncached-concurrency`, with Flow Control on | The same signals, plus the requests Flow Control holds back, counted toward the most saturated stage. Needs Flow Control |
 
 Each guide template keeps the guide's constants, bounds and behavior as parameter
 defaults. Where a guide pins a query to `namespace` (or to the EPP's `service` and
@@ -454,33 +454,30 @@ Its defaults are the scenario's DeepSeek-V2-Lite H100 constants. Its parameters 
 | `decode.scaleUp*`, `decode.scaleDown*` | 0, 4 pods or 100 % / 15 s; 300, 1 / 120 s | Decode behavior |
 | `prefill.fallbackReplicas`, `decode.fallbackReplicas` | 2, 2 | Fallback size |
 | `epp.prefixProducer` | approx-prefix-cache-producer | EPP plugin that records `llm_d_epp_prefix_prompt_tokens` |
+| `decode.size` | 1 | Pods per decode replica. Discovery replaces it with a LeaderWorkerSet's group size |
 | `pollingInterval` | 15 | KEDA polling interval, seconds |
 
-[`uncached-concurrency-coordinator`](scaling_advisor/templates/uncached-concurrency-coordinator.yaml)
-is `uncached-concurrency` for a stack behind the llm-d router Coordinator. The Coordinator
-splits each request into a prefill leg, sent to a prefill EPP, and a decode leg, sent to a
-decode EPP. Point the advisor at the prefill EPP's pool (`--pool`): its EPP sees each
-request once, and its pool holds both roles. It differs from `uncached-concurrency` in
-three places:
+It assumes Flow Control is off, so that the EPP dispatches each request when it arrives.
+Behind the llm-d router Coordinator, which sends each request's prefill leg to a prefill
+EPP and its decode leg to a decode EPP, point it at the prefill EPP's pool (`--pool`): that
+EPP sees each request once, and its pool holds both roles.
 
-- The EPPs run a `precise-prefix-cache-producer`, `prefill-prefix-producer` by default
-  (`epp.prefixProducer`), and both EPPs have one by that name. `endpoint_role="prefill"`
-  on the prefill EPP picks the prefill legs.
-- The prefill EPP counts prompt tokens and requests when it dispatches them. While Flow
-  Control holds requests, those counts stop growing. The EPP holds a request when either
-  stage is saturated. The router caps each decode engine (`concurrency-detector`), so when
-  decode fills up its backlog waits in the prefill EPP's queue, where vLLM's decode counts
-  never see it. Each scaler adds `llm_d_epp_flow_control_queue_size` to its need when its
-  stage's `llm_d_epp_flow_control_pool_saturation` is the higher one and at least
-  `flowControl.minCeiling`: as requests for decode, and as prompt work over `prefill.drain`
-  seconds for prefill.
-- A replica is a LeaderWorkerSet group. Discovery fills `<role>.size`, the pods per
-  replica, and the KV cache and ITL terms count groups.
+[`uncached-concurrency-fc`](scaling_advisor/templates/uncached-concurrency-fc.yaml) is
+`uncached-concurrency` for an EPP with the `flowControl` feature gate on. The EPP then
+holds requests while a stage is saturated, and three signals stop seeing the load: it
+records prompt tokens and requests at dispatch, so `offered` and `lam` flatten; a
+`concurrency-detector` caps the requests on each engine, so `conc` stops at the cap; and
+the excess waits in `llm_d_epp_flow_control_queue_size`. Each scaler adds that queue to its
+need when its stage's `llm_d_epp_flow_control_pool_saturation` is the higher one and at
+least `flowControl.minCeiling`: as requests for decode, and as prompt work over
+`prefill.drain` seconds for prefill. The EPP must see both roles: a single P/D EPP, or the
+Coordinator's prefill EPP.
 
-Its defaults are for GLM-5.3 on H100, in 4-pod groups of 8 GPUs per pod. `prefill.knee`
-(63,500 computed tokens/s per group) comes from the router's prefill cost model, not a
-measurement. `decode.concurrency` (64 per group) is 0.8 of the router's cap of 20 per
-engine. `slo.itl` (0.1 s) is a placeholder. Calibrate them before using the bounds.
+Its defaults are for GLM-5.3 on H100 behind the Coordinator, in 4-pod groups of 8 GPUs per
+pod, with `epp.prefixProducer` `prefill-prefix-producer`. `prefill.knee` (63,500 computed
+tokens/s per group) comes from the router's prefill cost model, not a measurement.
+`decode.concurrency` (64 per group) is 0.8 of the router's cap of 20 per engine. `slo.itl`
+(0.1 s) is a placeholder. Calibrate them before using the bounds.
 
 ## What it replays
 

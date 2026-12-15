@@ -1,40 +1,39 @@
-# Scaling advisor template: uncached-concurrency behind the llm-d router Coordinator.
+# Scaling advisor template: uncached-concurrency with Flow Control on.
 #
-# uncached-concurrency.yaml, adapted to a stack where the Coordinator splits each client
-# request into a prefill leg and a decode leg (pipeline render -> prefill -> decode), and
-# sends each leg to its own EPP: a prefill EPP (one scheduling profile, `prefill`) and a
-# decode EPP (one profile, `decode`), each with Flow Control on. Point the advisor at the
-# prefill EPP's InferencePool (`--pool`): `epp.selector` must pick that EPP, which sees
-# every request once and holds the backlog of both roles. The decode EPP is not read.
+# uncached-concurrency.yaml assumes Flow Control is off, so that the EPP dispatches each
+# request when it arrives. With the flowControl feature gate on, the EPP holds requests
+# while a stage is saturated, and three of that template's signals stop seeing the load
+# (benchmark/protocol/1-per-trigger-how-to.md, traps T4, T8, T20):
+#   - prefix_prompt_tokens and request_total are recorded at dispatch, so `offered` and
+#     `lam` flatten at what the pool already serves;
+#   - a concurrency-detector caps the requests on each engine, so vLLM's running and
+#     waiting counts (`conc`) stop at the cap;
+#   - the excess waits in llm_d_epp_flow_control_queue_size.
+# This template adds that queue to the need of the stage the EPP reports as the most
+# saturated (llm_d_epp_flow_control_pool_saturation by stage), once that saturation reaches
+# the point where Flow Control starts holding requests. Decode counts it as requests,
+# prefill as prompt work to clear within prefill.drain seconds.
 #
-# What differs from uncached-concurrency, and why:
-#   - The prefix producer is a precise-prefix-cache-producer, and both EPPs run one under
-#     the same name. endpoint_role="prefill" on the prefill EPP's job picks the prefill legs.
-#   - The prefill EPP records prefix_prompt_tokens and request_total when it dispatches a
-#     request, not when the request arrives. While Flow Control holds requests, both stop
-#     growing with the load. Its pool holds both roles, and Flow Control holds a request
-#     when either stage is saturated. In particular, the router caps decode engines (the
-#     decode-concurrency detector), so when decode fills up the backlog waits in the
-#     *prefill* EPP's queue, and vLLM's decode counts never see it. Each scaler adds that
-#     queue to its need when its stage is the most saturated one.
-#   - A replica is a LeaderWorkerSet group of `<role>.size` pods, which discovery fills.
-#     The per-pod KV cache and latency terms count groups, not pods.
+# The EPP must see both roles: a single P/D EPP, or, behind the llm-d router Coordinator,
+# the prefill EPP, whose pool holds both roles and which sees each request once. Point the
+# advisor at that EPP's InferencePool (`--pool`); a Coordinator's decode EPP is not read.
 #
-# The defaults are for a GLM-5.3 stack on H100: 4-pod groups of 8 GPUs per pod. The router
-# caps each decode engine at 20 requests, and Flow Control's priority-holdback policy
-# starts holding low-priority requests at a saturation of 0.75. prefill.knee comes from the
-# router's prefill cost model (63 us per token, 4 ranks per group). decode.completions and
-# decode.outputLength were read from the live stack while decode was saturated. Calibrate
-# them on the plant before trusting the bounds (benchmark/protocol/).
+# The defaults are for GLM-5.3 on H100 behind the Coordinator: 4-pod LeaderWorkerSet groups
+# of 8 GPUs per pod, a precise-prefix-cache-producer named prefill-prefix-producer, a router
+# cap of 20 requests per decode engine, and a priority-holdback policy that starts holding
+# low-priority requests at a saturation of 0.75. prefill.knee comes from the router's
+# prefill cost model (63 us per token, 4 ranks per group). decode.completions and
+# decode.outputLength were read from the stack while decode was saturated. Calibrate them
+# on the plant before trusting the bounds (benchmark/protocol/).
 #
 # See uncached-concurrency.yaml for the keys under `scalers`, `flow`, `tuning` and `slos`.
 
-name: uncached-concurrency-coordinator
-description: uncached-concurrency behind the llm-d router Coordinator, which gives each role its own EPP. Prefill scales on the uncached prompt work the prefill EPP sends it. Decode scales on requests in progress. Each role also counts the requests that Flow Control holds back for it.
+name: uncached-concurrency-fc
+description: uncached-concurrency with Flow Control on. Prefill scales on the uncached prompt work the EPP sends it, decode on requests in progress, and each counts the requests Flow Control holds back for it.
 source: tools/scaling-advisor/scaling_advisor/templates/uncached-concurrency.yaml
 
 parameters:
-  # The prefill EPP's prefix cache producer, as `name:` in its EndpointPickerConfig.
+  # The EPP's prefix cache producer, as `name:` in its EndpointPickerConfig.
   epp.prefixProducer: prefill-prefix-producer
   # Saturation at which Flow Control starts holding requests: the priority-holdback
   # policy's minCeiling, or 1 without one.
@@ -137,7 +136,7 @@ scalers:
       - name: offered
         type: prometheus
         says: the prompt tokens the router sends to prefill
-        explain: The prompt tokens per second the prefill EPP sends to the prefill pods, cached or not. The EPP counts a request when it dispatches it, so this stops growing while Flow Control holds requests back. The queued term covers that.
+        explain: The prompt tokens per second the EPP sends to the prefill pods, cached or not. The EPP counts a request when it dispatches it, so this stops growing while Flow Control holds requests back. The queued term covers that.
         metadata:
           query: |
             sum(rate(llm_d_epp_prefix_prompt_tokens_sum{${epp.selector},plugin_name="${epp.prefixProducer}",endpoint_role="prefill"}[1m]))
@@ -167,7 +166,7 @@ scalers:
       - name: plen
         type: prometheus
         says: the mean prompt length
-        explain: The mean prompt tokens per request the prefill EPP dispatches. It turns the requests in the Flow Control queue into prompt work.
+        explain: The mean prompt tokens per request the EPP dispatches. It turns the requests in the Flow Control queue into prompt work.
         metadata:
           query: |
             (sum(rate(llm_d_epp_prefix_prompt_tokens_sum{${epp.selector},plugin_name="${epp.prefixProducer}",endpoint_role="prefill"}[5m])) / (sum(rate(llm_d_epp_prefix_prompt_tokens_count{${epp.selector},plugin_name="${epp.prefixProducer}",endpoint_role="prefill"}[5m])) > 0)) or vector(0)
@@ -176,7 +175,7 @@ scalers:
       - name: queued
         type: prometheus
         says: the requests Flow Control holds
-        explain: The requests waiting in the prefill EPP's Flow Control queue, summed over its replicas. The EPP holds a request when the prefill or the decode stage is saturated, so the queue counts toward the most saturated one.
+        explain: The requests waiting in the EPP's Flow Control queue, summed over its replicas. The EPP holds a request when the prefill or the decode stage is saturated, so the queue counts toward the most saturated one.
         metadata:
           query: |
             sum(llm_d_epp_flow_control_queue_size{${epp.selector}}) or vector(0)
@@ -185,7 +184,7 @@ scalers:
       - name: satp
         type: prometheus
         says: the prefill stage's saturation
-        explain: How saturated the prefill EPP finds the prefill pods, from its saturation detectors. 1 or more holds every request.
+        explain: How saturated the EPP finds the prefill pods, from its saturation detectors. 1 or more holds every request.
         metadata:
           query: |
             max(llm_d_epp_flow_control_pool_saturation{${epp.selector},stage="prefill"}) or vector(0)
@@ -194,7 +193,7 @@ scalers:
       - name: satd
         type: prometheus
         says: the decode stage's saturation
-        explain: How saturated the prefill EPP finds the decode pods. The router caps the requests on each decode engine, so a full decode holds new requests at the prefill EPP.
+        explain: How saturated the EPP finds the decode pods. The router caps the requests on each decode engine, so a full decode holds new requests in Flow Control.
         metadata:
           query: |
             max(llm_d_epp_flow_control_pool_saturation{${epp.selector},stage="decode"}) or vector(0)
@@ -265,7 +264,7 @@ scalers:
       - name: queued
         type: prometheus
         says: the requests Flow Control holds
-        explain: The requests waiting in the prefill EPP's Flow Control queue. Each needs a decode slot once it is prefilled, so the queue counts toward decode when decode is the most saturated stage.
+        explain: The requests waiting in the EPP's Flow Control queue. Each needs a decode slot once it is prefilled, so the queue counts toward decode when decode is the most saturated stage.
         metadata:
           query: |
             sum(llm_d_epp_flow_control_queue_size{${epp.selector}}) or vector(0)
@@ -274,7 +273,7 @@ scalers:
       - name: satp
         type: prometheus
         says: the prefill stage's saturation
-        explain: How saturated the prefill EPP finds the prefill pods.
+        explain: How saturated the EPP finds the prefill pods.
         metadata:
           query: |
             max(llm_d_epp_flow_control_pool_saturation{${epp.selector},stage="prefill"}) or vector(0)
@@ -283,7 +282,7 @@ scalers:
       - name: satd
         type: prometheus
         says: the decode stage's saturation
-        explain: How saturated the prefill EPP finds the decode pods. At the router's cap it reaches 1, and new requests wait in Flow Control.
+        explain: How saturated the EPP finds the decode pods. At the router's cap it reaches 1, and new requests wait in Flow Control.
         metadata:
           query: |
             max(llm_d_epp_flow_control_pool_saturation{${epp.selector},stage="decode"}) or vector(0)
@@ -292,7 +291,7 @@ scalers:
       - name: lam
         type: prometheus
         says: the requests per second reaching the router
-        explain: The requests per second the prefill EPP dispatches, one per client request, plus those it turns away for lack of capacity or after waiting too long in Flow Control.
+        explain: The requests per second the EPP dispatches, one per client request, plus those it turns away for lack of capacity or after waiting too long in Flow Control.
         metadata:
           query: |
             sum(rate(llm_d_epp_request_total{${epp.selector}}[1m])) + (sum(rate(llm_d_epp_request_error_total{${epp.selector},error_code=~"ServiceUnavailable|ResourceExhausted"}[1m])) or vector(0))
@@ -379,7 +378,7 @@ slos:
       histogram: vllm:request_queue_time_seconds
       selector: ${decode.selector}
       threshold: ${slo.queue}
-    # The prefill EPP's queue, where both roles' backlog waits.
+    # The EPP's queue, where both roles' backlog waits.
     - name: queue-flow-control
       says: Flow Control queueing
       histogram: llm_d_epp_flow_control_request_queue_duration_seconds

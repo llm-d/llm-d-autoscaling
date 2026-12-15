@@ -7,8 +7,8 @@
 # benchmark/protocol/verdicts/pd-disaggregation/uncached-concurrency-step3.md.
 #
 # `${name}` is replaced before anything is parsed. Discovery fills the stack's names
-# (namespace, pool, epp.job, epp.selector, <role>.deployment, <role>.selector); `parameters`
-# below holds the rest. `--set name=value` overrides either.
+# (namespace, pool, epp.job, epp.selector, <role>.deployment, <role>.selector, <role>.size);
+# `parameters` below holds the rest. `--set name=value` overrides either.
 #
 # The keys under `scalers` follow a KEDA ScaledObject: minReplicaCount, maxReplicaCount,
 # fallback, advanced.horizontalPodAutoscalerConfig.behavior, advanced.scalingModifiers and
@@ -52,6 +52,8 @@ parameters:
   decode.outputLength: 2133
   # Mean KV cache use a decode pod is sized to.
   decode.kvLimit: 0.8
+  # Pods per decode replica: a LeaderWorkerSet's group size. Discovery replaces it.
+  decode.size: 1
   # SLOs: inter-token latency and queueing time, seconds, met by this share of requests.
   # The ITL trigger reads the slo.attainment quantile (p90 in the scenario). slo.queue is
   # the time a request may wait in a queue, at the model servers or in the EPP's Flow
@@ -247,11 +249,11 @@ scalers:
           activationThreshold: "0"
       - name: pods
         type: prometheus
-        says: the decode pods reporting metrics
-        explain: The decode pods that report metrics. It turns the per-pod KV cache and latency readings into a need for the whole pool.
+        says: the decode replicas reporting metrics
+        explain: The decode pods that report metrics, in replicas of decode.size pods. It turns the per-pod KV cache and latency readings into a need for the whole pool.
         metadata:
           query: |
-            count(count by (pod) (vllm:num_requests_running{${decode.selector}})) or vector(0)
+            (count(count by (pod) (vllm:num_requests_running{${decode.selector}})) / ${decode.size}) or vector(0)
           threshold: "1"
           activationThreshold: "0"
       - name: kv
