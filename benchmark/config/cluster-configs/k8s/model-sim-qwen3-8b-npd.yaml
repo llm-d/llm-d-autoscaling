@@ -161,7 +161,8 @@ decode:
       periodSeconds: 5
       timeoutSeconds: 5
   vllm:
-    # Drain in-flight requests after the 15s preStop (#1602).
+    # Drain in-flight requests after the 15s preStop (#1602): 210s covers the
+    # slowest request that meets the SLO (2s + 4096 tokens x 50ms).
     customCommand: >-
       exec vllm serve /model
       --tokenizer=Qwen/Qwen3-8B
@@ -178,7 +179,7 @@ decode:
       --distributed-executor-backend=uni
       --no-enable-log-requests
       --disable-uvicorn-access-log
-      --shutdown-timeout=45
+      --shutdown-timeout=210
 
 extraObjects:
   - apiVersion: v1

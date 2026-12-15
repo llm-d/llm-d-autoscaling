@@ -135,8 +135,9 @@ scenario:
         data: 1
         dataLocal: 1
         workers: 1
-      # Drain in-flight requests on scale-down and rollout (#1602).
-      terminationGracePeriodSeconds: 75
+      # Drain in-flight requests on scale-down and rollout (#1602): preStop 15s
+      # + the cluster config's --shutdown-timeout=210 + 15s teardown.
+      terminationGracePeriodSeconds: 240
       extraContainerConfig:
         lifecycle:
           preStop:
@@ -170,8 +171,9 @@ scenario:
         data: 1
         dataLocal: 1
         workers: 1
-      # Drain in-flight requests on scale-down and rollout (#1602).
-      terminationGracePeriodSeconds: 75
+      # Drain in-flight requests on scale-down and rollout (#1602): preStop 15s
+      # + the cluster config's --shutdown-timeout=210 + 15s teardown.
+      terminationGracePeriodSeconds: 240
       extraContainerConfig:
         lifecycle:
           preStop:

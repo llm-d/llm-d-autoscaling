@@ -70,6 +70,10 @@ scenario:
       # roles/0 encode, roles/1 prefill, roles/2 decode.
       # Encode 0 and External prefill/decode go together: LWS requires Static
       # roles to be all zero or all non-zero, and External roles are exempt.
+      # The guide drains each role for 45 s (graceful-shutdown component, 75 s
+      # grace); the last ops raise it to the cluster configs' 210 s and 240 s,
+      # which cover the slowest request that meets the SLO (#1602). The test ops
+      # fail the build if the guide moves --shutdown-timeout in the args list.
       patches:
         - target:
             group: disaggregatedset.x-k8s.io
@@ -92,6 +96,24 @@ scenario:
             - op: add
               path: /spec/roles/2/scaling
               value: {mode: External}
+            - op: test
+              path: /spec/roles/1/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/args/11
+              value: "--shutdown-timeout=45"
+            - op: replace
+              path: /spec/roles/1/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/args/11
+              value: "--shutdown-timeout=210"
+            - op: replace
+              path: /spec/roles/1/spec/leaderWorkerTemplate/workerTemplate/spec/terminationGracePeriodSeconds
+              value: 240
+            - op: test
+              path: /spec/roles/2/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/args/9
+              value: "--shutdown-timeout=45"
+            - op: replace
+              path: /spec/roles/2/spec/leaderWorkerTemplate/workerTemplate/spec/containers/0/args/9
+              value: "--shutdown-timeout=210"
+            - op: replace
+              path: /spec/roles/2/spec/leaderWorkerTemplate/workerTemplate/spec/terminationGracePeriodSeconds
+              value: 240
 
     # =========================================================================
     # KEDA -- one ScaledObject per role, on the DisaggregatedSetRoleScaler LWS
