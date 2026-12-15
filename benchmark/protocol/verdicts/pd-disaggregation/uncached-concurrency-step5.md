@@ -251,7 +251,11 @@ properties of the configuration cost attainment, and two of the stack:
    are what crossed the HPA's tolerance first at the knees (PF10).
 3. **Every decode scale-down under load cuts streams (PF9).** 299 (run 2), 361
    (run 3), 689 (run 8), 1,322 (run 9) and 919 (run 10) `ClientPayloadError`,
-   all at decode scale-downs or flaps.
+   all at decode scale-downs or flaps. Measured without a drain. Since
+   2026-12-15 the scenario drains a removed pod (15 s preStop,
+   `--shutdown-timeout=210`, 240 s grace); on the simulator 3 decode
+   scale-ins then failed no request (step 2, PF9). Runs 8 to 10 have not
+   been rerun on GPUs.
 4. **Scale-up is too slow for this load's steps.** Decode reacts in 52 to 100 s
    and a pod is Ready 120 to 300 s later (once 600 s, once 1,080 s), so a step
    to 0.5 × C or more builds a queue on 2 pods that outlasts the step: A 0.36

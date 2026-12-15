@@ -37,6 +37,18 @@ Every scenario that removes pods now has the drain. The work left is to check
 that 45 s is long enough, to make the evaluation protocol measure the drain,
 and to re-measure the verdicts that recorded cut streams.
 
+## Status (2026-12-15)
+
+| Step | Status |
+|---|---|
+| 1 | done: `386018b6` cherry-picked onto this branch |
+| 2 | done: dry-runs of `guides/pd-disaggregation` (`ocp/vllm`), `npd-fcoff` (`ocp/vllm-npd`), `lws-pd-disaggregation` (`ocp/vllm-rdma`) and `uncached-concurrency` (`ocp/model-sim-qwen3-32b`) render the drain on every role, the preStop on the `vllm` container only |
+| 3 | done: one value fits every overlay, because the run set uses the same mixes and SLO everywhere: `--shutdown-timeout=210` (2 s + 4,096 × 50 ms, rounded up), grace 240 s. coord-disaggregation patches the guide's 45 s (checked with a `kustomize build` of the guide) |
+| 4 | done: `benchmark/README.md`, step 1 §1.4, the `static-signal-analysis` skill. `traps.md` holds metric traps only, so the check is not there. The `autoscaling:scaling-signals` skill lives in another repository and is not changed |
+| 5 | not done (out of scope for this task) |
+| 6 | done: `vllm-model-sim` drains (step 7.1). `llm-d-inference-sim` drains for a fixed 30 s with no flag, recorded in step 2 §2.1 |
+| 7 | 7.1 done: PF9 rerun on the simulator, 0 failed requests at 3 decode scale-ins (amended in `uncached-concurrency-step2.md`). 7.2 waits for step 5. 7.3 not run (GPU re-runs deferred); the three step 5 summaries note that they were measured without a drain |
+
 ## Steps
 
 ### 1. Start from upstream/main

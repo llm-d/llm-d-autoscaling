@@ -1,0 +1,5 @@
+deepseek-db3a9cd8--v2-lite-decode-77d45f886c-8psvw	docker.io/vllm/vllm-openai-cpu@sha256:495c84fe30f3572b83a78100a1e8ba423dbb77fc532ecefebe114e6b77327bd9
+deepseek-db3a9cd8--v2-lite-prefill-6cf9d6744f-4v9xb	docker.io/vllm/vllm-openai-cpu@sha256:495c84fe30f3572b83a78100a1e8ba423dbb77fc532ecefebe114e6b77327bd9
+deepseek-db3a9cd8--v2-lite-prefill-6cf9d6744f-lznz9	docker.io/vllm/vllm-openai-cpu@sha256:495c84fe30f3572b83a78100a1e8ba423dbb77fc532ecefebe114e6b77327bd9
+deepseek-db3a9cd8--v2-lite-router-epp-5445cbd8c6-tmn7n	docker.io/envoyproxy/envoy@sha256:0d8c8b3fc3250b5f664dd93ac305738f9c4e6ff38fcb8499088cca1b827f787e ghcr.io/llm-d/llm-d-router-endpoint-picker@sha256:024188e998f516879f68532016ca24fabca00afbdcc2af9a61b17634e197df2c
+drain-runner	registry.access.redhat.com/ubi9/python-312@sha256:43bf1d7bac4bf3c41c08723f1d42dec5d213e8184e47352160864c0d9c324dbf

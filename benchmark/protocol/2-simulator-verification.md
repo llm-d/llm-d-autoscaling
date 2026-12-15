@@ -28,6 +28,7 @@ Two simulators are wired into the test bed as backend overlays.
 | Queue and KV metrics | simulated counters | genuine vLLM behavior, so `num_requests_waiting` and `kv_cache_usage_perc` mean what they mean on a GPU |
 | Tuned models | any model name, no calibration | Qwen3-32B on H100 SXM5 (standalone and P/D). Anything else needs a profile |
 | Cost | very small | 4 CPUs and about 20 GiB per pod (the KV cache is real RAM) |
+| Drain on `SIGTERM` | in-flight requests for a fixed 30 s, then exits (`pkg/communication/communication.go`, `drainTimeout`, `main` at `dff859e2`); no flag sets it, so a stream longer than 30 s is cut at a scale-in whatever the scenario's grace period | vLLM's own: `--shutdown-timeout` from the overlay |
 
 **Rule.** Use `vllm-model-sim` whenever the property under test depends on a
 knee, that is, on capacity being finite and latency or queueing rising sharply

@@ -1,0 +1,15 @@
+t_epoch,pod,role,phase,ready,deleting,containers
+1797348185.4,deepseek-db3a9cd8--v2-lite-decode-77d45f886c-7r69j,decode,Running,True,,routing-proxy=running;install-plugin=terminated;vllm=running
+1797348185.4,deepseek-db3a9cd8--v2-lite-decode-77d45f886c-8psvw,decode,Running,True,,routing-proxy=running;install-plugin=terminated;vllm=running
+1797348185.4,deepseek-db3a9cd8--v2-lite-decode-77d45f886c-955n8,decode,Running,True,,routing-proxy=running;install-plugin=terminated;vllm=running
+1797348185.4,deepseek-db3a9cd8--v2-lite-decode-77d45f886c-hh4hb,decode,Running,True,,routing-proxy=running;install-plugin=terminated;vllm=running
+1797348185.4,deepseek-db3a9cd8--v2-lite-prefill-6cf9d6744f-4v9xb,prefill,Running,True,,install-plugin=terminated;vllm=running
+1797348185.4,deepseek-db3a9cd8--v2-lite-prefill-6cf9d6744f-lznz9,prefill,Running,True,,install-plugin=terminated;vllm=running
+1797348520.4,deepseek-db3a9cd8--v2-lite-decode-77d45f886c-hh4hb,decode,Running,True,2026-12-15T15:32:38Z,routing-proxy=running;install-plugin=terminated;vllm=running
+1797348577.5,deepseek-db3a9cd8--v2-lite-decode-77d45f886c-hh4hb,decode,Succeeded,False,2026-12-15T15:32:38Z,routing-proxy=terminated;install-plugin=terminated;vllm=terminated
+1797348579.8,deepseek-db3a9cd8--v2-lite-decode-77d45f886c-hh4hb,,gone,,,
+1797348820.9,deepseek-db3a9cd8--v2-lite-decode-77d45f886c-955n8,decode,Running,True,2026-12-15T15:37:39Z,routing-proxy=running;install-plugin=terminated;vllm=running
+1797348999.0,deepseek-db3a9cd8--v2-lite-decode-77d45f886c-955n8,,gone,,,
+1797349119.8,deepseek-db3a9cd8--v2-lite-decode-77d45f886c-7r69j,decode,Running,True,2026-12-15T15:42:38Z,routing-proxy=running;install-plugin=terminated;vllm=running
+1797349136.8,deepseek-db3a9cd8--v2-lite-decode-77d45f886c-7r69j,decode,Succeeded,False,2026-12-15T15:42:38Z,routing-proxy=terminated;install-plugin=terminated;vllm=terminated
+1797349139.1,deepseek-db3a9cd8--v2-lite-decode-77d45f886c-7r69j,,gone,,,

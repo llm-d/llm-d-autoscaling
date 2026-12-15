@@ -103,7 +103,9 @@ evaluated stack cost requests:
 
 1. **Scale-downs cut in-flight requests.** All 11 scale-downs observed under
    load (runs 4a, 4b, 8, 9, 10) failed the streams the removed pod was serving,
-   1 to 14 per removal (80 in total).
+   1 to 14 per removal (80 in total). Measured without a drain. Since
+   2026-12-15 the scenario drains a removed pod (15 s preStop,
+   `--shutdown-timeout=210`, 240 s grace); not rerun on GPUs.
 2. **The scenario's router is the bottleneck above about 0.7 × C.** Envoy is
    CPU-throttled at its 500m limit from 6.7 req/s (runs 2, 4a, 10); at
    1.5 × C the EPP is OOMKilled at its 1 Gi limit (run 4b). Run 2's and run

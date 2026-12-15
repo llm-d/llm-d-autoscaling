@@ -255,6 +255,8 @@ spike opening that the pods already running cannot serve.
   matching each cut stream's end to the scale-downs, 2026-12-01): the plant's
   `--shutdown-timeout 45` is shorter than the blend's longest requests (about
   80 s at 4,096 tokens). Runs 2, 3, 4a and 9 had none at a scale-down.
+  Since 2026-12-15 the scenarios patch the guide's drain to
+  `--shutdown-timeout=210` and a 240 s grace; not rerun on GPUs.
 - **Overload surfaces as Coordinator timeouts.** Past the pools' capacity, or
   while a step outruns the scale-up, queued requests fail at the Coordinator's
   60 s gateway client timeout (HTTP 502) and 300 s `write_timeout` (cut

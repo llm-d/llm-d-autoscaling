@@ -33,7 +33,7 @@ constants of `2e607e4a`; predicted failures PF1–PF10). Properties P1–P11 are
 | PF6 | **shown** | demand above 82,588 offered tok/s from +52 s; first prefill pod requested at +961 s, Ready at +1014 s; after the load ended the pool stayed at 3 for 3618 s, then went to 2 |
 | PF7 | clause 1 (levelling) **not reproducible here**; clause 2 (`kv` adds a pod above a 0.88 mean) **shown** | at 1 GiB KV per pod (one 4096-token request is 0.11 of it) one pod reached 0.96 while the other read 0.39; with the decode ScaledObject live the `kv` term was the largest at each of 4 scale-ups, all at mean KV 0.94–0.99 |
 | PF8 | idle and light-load clauses **shown**; third clause **not reproducible here** | `itl` read 0 at idle; 0.4–0.95 per pod at steady load; it was the largest term in 195 of 199 samples and added every pod in the staircase, from a p90 of 0.061–0.067 s |
-| PF9 | **shown** | each of 5 decode scale-ins in the staircase was followed within 23–27 s by client 503s (25 in all: 5, 11, 4, 4, 1); the sixth, with 8 requests in flight on 3 pods, produced none |
+| PF9 | **shown**; **fixed** by the drain (amended 2026-12-15) | each of 5 decode scale-ins in the staircase was followed within 23–27 s by client 503s (25 in all: 5, 11, 4, 4, 1); the sixth, with 8 requests in flight on 3 pods, produced none. With the drain (15 s preStop, `--shutdown-timeout=210`, 240 s grace), 3 scale-ins under 256:4096 and 256:8192 load failed no request (258 of 258 returned 200, none truncated) |
 | PF10 | **not reproducible here** | the 8192:256 knee is out of reach (prefill leak, capacity); at 1 req/s the `kv` term was 6.3 times `lam` and 9.2 times `conc`, and the ITL term 1.50 |
 
 ## Calibrated knee
@@ -389,6 +389,30 @@ other time. The `vllm:request_success_total{finished_reason="abort"}` counter wa
 the pod that is deleted. The status is the router's 503, so the client cannot tell an abort from an
 overload. Confirms step 1's PF9; the fix in step 1 (`--shutdown-timeout 45`) was not run.
 
+**Rerun with the drain (2026-12-15).** The same scenario, now with a 15 s `preStop` and
+`terminationGracePeriodSeconds: 240` on both roles, and this run's overlay plus
+`--shutdown-timeout=210` on both vLLM commands. Decode pinned at 4 and prefill at 2 with KEDA's
+`paused-replicas`; open-loop 256:4096 and 256:8192 (equal weight) at 0.3, 0.25, 0.15 and
+0.08 req/s; decode stepped 4 → 3 → 2 → 1 at t = 330, 631 and 930 s, each 30 s after the rate
+dropped. Alone, a 256:4096 request takes 67 s here and a 256:8192 one 95 s, longer than a 45 s
+drain.
+
+| Scale-in | In flight in the pool | Of those, ended > 45 s later | Removed pod: delete to gone | Failed |
+|---|---|---|---|---|
+| 4 → 3 | 27 | 13 | 59 s, exit `Succeeded` | 0 |
+| 3 → 2 | 33 | 19 | 178 s | 0 |
+| 2 → 1 | 9 | 1 | 17 s, exit `Succeeded` | 0 |
+
+All 258 requests returned 200 with their full `max_tokens`; the longest took 242 s. vLLM exits
+once its requests finish: no removed pod held its 240 s grace. The 3 → 2 pod drained for 163 s
+after its `preStop`, so with a 45 s timeout it would have aborted whatever it still ran at
+60 s. Which pod served a request is not recorded, so the in-flight counts are pool-wide. Data:
+[`drain-load.csv`](uncached-concurrency-step2/drain-load.csv) (loadgen.py's columns),
+[`drain-pods.csv`](uncached-concurrency-step2/drain-pods.csv) (pod state changes, 2 s poll),
+[`drain-events.csv`](uncached-concurrency-step2/drain-events.csv),
+[`drain-images.txt`](uncached-concurrency-step2/drain-images.txt) (digests, same vLLM image as
+above).
+
 ### PF10: 8192:256 is out of reach
 
 At 1 req/s of 8192:256 for 360 s on two decode pods (15 GiB KV, scaler paused;
@@ -448,3 +472,24 @@ python3 export.py && python3 plot.py        # from uncached-concurrency-step2/
 The runs are, in `events.csv`: E1 and E2 (sanity and three-mix load, PF3), `pf6`, `d1`, `d2`, `d4`
 (PF10), `d3` and `d3b` (PF7, scaler paused), `d5` (PF7, scaler live), `pf2`. The first
 calibration staircase (`cal`) was aborted when the prefill pods stalled (Simulator gaps 2).
+
+The drain rerun (PF9): stand up with `sim-overlay.yaml` plus `--shutdown-timeout=210` after
+`--disable-uvicorn-access-log` in both vLLM commands, then
+
+```sh
+kubectl apply -f drain-runner.yaml       # in the stack's namespace; copy loadgen.py to /tmp
+python3 -I drain-watch-pods.py <ctx> <ns> pods.csv &
+kubectl exec drain-runner -- env URL=http://<stack>-router-epp:80/v1/completions \
+  python3 -I /tmp/loadgen.py /tmp/load.csv "0.3:360,0.25:300,0.15:300,0.08:420" "256:4096,256:8192" 7 &
+./drain-drive.sh <ctx> <ns> <stack>-decode <out> "0.3:360,0.25:300,0.15:300,0.08:420" \
+  "256:4096,256:8192" "330:3 630:2 930:1"
+```
+
+with the decode and prefill ScaledObjects first annotated `autoscaling.keda.sh/paused-replicas`
+4 and 2.
+
+## Amendments
+
+- 2026-12-15: PF9 rerun with the drain the scenario now sets (task 0625, after llm-d-autoscaling
+  #1671): 0 failed requests at 3 decode scale-ins, against 25 at 5 without it. PF9's row now
+  reads *shown; fixed by the drain*. Found by the rerun above; no other result changes.
