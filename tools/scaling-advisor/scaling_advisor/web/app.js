@@ -911,7 +911,7 @@
   var SOURCES = {
     deployed: 'Read from the ScaledObject KEDA runs on the cluster.',
     discovered: 'Found on the stack: names and label selectors.',
-    set: 'Your override, from this panel or Try it.',
+    set: 'Your override, from this panel or Try it. It lives in this dashboard only: the cluster and the ScaledObject KEDA runs are unchanged.',
     'default': 'The template\'s default: nothing on the cluster sets it.'
   };
   function renderValuesTable() {
@@ -1423,7 +1423,7 @@
         var keys = Object.keys(a.set);
         var applied = keys.every(function (k) { return ov[k] === a.set[k]; });
         var btn = el('button', { type: 'button', class: 'btn btn-small', text: applied ? 'Undo' : 'Try it',
-          title: applied ? 'Go back to the template value' : 'Apply it as an override and see what the configuration would do' });
+          title: applied ? 'Go back to the template value' : 'Apply it as an override in this dashboard and see what the configuration would do. It changes nothing on the cluster: the ScaledObject KEDA runs stays as it is.' });
         btn.addEventListener('click', function () {
           var o = Object.assign({}, currentOverrides());
           keys.forEach(function (k) { if (applied) delete o[k]; else o[k] = a.set[k]; });
@@ -1431,7 +1431,8 @@
           saveState(); loadTimeline();
         });
         row.appendChild(el('div', { class: 'advice-actions' }, btn,
-          el('span', { class: 'meta', text: keys.map(function (k) { return k + ' = ' + a.set[k]; }).join(', ') + (applied ? ', applied' : '') })));
+          el('span', { class: 'meta', text: keys.map(function (k) { return k + ' = ' + a.set[k]; }).join(', ') +
+            (applied ? ', applied in this dashboard only: the cluster is unchanged' : ', in this dashboard only, not on the cluster') })));
       }
       body.appendChild(row);
     });

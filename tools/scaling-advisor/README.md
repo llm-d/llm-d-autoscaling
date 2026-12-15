@@ -118,7 +118,9 @@ prism.llm-d.ai) ship with it, under the SIL Open Font License
   holds the role, the page says which one and what the configuration would do without it.
   At the maximum, or when a signal is missing, the result is a warning, never "keep";
 - get recommendations for tuning the KEDA configuration from what it does now (see below),
-  each with a **Try it** button that applies the change as an override;
+  each with a **Try it** button that applies the change as an override. An override lives
+  in the dashboard only, in your browser: the cluster and the ScaledObject KEDA runs are
+  unchanged, so apply a change you keep to the ScaledObject yourself;
 - read the latest recommendation's explanation, and predictions such as "The requests per
   second reaching the router (5) exceed the requests decode finishes (3), so the surplus
   builds up. At this pace, decode needs more than its current 2 replicas in about 4
