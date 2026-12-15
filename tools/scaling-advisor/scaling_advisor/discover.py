@@ -4,7 +4,8 @@ selectors its metrics carry in Prometheus.
 
 The values it fills, for templates to use:
   namespace, pool, epp.service, epp.job, epp.selector,
-  <role>.deployment, <role>.selector, <role>.epp.selector  (per role: prefill, decode, ...)
+  <role>.deployment, <role>.selector, <role>.epp.selector, <role>.size  (per role: prefill,
+  decode, ...; size is the pods per replica, a LeaderWorkerSet's group size, else 1)
   coordinator.deployment, coordinator.selector  (when a Coordinator fronts the stack)
 
 A stack behind an llm-d-router Coordinator may have one InferencePool and EPP per role (see
@@ -136,6 +137,7 @@ class Stack:
             v[f"{r.name}.selector"] = r.selector
             v[f"{r.name}.epp.selector"] = (f"namespace={ns},job={q(self.epp_jobs[r.name])}"
                                            if r.name in self.epp_jobs else v["epp.selector"])
+            v[f"{r.name}.size"] = str(r.size)
         if self.coordinator:
             v["coordinator.deployment"] = self.coordinator.deployment
             v["coordinator.selector"] = (f"namespace={ns},"

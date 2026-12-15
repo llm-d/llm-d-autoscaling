@@ -353,6 +353,7 @@ From the InferencePool, discovery finds:
   `namespace`, `pod=~"<deployment>-[0-9a-z]+-[0-9a-z]{5}"` (anchored on the ReplicaSet hash,
   so `x-decode` does not match `x-decode-canary`) and, when the series carry one, the role
   label (`role`, as the benchmark PodMonitors stamp it, or `llm_d_ai_role`).
+- `<role>.size`, the pods per replica: a LeaderWorkerSet's group size, otherwise 1.
 - `epp.selector`, which is `namespace` and `job`. When each role has its own EPP behind a
   Coordinator, it matches every role's EPP job (`job=~"a|b"`).
 - `<role>.epp.selector`, the EPP series of the one EPP that places that role's work:
@@ -416,6 +417,7 @@ overrides both. A placeholder with no value is an error that names it.
 | [`token-aware`](scaling_advisor/templates/token-aware.yaml) | llm-d's Token-Aware Autoscaling guide, P+D co-located overlay | The model servers on seconds of prefill backlog (in-flight tokens over a calibrated 15,928 tokens/s, 1.5 s per replica) and pods' worth of KV cache (0.8 per replica) |
 | [`token-aware-pd`](scaling_advisor/templates/token-aware-pd.yaml) | The same guide, P/D overlay | Prefill on seconds of prefill backlog (33,821 tokens/s, 1.5 s per replica); decode on pods' worth of KV cache (0.8 per replica) |
 | [`uncached-concurrency`](scaling_advisor/templates/uncached-concurrency.yaml) | This repo's `pd-disaggregation/uncached-concurrency` scenario | Prefill on uncached prompt work; decode on requests in progress, guarded by output demand, KV cache and ITL |
+| [`uncached-concurrency-coordinator`](scaling_advisor/templates/uncached-concurrency-coordinator.yaml) | `uncached-concurrency`, for the llm-d router Coordinator with one EPP per role | The same signals, read from the prefill EPP, plus the requests Flow Control holds back, counted toward the most saturated stage. Replicas are LeaderWorkerSet groups |
 
 Each guide template keeps the guide's constants, bounds and behavior as parameter
 defaults. Where a guide pins a query to `namespace` (or to the EPP's `service` and
@@ -453,6 +455,32 @@ Its defaults are the scenario's DeepSeek-V2-Lite H100 constants. Its parameters 
 | `prefill.fallbackReplicas`, `decode.fallbackReplicas` | 2, 2 | Fallback size |
 | `epp.prefixProducer` | approx-prefix-cache-producer | EPP plugin that records `llm_d_epp_prefix_prompt_tokens` |
 | `pollingInterval` | 15 | KEDA polling interval, seconds |
+
+[`uncached-concurrency-coordinator`](scaling_advisor/templates/uncached-concurrency-coordinator.yaml)
+is `uncached-concurrency` for a stack behind the llm-d router Coordinator. The Coordinator
+splits each request into a prefill leg, sent to a prefill EPP, and a decode leg, sent to a
+decode EPP. Point the advisor at the prefill EPP's pool (`--pool`): its EPP sees each
+request once, and its pool holds both roles. It differs from `uncached-concurrency` in
+three places:
+
+- The EPPs run a `precise-prefix-cache-producer`, `prefill-prefix-producer` by default
+  (`epp.prefixProducer`), and both EPPs have one by that name. `endpoint_role="prefill"`
+  on the prefill EPP picks the prefill legs.
+- The prefill EPP counts prompt tokens and requests when it dispatches them. While Flow
+  Control holds requests, those counts stop growing. The EPP holds a request when either
+  stage is saturated. The router caps each decode engine (`concurrency-detector`), so when
+  decode fills up its backlog waits in the prefill EPP's queue, where vLLM's decode counts
+  never see it. Each scaler adds `llm_d_epp_flow_control_queue_size` to its need when its
+  stage's `llm_d_epp_flow_control_pool_saturation` is the higher one and at least
+  `flowControl.minCeiling`: as requests for decode, and as prompt work over `prefill.drain`
+  seconds for prefill.
+- A replica is a LeaderWorkerSet group. Discovery fills `<role>.size`, the pods per
+  replica, and the KV cache and ITL terms count groups.
+
+Its defaults are for GLM-5.3 on H100, in 4-pod groups of 8 GPUs per pod. `prefill.knee`
+(63,500 computed tokens/s per group) comes from the router's prefill cost model, not a
+measurement. `decode.concurrency` (64 per group) is 0.8 of the router's cap of 20 per
+engine. `slo.itl` (0.1 s) is a placeholder. Calibrate them before using the bounds.
 
 ## What it replays
 

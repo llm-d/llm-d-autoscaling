@@ -169,6 +169,32 @@ class Guides(unittest.TestCase):
         self.assertEqual(s["decode"].triggers[0].threshold, 0.8)
         self.assertIsNone(s["decode"].flow)
 
+    def test_coordinator_gives_the_flow_control_queue_to_the_saturated_stage(self):
+        _, s = self.build("uncached-concurrency-coordinator")
+        pre, dec = s["prefill"], s["decode"]
+        self.assertIn('plugin_name="prefill-prefix-producer",endpoint_role="prefill"',
+                      pre.signal("offered").query)
+        self.assertIn("/ 4", dec.signal("pods").query)
+
+        def now(sc, reads, replicas):
+            p = engine.decide(sc, history(sc, flat(reads), lambda i, n: replicas)).now
+            return p.ask, p.terms
+
+        idle = {"conc": 300, "queued": 0, "satp": 0.3, "satd": 0.5, "lam": 10, "gen": 12500,
+                "ok": 10, "pods": 10, "kv": 0.4, "itl": 0.05}
+        self.assertEqual(now(dec, idle, 10), (5, [5, 0, 5, 5, 5]))
+        # Decode at the router's cap: its backlog waits in the prefill EPP's queue.
+        full = dict(idle, conc=640, queued=640, satd=1.0)
+        self.assertEqual(now(dec, full, 10), (20, [10, 20, 5, 5, 5]))
+        # The same queue behind a more saturated prefill is prefill's, not decode's.
+        self.assertEqual(now(dec, dict(full, satp=1.2), 10), (10, [10, 0, 5, 5, 5]))
+        # Prefill: a tenth of the prompt work is uncached, and 600 queued requests of 100k
+        # tokens double it over the 60 s drain: 2e5 tokens/s over 0.7 x 63500 per replica.
+        reads = {"offered": 1e6, "comp": 1e5, "done": 1e6, "plen": 1e5, "queued": 600,
+                 "satp": 1.0, "satd": 0.5}
+        self.assertEqual(now(pre, reads, 2), (5, [3, 3, 5]))
+        self.assertEqual(now(pre, dict(reads, satp=0.4), 2), (3, [3, 3, 0]))
+
     def test_value_target_scales_the_whole_pool(self):
         _, s = self.build("saturation")
         sc = s["pool"]
@@ -541,6 +567,7 @@ class CLI(unittest.TestCase):
                       "ds-lite: 2 groups of 4 pods, 2 ready, 32 GPUs each", out)
         self.assertIn('decode.selector = namespace="llm-d",pod=~"ds-lite-5a369303-decode-'
                       '[0-9]+(-[0-9]+)?",role="decode"', out)
+        self.assertIn("decode.size = 4", out)
         log = os.path.join(self.tmp.name, "kubectl.log")
         code, out, err = self.cli("run", "uncached-concurrency", "--once", lws="rollout",
                                   kubectl_log=log)
