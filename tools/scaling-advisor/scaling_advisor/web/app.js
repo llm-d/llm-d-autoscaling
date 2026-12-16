@@ -24,16 +24,82 @@
       if (v == null || v === false) return;
       if (k === 'text') n.textContent = v;
       else if (k === 'style' && typeof v === 'object') Object.assign(n.style, v);
-      else if (k.slice(0, 2) === 'on') n.addEventListener(k.slice(2), v);
+      else if (k.slice(0, 2) === 'on') listen(n, k.slice(2), v);
       else n.setAttribute(k, v === true ? '' : v);
     });
   }
+  // A listener set through el() or sv() lives in n._on and runs through one dispatcher, so
+  // patching a node hands it the fresh one. It finds its nodes from `this`, not from the
+  // nodes it was built with: those may be dropped by the patch.
+  function listen(n, type, fn) {
+    if (!n._on) n._on = {};
+    if (!(type in n._on)) n.addEventListener(type, dispatch);
+    n._on[type] = fn;
+  }
+  function dispatch(e) { var f = this._on && this._on[e.type]; if (f) return f.call(this, e); }
   function append(n, c) {
     if (c == null || c === false) return;
     if (Array.isArray(c)) { c.forEach(function (x) { append(n, x); }); return; }
     n.appendChild(typeof c === 'string' || typeof c === 'number' ? document.createTextNode(String(c)) : c);
   }
   function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+
+  // ---------- patching: update the page in place ----------
+  // A refresh builds the page's sections detached, then patches them into the live ones: a
+  // node still there keeps its place, focus, open state, size and hover, and only what
+  // changed is touched. Children match by key (id, data-panel, data-key, data-layout), else
+  // by tag and first class, in order. A chart host keeps its drawing: the redraw replaces it.
+  function nodeKey(n) {
+    if (n.nodeType !== 1) return null;
+    return n.getAttribute('id') || n.getAttribute('data-panel') || n.getAttribute('data-key') || n.getAttribute('data-layout');
+  }
+  function nodeKind(n) {
+    return n.nodeType !== 1 ? '#' + n.nodeType : n.nodeName + '.' + (n.getAttribute('class') || '').split(' ')[0];
+  }
+  function patchChildren(live, fresh) {
+    var olds = Array.prototype.slice.call(live.childNodes), byKey = {}, used = new Set(), cursor = 0;
+    olds.forEach(function (o) { var k = nodeKey(o); if (k) byKey[nodeKind(o) + '#' + k] = o; });
+    var want = Array.prototype.slice.call(fresh.childNodes).map(function (n) {
+      var k = nodeKey(n), o = null;
+      if (k) o = byKey[nodeKind(n) + '#' + k] || null;
+      else {
+        for (var i = cursor; i < olds.length; i++) {
+          if (!used.has(olds[i]) && !nodeKey(olds[i]) && nodeKind(olds[i]) === nodeKind(n)) { o = olds[i]; cursor = i + 1; break; }
+        }
+      }
+      if (!o || used.has(o)) return n;
+      used.add(o);
+      return patchNode(o, n);
+    });
+    olds.forEach(function (o) { if (!used.has(o)) live.removeChild(o); });
+    want.forEach(function (n, i) { if (live.childNodes[i] !== n) live.insertBefore(n, live.childNodes[i] || null); });
+  }
+  function patchNode(o, n) {
+    if (o.nodeType !== 1) { if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; return o; }
+    patchAttrs(o, n);
+    if ('_spec' in n) { o._spec = n._spec; o._id = n._id; }
+    if (o._on) Object.keys(o._on).forEach(function (t) { o._on[t] = null; });
+    if (n._on) Object.keys(n._on).forEach(function (t) { listen(o, t, n._on[t]); });
+    if (!o.classList.contains('chart-host')) patchChildren(o, n);
+    return o;
+  }
+  function patchAttrs(o, n) {
+    var i, a;
+    // A node whose title the styled tooltip took keeps it in data-tip (see tipTarget).
+    var tipped = o.hasAttribute('data-tip') && !n.hasAttribute('data-tip');
+    for (i = o.attributes.length - 1; i >= 0; i--) {
+      a = o.attributes[i];
+      if (n.hasAttribute(a.name) || (tipped && a.name === 'data-tip' && n.hasAttribute('title'))) continue;
+      if (a.name === 'aria-describedby' && a.value === 'tip') continue;
+      o.removeAttribute(a.name);
+    }
+    for (i = 0; i < n.attributes.length; i++) {
+      a = n.attributes[i];
+      var name = tipped && a.name === 'title' ? 'data-tip' : a.name;
+      if (o.getAttribute(name) !== a.value) o.setAttribute(name, a.value);
+    }
+    if (tipped && n.hasAttribute('title') && o === tipFor && !$('tip').hidden) fillTip($('tip'), n.getAttribute('title'));
+  }
   function isNum(v) { return typeof v === 'number' && isFinite(v); }
   function lastNum(a) { if (!a) return null; for (var i = a.length - 1; i >= 0; i--) if (isNum(a[i])) return a[i]; return null; }
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
@@ -336,9 +402,9 @@
   }
   function renderSaved() {
     var sel = $('sel-context');
-    clear(sel);
-    sel.appendChild(el('option', { value: '', text: contexts.length ? 'No context' : 'None yet' }));
-    contexts.forEach(function (x) { sel.appendChild(el('option', { value: x.name, text: x.name, title: describeContext(x) })); });
+    // Patched, not rebuilt: a refresh leaves the list open when it is.
+    patchChildren(sel, el('select', null, el('option', { value: '', text: contexts.length ? 'No context' : 'None yet' }),
+      contexts.map(function (x) { return el('option', { value: x.name, text: x.name, title: describeContext(x) }); })));
     sel.value = savedContext() ? state.context : '';
     var cur = savedContext();
     sel.title = cur ? describeContext(cur) : describeSelection();
@@ -940,6 +1006,9 @@
     });
     box.appendChild(el('table', { class: 'values' }, tb));
   }
+  function valuesEdited() {
+    return Object.keys(pendingReset).length > 0 || !!document.querySelector('#values-table input.changed');
+  }
   function applySettings(e) {
     e.preventDefault();
     var queue = parseFloat($('in-queue').value), itl = parseFloat($('in-itl').value), att = parseFloat($('in-att').value);
@@ -1138,19 +1207,17 @@
     var sx = window.scrollX, sy = window.scrollY;
     $('empty').hidden = true;
     $('content').hidden = false;
-    charts = [];
-    if (sizer) sizer.disconnect();
     renderSaved();                  // its tip names the EPP and Prometheus just read
     $('sel-template').title = (d.template && d.template.description) || '';
     renderDeployed(d);
     renderKpis(d);
     renderSlo(d);
-    var roles = $('roles');
-    clear(roles);
-    (d.roles || []).forEach(function (r) { roles.appendChild(renderRole(d, r)); });
+    patchChildren($('roles'), el('div', null, (d.roles || []).map(function (r) { return renderRole(d, r); })));
     renderNotes(d);
+    collectCharts();
     redrawCharts();
-    if (!$('drawer').hidden) renderValuesTable();
+    // The open drawer follows the refresh, unless it would lose what the user is typing.
+    if (!$('drawer').hidden && !valuesEdited()) renderValuesTable();
     if (window.scrollX !== sx || window.scrollY !== sy) window.scrollTo(sx, sy);
     if (zoomId) drawZoom();         // the zoomed chart follows the refresh
     restoreHover();
@@ -1191,12 +1258,13 @@
   function arrange(box, key) {
     var lay = layoutOf(key);
     box.classList.add('arranged');
+    box.dataset.layout = key;
     var kids = panelsOf(box), byId = {};
     kids.forEach(function (c) { byId[c.dataset.panel] = c; });
     // The saved order first, then the panels it does not know, in their default order.
     lay.order.forEach(function (id) { if (byId[id]) { box.appendChild(byId[id]); delete byId[id]; } });
     kids.forEach(function (c) { if (byId[c.dataset.panel]) box.appendChild(c); });
-    kids.forEach(function (c) { setupPanel(box, c, lay); sizePanel(c, lay.size[c.dataset.panel]); });
+    kids.forEach(function (c) { setupPanel(c, key); sizePanel(c, lay.size[c.dataset.panel]); });
     if (box._arranged) return;
     box._arranged = true;
     box.addEventListener('dragover', function (e) {
@@ -1213,11 +1281,13 @@
     });
     box.addEventListener('drop', function (e) { if (dragging && dragging.parentNode === box) e.preventDefault(); });
   }
-  function saveOrder(box, lay) {
-    lay.order = panelsOf(box).map(function (c) { return c.dataset.panel; });
+  function saveOrder(box, key) {
+    layoutOf(key).order = panelsOf(box).map(function (c) { return c.dataset.panel; });
     saveState();
   }
-  function setupPanel(box, p, lay) {
+  // A panel outlives the refresh that set it up, and may move into the container already on
+  // the page: its handlers find the container and the layout when they run.
+  function setupPanel(p, key) {
     if (p._panel) return;
     p._panel = true;
     p.classList.add('panel');
@@ -1244,20 +1314,20 @@
     p.addEventListener('dragend', function () {
       p.draggable = false;
       p.classList.remove('dragging');
-      if (dragging === p) { dragging = null; saveOrder(box, lay); }
+      if (dragging === p) { dragging = null; saveOrder(p.parentNode, key); }
     });
     grip.addEventListener('keydown', function (e) {
-      var sibs = panelsOf(box), i = sibs.indexOf(p);
+      var box = p.parentNode, sibs = panelsOf(box), i = sibs.indexOf(p);
       if ((e.key === 'ArrowLeft' || e.key === 'ArrowUp') && i > 0) box.insertBefore(p, sibs[i - 1]);
       else if ((e.key === 'ArrowRight' || e.key === 'ArrowDown') && i < sibs.length - 1) box.insertBefore(p, sibs[i + 1].nextSibling);
       else return;
       e.preventDefault();
-      saveOrder(box, lay);
+      saveOrder(box, key);
       grip.focus();
     });
     // Resizing: from the bottom-right corner, no wider than the container.
     function keep() {
-      lay.size[id] = { w: Math.round(p.offsetWidth), h: Math.round(p.offsetHeight) };
+      layoutOf(key).size[id] = { w: Math.round(p.offsetWidth), h: Math.round(p.offsetHeight) };
       saveState();
     }
     handle.addEventListener('pointerdown', function (e) {
@@ -1285,7 +1355,7 @@
       sizePanel(p, { w: p.offsetWidth + dw, h: p.offsetHeight + dh });
       keep();
     });
-    handle.addEventListener('dblclick', function () { delete lay.size[id]; sizePanel(p, null); saveState(); });
+    handle.addEventListener('dblclick', function () { delete layoutOf(key).size[id]; sizePanel(p, null); saveState(); });
   }
   // Size a panel, or restore its default with s null. A chart takes the height its title
   // and legend leave, and redraws.
@@ -1313,8 +1383,7 @@
   }
 
   function renderKpis(d) {
-    var box = $('kpis');
-    clear(box);
+    var box = el('section');
     // Two rows: the service level, then each role's replicas.
     var sloRow = el('div', { class: 'kpi-row', role: 'group', 'aria-label': 'Service level' });
     var capRow = el('div', { class: 'kpi-row', role: 'group', 'aria-label': 'Replicas' });
@@ -1363,6 +1432,7 @@
     box.appendChild(capRow);
     arrange(sloRow, 'kpi-slo');
     arrange(capRow, 'kpi-replicas');
+    patchChildren($('kpis'), box);
   }
 
   // How an attainment tile is calculated, from the histogram it reads.
@@ -1414,8 +1484,11 @@
   }
 
   function renderSlo(d) {
-    var box = $('slo');
-    clear(box);
+    var box = el('section');
+    buildSlo(d, box);
+    patchChildren($('slo'), box);
+  }
+  function buildSlo(d, box) {
     if (!d.slo) {
       box.appendChild(el('div', { class: 'card-head' }, el('div', { class: 'grow' }, el('h2', { id: 'slo-title', text: 'Service level' }))));
       box.appendChild(el('p', { class: 'hint', text: 'This template defines no latency objective.' }));
@@ -1644,13 +1717,13 @@
         var keys = Object.keys(a.set);
         var applied = keys.every(function (k) { return ov[k] === a.set[k]; });
         var btn = el('button', { type: 'button', class: 'btn btn-small', text: applied ? 'Undo' : 'Try it',
-          title: applied ? 'Go back to the template value' : 'Apply it as an override in this dashboard and see what the configuration would do. It changes nothing on the cluster: the ScaledObject KEDA runs stays as it is.' });
-        btn.addEventListener('click', function () {
-          var o = Object.assign({}, currentOverrides());
-          keys.forEach(function (k) { if (applied) delete o[k]; else o[k] = a.set[k]; });
-          state.overrides[state.template] = o;
-          saveState(); loadTimeline();
-        });
+          title: applied ? 'Go back to the template value' : 'Apply it as an override in this dashboard and see what the configuration would do. It changes nothing on the cluster: the ScaledObject KEDA runs stays as it is.',
+          onclick: function () {
+            var o = Object.assign({}, currentOverrides());
+            keys.forEach(function (k) { if (applied) delete o[k]; else o[k] = a.set[k]; });
+            state.overrides[state.template] = o;
+            saveState(); loadTimeline();
+          } });
         row.appendChild(el('div', { class: 'advice-actions' }, btn,
           el('span', { class: 'meta', text: keys.map(function (k) { return k + ' = ' + a.set[k]; }).join(', ') +
             (applied ? ', applied in this dashboard only: the cluster is unchanged' : ', in this dashboard only, not on the cluster') })));
@@ -1685,8 +1758,7 @@
   function renderDeployed(d) {
     var pill = $('deployed-pill'), pop = $('deployed-pop');
     var st = deployedState(d);
-    clear(pill);
-    if (!st) { pill.hidden = true; pop.hidden = true; return; }
+    if (!st) { clear(pill); clear(pop); pill.hidden = true; pop.hidden = true; return; }
     pill.hidden = false;
     pill.className = 'kpill';
     var names = function (rs) { return rs.map(function (r) { return r.name; }).join(', '); };
@@ -1694,15 +1766,15 @@
     pill.classList.add('icon-only');
     if (st.differ.length) pill.classList.add('warn');
     else if (st.match.length) pill.classList.add('ok');
-    pill.appendChild(matchIcon(st.differ.length ? 'warn' : st.match.length ? 'good' : null));
+    patchChildren(pill, el('span', null, matchIcon(st.differ.length ? 'warn' : st.match.length ? 'good' : null)));
     pill.title = (st.differ.length ? 'The ScaledObjects KEDA runs on the cluster differ from the template: ' + names(st.differ)
       : st.match.length ? 'Deployed KEDA matches the template' + (st.none.length ? '; ' + names(st.none) + ' has no ScaledObject' : '')
       : 'No ScaledObject scales this stack') + '. Click for the details.';
     pill.setAttribute('aria-label', pill.title);
-    clear(pop);
+    var fresh = el('div');
     var heading = 'Deployed KEDA against ' + (d.template && d.template.name);
     var badge = st.differ.length ? 'warn' : st.match.length ? 'good' : null;
-    pop.appendChild(el('div', { class: 'deployed-pop-title', title: heading, role: 'img', 'aria-label': heading }, matchIcon(badge)));
+    fresh.appendChild(el('div', { class: 'deployed-pop-title', title: heading, role: 'img', 'aria-label': heading }, matchIcon(badge)));
     (d.roles || []).forEach(function (r) {
       var dp = r.deployed;
       if (!dp) return;
@@ -1716,8 +1788,9 @@
         if (dp.latest) row.appendChild(el('p', { class: 'meta', text: 'Replayed on the same history, it would ' + dp.latest.headline + ' now. The charts draw it as “Deployed KEDA would set”.' }));
         if (dp.error) row.appendChild(el('p', { class: 'meta', text: dp.error }));
       }
-      pop.appendChild(row);
+      fresh.appendChild(row);
     });
+    patchChildren(pop, fresh);
   }
   // The template's card and the cluster's, stacked, with a badge: a tick when they match,
   // a warning when they differ, none when nothing is deployed.
@@ -1745,7 +1818,7 @@
   }
 
   function renderRole(d, r) {
-    var card = el('section', { class: 'card role', 'aria-label': r.name });
+    var card = el('section', { class: 'card role', 'aria-label': r.name, 'data-key': 'role-' + r.name });
     var latest = r.latest || {};
     var changing = isNum(latest.final) && isNum(latest.current) && latest.final !== latest.current;
     var head = el('div', { class: 'grow' },
@@ -1817,8 +1890,8 @@
 
     var sigs = r.signals || [];
     if (sigs.length) {
-      var det = el('details', { class: 'signals' });
-      if (openSignals[r.name]) det.open = true;
+      var det = el('details', { class: 'signals', open: !!openSignals[r.name],
+        ontoggle: function () { openSignals[r.name] = this.open; if (this.open) redrawCharts(); } });
       var nKeda = sigs.filter(function (x) { return x.keda !== false; }).length;
       det.appendChild(el('summary', null, 'Raw signals ', el('span', { class: 'sub', text: '(' + nKeda + ' KEDA trigger' + (nKeda === 1 ? '' : 's') + (sigs.length > nKeda ? ', ' + (sigs.length - nKeda) + ' read by the advisor only' : '') + ', each in its own unit)' })));
       det.appendChild(el('p', { class: 'signals-intro', text: 'The values KEDA reads from Prometheus for ' + r.name + ', each in its own unit. The formula turns them into the replicas each signal asks for, in the chart above.' }));
@@ -1840,7 +1913,6 @@
       });
       det.appendChild(mult);
       arrange(mult, 'signals-' + r.name);
-      det.addEventListener('toggle', function () { openSignals[r.name] = det.open; if (det.open) redrawCharts(); });
       card.appendChild(det);
     }
     return card;
@@ -1849,30 +1921,27 @@
   // A foldable YAML snippet with a copy button. Its open state survives refreshes.
   var openSnippets = {};
   function snippet(key, title, text) {
-    var det = el('details', { class: 'snippet' });
-    if (openSnippets[key]) det.open = true;
-    det.addEventListener('toggle', function () { openSnippets[key] = det.open; });
-    var copy = el('button', { type: 'button', class: 'btn btn-ghost btn-small', text: 'Copy', title: 'Copy the YAML' });
-    copy.addEventListener('click', function (e) {
-      e.preventDefault();
-      if (!navigator.clipboard) return;
-      navigator.clipboard.writeText(text).then(function () {
-        copy.textContent = 'Copied';
-        setTimeout(function () { copy.textContent = 'Copy'; }, 1500);
-      });
-    });
+    var det = el('details', { class: 'snippet', 'data-key': key, open: !!openSnippets[key],
+      ontoggle: function () { openSnippets[key] = this.open; } });
+    var copy = el('button', { type: 'button', class: 'btn btn-ghost btn-small', text: 'Copy', title: 'Copy the YAML',
+      onclick: function (e) {
+        var b = this;
+        e.preventDefault();
+        if (!navigator.clipboard) return;
+        navigator.clipboard.writeText(text).then(function () {
+          b.textContent = 'Copied';
+          setTimeout(function () { b.textContent = 'Copy'; }, 1500);
+        });
+      } });
     det.appendChild(el('summary', null, el('span', { text: title })));
     det.appendChild(el('div', { class: 'snippet-body' }, copy, el('pre', null, el('code', { text: text }))));
     return det;
   }
 
   function renderNotes(d) {
-    var box = $('notes');
-    clear(box);
     var notes = d.notes || [];
-    box.hidden = !notes.length;
-    if (!notes.length) return;
-    append(box, [el('h2', { text: 'Notes' }), el('ul', null, notes.map(function (n) { return el('li', { text: n }); }))]);
+    $('notes').hidden = !notes.length;
+    patchChildren($('notes'), el('section', null, notes.length ? [el('h2', { text: 'Notes' }), el('ul', null, notes.map(function (n) { return el('li', { text: n }); }))] : null));
   }
 
   // ---------- charts ----------
@@ -1903,19 +1972,17 @@
   }
   function drawZoom() {
     var src = charts.filter(function (c) { return c.spec.id === zoomId && !c.spec.zoomed; })[0];
-    var body = $('zoom-body');
-    charts = charts.filter(function (c) { return !c.spec.zoomed; });
-    clear(body);
     if (!src) { closeZoom(); return; }
     var h = Math.max(320, Math.round(window.innerHeight * 0.62));
-    body.appendChild(chartBlock(Object.assign({}, src.spec, { id: src.spec.id + '-zoom', zoomed: true, small: false, lazy: false, height: h })));
-    redrawCharts();
+    patchChildren($('zoom-body'), el('div', null, chartBlock(Object.assign({}, src.spec, { id: src.spec.id + '-zoom', zoomed: true, small: false, lazy: false, height: h }))));
+    collectCharts();
+    charts.forEach(function (c) { if (c.spec.zoomed && !c.host.hidden) drawChart(c.host, c.spec); });
   }
   function closeZoom() {
     if (!zoomId) return;
     zoomId = null;
-    charts = charts.filter(function (c) { return !c.spec.zoomed; });
     clear($('zoom-body'));
+    collectCharts();
     $('zoom').hidden = true; $('zoom-scrim').hidden = true;
     document.body.classList.remove('zoom-open');
     $('tooltip').hidden = true;
@@ -1926,10 +1993,10 @@
     var block = el('div', { class: 'chart-block' });
     block.dataset.panel = spec.id;
     var tableBtn = el('button', { type: 'button', class: 'btn btn-ghost btn-small', 'aria-pressed': String(!!openTables[spec.id]), text: openTables[spec.id] ? 'Chart' : 'Table',
-      title: 'Show the values as a table' });
-    var zoomBtn = spec.zoomed ? null : el('button', { type: 'button', class: 'btn btn-ghost btn-small btn-icon', title: 'Zoom in: show this chart large', 'aria-label': 'Zoom in on ' + spec.title },
+      title: 'Show the values as a table', onclick: function () { toggleTable(this); } });
+    var zoomBtn = spec.zoomed ? null : el('button', { type: 'button', class: 'btn btn-ghost btn-small btn-icon', title: 'Zoom in: show this chart large', 'aria-label': 'Zoom in on ' + spec.title,
+      onclick: function () { openZoom(spec.id, this); } },
       sv('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' }, sv('path', { d: 'M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })));
-    if (zoomBtn) zoomBtn.addEventListener('click', function () { openZoom(spec.id, zoomBtn); });
     block.appendChild(el('div', { class: 'chart-title' }, el('h3', { text: spec.title }), spec.sub ? el('span', { class: 'sub', text: spec.sub }) : null, queryInfo(spec), tableBtn, zoomBtn));
     var legendItems = spec.series.filter(function (s) { return s.legend !== false; });
     if (legendItems.length > 1 || spec.extraLegend) {
@@ -1943,23 +2010,30 @@
     host.style.minHeight = spec.height + 'px';   // no collapse before it is drawn
     host._id = spec.id;
     host._spec = spec;
-    if (sizer) sizer.observe(host);
     var tableHost = el('div', { class: 'table-view', hidden: !openTables[spec.id] });
     host.hidden = !!openTables[spec.id];
     block.appendChild(host);
     block.appendChild(tableHost);
     if (openTables[spec.id]) tableHost.appendChild(buildTable(spec));
-    tableBtn.addEventListener('click', function () {
-      openTables[spec.id] = !openTables[spec.id];
-      tableBtn.textContent = openTables[spec.id] ? 'Chart' : 'Table';
-      tableBtn.setAttribute('aria-pressed', String(openTables[spec.id]));
-      host.hidden = openTables[spec.id];
-      tableHost.hidden = !openTables[spec.id];
-      clear(tableHost);
-      if (openTables[spec.id]) tableHost.appendChild(buildTable(spec)); else drawChart(host, spec);
-    });
-    charts.push({ host: host, spec: spec });
     return block;
+  }
+  // The chart block's Table button: the block's spec is its host's, the one the last refresh set.
+  function toggleTable(btn) {
+    var block = btn.closest('.chart-block');
+    var host = block.querySelector(':scope > .chart-host'), tableHost = block.querySelector(':scope > .table-view');
+    var spec = host._spec, on = !openTables[spec.id];
+    openTables[spec.id] = on;
+    btn.textContent = on ? 'Chart' : 'Table';
+    btn.setAttribute('aria-pressed', String(on));
+    host.hidden = on;
+    tableHost.hidden = !on;
+    clear(tableHost);
+    if (on) tableHost.appendChild(buildTable(spec)); else drawChart(host, spec);
+  }
+  // The charts on the page, from its chart hosts, each watched for a change of size.
+  function collectCharts() {
+    charts = [].map.call(document.querySelectorAll('#content .chart-host, #zoom-body .chart-host'), function (h) { return { host: h, spec: h._spec }; });
+    if (sizer) { sizer.disconnect(); charts.forEach(function (c) { sizer.observe(c.host); }); }
   }
   function lineKey(s, w) {
     var svg = sv('svg', { viewBox: '0 0 ' + w + ' 10', 'aria-hidden': 'true' });
