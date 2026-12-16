@@ -57,13 +57,11 @@ max_over_time(
 - The rate window is short (1m) so that a saturated minute shows as one. It is still long
   enough to average over many prompts: at about 50,000 tokens/s, a minute holds hundreds
   of 8k prompts.
-- The lookback is days, not the dashboard's minutes to hours. The pods reach their
-  ceiling only when they were saturated, which a short range rarely shows. The default
-  should be Prometheus's retention or a fixed 7 days, overridable on the command line. The
-  subquery costs one point per minute per pod (10,080 for 7 days), which Prometheus
-  handles as one instant query.
-- The role's figure is the max over its pods, with the pod and time it came from. The time
-  needs a range query at a coarse step, or a second instant query with `timestamp()`.
+- The lookback is much longer than the dashboard's range. The pods reach their ceiling
+  only when they were saturated, which a short range rarely shows. The subquery costs one
+  point per minute per pod (1,440 for 24 hours), which Prometheus handles as one instant
+  query.
+- The role's figure is the max over its pods, with the pod it came from.
 
 The verdict compares the observed max with `prefill.knee`:
 
@@ -84,12 +82,13 @@ The SLO-based calibration in `calibrate.py` stays for parameters that are an ope
 point rather than a ceiling, such as `decode.concurrency`. Its per-pod and binning
 problems still apply there and are tracked separately.
 
-## Open questions
+## Decisions
 
-1. The lookback default: Prometheus's retention, or a fixed 7 days?
-2. Whether the "below" verdict should check saturation: report the max over the minutes
-   where the pod had requests waiting (`vllm:num_requests_waiting > 0`) separately. A
-   saturated minute's rate is the ceiling, so a saturated max below `prefill.knee` would
-   say the value is too high, not just unproven.
-3. How the template says a capacity is a ceiling to observe rather than an SLO to judge.
-   One option: `tuning.capacity.observe: max` with a per-pod query, in place of `slo`.
+1. The lookback is 24 hours by default, the template parameter `prefill.peakLookback`,
+   overridable with `--set` or the dashboard's settings.
+2. The verdict reads the plain max. It does not check whether the pod was saturated, so
+   a max below `prefill.knee` is "not proven", never "too high".
+3. The template marks a ceiling with `tuning.capacity.peak`, a query with one series per
+   pod, and `lookback`, in place of `load` and `slo`. The advisor wraps it as
+   `max_over_time((<peak>)[<lookback>:1m])` and runs it once, at the end of the range.
+   The SLO-based "lower a capacity parameter" advice skips ceilings.

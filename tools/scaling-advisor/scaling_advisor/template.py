@@ -66,12 +66,18 @@ class Capacity:
     """What one replica holds, for tuning: the parameter that sets it, the trigger that
     measures the role's load in its unit, and the SLO it protects. The parameter times
     `scale` is the load one replica is sized to. The load is the role's total; per replica,
-    it is divided by the Ready replicas."""
+    it is divided by the Ready replicas.
+
+    A ceiling, such as prefill.knee, names a `peak` query instead of `load` and `slo`: the
+    rate each pod reaches, by pod, whose highest value over `lookback` the advisor
+    reports against the parameter."""
     parameter: str
-    load: str
-    slo: str
+    load: str = ""
+    slo: str = ""
     scale: float = 1.0
     unit: str = ""         # the load's unit, for the text: "prompt tokens/s"
+    peak: str = ""         # PromQL, one series per pod
+    lookback: str = ""     # Prometheus duration: 24h
 
 
 @dataclass
@@ -418,14 +424,25 @@ def _scaler(s: dict) -> Scaler:
             raise TemplateError(f"{name}: flow perReplica needs a backlog trigger")
     cap = (s.get("tuning") or {}).get("capacity")
     if cap:
-        if not cap.get("parameter") or not cap.get("load") or not cap.get("slo"):
-            raise TemplateError(f"{name}: tuning capacity needs parameter, load and slo")
-        if not sc.signal(str(cap["load"])):
+        peak = str(cap.get("peak") or "").strip()
+        if peak:
+            if not cap.get("parameter"):
+                raise TemplateError(f"{name}: tuning capacity needs parameter")
+            lookback = str(cap.get("lookback") or "24h")
+            if not re.fullmatch(r"[1-9][0-9]*[smhdw]", lookback):
+                raise TemplateError(f"{name}: tuning capacity lookback {lookback} is not a "
+                                    f"duration such as 24h")
+        elif not cap.get("parameter") or not cap.get("load") or not cap.get("slo"):
+            raise TemplateError(f"{name}: tuning capacity needs parameter, load and slo, "
+                                f"or parameter and peak")
+        elif not sc.signal(str(cap["load"])):
             raise TemplateError(f"{name}: tuning capacity load {cap['load']} is not a signal")
-        sc.capacity = Capacity(parameter=str(cap["parameter"]), load=str(cap["load"]),
-                               slo=str(cap["slo"]),
+        sc.capacity = Capacity(parameter=str(cap["parameter"]),
+                               load="" if peak else str(cap["load"]),
+                               slo="" if peak else str(cap["slo"]),
                                scale=_positive(cap.get("scale", 1), "tuning capacity scale"),
-                               unit=str(cap.get("unit") or ""))
+                               unit=str(cap.get("unit") or ""),
+                               peak=peak, lookback=lookback if peak else "")
     if sc.min_replicas > sc.max_replicas:
         raise TemplateError(f"{name}: minReplicaCount {sc.min_replicas} > maxReplicaCount "
                             f"{sc.max_replicas}")

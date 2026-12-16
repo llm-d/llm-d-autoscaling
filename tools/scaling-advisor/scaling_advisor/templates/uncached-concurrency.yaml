@@ -36,6 +36,8 @@ parameters:
   prefill.knee: 53628
   # Share of the knee each pod is sized to.
   prefill.target: 0.7
+  # How far back the advisor looks for the most prompt tokens/s a prefill pod computed.
+  prefill.peakLookback: 24h
   prefill.scaleUpWindow: 900
   prefill.scaleUpPods: 1
   prefill.scaleUpPeriod: 300
@@ -116,15 +118,18 @@ scalers:
       incoming: offered
       outgoing: done
       wait: ${slo.queue}
-    # Tuning: prefill.knee times prefill.target is the computed prompt tokens/s one pod is
-    # sized to; prefill queueing attainment says whether pods hold that much.
+    # Tuning: prefill.knee is the most prompt tokens/s one pod can compute, a ceiling a
+    # knee run calibrates; prefill.target of it is what one pod is sized to. The advisor
+    # reports the most any pod computed over prefill.peakLookback against it. The inner
+    # max keeps a second scrape of a pod from counting twice; the sum adds its engines.
     tuning:
       capacity:
         parameter: prefill.knee
-        load: comp
         unit: prompt tokens/s
         scale: ${prefill.target}
-        slo: queue-prefill
+        peak: |
+          sum by (pod) (max by (pod, engine) (rate(vllm:prompt_tokens_by_source_total{${prefill.selector},source="local_compute"}[1m])))
+        lookback: ${prefill.peakLookback}
     triggers:
       - name: offered
         type: prometheus

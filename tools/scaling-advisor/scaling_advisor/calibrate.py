@@ -1,7 +1,7 @@
 """How a template's calibrated capacity fares against the range's own data.
 
 A scaler's `tuning.capacity` names the parameter that sets what one replica holds (for
-example prefill.knee), the trigger that measures the role's load, and the SLO that load
+example decode.concurrency), the trigger that measures the role's load, and the SLO that load
 must keep. Each point of the range pairs the load each Ready replica carried with that
 SLO's attainment then. Sorted by load, the points show where attainment starts to miss
 the target, which is the knee the data shows; the verdict compares it with the parameter.
@@ -13,6 +13,15 @@ the target, which is the knee the data shows; the verdict compares it with the p
   unproven      no misses, past the sized load but short of the parameter
   untested      no misses, and never loaded to the sized load
   no-data       too few points with both a load and an attainment
+
+A ceiling, such as prefill.knee (the prompt tokens per second one prefill pod can
+compute), names a `peak` query instead: the advisor reports the highest rate any pod
+reached over a long lookback, not where an SLO starts to miss.
+
+  low           a pod computed more than the parameter
+  agrees        the highest rate is within PEAK_TOLERANCE of the parameter
+  unproven      every pod stayed below it: never pushed to the ceiling, or it is too high
+  no-data       no pod has a rate in the lookback
 """
 from __future__ import annotations
 
@@ -24,6 +33,8 @@ from .template import Capacity
 BINS = 12
 MIN_PER_BIN = 3
 MIN_POINTS = 20          # 5 minutes at the 15 s grid
+PEAK_TOLERANCE = 0.05
+PEAK_STEP = "1m"         # the subquery's resolution, and the shortest rate window it shows
 
 
 def _sig(v: float) -> float:
@@ -132,4 +143,62 @@ def assess(cap: Capacity, values: Dict[str, str], slo_says: str, target: float,
                         f"the {_f(sized)} each is sized to, and {slo_says} attainment met the "
                         f"{pct} target throughout. Pick a range with more load, such as a "
                         f"knee run, to judge {pv}.")
+    return out
+
+
+def peak_query(cap: Capacity) -> str:
+    """Each pod's highest value of the capacity's `peak` query over its lookback."""
+    return f"max_over_time(({cap.peak.strip()})[{cap.lookback}:{PEAK_STEP}])"
+
+
+def peak(cap: Capacity, values: Dict[str, str], rows: List[dict],
+         per: str = "replica") -> Optional[dict]:
+    """The verdict on a ceiling, from the instant rows of peak_query(), one per pod. None
+    when its parameter has no number."""
+    try:
+        param = float(values.get(cap.parameter, "nan"))
+    except ValueError:
+        return None
+    if not math.isfinite(param) or param <= 0:
+        return None
+    pods = []
+    for r in rows:
+        try:
+            v = float(r["value"][1])
+        except (KeyError, IndexError, TypeError, ValueError):
+            continue
+        if math.isfinite(v) and v >= 0:
+            pods.append({"pod": r.get("metric", {}).get("pod", ""), "peak": v})
+    pods.sort(key=lambda p: -p["peak"])
+    sized = param * cap.scale
+    unit = f" {cap.unit}" if cap.unit else ""
+    pv = f"{cap.parameter} {param:,.0f}" if param >= 100 else f"{cap.parameter} {param:g}"
+    out = {"kind": "peak", "parameter": cap.parameter, "value": param, "scale": cap.scale,
+           "sized": sized, "unit": cap.unit, "per": per, "lookback": cap.lookback,
+           "pods": pods, "peak": pods[0]["peak"] if pods else None,
+           "pod": pods[0]["pod"] if pods else None,
+           "verdict": None, "title": "", "text": "", "set": None}
+    if not pods:
+        out.update(verdict="no-data", title="No data",
+                   text=f"No pod has a rate in the last {cap.lookback}, so nothing shows how "
+                        f"much one computes.")
+        return out
+    top, who = pods[0]["peak"], pods[0]["pod"]
+    seen = (f"The most any pod computed in the last {cap.lookback} is about {_f(top)}{unit}"
+            + (f" ({who})" if who else ""))
+    if top > param * (1 + PEAK_TOLERANCE):
+        out.update(verdict="low", title=f"{cap.parameter} is lower than the pods computed",
+                   text=f"{seen}, above {pv}. A pod holds more than the configuration "
+                        f"assumes, so it adds replicas early. Try {cap.parameter} at about "
+                        f"{_f(top)}, or rerun the knee.",
+                   set={cap.parameter: f"{_sig(top):g}"})
+    elif top >= param * (1 - PEAK_TOLERANCE):
+        out.update(verdict="agrees", title="The pods reached the calibrated ceiling",
+                   text=f"{seen}, at {pv}. The calibration holds.")
+    else:
+        past = (f"past the {_f(sized)} each {per} is sized to"
+                if top >= sized else f"short of the {_f(sized)} each {per} is sized to")
+        out.update(verdict="unproven", title="Not pushed to the ceiling",
+                   text=f"{seen}, below {pv} and {past}. Either no pod was saturated in "
+                        f"that time, or {cap.parameter} is too high; a knee run tells which.")
     return out

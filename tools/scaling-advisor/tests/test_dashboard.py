@@ -523,13 +523,24 @@ class Server(unittest.TestCase):
         self.assertEqual((pre["advice"][0]["kind"], pre["advice"][0]["category"]),
                          ("lower-min", "Bounds"))
         self.assertEqual(len(dec["terms"]), 4)
-        # Each calibrated capacity is judged against the range: the fake's prefill carries
-        # 15,000 prompt tokens/s a pod, below the 37,540 it is sized to.
+        # prefill.knee is a ceiling: the most a pod computed over the lookback, 60 % of the
+        # fake's 30,000 prompt tokens/s, is below it.
         cal = pre["calibration"]
-        self.assertEqual((cal["parameter"], cal["sized"], cal["verdict"]),
-                         ("prefill.knee", 53628 * 0.7, "untested"))
-        self.assertAlmostEqual(cal["points"][-1][1], 15000)
-        self.assertEqual(cal["slo"], "queue-prefill")
+        self.assertEqual((cal["kind"], cal["parameter"], cal["sized"], cal["verdict"]),
+                         ("peak", "prefill.knee", 53628 * 0.7, "unproven"))
+        self.assertEqual((cal["peak"], cal["pod"], cal["lookback"]),
+                         (18000, "ds-lite-prefill-7d9f-0abcd", "24h"))
+        self.assertEqual([p["peak"] for p in cal["pods"]], [18000, 12000])
+        self.assertTrue(cal["query"].startswith("max_over_time((sum by (pod)"), cal["query"])
+        self.assertIn("[24h:1m])", cal["query"])
+        self.assertNotIn("capacity", [a["kind"] for a in pre["advice"]])
+        _, low = self.call("/api/timeline", {
+            "cluster": "fake", "namespace": "llm-d", "pool": "ds-lite",
+            "template": "uncached-concurrency", "start": -3600, "end": None,
+            "set": {"prefill.knee": "15000", "prefill.peakLookback": "6h"}})
+        cal = low["roles"][0]["calibration"]
+        self.assertEqual((cal["verdict"], cal["set"]), ("low", {"prefill.knee": "18000"}))
+        self.assertIn("[6h:1m])", cal["query"])
         self.assertEqual(dec["calibration"]["parameter"], "decode.concurrency")
         self.assertTrue(dec["prediction"]["sentences"])
         # The need chart's forecast: decode's output-demand term reads only rates.

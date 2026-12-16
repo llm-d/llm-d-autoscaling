@@ -130,6 +130,17 @@ class Template(unittest.TestCase):
         finally:
             os.unlink(f.name)
 
+    def test_prefill_knee_is_a_ceiling(self):
+        cap = scalers(**{"prefill.peakLookback": "7d"})["prefill"].capacity
+        self.assertEqual((cap.parameter, cap.lookback, cap.load, cap.slo, cap.scale),
+                         ("prefill.knee", "7d", "", "", 0.7))
+        self.assertIn('source="local_compute"}[1m]', cap.peak)
+        self.assertTrue(cap.peak.startswith("sum by (pod) (max by (pod, engine)"))
+
+    def test_peak_lookback_must_be_a_duration(self):
+        with self.assertRaisesRegex(template.TemplateError, "lookback 1 day"):
+            scalers(**{"prefill.peakLookback": "1 day"})
+
 
 class Guides(unittest.TestCase):
     """The llm-d workload-autoscaling guides' ScaledObjects, as templates."""

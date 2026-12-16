@@ -1485,12 +1485,14 @@
   // ---------- calibration ----------
   // How the template's calibrated capacity (prefill.knee, say) fares against the range: each
   // point is the load one Ready replica carried and the attainment that capacity protects.
-  var CAL_ICONS = { 'too-high': 'warn', tight: 'warn', agrees: 'good', conservative: 'up', unproven: 'none', untested: 'none', 'no-data': 'none' };
+  // A ceiling (kind "peak") is instead the most each pod computed over a lookback.
+  var CAL_ICONS = { 'too-high': 'warn', tight: 'warn', agrees: 'good', conservative: 'up', unproven: 'none', untested: 'none', 'no-data': 'none', low: 'up' };
   function calibrationBlock(r) {
     var c = r.calibration;
     var box = el('div', { class: 'calibration' });
     box.appendChild(adviceBox([{ title: c.title, text: c.text, set: c.set }],
       { title: 'Calibration of ' + c.parameter, icon: CAL_ICONS[c.verdict] || 'none', cls: 'calibration-box' }));
+    if (c.kind === 'peak') return peakBlock(r, c, box);
     if (!c.points.length) return box;
     var unit = c.unit ? ' (' + c.unit + ')' : '';
     box.appendChild(chartBlock({
@@ -1501,6 +1503,24 @@
       series: [{ label: 'Moments of the range', color: 'var(--s7)' }],
       fmt: function (v) { return fmtSI(v); }
     }));
+    return box;
+  }
+  function peakBlock(r, c, box) {
+    if (!c.pods.length) return box;
+    var unit = c.unit ? ', ' + c.unit : '';
+    var spec = { id: 'role-' + r.name + '-peak', queries: [{ label: 'Each pod\'s highest rate over the last ' + c.lookback, query: c.query }] };
+    var tb = el('tbody');
+    c.pods.forEach(function (p) {
+      tb.appendChild(el('tr', null, el('td', { text: p.pod || '—' }), el('td', { text: fmtSI(p.peak) }),
+        el('td', { text: fmtPct(p.peak / c.value) }), el('td', { text: fmtPct(p.peak / c.sized) })));
+    });
+    box.appendChild(el('div', { class: 'chart-block' },
+      el('div', { class: 'chart-title' }, el('h3', { text: 'Most computed per pod' }),
+        el('span', { class: 'sub', text: 'over the last ' + c.lookback + unit }), queryInfo(spec)),
+      el('div', { class: 'table-view' }, el('table', null, el('thead', null, el('tr', null,
+        el('th', { text: 'Pod' }), el('th', { text: 'Most computed' + unit }),
+        el('th', { text: 'Of ' + c.parameter + ' ' + fmtSI(c.value) }),
+        el('th', { text: 'Of the ' + fmtSI(c.sized) + ' sized to' }))), tb))));
     return box;
   }
   function calLines(c) {
