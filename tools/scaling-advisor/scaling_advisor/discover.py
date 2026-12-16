@@ -68,6 +68,13 @@ class Role:
     kind: str = "Deployment"
     size: int = 1          # pods per replica: a LeaderWorkerSet's group size
     owner: str = ""        # the DisaggregatedSet that owns the LeaderWorkerSet, if any
+    via: str = ""          # "Deployment" when a LeaderWorkerSet runs its pods through one
+
+    @property
+    def runs_as(self) -> str:
+        """The kind whose pods and replica counts the role's metrics carry: a Deployment
+        for a LeaderWorkerSet that runs its pods through one, else the role's own kind."""
+        return self.via or self.kind
 
     def workload(self) -> str:
         """`Deployment x`, or `LeaderWorkerSet x of DisaggregatedSet y`."""
@@ -91,6 +98,7 @@ class Workload:
     gpus: int
     size: int = 1
     owner: str = ""
+    via: str = ""          # "Deployment" when a LeaderWorkerSet runs its pods through one
 
 
 def gpus_per_pod(deployment: dict) -> int:
@@ -149,8 +157,17 @@ def workloads(kube: Kube, ns: str) -> List[Workload]:
     """The Deployments and LeaderWorkerSets in `ns`. Raises KubectlError when Deployments
     cannot be listed; LeaderWorkerSets that cannot be (not installed, or not allowed) are
     left out."""
-    out = []
+    out, run_by_lws = [], set()
     for d in kube.json(["get", "deployments", "-n", ns], timeout=30).get("items", []):
+        # A LeaderWorkerSet of 1-pod groups can run its pods through a Deployment of its
+        # own name (named <name>-<pod-template-hash>-<5 characters>): the LeaderWorkerSet
+        # is the workload, observed through that Deployment.
+        lws_owner = next((r.get("name", "") for r in d["metadata"].get("ownerReferences") or []
+                          if r.get("kind") == "LeaderWorkerSet"), "")
+        if lws_owner:
+            if lws_owner == d["metadata"]["name"]:
+                run_by_lws.add(lws_owner)
+            continue
         out.append(Workload(
             kind="Deployment", name=d["metadata"]["name"],
             labels=((d.get("spec", {}).get("template") or {}).get("metadata") or {})
@@ -163,7 +180,10 @@ def workloads(kube: Kube, ns: str) -> List[Workload]:
     except KubectlError:
         sets = []
     for w in sets:
-        out.append(_lws(w))
+        lw = _lws(w)
+        if lw.name in run_by_lws:
+            lw.via = "Deployment"
+        out.append(lw)
     return out
 
 
@@ -662,7 +682,7 @@ def stack(kube: Kube, prom: Optional[Prom], pool: dict, roles: List[str],
                             f"Pass --set {r}.deployment=NAME for another")
         w = deps[0]
         st.roles[r] = Role(name=r, deployment=w.name, replicas=w.replicas, ready=w.ready,
-                           gpus=w.gpus, kind=w.kind, size=w.size, owner=w.owner)
+                           gpus=w.gpus, kind=w.kind, size=w.size, owner=w.owner, via=w.via)
     _metric_labels(prom, st, given.get("epp.job", ""))
     if st.epps:
         _role_jobs(prom, kube, st, pool.get("epp_deployments") or {})
@@ -744,7 +764,7 @@ def _metric_labels(prom: Optional[Prom], st: Stack, job: str = "") -> None:
     ns = q(st.namespace)
     st.epp_job = st.epp_service
     for r in st.roles.values():
-        r.selector = f"namespace={ns},pod=~{q(pod_regex(r.deployment, r.kind))}"
+        r.selector = f"namespace={ns},pod=~{q(pod_regex(r.deployment, r.runs_as))}"
     if prom is None:
         st.notes.append("no Prometheus: epp.job is the EPP Service name, and the vLLM selectors "
                         "carry no role label")
@@ -780,7 +800,7 @@ def _metric_labels(prom: Optional[Prom], st: Stack, job: str = "") -> None:
         st.notes.append(f"no llm_d_epp_* series in {st.namespace} yet; using job "
                         f"{st.epp_service}")
     for r in st.roles.values():
-        base = f"namespace={ns},pod=~{q(pod_regex(r.deployment, r.kind))}"
+        base = f"namespace={ns},pod=~{q(pod_regex(r.deployment, r.runs_as))}"
         try:
             rows = prom.query(f"vllm:num_requests_running{{{base}}}")
         except PromError as e:

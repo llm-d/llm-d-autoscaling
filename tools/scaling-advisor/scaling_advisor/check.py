@@ -508,7 +508,7 @@ def check(kube: Kube, prom_: Optional[prom.Prom], tpl_ref: str, namespace: Optio
 
     for sc in scalers:
         r = st.roles[sc.role]
-        rq = collect.replica_queries(st.namespace, r.deployment, r.kind)
+        rq = collect.replica_queries(st.namespace, r.deployment, r.runs_as)
         try:
             n = _count(prom_, rq["requested"][len("max("):-1])
         except prom.PromError:

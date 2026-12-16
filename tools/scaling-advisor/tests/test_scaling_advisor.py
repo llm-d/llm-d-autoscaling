@@ -601,6 +601,29 @@ class CLI(unittest.TestCase):
         self.assertIn("kube_statefulset_replicas", calls)
         self.assertNotIn("kube_deployment_spec_replicas", calls)
 
+    def test_leaderworkersets_of_one_pod(self):
+        # A LeaderWorkerSet of 1-pod groups runs its pods through a Deployment of its own
+        # name: one workload per role, observed through that Deployment.
+        code, out, err = self.cli("discover", lws="single")
+        self.assertEqual(code, 0, out + err)
+        self.assertNotIn("2 decode workloads", out + err)
+        self.assertIn("decode   LeaderWorkerSet ds-lite-5a369303-decode of DisaggregatedSet "
+                      "ds-lite: 2 groups of 1 pods", out)
+        self.assertIn('decode.selector = namespace="llm-d",pod=~"ds-lite-5a369303-decode-'
+                      '[0-9a-z]+-[0-9a-z]{5}"', out)
+        self.assertIn("decode.size = 1", out)
+        import re as _re
+        rx = _re.compile(discover.pod_regex("ds-lite-5a369303-decode", "Deployment"))
+        self.assertTrue(rx.fullmatch("ds-lite-5a369303-decode-5d9bbd7877-895b6"))
+        log = os.path.join(self.tmp.name, "kubectl.log")
+        code, out, err = self.cli("run", "uncached-concurrency", "--once", lws="single",
+                                  kubectl_log=log)
+        self.assertEqual(code, 0, out + err)
+        with open(log) as f:
+            calls = f.read()
+        self.assertIn("kube_deployment_spec_replicas", calls)
+        self.assertNotIn("kube_statefulset_replicas", calls)
+
     def test_the_routed_epp_wins(self):
         code, out, err = self.cli("discover", "--no-prom", no_pool_access="1", epps="1")
         self.assertEqual(code, 0, out)

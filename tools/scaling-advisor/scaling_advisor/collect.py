@@ -85,7 +85,7 @@ def history(prom: Prom, scaler: Scaler, role: Role, namespace: str,
     span = lookback(scaler) + (int(end - start) if start is not None else 0)
     times = grid(span, end)
     exprs: List[Tuple[str, str]] = [(t.name, t.query) for t in scaler.triggers + scaler.observed]
-    rq = replica_queries(namespace, role.deployment, role.kind)
+    rq = replica_queries(namespace, role.deployment, role.runs_as)
     exprs.append(("__replicas__", rq["requested"]))
     exprs.append(("__ready__", rq["ready"]))
     with ThreadPoolExecutor(min(8, len(exprs))) as ex:
