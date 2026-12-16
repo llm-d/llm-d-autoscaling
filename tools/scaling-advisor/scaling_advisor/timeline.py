@@ -231,7 +231,7 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
             "recommended": recommended, "asked": asked, "need": need, "terms": terms,
             "advice": _advice(setup, sc, h, decisions, asked, slo_out, role.gpus, live),
             "queries": {k: v for k, v in collect.replica_queries(
-                st.namespace, role.deployment, role.kind).items() if k != "metric"},
+                st.namespace, role.deployment, role.runs_as).items() if k != "metric"},
             "formula": sc.formula or "",
             "signals": [{"name": tr.name, "says": tr.says, "explain": tr.explain,
                          "query": tr.query, "keda": tr not in sc.observed,

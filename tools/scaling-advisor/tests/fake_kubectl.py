@@ -14,7 +14,8 @@ FAKE_NO_CLUSTER_SCOPE=1 forbids listing across namespaces and listing namespaces
 user with namespace-scoped RBAC, who still sees their OpenShift projects; FAKE_NAMESPACE
 sets the context's namespace. FAKE_NO_POOL_ACCESS=1 forbids reading InferencePools.
 FAKE_LWS=1 runs the roles as LeaderWorkerSets of 4-pod groups that a DisaggregatedSet owns
-("rollout": decode runs two revisions). FAKE_EPPS=1 adds a second EPP for the same pool
+("rollout": decode runs two revisions; "hash": groupIdentity Hash, each LeaderWorkerSet
+managing its leaders through a Deployment of its own name). FAKE_EPPS=1 adds a second EPP for the same pool
 behind its own Service, and a proxy, behind Service ds-lite-gw, whose config names the
 first EPP's Service. FAKE_COORDINATOR=1 puts an llm-d-router Coordinator (PD-only pipeline)
 in front of the stack; FAKE_COORDINATOR=3epp also gives each role its own InferencePool and
@@ -152,10 +153,22 @@ def lws(role, rev="5a369303", n=None):
                                    "disaggregatedset.x-k8s.io/role": role}},
            "spec": {"containers": [{"name": "vllm", "resources": {
                "limits": {"nvidia.com/gpu": "8"}}}]}}
+    spec = {"replicas": n, "leaderWorkerTemplate": {"size": 4, "workerTemplate": tpl}}
+    if LWS_MODE == "hash":
+        spec["groupIdentity"] = "Hash"
     return {"metadata": {"name": f"{STACK}-{rev}-{role}", "namespace": NS,
                          "ownerReferences": [{"kind": "DisaggregatedSet", "name": STACK}]},
-            "spec": {"replicas": n, "leaderWorkerTemplate": {"size": 4, "workerTemplate": tpl}},
-            "status": {"readyReplicas": n}}
+            "spec": spec, "status": {"readyReplicas": n}}
+
+
+def lws_deployment(w):
+    """The leader Deployment of a LeaderWorkerSet with groupIdentity Hash: same name."""
+    tpl = w["spec"]["leaderWorkerTemplate"]["workerTemplate"]
+    return {"metadata": {"name": w["metadata"]["name"], "namespace": NS,
+                         "ownerReferences": [{"kind": "LeaderWorkerSet",
+                                              "name": w["metadata"]["name"]}]},
+            "spec": {"replicas": w["spec"]["replicas"], "template": tpl},
+            "status": {"readyReplicas": w["status"]["readyReplicas"]}}
 
 
 def all_lws():
@@ -371,6 +384,8 @@ def main(argv):
             out({"items": [{"metadata": {"name": "k8s", "namespace": "monitoring"}}]})
         if what == "deployments":
             roles = [] if LWS_MODE else [deployment(r) for r in ("prefill", "decode")]
+            if LWS_MODE == "hash":
+                roles = [lws_deployment(w) for w in all_lws()]
             extra = [old_epp(), proxy()] if EPPS else []
             extra += [coordinator()] if COORD else []
             out({"items": roles + epps() + extra + [
