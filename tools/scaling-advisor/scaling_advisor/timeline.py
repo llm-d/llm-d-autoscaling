@@ -11,8 +11,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, List, Optional
 
-from . import (calibrate, collect, deployed, describe, diagnose, engine, explain, predict, slo, template,
-               tune)
+from . import (calibrate, collect, deployed, describe, diagnose, engine, eppconfig, explain,
+               flowrate, predict, slo, template, tune)
 from .engine import HPA_SYNC
 
 MAX_SPAN = 24 * 3600
@@ -83,6 +83,31 @@ def _advice(setup, sc, h, decisions, asked, slo_out, gpus, live):
                        gpus)
 
 
+def _rates(setup, kube, times, step, end_t, span) -> Optional[dict]:
+    """The stack's incoming and outgoing prompt-token rates over the range, independent of
+    the template: see flowrate."""
+    if not setup.prom:
+        return None
+    st = setup.stack
+    role = "prefill" if "prefill" in st.roles else "decode"
+    service = (getattr(st, "epps", None) or {}).get(role) or st.epp_service
+    fc, producers, source = None, set(), ""
+    if kube is not None and service:
+        cfg = eppconfig.read(kube, st.namespace, service)
+        if not cfg.error:
+            fc, producers, source = cfg.flow_control, cfg.producers("prefix"), cfg.source
+    p = flowrate.plan(setup.prom, setup.values, list(st.roles), end_t, span, fc, producers,
+                      source)
+    out = {"flowControl": p["flowControl"], "role": p["role"], "notes": p["notes"],
+           "metrics": []}
+    for r in (p["incoming"], p["outgoing"]):
+        vals = flowrate.series(setup.prom, r, times, step)
+        out["metrics"].append({**r, "values": vals,
+                               "latest": next((v for v in reversed(vals) if v is not None),
+                                              None)})
+    return out
+
+
 def build(setup, start: float, end: Optional[float] = None, horizon: float = 1800,
           kube=None) -> dict:
     """`setup` is a cli.Setup. `end` None is now (live). A negative `start` counts back
@@ -138,7 +163,7 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
             got = list(ex.map(read, setup.slos.metrics))
         for m, vals in zip(setup.slos.metrics, got):
             base = {"name": m.name, "says": m.says, "unit": m.unit, "role": m.role,
-                    "query": slo.query(m)}
+                    "query": slo.query(m), "histogram": m.histogram, "window": m.window}
             if m.kind == "distribution":
                 dists.append({**base, "quantiles": [
                     {"q": q, "values": v,
@@ -155,6 +180,8 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
                 sentences += predict.attainment(m.says, vals, setup.slos.attainment)
         slo_out = {"target": setup.slos.attainment, "metrics": metrics,
                    "distributions": dists, "prediction": sentences}
+
+    rates = _rates(setup, kube, times, step, end_t, end_t - start_t)
 
     roles = []
     seen: Dict[str, tuple] = {}      # role: what the SLO diagnosis needs from its replay
@@ -261,5 +288,6 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
                    for n in t.placeholders()],
         "notes": sorted(set(notes)),
         "slo": slo_out,
+        "rates": rates,
         "roles": roles,
     }

@@ -109,6 +109,28 @@ prism.llm-d.ai) ship with it, under the SIL Open Font License
   for the replicas each signal asks for. Each raw signal says what it measures and how
   KEDA uses it, with a foldable snippet of
   its KEDA trigger, and each role shows its ScaledObject's bounds, fallback and formula;
+- move and resize the panels: the tiles, the charts and the raw signals. Drag a panel by
+  its grip (top corner, on hover) to another place in its own row or grid, or focus the grip
+  and use the arrow keys. Drag its bottom-right corner to resize it, or focus the corner and
+  use the arrow keys; double-click the corner to restore its size. A chart redraws to the
+  size it is given. The layout is kept in the browser, and **Reset layout** in the settings
+  puts every panel back;
+- read how each attainment tile is computed, by the ⓘ next to its label: the share of
+  requests at or under the threshold over the rate window, from the histogram's buckets,
+  interpolated inside the bucket that holds the threshold;
+- compare the stack's **incoming** and **outgoing** prompt-token rates, whatever the
+  template, as two tiles and two charts in the service level. Incoming is the prompt
+  tokens per second reaching the stack, read at the EPP that sees each request once (the
+  prefill EPP behind a Coordinator with an EPP per role). With Flow Control off it is the
+  prompt tokens the EPP's prefix cache producer records, since the EPP dispatches a request
+  when it arrives. With Flow Control on the EPP records them only at dispatch, so it is the
+  requests Flow Control finalizes (dispatched, rejected or evicted) plus its queue's growth,
+  times the mean prompt length. Flow Control is read from the EPP's configuration, or, when
+  that cannot be read, from the series Prometheus holds. Outgoing is the prompt tokens the
+  prefill pods (in P/D, else the decode pods) finish, from `vllm:prompt_tokens_total`. Both
+  are over 1 minute, and the ⓘ of each shows its query and how it is computed. Without a
+  prefix cache producer the EPP counts no prompt tokens before serving a request, and the
+  incoming rate has no value;
 - see whether the ScaledObjects KEDA runs on the cluster match the template, by the
   template selector: an icon (two stacked cards with a green tick) when they match, or "Deployed KEDA differs" with the
   differences per role. Where a role's ScaledObject differs, the advisor replays it too,
@@ -178,9 +200,8 @@ rates: triggers whose query takes `rate()`, `irate()` or `increase()`, and no
 least-squares fit of its reads over the last 10 minutes, from its latest read and never
 below 0, and the term is recomputed with the formula. A term that reads a level (requests
 in progress, KV cache use, a queue) or a latency has no forecast, and neither has the need
-itself, the largest term. Below the chart, the dashboard prints this method, each forecast
-term's rates with their latest read and trend per minute, and why each other term has
-none.
+itself, the largest term. The chart's ⓘ shows this method, each forecast term's rates
+with their latest read and trend per minute, and why each other term has none.
 
 **Why attainment is below the target.** When a role's attainment misses the target in the
 range, the Service level card says why and what should change. Each point below the

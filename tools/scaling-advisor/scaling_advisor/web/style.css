@@ -318,9 +318,6 @@ details.snippet[open] > summary::before { transform: rotate(45deg); }
 .refline.solid { stroke-dasharray: none; }
 .ref-label { fill: var(--muted); font-size: 10.5px; }
 .forecast-wash { fill: var(--forecast-wash); }
-.forecast-note { margin: 8px 0 0; }
-.forecast-note p { margin: 0; }
-.forecast-note ul { margin: 4px 0 0; padding-left: 18px; }
 .forecast-label { fill: var(--muted); font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
 .now-line { stroke: var(--ink-2); stroke-width: 1; stroke-dasharray: 2 2; opacity: 0.7; }
 .miss-wash { fill: var(--miss-wash); }
@@ -563,3 +560,33 @@ body.zoom-open { overflow: hidden; }
 .reset-list li { margin: 3px 0; }
 .btn-danger:hover { background: var(--critical-wash, rgba(208, 59, 59, 0.08)); color: var(--critical-ink); }
 .form-error.form-ok { color: var(--good-ink); }
+
+/* Panels: tiles, charts and raw signals, moved by their grip and resized from their corner,
+   within their row or grid. An arranged container wraps its panels as a flexbox, so a resized
+   panel keeps its width and the others share the rest. */
+.kpi-row.arranged, .chart-grid.arranged, .multiples.arranged { display: flex; flex-wrap: wrap; align-items: flex-start; }
+.kpi-row.arranged > .panel { flex: 1 1 210px; }
+.chart-grid.arranged > .panel { flex: 1 1 440px; }
+.multiples.arranged > .panel { flex: 1 1 340px; }
+.arranged > .panel.sized { flex: 0 0 auto; max-width: 100%; }
+.panel { position: relative; }
+.panel-grip {
+  position: absolute; top: 2px; right: 2px; width: 14px; height: 20px; padding: 2px; border: 0;
+  background: transparent; color: var(--muted); cursor: grab; opacity: 0; border-radius: 3px;
+}
+.chart-grid > .panel > .panel-grip, .multiples > .panel > .panel-grip { right: auto; left: -16px; }
+.panel-grip svg { width: 100%; height: 100%; display: block; }
+.panel:hover > .panel-grip, .panel-grip:focus-visible { opacity: 1; }
+.panel-grip:active { cursor: grabbing; }
+.panel-grip:focus-visible, .panel-resize:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
+.panel-resize {
+  position: absolute; right: 0; bottom: 0; width: 12px; height: 12px; cursor: nwse-resize; opacity: 0;
+  background: linear-gradient(135deg, transparent 0 55%, var(--muted) 55% 62%, transparent 62% 75%, var(--muted) 75% 82%, transparent 82%);
+  touch-action: none;
+}
+.panel:hover > .panel-resize, .panel-resize:focus-visible, .panel.resizing > .panel-resize { opacity: 0.8; }
+.panel.dragging { opacity: 0.45; }
+.panel.resizing { user-select: none; }
+.tile .tile-label { display: flex; align-items: center; gap: 6px; padding-right: 14px; }
+.tile .query-pop { min-width: min(420px, 80vw); }
+@media (prefers-reduced-motion: reduce) { .panel-grip, .panel-resize { transition: none; } }

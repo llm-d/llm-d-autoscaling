@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 
-from scaling_advisor import dashboard, diagnose, engine, predict, slo, template, tune  # noqa: E402
+from scaling_advisor import dashboard, diagnose, engine, flowrate, predict, slo, template, tune  # noqa: E402
 from test_scaling_advisor import DECODE, PREFILL, flat, history, scalers, UNCACHED  # noqa: E402
 
 
@@ -77,6 +77,44 @@ class Replay(unittest.TestCase):
         d = engine.decide(sc, history(sc, flat(dict(DECODE, conc=765)), lambda i, n: 2))
         self.assertAlmostEqual(d.now.needs[0], 1.5)
         self.assertEqual(d.now.terms[0], 2)
+
+
+class Rates(unittest.TestCase):
+    """The incoming and outgoing prompt-token rates, by whether Flow Control is on."""
+
+    class Prom:
+        def __init__(self, rows=()):
+            self.rows = list(rows)
+
+        def query(self, expr, at=None):
+            return self.rows if "plugin_name" in expr else []
+
+    values = {"prefill.epp.selector": 'job="p"', "epp.selector": 'job=~"p|d"',
+              "prefill.selector": 'pod=~"x-prefill.*"', "decode.selector": 'pod=~"x-decode.*"'}
+
+    def test_flow_control_on_counts_arrivals_not_dispatches(self):
+        p = flowrate.plan(self.Prom(), self.values, ["prefill", "decode"], 0, 3600, True,
+                          {"prefill-prefix-producer"}, "ConfigMap c")
+        q = p["incoming"]["query"]
+        self.assertIn('llm_d_epp_flow_control_requests_total{job="p"}', q)
+        self.assertIn('deriv(llm_d_epp_flow_control_queue_size{job="p"}[1m])', q)
+        self.assertIn('plugin_name="prefill-prefix-producer",endpoint_role="prefill"', q)
+        self.assertIn("Flow Control is on, from the EPP's configuration", p["incoming"]["text"])
+        self.assertEqual(p["outgoing"]["query"],
+                         'sum(rate(vllm:prompt_tokens_total{pod=~"x-prefill.*"}[1m]))')
+
+    def test_without_config_prometheus_decides(self):
+        rows = [{"metric": {"plugin_name": "seen-producer"}, "value": [0, "1"]}]
+        p = flowrate.plan(self.Prom(rows), self.values, ["decode"], 0, 3600, None, set(), "")
+        self.assertFalse(p["flowControl"])
+        self.assertIn('plugin_name="seen-producer",endpoint_role="decode"',
+                      p["incoming"]["query"])
+        self.assertIn("cannot be read", p["incoming"]["text"])
+
+    def test_no_prefix_producer_no_incoming(self):
+        p = flowrate.plan(self.Prom(), self.values, ["decode"], 0, 3600, False, set(), "c")
+        self.assertEqual(p["incoming"]["query"], "")
+        self.assertIn("runs no prefix cache producer", p["incoming"]["text"])
 
 
 class Forecast(unittest.TestCase):
@@ -498,6 +536,16 @@ class Server(unittest.TestCase):
         self.assertNotIn("times", dec["prediction"])
         self.assertEqual([t["index"] for t in dec["forecast"]["terms"]], [1])
         self.assertTrue(dec["forecast"]["method"])
+        # The stack's prompt-token rates: the fake EPP runs no Flow Control, so incoming is
+        # the prompt tokens its prefix producer records at dispatch.
+        rates = {m["name"]: m for m in d["rates"]["metrics"]}
+        self.assertFalse(d["rates"]["flowControl"])
+        self.assertIn('plugin_name="approx-prefix-cache-producer",endpoint_role="prefill"',
+                      rates["incoming"]["query"])
+        self.assertIn("vllm:prompt_tokens_total", rates["outgoing"]["query"])
+        self.assertIsNotNone(rates["incoming"]["latest"])
+        self.assertEqual(len(rates["outgoing"]["values"]), n)
+        self.assertIn("dispatches each request when it arrives", rates["incoming"]["text"])
         # TTFT and the prompts are distributions; the Flow Control queue, which the fake
         # EPP does not run, is left out.
         self.assertEqual([m["name"] for m in d["slo"]["metrics"]],

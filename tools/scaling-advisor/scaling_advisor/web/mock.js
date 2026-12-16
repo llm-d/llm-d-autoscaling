@@ -308,6 +308,19 @@
     Object.keys(discovered).forEach(function (k) { out.values.push({ name: k, value: set[k] != null ? set[k] : discovered[k], source: set[k] != null ? 'set' : 'discovered' }); });
     Object.keys(params).sort().forEach(function (k) { out.values.push({ name: k, value: set[k] != null ? set[k] : params[k], source: set[k] != null ? 'set' : 'default' }); });
 
+    // The stack's prompt-token rates: arrivals run a little ahead of what prefill finishes
+    // while the load climbs. The mock EPP has Flow Control off.
+    var sel = 'namespace="' + req.namespace + '",job="' + req.pool + '-router-epp",plugin_name="approx-prefix-cache-producer",endpoint_role="prefill"';
+    var inc = times.map(function (t, i) { return gap(i) ? null : round(18 * (1750 * L[i] + noise(t * 1.1, 120)), 0); });
+    var outR = times.map(function (t, i) { return gap(i) ? null : round(18 * (1750 * L[Math.max(0, i - 4)] + noise(t * 0.9, 90)), 0); });
+    out.rates = { flowControl: false, role: 'prefill', notes: [], metrics: [
+      { name: 'incoming', says: 'incoming rate', unit: 'tokens/s', values: inc, latest: lastNum(inc),
+        query: 'sum(rate(llm_d_epp_prefix_prompt_tokens_sum{' + sel + '}[1m]))',
+        text: 'Flow Control is off, from the EPP\'s configuration. The EPP dispatches each request when it arrives, so the prompt tokens its approx-prefix-cache-producer records per second, over 1m, are the arrival rate. They count each prompt whole, cached or not.' },
+      { name: 'outgoing', says: 'outgoing rate', unit: 'tokens/s', values: outR, latest: lastNum(outR),
+        query: 'sum(rate(vllm:prompt_tokens_total{' + discovered['prefill.selector'] + '}[1m]))',
+        text: 'The prompt tokens per second the prefill pods finish, cached or not, over 1m: vLLM counts a request\'s prompt once its prefill is done.' }] };
+
     if (live) predict(out, req.predict || { window: 600, horizon: 1800 });
     return out;
   }

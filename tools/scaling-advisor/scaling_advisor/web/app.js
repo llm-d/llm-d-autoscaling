@@ -869,6 +869,7 @@
     $('scrim').addEventListener('click', closeDrawer);
     $('settings-form').addEventListener('submit', applySettings);
     $('btn-reset-all').addEventListener('click', resetSettings);
+    $('btn-reset-layout').addEventListener('click', resetLayout);
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;
       if (!$('deployed-pop').hidden) { $('deployed-pop').hidden = true; $('deployed-pill').setAttribute('aria-expanded', 'false'); }
@@ -1105,6 +1106,15 @@
   var TERM_COLORS = ['var(--s3)', 'var(--s4)', 'var(--s5)', 'var(--s6)', 'var(--s7)', 'var(--s8)'];
   var SLO_COLORS = ['var(--s7)', 'var(--s3)', 'var(--s5)', 'var(--s4)'];
   var charts = [];            // {host, spec, legendHost}
+  // Redraws a chart whose host changes width: a resized panel, a moved one, the window.
+  var sizer = window.ResizeObserver ? new ResizeObserver(function (entries) {
+    entries.forEach(function (e) {
+      var h = e.target, w = h.clientWidth;
+      if (!w || w === h._w || h.hidden || !h.isConnected || !h._spec) return;
+      h._w = w;
+      requestAnimationFrame(function () { drawChart(h, h._spec); });
+    });
+  }) : null;
   var openSignals = {};       // role name -> signals panel open
   var openTables = {};        // chart id -> table view open
 
@@ -1128,6 +1138,7 @@
     $('empty').hidden = true;
     $('content').hidden = false;
     charts = [];
+    if (sizer) sizer.disconnect();
     renderSaved();                  // its tip names the EPP and Prometheus just read
     $('sel-template').title = (d.template && d.template.description) || '';
     renderDeployed(d);
@@ -1144,12 +1155,160 @@
     restoreHover();
   }
 
-  function tile(label, value, sub, status) {
-    return el('div', { class: 'tile' }, el('div', { class: 'tile-label', text: label }), el('div', { class: 'tile-value' }, value), status || null, sub ? el('div', { class: 'tile-sub' }, sub) : null);
+  // opts: {id, info}. id names the panel in the saved layout; info, a list of
+  // {label, query, text}, is shown by an ⓘ next to the label.
+  function tile(label, value, sub, status, opts) {
+    opts = opts || {};
+    var id = opts.id || 'tile-' + String(label).toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    var head = el('div', { class: 'tile-label' }, el('span', { text: label }),
+      opts.info ? queryInfo({ id: id, queries: opts.info, what: 'how ' + label.toLowerCase() + ' is calculated' }) : null);
+    var t = el('div', { class: 'tile' }, head, el('div', { class: 'tile-value' }, value), status || null, sub ? el('div', { class: 'tile-sub' }, sub) : null);
+    t.dataset.panel = id;
+    return t;
   }
   function arrowValue(a, b, unit) {
     var same = a === b;
     return [el('span', { text: fmtInt(a) }), same ? null : el('span', { class: 'arrow', text: '→' }), same ? null : el('span', { class: 'rec', text: fmtInt(b) }), unit ? el('small', { text: unit }) : null];
+  }
+
+  // ---------- panels: drag to reorder and resize from the corner, within their container ----------
+  // state.layout[key] = {order: [panel ids], size: {id: {w, h}}}, saved with the rest of the
+  // state. A panel is a direct child of the container with a data-panel id.
+  var dragging = null;
+  var PANEL_MIN_W = 160, PANEL_MIN_H = 60, PANEL_STEP = 24;
+  function layoutOf(key) {
+    if (!state.layout || typeof state.layout !== 'object') state.layout = {};
+    var l = state.layout[key];
+    if (!l || typeof l !== 'object') l = state.layout[key] = {};
+    if (!Array.isArray(l.order)) l.order = [];
+    if (!l.size || typeof l.size !== 'object') l.size = {};
+    return l;
+  }
+  function panelsOf(box) {
+    return Array.prototype.filter.call(box.children, function (c) { return c.dataset && c.dataset.panel; });
+  }
+  function arrange(box, key) {
+    var lay = layoutOf(key);
+    box.classList.add('arranged');
+    var kids = panelsOf(box), byId = {};
+    kids.forEach(function (c) { byId[c.dataset.panel] = c; });
+    // The saved order first, then the panels it does not know, in their default order.
+    lay.order.forEach(function (id) { if (byId[id]) { box.appendChild(byId[id]); delete byId[id]; } });
+    kids.forEach(function (c) { if (byId[c.dataset.panel]) box.appendChild(c); });
+    kids.forEach(function (c) { setupPanel(box, c, lay); sizePanel(c, lay.size[c.dataset.panel]); });
+    if (box._arranged) return;
+    box._arranged = true;
+    box.addEventListener('dragover', function (e) {
+      if (!dragging || dragging.parentNode !== box) return;     // only within its own container
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      var t = panelsOf(box).filter(function (c) {
+        var r = c.getBoundingClientRect();
+        return c !== dragging && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      })[0];
+      if (!t) return;
+      var r = t.getBoundingClientRect();
+      box.insertBefore(dragging, e.clientX > r.left + r.width / 2 ? t.nextSibling : t);
+    });
+    box.addEventListener('drop', function (e) { if (dragging && dragging.parentNode === box) e.preventDefault(); });
+  }
+  function saveOrder(box, lay) {
+    lay.order = panelsOf(box).map(function (c) { return c.dataset.panel; });
+    saveState();
+  }
+  function setupPanel(box, p, lay) {
+    if (p._panel) return;
+    p._panel = true;
+    p.classList.add('panel');
+    var host = p.classList.contains('chart-host') ? p : p.querySelector('.chart-host');
+    if (host) host._panel = p;
+    var id = p.dataset.panel;
+    var grip = el('button', { type: 'button', class: 'panel-grip', title: 'Drag to move this panel within its row. Arrow keys move it too.', 'aria-label': 'Move panel' },
+      sv('svg', { viewBox: '0 0 10 16', 'aria-hidden': 'true' }, [2, 8].map(function (x) {
+        return sv('g', null, [3, 8, 13].map(function (y) { return sv('circle', { cx: x, cy: y, r: 1.4, fill: 'currentColor' }); }));
+      })));
+    var handle = el('span', { class: 'panel-resize', tabindex: '0', role: 'button', title: 'Drag to resize. Arrow keys resize it too. Double-click to restore its size.', 'aria-label': 'Resize panel' });
+    p.appendChild(grip);
+    p.appendChild(handle);
+    // Moving: the grip arms the panel's native drag, so text in it stays selectable.
+    grip.addEventListener('pointerdown', function () { p.draggable = true; });
+    grip.addEventListener('pointerup', function () { if (!dragging) p.draggable = false; });
+    p.addEventListener('dragstart', function (e) {
+      if (!p.draggable) return;
+      dragging = p;
+      p.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      try { e.dataTransfer.setData('text/plain', id); } catch (x) { /* ignore */ }
+    });
+    p.addEventListener('dragend', function () {
+      p.draggable = false;
+      p.classList.remove('dragging');
+      if (dragging === p) { dragging = null; saveOrder(box, lay); }
+    });
+    grip.addEventListener('keydown', function (e) {
+      var sibs = panelsOf(box), i = sibs.indexOf(p);
+      if ((e.key === 'ArrowLeft' || e.key === 'ArrowUp') && i > 0) box.insertBefore(p, sibs[i - 1]);
+      else if ((e.key === 'ArrowRight' || e.key === 'ArrowDown') && i < sibs.length - 1) box.insertBefore(p, sibs[i + 1].nextSibling);
+      else return;
+      e.preventDefault();
+      saveOrder(box, lay);
+      grip.focus();
+    });
+    // Resizing: from the bottom-right corner, no wider than the container.
+    function keep() {
+      lay.size[id] = { w: Math.round(p.offsetWidth), h: Math.round(p.offsetHeight) };
+      saveState();
+    }
+    handle.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      handle.setPointerCapture(e.pointerId);
+      var r = p.getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY;
+      p.classList.add('resizing');
+      function move(ev) { sizePanel(p, { w: r.width + ev.clientX - x0, h: r.height + ev.clientY - y0 }); }
+      function up() {
+        handle.removeEventListener('pointermove', move);
+        handle.removeEventListener('pointerup', up);
+        handle.removeEventListener('pointercancel', up);
+        p.classList.remove('resizing');
+        keep();
+      }
+      handle.addEventListener('pointermove', move);
+      handle.addEventListener('pointerup', up);
+      handle.addEventListener('pointercancel', up);
+    });
+    handle.addEventListener('keydown', function (e) {
+      var dw = e.key === 'ArrowRight' ? PANEL_STEP : e.key === 'ArrowLeft' ? -PANEL_STEP : 0;
+      var dh = e.key === 'ArrowDown' ? PANEL_STEP : e.key === 'ArrowUp' ? -PANEL_STEP : 0;
+      if (!dw && !dh) return;
+      e.preventDefault();
+      sizePanel(p, { w: p.offsetWidth + dw, h: p.offsetHeight + dh });
+      keep();
+    });
+    handle.addEventListener('dblclick', function () { delete lay.size[id]; sizePanel(p, null); saveState(); });
+  }
+  // Size a panel, or restore its default with s null. A chart takes the height its title
+  // and legend leave, and redraws.
+  function sizePanel(p, s) {
+    var host = p.classList.contains('chart-host') ? p : p.querySelector('.chart-host');
+    var spec = host && host._spec;
+    if (!s) {
+      p.classList.remove('sized');
+      p.style.flex = ''; p.style.width = ''; p.style.minHeight = '';
+      if (spec) { spec.panelH = null; host.style.minHeight = spec.height + 'px'; }
+    } else {
+      var maxW = p.parentNode ? p.parentNode.clientWidth : Infinity;
+      p.classList.add('sized');
+      if (s.w) { p.style.flex = '0 0 auto'; p.style.width = Math.round(Math.max(PANEL_MIN_W, Math.min(s.w, maxW || s.w))) + 'px'; }
+      if (s.h) {
+        var h = Math.max(PANEL_MIN_H, s.h);
+        if (spec) spec.panelH = h; else p.style.minHeight = Math.round(h) + 'px';
+      }
+    }
+    if (spec && !host.hidden && host.isConnected) drawChart(host, spec);
+  }
+  function resetLayout() {
+    state.layout = {};
+    saveState(); closeDrawer(); render();
   }
 
   function renderKpis(d) {
@@ -1165,13 +1324,20 @@
       var status = ok == null ? statusEl('none', 'No recent requests') : ok ? statusEl('good', 'Meets the target') : statusEl('bad', 'Below the target');
       var why = m.diagnosis && m.diagnosis.causes && m.diagnosis.causes[0];
       sloRow.appendChild(tile(label, [el('span', { text: fmtPct(m.latest) })],
-        'Target ' + fmtPct(target) + ' of requests under ' + fmtLatency(m.threshold, m.unit) + (ok === false && why ? ' · why: ' + why.title.charAt(0).toLowerCase() + why.title.slice(1) : ''), status));
+        'Target ' + fmtPct(target) + ' of requests under ' + fmtLatency(m.threshold, m.unit) + (ok === false && why ? ' · why: ' + why.title.charAt(0).toLowerCase() + why.title.slice(1) : ''), status,
+        { id: 'slo-' + m.name, info: attainmentInfo(m, target) }));
     });
     // TTFT has no fixed target, since it grows with the prompt: its quantiles, next to the
     // prompts'.
     var dists = (d.slo && d.slo.distributions) || [];
     var ttft = dists.find(function (x) { return x.name === 'ttft'; });
     var prompt = dists.find(function (x) { return x.unit === 'tokens'; });
+    ((d.rates && d.rates.metrics) || []).forEach(function (r) {
+      sloRow.appendChild(tile(capital(r.says), [el('span', { text: fmtSI(r.latest) }), el('small', { text: r.unit })],
+        rateSub(r, d.rates), statusEl('none', d.rates.flowControl ? 'Flow Control on' : 'Flow Control off'),
+        { id: 'rate-' + r.name, info: [{ label: capital(r.says) + ', ' + r.unit, query: r.query || null, text: r.text }]
+          .concat((d.rates.notes || []).map(function (n) { return { label: 'Note', text: n }; })) }));
+    });
     if (ttft) {
       sloRow.appendChild(tile(capital(ttft.says) + ', p90', [el('span', { text: fmtQ(ttft, qLatest(ttft, 1)) })],
         'p50 ' + fmtQ(ttft, qLatest(ttft, 0)) + ' · p99 ' + fmtQ(ttft, qLatest(ttft, 2)) +
@@ -1190,27 +1356,48 @@
       var lt = r.latest || {};
       var ask = isNum(lt.asked) ? 'signals ask for ' + fmtInt(Math.max(0, lt.asked)) + (lt.bound === 'min' ? ', below the minimum of ' + r.min : lt.bound === 'max' ? ', above the maximum of ' + r.max : '') + ' · ' : '';
       capRow.appendChild(tile(capital(r.name) + ' replicas', arrowValue(cur, fin),
-        ask + fmtInt(r.ready) + ' ready · bounds ' + r.min + ' to ' + r.max + ' · ' + gpuUnit(r), st));
+        ask + fmtInt(r.ready) + ' ready · bounds ' + r.min + ' to ' + r.max + ' · ' + gpuUnit(r), st, { id: 'replicas-' + r.name }));
     });
     if (sloRow.childNodes.length) box.appendChild(sloRow);
     box.appendChild(capRow);
+    arrange(sloRow, 'kpi-slo');
+    arrange(capRow, 'kpi-replicas');
   }
 
-  // How the need chart's forecast is computed, with the numbers it used: the method, each
-  // forecast term's rates (latest read and fitted trend), and why the other terms have none.
-  function forecastNote(fc) {
-    var box = el('div', { class: 'hint forecast-note' }, el('p', null, el('b', { text: 'Forecast. ' }), fc.method));
-    var rows = (fc.terms || []).map(function (t) {
-      return el('li', null, el('b', { text: capital(t.label) + ': ' }),
-        t.inputs.map(function (f) {
-          var perMin = f.slope * 60;
-          return f.says + ' ' + fmtSI(f.latest) + ' now, ' + (perMin >= 0 ? '+' : '') + fmtSI(perMin) + ' per minute (' + f.points + ' reads)';
-        }).join('; ') + '.');
-    }).concat((fc.skipped || []).map(function (t) {
-      return el('li', null, el('b', { text: capital(t.label) + ': ' }), 'no forecast, ' + t.why + '.');
-    }));
-    if (rows.length) box.appendChild(el('ul', null, rows));
-    return box;
+  // How an attainment tile is calculated, from the histogram it reads.
+  function attainmentInfo(m, target) {
+    return [{ label: capital(m.says) + ' attainment', query: m.query,
+      text: 'The share of requests whose ' + m.says + ' is at most ' + fmtLatency(m.threshold, m.unit) + ', over the last ' + (m.window || '2m') +
+        ': the rate of ' + (m.histogram || 'the histogram') + '_bucket, summed by le, gives how many requests fell in each bucket. ' +
+        'The count at the threshold is interpolated linearly inside the bucket that holds it, as histogram_quantile() does, and divided by the total count (the +Inf bucket). ' +
+        'The tile shows the latest point; it meets the target when the share is at least ' + fmtPct(target) + '. No request finishing in the window reads "no data".' }];
+  }
+  function rateSub(r, rates) {
+    var other = (rates.metrics || []).filter(function (x) { return x !== r; })[0];
+    var role = rates.role;
+    var what = r.name === 'incoming' ? 'prompt tokens reaching the stack' : 'prompt tokens the ' + role + ' pods finish';
+    if (r.name === 'incoming' && other && isNum(r.latest) && isNum(other.latest)) {
+      var d = r.latest - other.latest;
+      what += ' · ' + (Math.abs(d) <= 0.02 * Math.max(r.latest, other.latest) ? 'matches outgoing' : (d > 0 ? fmtSI(d) + ' more than outgoing: work piles up' : fmtSI(-d) + ' less than outgoing: the backlog drains'));
+    }
+    return what;
+  }
+
+  // How the need chart's forecast is computed, with the numbers it used, for its ⓘ: the
+  // method, each forecast term's rates (latest read and fitted trend), and why the other
+  // terms have none.
+  function forecastInfo(fc) {
+    var out = [{ label: 'Forecast', text: fc.method }];
+    (fc.terms || []).forEach(function (t) {
+      out.push({ label: capital(t.label) + ', forecast', text: t.inputs.map(function (f) {
+        var perMin = f.slope * 60;
+        return f.says + ': ' + fmtSI(f.latest) + ' now, ' + (perMin >= 0 ? '+' : '') + fmtSI(perMin) + ' per minute, fitted to ' + f.points + ' reads';
+      }).join('; ') + '.' });
+    });
+    (fc.skipped || []).forEach(function (t) {
+      out.push({ label: capital(t.label), text: 'No forecast: ' + t.why + '.' });
+    });
+    return out;
   }
 
   function capital(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
@@ -1231,6 +1418,7 @@
     if (!d.slo) {
       box.appendChild(el('div', { class: 'card-head' }, el('div', { class: 'grow' }, el('h2', { id: 'slo-title', text: 'Service level' }))));
       box.appendChild(el('p', { class: 'hint', text: 'This template defines no latency objective.' }));
+      sloCharts(d, box, []);
       return;
     }
     var s = d.slo;
@@ -1243,23 +1431,40 @@
     metrics.forEach(function (m) { if (m.diagnosis) box.appendChild(diagnosisBox(m)); });
     if (d.live && s.prediction && s.prediction.length) box.appendChild(callout('Outlook', s.prediction));
     else if (d.live && metrics.length) box.appendChild(callout('Outlook', ['At the current pace, attainment stays at or above the target for the next ' + fmtDuration(state.horizon * 60) + '.'], null, true));
-    if (!metrics.length) { box.appendChild(el('p', { class: 'hint', text: 'This template defines no latency objective.' })); return; }
+    if (!metrics.length) { box.appendChild(el('p', { class: 'hint', text: 'This template defines no latency objective.' })); sloCharts(d, box, []); return; }
     var lo = isNum(s.target) ? s.target : 1;
     metrics.forEach(function (m) { (m.values || []).forEach(function (v) { if (isNum(v)) lo = Math.min(lo, v); }); });
     var yMin = Math.max(0, Math.floor((lo - Math.max(0.02, (1 - lo) * 0.25)) * 50) / 50);
     var spec = {
       id: 'slo', title: 'Attainment', sub: 'percent of requests', height: 220,
-      queries: metrics.filter(function (m) { return m.query; }).map(function (m) {
-        return { label: capital(m.says || m.name) + ': the share under ' + fmtLatency(m.threshold, m.unit) + ', from the buckets of', query: m.query };
-      }),
+      queries: [].concat.apply([], metrics.filter(function (m) { return m.query; }).map(function (m) { return attainmentInfo(m, s.target); })),
       times: d.times, x: xDomain(d), now: d.live ? d.now : null,
       yMin: yMin, yMax: 1, fmt: function (v) { return fmtPct(v); }, tick: function (v) { return trimNum((v * 100).toFixed(1)) + '%'; },
       below: isNum(s.target) ? s.target : null,
       refs: isNum(s.target) ? [{ y: s.target, label: 'target ' + fmtPct(s.target) }] : [],
       series: metrics.map(function (m, i) { return { label: capital(m.says || m.name), color: SLO_COLORS[i % SLO_COLORS.length], values: m.values, width: 2 }; })
     };
-    box.appendChild(chartBlock(spec));
-    (s.distributions || []).forEach(function (m) { box.appendChild(chartBlock(distSpec(d, m))); });
+    var blocks = [chartBlock(spec)];
+    (s.distributions || []).forEach(function (m) { blocks.push(chartBlock(distSpec(d, m))); });
+    sloCharts(d, box, blocks);
+  }
+  // The service level's charts, then the stack's incoming and outgoing prompt-token rates,
+  // which every template gets: panels of one grid.
+  function sloCharts(d, box, blocks) {
+    var rates = (d.rates && d.rates.metrics) || [];
+    rates.forEach(function (r, i) {
+      blocks.push(chartBlock({
+        id: 'rate-' + r.name, title: capital(r.says), sub: r.unit + (r.name === 'incoming' ? ', prompt tokens reaching the stack' : ', prompt tokens the ' + d.rates.role + ' pods finish'), height: 200,
+        queries: [{ label: capital(r.says) + ', ' + r.unit, query: r.query || null, text: r.text }]
+          .concat((d.rates.notes || []).map(function (n) { return { label: 'Note', text: n }; })),
+        times: d.times, x: xDomain(d), now: d.live ? d.now : null, yMin: 0, fmt: fmtSI,
+        series: [{ label: capital(r.says), color: i ? 'var(--s5)' : 'var(--s3)', values: r.values, width: 2, area: true }]
+      }));
+    });
+    if (!blocks.length) return;
+    var grid = el('div', { class: 'chart-grid' }, blocks);
+    box.appendChild(grid);
+    arrange(grid, 'charts-service-level');
   }
   var Q_COLORS = ['var(--s3)', 'var(--s7)', 'var(--s5)'];
   // A distribution over time: one line per quantile.
@@ -1577,14 +1782,15 @@
     var needX = fc ? [X[0], Math.max(X[1], fc.times[fc.times.length - 1])] : X;
     var needBlock = chartBlock({
       id: id + '-need', title: 'Need by signal', sub: 'replicas each signal asks for', height: 220,
-      queries: r.formula ? [{ label: 'Not a query: each line is one term of the scaling formula, over the triggers below', query: r.formula }] : null,
+      queries: (r.formula ? [{ label: 'Not a query: each line is one term of the scaling formula, over the triggers below', query: r.formula }] : [])
+        .concat(d.live && r.forecast ? forecastInfo(r.forecast) : []),
       times: d.times, x: needX, now: fc ? now : null, yMin: 0, fmt: fmtReplicas, extraLegend: fc ? [{ label: 'Forecast', color: 'var(--ink-2)', dash: '5 4', width: 2 }] : null,
       refs: [{ y: r.max, label: 'max ' + r.max, solid: true }],
       series: needSeries
     });
-    if (d.live && r.forecast) needBlock.appendChild(forecastNote(r.forecast));
     grid.appendChild(needBlock);
     card.appendChild(grid);
+    arrange(grid, 'charts-' + r.name);
     if (r.calibration) card.appendChild(calibrationBlock(r));
 
     var sigs = r.signals || [];
@@ -1598,6 +1804,7 @@
       var mult = el('div', { class: 'multiples' });
       sigs.forEach(function (s, i) {
         var box = el('div', { class: 'signal' });
+        box.dataset.panel = 'sig-' + s.name;
         box.appendChild(chartBlock({
           id: id + '-sig-' + i, title: s.name, sub: s.says + (s.keda === false ? ' · read by the advisor, not by KEDA' : ''), height: 130, small: true,
           queries: s.query ? [{ label: (s.keda === false ? 'Advisor signal ' : 'KEDA trigger ') + s.name, query: s.query }] : null,
@@ -1610,6 +1817,7 @@
         mult.appendChild(box);
       });
       det.appendChild(mult);
+      arrange(mult, 'signals-' + r.name);
       det.addEventListener('toggle', function () { openSignals[r.name] = det.open; if (det.open) redrawCharts(); });
       card.appendChild(det);
     }
@@ -1658,7 +1866,7 @@
       if (q.query) pop.appendChild(el('code', { text: q.query }));
       if (q.text) pop.appendChild(el('div', { class: 'query-text', text: q.text }));
     });
-    var btn = el('button', { type: 'button', class: 'query-info', 'aria-label': 'Show the queries behind this chart', 'aria-describedby': pid, text: 'i' });
+    var btn = el('button', { type: 'button', class: 'query-info', 'aria-label': 'Show ' + (spec.what || 'the queries behind this chart'), 'aria-describedby': pid, text: 'i' });
     return el('span', { class: 'query-wrap' }, btn, pop);
   }
 
@@ -1694,6 +1902,7 @@
 
   function chartBlock(spec) {
     var block = el('div', { class: 'chart-block' });
+    block.dataset.panel = spec.id;
     var tableBtn = el('button', { type: 'button', class: 'btn btn-ghost btn-small', 'aria-pressed': String(!!openTables[spec.id]), text: openTables[spec.id] ? 'Chart' : 'Table',
       title: 'Show the values as a table' });
     var zoomBtn = spec.zoomed ? null : el('button', { type: 'button', class: 'btn btn-ghost btn-small btn-icon', title: 'Zoom in: show this chart large', 'aria-label': 'Zoom in on ' + spec.title },
@@ -1711,6 +1920,8 @@
     var host = el('div', { class: 'chart-host' });
     host.style.minHeight = spec.height + 'px';   // no collapse before it is drawn
     host._id = spec.id;
+    host._spec = spec;
+    if (sizer) sizer.observe(host);
     var tableHost = el('div', { class: 'table-view', hidden: !openTables[spec.id] });
     host.hidden = !!openTables[spec.id];
     block.appendChild(host);
@@ -1832,7 +2043,13 @@
     if (spec.scatter) { drawScatter(host, spec); return; }
     var W = host.clientWidth;
     if (!W) return;
+    host._w = W;
     var H = spec.height;
+    // A panel resized to a height: the chart takes what its title and legend leave.
+    if (spec.panelH && host._panel && host._panel.isConnected) {
+      H = Math.max(spec.small ? 80 : 120, Math.round(spec.panelH - (host._panel.offsetHeight - host.offsetHeight)));
+      host.style.minHeight = H + 'px';
+    }
     var m = { top: spec.small ? 8 : 12, right: spec.small ? 8 : 56, bottom: 24, left: spec.small ? 44 : 44 };
     var pw = Math.max(40, W - m.left - m.right), ph = H - m.top - m.bottom;
     var x0 = spec.x[0], x1 = spec.x[1];
