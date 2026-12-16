@@ -786,7 +786,7 @@
     pb.setAttribute('aria-pressed', String(state.paused));
     append(pb, state.paused
       ? [sv('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' }, sv('path', { d: 'M5 3.5v9l7-4.5z', fill: 'currentColor' })), 'Resume']
-      : [sv('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' }, sv('path', { d: 'M5 3.5v9M11 3.5v9', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round' })), 'Pause']);
+      : [sv('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' }, sv('path', { d: 'M5 3.5v9M11 3.5v9', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round' })), 'Pause']);
     if (state.from) $('in-from').value = toLocalInput(state.from);
     if (state.to) $('in-to').value = toLocalInput(state.to);
   }
@@ -2138,8 +2138,8 @@
           lastX = px;
         }
         if (pen) dA += 'L' + lastX + ',' + y(Math.max(lo, 0)) + 'L' + startX + ',' + y(Math.max(lo, 0)) + 'Z';
-        var area = sv('path', { d: dA });
-        area.style.fill = s.color; area.style.fillOpacity = 0.1; area.style.stroke = 'none';
+        var area = sv('path', { class: 'area', d: dA });
+        area.style.fill = s.color;
         gS.appendChild(area);
       }
       var p = sv('path', { class: 'series', d: pathFor(ts, vals, x, y, s.step, step) });
