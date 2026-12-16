@@ -1106,11 +1106,12 @@
   var TERM_COLORS = ['var(--s3)', 'var(--s4)', 'var(--s5)', 'var(--s6)', 'var(--s7)', 'var(--s8)'];
   var SLO_COLORS = ['var(--s7)', 'var(--s3)', 'var(--s5)', 'var(--s4)'];
   var charts = [];            // {host, spec, legendHost}
-  // Redraws a chart whose host changes width: a resized panel, a moved one, the window.
+  // Redraws a chart whose host changes size: a resized panel, a moved one, the window, or
+  // a taller panel in its row.
   var sizer = window.ResizeObserver ? new ResizeObserver(function (entries) {
     entries.forEach(function (e) {
-      var h = e.target, w = h.clientWidth;
-      if (!w || w === h._w || h.hidden || !h.isConnected || !h._spec) return;
+      var h = e.target, w = h.clientWidth, ht = h.clientHeight;
+      if (!w || (w === h._w && ht === h._h) || h.hidden || !h.isConnected || !h._spec) return;
       h._w = w;
       requestAnimationFrame(function () { drawChart(h, h._spec); });
     });
@@ -2070,7 +2071,11 @@
     if (spec.panelH && host._panel && host._panel.isConnected) {
       H = Math.max(spec.small ? 80 : 120, Math.round(spec.panelH - (host._panel.offsetHeight - host.offsetHeight)));
       host.style.minHeight = H + 'px';
+    } else if (host._panel && host._panel.parentNode && host._panel.parentNode.classList.contains('arranged')) {
+      // A taller panel in the row stretches this one: the chart takes the height it leaves.
+      H = Math.max(spec.height, host.clientHeight);
     }
+    host._h = host.clientHeight;
     var m = { top: spec.small ? 8 : 12, right: spec.small ? 8 : 56, bottom: 24, left: spec.small ? 44 : 44 };
     var pw = Math.max(40, W - m.left - m.right), ph = H - m.top - m.bottom;
     var x0 = spec.x[0], x1 = spec.x[1];
