@@ -359,10 +359,11 @@ newest. Its note says which rule decided.
 A role's workload is a Deployment or a LeaderWorkerSet, which a DisaggregatedSet may own.
 For a LeaderWorkerSet a replica is a group: its size, Ready count and GPUs are the group's,
 its pods are `<name>-<group>` and `<name>-<group>-<worker>`, and its replica history is its
-leader StatefulSet's (`kube_statefulset_replicas`). A LeaderWorkerSet of 1-pod groups can
-instead run its pods through a Deployment of its own name: the advisor then counts it once
-and reads its pods (`<name>-<pod-template-hash>-<5 characters>`) and its replica history
-(`kube_deployment_spec_replicas`) from that Deployment. A DisaggregatedSet that is rolling out
+leader StatefulSet's (`kube_statefulset_replicas`). A LeaderWorkerSet with
+`groupIdentity: Hash` (LeaderWorkerSet v0.11 and later) manages its leaders through a
+Deployment of its own name instead: the advisor counts it once, its pods are that Deployment's
+(`<name>-<pod-template-hash>-<5 characters>`) and their workers (`<leader pod>-<worker>`),
+and its replica history is `kube_deployment_spec_replicas`. A DisaggregatedSet that is rolling out
 runs one LeaderWorkerSet per revision; the advisor follows the largest and says so. The
 EPP's Prometheus `job` is taken from the series its own pods emit when the job names
 match no Service, as with a PodMonitor.
