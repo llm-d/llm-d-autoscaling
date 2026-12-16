@@ -394,10 +394,11 @@
     if (!state.cluster) return 'Pick a context, or create one with the button next to this list.';
     return ['Unsaved selection'].concat([['Cluster', state.cluster], ['Namespace', p ? p.namespace : state.ns[state.cluster] || 'all'],
       ['Stack', p ? p.name : 'none picked'],
+      st.model ? ['Model', st.model] : null,
       (p && p.coordinator) || st.coordinator ? ['Coordinator', (p && p.coordinator) || st.coordinator]
         : ['EPP', (p && p.epp) || st.epp || 'none found'],
       ['Prometheus', st.prometheus || (prom && prom.selected ? prom.selected.describe : 'none chosen yet')],
-      ['Template', state.template || 'none picked']].map(function (r) { return r[0] + '\t' + r[1]; }))
+      ['Template', state.template || 'none picked']].filter(Boolean).map(function (r) { return r[0] + '\t' + r[1]; }))
       .concat(['The button next to this list saves it as a context.']).join('\n');
   }
   function renderSaved() {
@@ -1125,7 +1126,7 @@
       if (inflight) { inflight.abort(); inflight = null; }
       data = null; dataKey = null;
       compat = null; compatKey = null; renderCompat();
-      $('deployed-pill').hidden = true; $('deployed-pop').hidden = true;
+      $('deployed-pill').hidden = true; $('deployed-pop').hidden = true; $('model-pill').hidden = true;
       setLoading(false); setLoading(false, true);
       showEmpty(miss[0], miss[1]);
       renderUpdated();
@@ -1143,7 +1144,7 @@
     var body = requestBody();
     var key = [body.cluster, body.namespace, body.pool, body.template, body.use].join('|');
     background = background && !!data && dataKey === key;
-    if (dataKey !== key) { $('deployed-pill').hidden = true; $('deployed-pop').hidden = true; }
+    if (dataKey !== key) { $('deployed-pill').hidden = true; $('deployed-pop').hidden = true; $('model-pill').hidden = true; }
     setLoading(true, background);
     api('/api/timeline', body, ctrl ? ctrl.signal : undefined).then(function (d) {
       if (my !== seq) return;
@@ -1209,6 +1210,7 @@
     $('content').hidden = false;
     renderSaved();                  // its tip names the EPP and Prometheus just read
     $('sel-template').title = (d.template && d.template.description) || '';
+    renderModel(d);
     renderDeployed(d);
     renderKpis(d);
     renderSlo(d);
@@ -1564,6 +1566,17 @@
   function calibrationBlock(r) {
     var c = r.calibration;
     var box = el('div', { class: 'calibration' });
+    if (c.stackModel && c.templateModel && c.stackModel.toLowerCase() !== c.templateModel.toLowerCase()) {
+      // The template's constants were measured on another model: the parameter and the
+      // load axis are in its units, so the panel cannot judge this stack until they are
+      // calibrated for the model it runs.
+      box.appendChild(el('div', { class: 'callout advice-box calibration-box' }, icon('warn'),
+        el('div', null, el('div', { class: 'callout-title', text: 'Calibrated for another model' }),
+          el('div', { class: 'advice' }, el('p', null, el('b', { text: 'This stack runs ' + c.stackModel + '. ' }),
+            'The template\'s constants were calibrated for ' + c.templateModel + ', so ' + c.parameter
+            + ' and this panel\'s load axis are in its units. Calibrate them for ' + c.stackModel
+            + ' before trusting the bounds.')))));
+    }
     box.appendChild(adviceBox([{ title: c.title, text: c.text, set: c.set }],
       { title: 'Calibration of ' + c.parameter, icon: CAL_ICONS[c.verdict] || 'none', cls: 'calibration-box' }));
     if (c.kind === 'peak') return peakBlock(r, c, box);
@@ -1755,6 +1768,25 @@
       none: known.filter(function (r) { return !r.deployed.name; })
     };
   }
+  // The model the stack's pods run (their llm-d.ai/model label), as a pill next to the
+  // stack selector. It turns into a warning when the template's constants were calibrated
+  // for another model, since its capacity parameters are model-specific.
+  function renderModel(d) {
+    var pill = $('model-pill'), st = (d && d.stack) || {}, t = (d && d.template) || {};
+    var m = st.model || '';
+    pill.hidden = !m;
+    if (!m) return;
+    var other = t.model && t.model.toLowerCase() !== m.toLowerCase();
+    pill.textContent = other ? m + ' · template: ' + t.model : m;
+    pill.className = 'kpill model-pill' + (other ? ' mismatch' : '');
+    pill.title = other
+      ? 'This stack runs ' + m + ', but the template ' + t.name + ' was calibrated for '
+        + t.model + '. Its capacity constants, and the calibration panel\'s load axis, are in '
+        + t.model + '\'s units: calibrate them for ' + m + ' before trusting the bounds.'
+      : 'The model this stack\'s pods run, their llm-d.ai/model label.'
+        + (t.model ? ' The template ' + t.name + ' was calibrated for it.' : '');
+  }
+
   function renderDeployed(d) {
     var pill = $('deployed-pill'), pop = $('deployed-pop');
     var st = deployedState(d);

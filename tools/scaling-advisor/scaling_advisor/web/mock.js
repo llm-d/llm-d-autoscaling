@@ -13,18 +13,19 @@
   var realFetch = window.fetch.bind(window);
 
   var TEMPLATES = [
-    { name: 'uncached-concurrency', source: 'built-in',
+    { name: 'uncached-concurrency', source: 'built-in', model: 'DeepSeek-V2-Lite',
       description: 'Prefill scales on the uncached prompt work the router sends it, decode on the requests in progress and its KV cache.',
       parameters: { 'prefill.minReplicas': '1', 'prefill.maxReplicas': '4', 'decode.minReplicas': '2', 'decode.maxReplicas': '6',
         'decode.concurrency': '510', 'prefill.tokensPerSecond': '3000', 'slo.queue': '0.5', 'slo.itl': '0.05', 'slo.attainment': '0.95' } },
-    { name: 'kv-cache', source: 'built-in',
+    { name: 'kv-cache', source: 'built-in', model: 'Qwen3-32B',
       description: 'Both roles scale on KV cache use.',
       parameters: { 'prefill.minReplicas': '1', 'prefill.maxReplicas': '4', 'decode.minReplicas': '2', 'decode.maxReplicas': '6',
         'decode.kvTarget': '0.7', 'slo.queue': '0.5', 'slo.itl': '0.05', 'slo.attainment': '0.95' } }
   ];
   var POOLS = {
-    'kind-llmd': [{ namespace: 'llm-d', name: 'ds-lite', epp: 'ds-lite-router-epp' }, { namespace: 'llm-d-pd', name: 'qwen-pd', epp: 'qwen-pd-epp' }],
-    'prod-us-east': [{ namespace: 'inference', name: 'llama-70b', epp: 'llama-70b-epp' }]
+    'kind-llmd': [{ namespace: 'llm-d', name: 'ds-lite', epp: 'ds-lite-router-epp', model: 'DeepSeek-V2-Lite' },
+                  { namespace: 'llm-d-pd', name: 'qwen-pd', epp: 'qwen-pd-epp', model: 'Qwen3-32B' }],
+    'prod-us-east': [{ namespace: 'inference', name: 'llama-70b', epp: 'llama-70b-epp', model: 'Llama-3.3-70B' }]
   };
   var PROM = {
     'kind-llmd': { describe: 'service monitoring/prometheus-k8s:9090', source: 'Prometheus CR' },
@@ -249,10 +250,13 @@
     var pReasons = ['Prefill needs ' + plural(Math.max(pmin, Math.ceil(pNeedL))) + ' for the uncached prompt work the router sends it, which the current ' + pCur + ' cover.',
       'The requests waiting ask for 1 or fewer.'];
 
+    var tplEntry = TEMPLATES.find(function (x) { return x.name === req.template; });
+    var stackModel = (POOLS[req.cluster] || []).find(function (p) { return p.name === req.pool; });
+    stackModel = (stackModel && stackModel.model) || '';
     var out = {
       now: nowReal, start: start, end: end, step: step, live: live, times: times,
-      stack: { cluster: req.cluster, namespace: req.namespace, pool: req.pool, epp: req.pool + '-router-epp', prometheus: (findContext(req.use) || {}).prometheus || (PROM[req.cluster] || {}).describe },
-      template: { name: req.template, description: TEMPLATES.find(function (x) { return x.name === req.template; }).description },
+      stack: { cluster: req.cluster, namespace: req.namespace, pool: req.pool, epp: req.pool + '-router-epp', model: stackModel, prometheus: (findContext(req.use) || {}).prometheus || (PROM[req.cluster] || {}).describe },
+      template: { name: req.template, description: tplEntry.description, model: tplEntry.model || '' },
       values: [],
       notes: ['decode: some pods have more than one vllm series; the advisor sums them per pod.'],
       slo: {
@@ -280,6 +284,7 @@
           scaling: 'minReplicaCount: 2\nmaxReplicaCount: 4\npollingInterval: 15\nadvanced:\n  scalingModifiers:\n    target: "1"\n    metricType: AverageValue\n    formula: "max(tokens / 37540, queue / 8)"',
           latest: { headline: headline(pCur, pFin), current: pCur, final: pFin, reasons: pReasons },
           calibration: { kind: 'peak', parameter: 'prefill.knee', value: 53628, scale: 0.7, sized: 37540, unit: 'prompt tokens/s', per: 'replica',
+            stackModel: stackModel, templateModel: tplEntry.model || '',
             lookback: '24h', peak: 41260, pod: 'ds-lite-prefill-7d9f-0abcd', verdict: 'unproven',
             pods: [{ pod: 'ds-lite-prefill-7d9f-0abcd', peak: 41260 }, { pod: 'ds-lite-prefill-7d9f-1abcd', peak: 38910 }],
             query: 'max_over_time((sum by (pod) (max by (pod, engine) (rate(vllm:prompt_tokens_by_source_total{role="prefill",source="local_compute"}[1m]))))[24h:1m])',

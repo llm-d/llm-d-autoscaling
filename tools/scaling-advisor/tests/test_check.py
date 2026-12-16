@@ -157,7 +157,7 @@ class Check(unittest.TestCase):
         self.assertIn("! No InferencePool can be read, so the stack llm-d/ds-lite comes from "
                       "its EPP Deployment ds-lite-router-epp: its model servers are taken to be the "
                       "workloads with a role label in llm-d, which share "
-                      "llm-d.ai/inference-serving=true.", out)
+                      "llm-d.ai/inference-serving=true, llm-d.ai/model=DeepSeek-V2-Lite.", out)
         self.assertIn("✓ conc: the requests running and waiting on decode reads 600.", out)
 
     def test_compatible(self):

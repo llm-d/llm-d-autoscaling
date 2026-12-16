@@ -21,7 +21,9 @@ first EPP's Service. FAKE_COORDINATOR=1 puts an llm-d-router Coordinator (PD-onl
 in front of the stack; FAKE_COORDINATOR=3epp also gives each role its own InferencePool and
 EPP (ds-lite-prefill, ds-lite-decode). FAKE_COORDINATOR_CONFIG (text) replaces its
 configuration. FAKE_AUTH=expired makes the API server reject the credentials (401);
-FAKE_TOKEN sets the kubeconfig user's static token.
+FAKE_TOKEN sets the kubeconfig user's static token. FAKE_MODEL sets the model the role
+workloads' llm-d.ai/model label names (DeepSeek-V2-Lite by default), FAKE_MODELS (JSON,
+by role) gives each role its own.
 The latency histograms put 60 % of ITL observations under 50 ms, 97 % of TTFT observations
 under 2 s and 92 % of queue times under 0.5 s; half the prompts are under about 420 tokens.
 There are no Flow Control series.
@@ -34,6 +36,12 @@ import urllib.parse
 
 NS = "llm-d"
 STACK = "ds-lite"
+# The model the role workloads' pods run (their llm-d.ai/model label); FAKE_MODEL replaces
+# it (an empty value removes the label), FAKE_MODELS (JSON, by role) gives each role its
+# own.
+MODEL = os.environ.get("FAKE_MODEL", "DeepSeek-V2-Lite")
+MODELS = {**{r: MODEL for r in ("prefill", "decode")},
+          **json.loads(os.environ.get("FAKE_MODELS") or "{}")}
 DEFAULT = {"offered": 30000, "comp": 30000, "done": 30000, "conc": 600, "lam": 3,
            "gen": 6000, "ok": 3, "pods": 2, "kv": 0.3, "itl": 0.02}
 values = {**DEFAULT, **json.loads(os.environ.get("FAKE_PROM_VALUES") or "{}")}
@@ -145,12 +153,19 @@ def epps():
     return [epp_deployment()]
 
 
+def role_labels(role):
+    """The labels a role workload's pods carry: the stack's, its role, and its model."""
+    out = {"llm-d.ai/inference-serving": "true", "llm-d.ai/role": role,
+           "disaggregatedset.x-k8s.io/role": role}
+    if MODELS[role]:
+        out["llm-d.ai/model"] = MODELS[role]
+    return out
+
+
 def lws(role, rev="5a369303", n=None):
     """A LeaderWorkerSet of 4-pod groups, 8 GPUs a pod, owned by DisaggregatedSet ds-lite."""
     n = replicas[role] if n is None else n
-    tpl = {"metadata": {"labels": {"llm-d.ai/inference-serving": "true",
-                                   "llm-d.ai/role": role,
-                                   "disaggregatedset.x-k8s.io/role": role}},
+    tpl = {"metadata": {"labels": role_labels(role)},
            "spec": {"containers": [{"name": "vllm", "resources": {
                "limits": {"nvidia.com/gpu": "8"}}}]}}
     spec = {"replicas": n, "leaderWorkerTemplate": {"size": 4, "workerTemplate": tpl}}
@@ -230,8 +245,7 @@ def out(obj):
 def deployment(role):
     return {"metadata": {"name": f"{STACK}-{role}", "namespace": NS},
             "spec": {"replicas": replicas[role], "template": {
-                "metadata": {"labels": {"llm-d.ai/inference-serving": "true",
-                                        "llm-d.ai/role": role}},
+                "metadata": {"labels": role_labels(role)},
                 "spec": {"containers": [{"name": "vllm", "resources": {
                     "limits": {"nvidia.com/gpu": "1", "cpu": "8"}}}]}}},
             "status": {"readyReplicas": replicas[role]}}
