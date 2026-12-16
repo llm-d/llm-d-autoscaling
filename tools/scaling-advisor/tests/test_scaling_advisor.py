@@ -92,11 +92,12 @@ class Yaml(unittest.TestCase):
 
 class Template(unittest.TestCase):
     def test_needs_only_discovered_values(self):
-        self.assertEqual(UNCACHED.needs(), ["decode.selector", "epp.selector", "prefill.selector"])
+        self.assertEqual(UNCACHED.needs(), ["decode.selector", "epp.selector", "prefill.epp.selector",
+                                            "prefill.selector"])
         self.assertEqual(UNCACHED.roles(), ["prefill", "decode"])
 
     def test_instantiate_matches_the_scenario(self):
-        s = scalers(**{"epp.selector": 'namespace="n",job="j"'})
+        s = scalers(**{"prefill.epp.selector": 'namespace="n",job="j"'})
         p, d = s["prefill"], s["decode"]
         self.assertEqual((p.min_replicas, p.max_replicas, d.min_replicas, d.max_replicas),
                          (2, 4, 2, 6))
@@ -168,6 +169,34 @@ class Guides(unittest.TestCase):
         self.assertIn('endpoint_name=~".*prefill.*"', s["prefill"].triggers[0].query)
         self.assertEqual(s["decode"].triggers[0].threshold, 0.8)
         self.assertIsNone(s["decode"].flow)
+
+    def test_fc_gives_the_flow_control_queue_to_the_saturated_stage(self):
+        _, s = self.build("uncached-concurrency-fc")
+        pre, dec = s["prefill"], s["decode"]
+        self.assertIn('plugin_name="prefill-prefix-producer",endpoint_role="prefill"',
+                      pre.signal("offered").query)
+        self.assertIn("/ 4", dec.signal("pods").query)
+        _, u = self.build("uncached-concurrency", **{"decode.size": "4"})
+        self.assertIn("/ 4", u["decode"].signal("pods").query)
+
+        def now(sc, reads, replicas):
+            p = engine.decide(sc, history(sc, flat(reads), lambda i, n: replicas)).now
+            return p.ask, p.terms
+
+        idle = {"conc": 300, "queued": 0, "satp": 0.3, "satd": 0.5, "lam": 10, "gen": 12500,
+                "ok": 10, "pods": 10, "kv": 0.4, "itl": 0.05}
+        self.assertEqual(now(dec, idle, 10), (5, [5, 0, 5, 5, 5]))
+        # Decode at the router's cap: its backlog waits in the prefill EPP's queue.
+        full = dict(idle, conc=640, queued=640, satd=1.0)
+        self.assertEqual(now(dec, full, 10), (20, [10, 20, 5, 5, 5]))
+        # The same queue behind a more saturated prefill is prefill's, not decode's.
+        self.assertEqual(now(dec, dict(full, satp=1.2), 10), (10, [10, 0, 5, 5, 5]))
+        # Prefill: a tenth of the prompt work is uncached, and 600 queued requests of 100k
+        # tokens double it over the 60 s drain: 2e5 tokens/s over 0.7 x 63500 per replica.
+        reads = {"offered": 1e6, "comp": 1e5, "done": 1e6, "plen": 1e5, "queued": 600,
+                 "satp": 1.0, "satd": 0.5}
+        self.assertEqual(now(pre, reads, 2), (5, [3, 3, 5]))
+        self.assertEqual(now(pre, dict(reads, satp=0.4), 2), (3, [3, 3, 0]))
 
     def test_value_target_scales_the_whole_pool(self):
         _, s = self.build("saturation")
@@ -541,6 +570,7 @@ class CLI(unittest.TestCase):
                       "ds-lite: 2 groups of 4 pods, 2 ready, 32 GPUs each", out)
         self.assertIn('decode.selector = namespace="llm-d",pod=~"ds-lite-5a369303-decode-'
                       '[0-9]+(-[0-9]+)?",role="decode"', out)
+        self.assertIn("decode.size = 4", out)
         log = os.path.join(self.tmp.name, "kubectl.log")
         code, out, err = self.cli("run", "uncached-concurrency", "--once", lws="rollout",
                                   kubectl_log=log)
@@ -630,13 +660,28 @@ class CLI(unittest.TestCase):
                       "ConfigMap llm-d-coordinator-config (--config /etc/coordinator/"
                       "coordinator.yaml): conditional-decode → prefill → decode.", out)
         self.assertIn("! prefill arriving: llm_d_epp_request_total counts each phase the "
-                      "Coordinator sends through the EPP, up to 3 per client request", out)
+                      "Coordinator sends through the EPP, up to 3 times per client request", out)
+        self.assertNotIn("read llm_d_coordinator_request_total", out)
         code, out, err = self.cli("check", "token-aware-pd", coordinator="1",
                                   coordinator_config="pipeline:\n  steps:\n  - type: prefill\n")
         out = " ".join(out.split())
         self.assertIn("! decode: the pipeline has no decode step, so the Coordinator sends "
                       "decode no work.", out)
         self.assertNotIn("counts each phase", out)
+
+    def test_request_rate_from_the_one_epp_a_request_reaches_once(self):
+        # lam reads prefill.epp.selector: the prefill EPP sees each request once when no
+        # conditional-decode decides whether prefill runs.
+        code, out, err = self.cli("check", "uncached-concurrency", coordinator="3epp",
+                                  coordinator_config="pipeline:\n  steps:\n  - type: render\n"
+                                                     "  - type: prefill\n  - type: decode\n")
+        out = " ".join(out.split())
+        self.assertIn("render → prefill → decode.", out)
+        self.assertNotIn("counts each phase", out)
+        code, out, err = self.cli("check", "uncached-concurrency", coordinator="3epp")
+        self.assertIn("! decode lam: llm_d_epp_request_total counts each phase the Coordinator "
+                      "sends through the prefill EPP, which the pipeline does not call exactly "
+                      "once per request", " ".join(out.split()))
 
     def test_coordinated_pools(self):
         class K:
@@ -673,6 +718,11 @@ class CLI(unittest.TestCase):
                           "  - type: encode\n  - type: prefill\n  - type: decode\n", c)
         self.assertEqual(c.roles(), ["decode", "encode", "prefill"])
         self.assertEqual(c.calls(), 4)
+        self.assertFalse(c.once("prefill"))     # conditional-decode decides whether it runs
+        coordinator.parse("pipeline:\n  steps:\n  - type: render\n  - type: prefill\n"
+                          "  - type: decode\n", c)
+        self.assertEqual((c.once("prefill"), c.once("decode"), c.once("encode")),
+                         (True, True, False))
         coordinator.parse("gateway:\n  address: x\n", c)
         self.assertEqual(c.error, "its configuration lists no pipeline steps")
 

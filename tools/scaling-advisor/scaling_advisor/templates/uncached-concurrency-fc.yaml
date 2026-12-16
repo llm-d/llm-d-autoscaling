@@ -1,0 +1,387 @@
+# Scaling advisor template: uncached-concurrency with Flow Control on.
+#
+# uncached-concurrency.yaml assumes Flow Control is off, so that the EPP dispatches each
+# request when it arrives. With the flowControl feature gate on, the EPP holds requests
+# while a stage is saturated, and three of that template's signals stop seeing the load
+# (benchmark/protocol/1-per-trigger-how-to.md, traps T4, T8, T20):
+#   - prefix_prompt_tokens and request_total are recorded at dispatch, so `offered` and
+#     `lam` flatten at what the pool already serves;
+#   - a concurrency-detector caps the requests on each engine, so vLLM's running and
+#     waiting counts (`conc`) stop at the cap;
+#   - the excess waits in llm_d_epp_flow_control_queue_size.
+# This template adds that queue to the need of the stage the EPP reports as the most
+# saturated (llm_d_epp_flow_control_pool_saturation by stage), once that saturation reaches
+# the point where Flow Control starts holding requests. Decode counts it as requests,
+# prefill as prompt work to clear within prefill.drain seconds.
+#
+# The signals read prefill.epp.selector: the stack's one EPP, or behind the llm-d router
+# Coordinator with an EPP per role, the prefill EPP. That EPP's pool must hold both roles, as
+# the Coordinator's prefill pool does, for it to report both stages' saturation. It sees each
+# request once; the decode EPP is not read.
+#
+# The defaults are for GLM-5.3 on H100 behind the Coordinator: 4-pod LeaderWorkerSet groups
+# of 8 GPUs per pod, a precise-prefix-cache-producer named prefill-prefix-producer, a router
+# cap of 20 requests per decode engine, and a priority-holdback policy that starts holding
+# low-priority requests at a saturation of 0.75. prefill.knee comes from the router's
+# prefill cost model (63 us per token, 4 ranks per group). decode.completions and
+# decode.outputLength were read from the stack while decode was saturated. Calibrate them
+# on the plant before trusting the bounds (benchmark/protocol/).
+#
+# See uncached-concurrency.yaml for the keys under `scalers`, `flow`, `tuning` and `slos`.
+
+name: uncached-concurrency-fc
+description: uncached-concurrency with Flow Control on. Prefill scales on the uncached prompt work the EPP sends it, decode on requests in progress, and each counts the requests Flow Control holds back for it.
+source: tools/scaling-advisor/scaling_advisor/templates/uncached-concurrency.yaml
+
+parameters:
+  # The EPP's prefix cache producer, as `name:` in its EndpointPickerConfig.
+  epp.prefixProducer: prefill-prefix-producer
+  # Saturation at which Flow Control starts holding requests: the priority-holdback
+  # policy's minCeiling, or 1 without one.
+  flowControl.minCeiling: 0.75
+
+  # Pods per replica (a LeaderWorkerSet group). Discovery replaces these.
+  prefill.size: 4
+  decode.size: 4
+
+  prefill.minReplicas: 2
+  prefill.maxReplicas: 6
+  # Computed prompt tokens/s one prefill replica serves at its knee.
+  prefill.knee: 63500
+  # Share of the knee each replica is sized to.
+  prefill.target: 0.7
+  # Seconds prefill is sized to clear the prompt work that Flow Control holds for it.
+  prefill.drain: 60
+  prefill.scaleUpWindow: 900
+  prefill.scaleUpPods: 1
+  prefill.scaleUpPeriod: 300
+  prefill.scaleDownWindow: 3600
+  prefill.scaleDownPods: 1
+  prefill.scaleDownPeriod: 600
+  prefill.fallbackReplicas: 2
+
+  decode.minReplicas: 6
+  decode.maxReplicas: 14
+  # Requests (running + waiting) one decode replica holds at its target: 0.8 of the
+  # router's cap of 20 per engine, times 4 engines.
+  decode.concurrency: 64
+  # Completions/s one decode replica serves at the same operating point.
+  decode.completions: 2
+  # Mean output tokens per request, used before the first completion.
+  decode.outputLength: 1250
+  # Mean KV cache use a decode pod is sized to.
+  decode.kvLimit: 0.8
+  # SLOs, as in uncached-concurrency. slo.itl is a placeholder: set the service's own.
+  slo.itl: 0.1
+  slo.queue: 0.5
+  slo.attainment: 0.9
+  # A group takes minutes to start and holds 32 GPUs: one at a time.
+  decode.scaleUpWindow: 60
+  decode.scaleUpPods: 1
+  decode.scaleUpPercent: 10
+  decode.scaleUpPeriod: 180
+  decode.scaleDownWindow: 900
+  decode.scaleDownPods: 1
+  decode.scaleDownPeriod: 600
+  decode.fallbackReplicas: 6
+
+  pollingInterval: 15
+
+scalers:
+  - name: prefill
+    role: prefill
+    minReplicaCount: ${prefill.minReplicas}
+    maxReplicaCount: ${prefill.maxReplicas}
+    pollingInterval: ${pollingInterval}
+    fallback:
+      failureThreshold: 3
+      replicas: ${prefill.fallbackReplicas}
+      behavior: currentReplicasIfHigher
+    advanced:
+      horizontalPodAutoscalerConfig:
+        behavior:
+          scaleUp:
+            stabilizationWindowSeconds: ${prefill.scaleUpWindow}
+            selectPolicy: Max
+            policies:
+              - type: Pods
+                value: ${prefill.scaleUpPods}
+                periodSeconds: ${prefill.scaleUpPeriod}
+          scaleDown:
+            stabilizationWindowSeconds: ${prefill.scaleDownWindow}
+            selectPolicy: Max
+            policies:
+              - type: Pods
+                value: ${prefill.scaleDownPods}
+                periodSeconds: ${prefill.scaleDownPeriod}
+      scalingModifiers:
+        target: "1"
+        metricType: AverageValue
+        formula: "max((done > 0 ? offered * comp / done : offered) / (${prefill.target} * ${prefill.knee}), comp / (${prefill.target} * ${prefill.knee}), satp >= satd && satp >= ${flowControl.minCeiling} ? (done > 0 ? comp / done : 1) * (offered + queued * plen / ${prefill.drain}) / (${prefill.target} * ${prefill.knee}) : 0)"
+        terms:
+          - the uncached prompt work the router sends it
+          - the prompt work its pods already compute
+          - the prompts Flow Control holds back for prefill
+    flow:
+      incoming: offered
+      outgoing: done
+      wait: ${slo.queue}
+    tuning:
+      capacity:
+        parameter: prefill.knee
+        load: comp
+        unit: prompt tokens/s
+        scale: ${prefill.target}
+        slo: queue-prefill
+    triggers:
+      - name: offered
+        type: prometheus
+        says: the prompt tokens the router sends to prefill
+        explain: The prompt tokens per second the EPP sends to the prefill pods, cached or not. The EPP counts a request when it dispatches it, so this stops growing while Flow Control holds requests back. The queued term covers that.
+        metadata:
+          query: |
+            sum(rate(llm_d_epp_prefix_prompt_tokens_sum{${prefill.epp.selector},plugin_name="${epp.prefixProducer}",endpoint_role="prefill"}[1m]))
+          threshold: "1"
+          activationThreshold: "0"
+          ignoreNullValues: "false"
+      - name: comp
+        type: prometheus
+        says: the prompt tokens prefill pods compute
+        explain: The prompt tokens per second the prefill pods compute themselves. It leaves out the tokens found in a pod's prefix cache, in its CPU tier, or pulled from another pod.
+        metadata:
+          query: |
+            sum(rate(vllm:prompt_tokens_by_source_total{${prefill.selector},source="local_compute"}[5m]))
+          threshold: "1"
+          activationThreshold: "0"
+          ignoreNullValues: "false"
+      - name: done
+        type: prometheus
+        says: the prompt tokens prefill pods finish
+        explain: All the prompt tokens per second in the prefills the pods finish, cached or not. With the computed tokens, it gives the share of prompt work that misses the cache.
+        metadata:
+          query: |
+            sum(rate(vllm:prompt_tokens_total{${prefill.selector}}[5m]))
+          threshold: "1"
+          activationThreshold: "0"
+          ignoreNullValues: "false"
+      - name: plen
+        type: prometheus
+        says: the mean prompt length
+        explain: The mean prompt tokens per request the EPP dispatches. It turns the requests in the Flow Control queue into prompt work.
+        metadata:
+          query: |
+            (sum(rate(llm_d_epp_prefix_prompt_tokens_sum{${prefill.epp.selector},plugin_name="${epp.prefixProducer}",endpoint_role="prefill"}[5m])) / (sum(rate(llm_d_epp_prefix_prompt_tokens_count{${prefill.epp.selector},plugin_name="${epp.prefixProducer}",endpoint_role="prefill"}[5m])) > 0)) or vector(0)
+          threshold: "1"
+          activationThreshold: "0"
+      - name: queued
+        type: prometheus
+        says: the requests Flow Control holds
+        explain: The requests waiting in the EPP's Flow Control queue, summed over its replicas. The EPP holds a request when the prefill or the decode stage is saturated, so the queue counts toward the most saturated one.
+        metadata:
+          query: |
+            sum(llm_d_epp_flow_control_queue_size{${prefill.epp.selector}}) or vector(0)
+          threshold: "1"
+          activationThreshold: "0"
+      - name: satp
+        type: prometheus
+        says: the prefill stage's saturation
+        explain: How saturated the EPP finds the prefill pods, from its saturation detectors. 1 or more holds every request.
+        metadata:
+          query: |
+            max(llm_d_epp_flow_control_pool_saturation{${prefill.epp.selector},stage="prefill"}) or vector(0)
+          threshold: "1"
+          activationThreshold: "0"
+      - name: satd
+        type: prometheus
+        says: the decode stage's saturation
+        explain: How saturated the EPP finds the decode pods. The router caps the requests on each decode engine, so a full decode holds new requests in Flow Control.
+        metadata:
+          query: |
+            max(llm_d_epp_flow_control_pool_saturation{${prefill.epp.selector},stage="decode"}) or vector(0)
+          threshold: "1"
+          activationThreshold: "0"
+
+  - name: decode
+    role: decode
+    minReplicaCount: ${decode.minReplicas}
+    maxReplicaCount: ${decode.maxReplicas}
+    pollingInterval: ${pollingInterval}
+    fallback:
+      failureThreshold: 3
+      replicas: ${decode.fallbackReplicas}
+      behavior: currentReplicasIfHigher
+    advanced:
+      horizontalPodAutoscalerConfig:
+        behavior:
+          scaleUp:
+            stabilizationWindowSeconds: ${decode.scaleUpWindow}
+            selectPolicy: Max
+            policies:
+              - type: Pods
+                value: ${decode.scaleUpPods}
+                periodSeconds: ${decode.scaleUpPeriod}
+              - type: Percent
+                value: ${decode.scaleUpPercent}
+                periodSeconds: ${decode.scaleUpPeriod}
+          scaleDown:
+            stabilizationWindowSeconds: ${decode.scaleDownWindow}
+            selectPolicy: Max
+            policies:
+              - type: Pods
+                value: ${decode.scaleDownPods}
+                periodSeconds: ${decode.scaleDownPeriod}
+      scalingModifiers:
+        target: "1"
+        metricType: AverageValue
+        formula: "max(conc / ${decode.concurrency}, satd >= satp && satd >= ${flowControl.minCeiling} ? (conc + queued) / ${decode.concurrency} : 0, (ok > 0 ? lam * gen / ok : lam * ${decode.outputLength}) / (${decode.completions} * ${decode.outputLength}), pods * kv / ${decode.kvLimit}, pods * itl / ${slo.itl})"
+        terms:
+          - the requests in progress
+          - the requests Flow Control holds back for decode
+          - the output that incoming requests will need
+          - its KV cache use to stay under the limit
+          - inter-token latency to stay under the SLO
+    flow:
+      incoming: lam
+      outgoing: ok
+      backlog: conc
+      perReplica: ${decode.concurrency}
+    tuning:
+      capacity:
+        parameter: decode.concurrency
+        load: conc
+        unit: requests
+        slo: itl
+    triggers:
+      - name: conc
+        type: prometheus
+        says: the requests running and waiting on decode
+        explain: The requests on the decode pods, running or waiting. The router caps each engine, so this stops at the cap and the rest waits in Flow Control.
+        metadata:
+          query: |
+            sum(vllm:num_requests_running{${decode.selector}}) + sum(vllm:num_requests_waiting{${decode.selector}})
+          threshold: "1"
+          activationThreshold: "0"
+          ignoreNullValues: "false"
+      - name: queued
+        type: prometheus
+        says: the requests Flow Control holds
+        explain: The requests waiting in the EPP's Flow Control queue. Each needs a decode slot once it is prefilled, so the queue counts toward decode when decode is the most saturated stage.
+        metadata:
+          query: |
+            sum(llm_d_epp_flow_control_queue_size{${prefill.epp.selector}}) or vector(0)
+          threshold: "1"
+          activationThreshold: "0"
+      - name: satp
+        type: prometheus
+        says: the prefill stage's saturation
+        explain: How saturated the EPP finds the prefill pods.
+        metadata:
+          query: |
+            max(llm_d_epp_flow_control_pool_saturation{${prefill.epp.selector},stage="prefill"}) or vector(0)
+          threshold: "1"
+          activationThreshold: "0"
+      - name: satd
+        type: prometheus
+        says: the decode stage's saturation
+        explain: How saturated the EPP finds the decode pods. At the router's cap it reaches 1, and new requests wait in Flow Control.
+        metadata:
+          query: |
+            max(llm_d_epp_flow_control_pool_saturation{${prefill.epp.selector},stage="decode"}) or vector(0)
+          threshold: "1"
+          activationThreshold: "0"
+      - name: lam
+        type: prometheus
+        says: the requests per second reaching the router
+        explain: The requests per second the EPP dispatches, one per client request, plus those it turns away for lack of capacity or after waiting too long in Flow Control.
+        metadata:
+          query: |
+            sum(rate(llm_d_epp_request_total{${prefill.epp.selector}}[1m])) + (sum(rate(llm_d_epp_request_error_total{${prefill.epp.selector},error_code=~"ServiceUnavailable|ResourceExhausted"}[1m])) or vector(0))
+          threshold: "1"
+          activationThreshold: "0"
+          ignoreNullValues: "false"
+      - name: gen
+        type: prometheus
+        says: the output tokens decode produces
+        explain: The output tokens per second the decode pods produce. With the requests they finish, it gives the mean output length of recent requests.
+        metadata:
+          query: |
+            sum(rate(vllm:generation_tokens_total{${decode.selector}}[5m])) or vector(0)
+          threshold: "1"
+          activationThreshold: "0"
+      - name: ok
+        type: prometheus
+        says: the requests decode finishes
+        explain: The requests per second the decode pods finish.
+        metadata:
+          query: |
+            sum(rate(vllm:request_success_total{${decode.selector}}[5m])) or vector(0)
+          threshold: "1"
+          activationThreshold: "0"
+      - name: pods
+        type: prometheus
+        says: the decode replicas reporting metrics
+        explain: The decode pods that report metrics, in replicas of decode.size pods. It turns the per-pod KV cache and latency readings into a need for the whole pool.
+        metadata:
+          query: |
+            (count(count by (pod) (vllm:num_requests_running{${decode.selector}})) / ${decode.size}) or vector(0)
+          threshold: "1"
+          activationThreshold: "0"
+      - name: kv
+        type: prometheus
+        says: the mean KV cache use on decode
+        explain: The mean share of KV cache in use on the decode pods. It guards against running out of cache before the requests in progress show it.
+        metadata:
+          query: |
+            avg(vllm:kv_cache_usage_perc{${decode.selector}}) or vector(0)
+          threshold: "1"
+          activationThreshold: "0"
+      - name: itl
+        type: prometheus
+        says: the decode inter-token latency
+        explain: The inter-token latency that the SLO's share of tokens stays under. It guards the SLO directly when the other signals underestimate the load.
+        metadata:
+          query: |
+            (histogram_quantile(${slo.attainment}, sum by (le) (rate(vllm:inter_token_latency_seconds_bucket{${decode.selector}}[2m]))) > 0) or vector(0)
+          threshold: "1"
+          activationThreshold: "0"
+
+slos:
+  attainment: ${slo.attainment}
+  metrics:
+    - name: ttft
+      kind: distribution
+      says: time to first token
+      role: prefill
+      histogram: vllm:time_to_first_token_seconds
+      selector: ${prefill.selector}
+    - name: prompt
+      kind: distribution
+      says: prompt length
+      unit: tokens
+      role: prefill
+      histogram: vllm:request_prompt_tokens
+      selector: ${prefill.selector}
+    - name: itl
+      says: inter-token latency
+      role: decode
+      histogram: vllm:inter_token_latency_seconds
+      selector: ${decode.selector}
+      threshold: ${slo.itl}
+    - name: queue-prefill
+      says: prefill queueing
+      role: prefill
+      histogram: vllm:request_queue_time_seconds
+      selector: ${prefill.selector}
+      threshold: ${slo.queue}
+    - name: queue-decode
+      says: decode queueing
+      role: decode
+      histogram: vllm:request_queue_time_seconds
+      selector: ${decode.selector}
+      threshold: ${slo.queue}
+    # The EPP's queue, where both roles' backlog waits.
+    - name: queue-flow-control
+      says: Flow Control queueing
+      histogram: llm_d_epp_flow_control_request_queue_duration_seconds
+      selector: ${prefill.epp.selector}
+      threshold: ${slo.queue}

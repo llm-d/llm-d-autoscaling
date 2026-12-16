@@ -7,8 +7,10 @@
 # benchmark/protocol/verdicts/pd-disaggregation/uncached-concurrency-step3.md.
 #
 # `${name}` is replaced before anything is parsed. Discovery fills the stack's names
-# (namespace, pool, epp.job, epp.selector, <role>.deployment, <role>.selector); `parameters`
-# below holds the rest. `--set name=value` overrides either.
+# (namespace, pool, epp.job, epp.selector, <role>.deployment, <role>.selector,
+# <role>.epp.selector, <role>.size); `parameters` below holds the rest. `--set name=value`
+# overrides either. The EPP signals read prefill.epp.selector: the stack's one EPP, or behind
+# a Coordinator with an EPP per role, the prefill EPP, which places each request once.
 #
 # The keys under `scalers` follow a KEDA ScaledObject: minReplicaCount, maxReplicaCount,
 # fallback, advanced.horizontalPodAutoscalerConfig.behavior, advanced.scalingModifiers and
@@ -52,6 +54,8 @@ parameters:
   decode.outputLength: 2133
   # Mean KV cache use a decode pod is sized to.
   decode.kvLimit: 0.8
+  # Pods per decode replica: a LeaderWorkerSet's group size. Discovery replaces it.
+  decode.size: 1
   # SLOs: inter-token latency and queueing time, seconds, met by this share of requests.
   # The ITL trigger reads the slo.attainment quantile (p90 in the scenario). slo.queue is
   # the time a request may wait in a queue, at the model servers or in the EPP's Flow
@@ -128,7 +132,7 @@ scalers:
         explain: The prompt tokens per second the router sends to the prefill pods, cached or not. The router counts them before sending, so the count keeps rising when prefill falls behind.
         metadata:
           query: |
-            sum(rate(llm_d_epp_prefix_prompt_tokens_sum{${epp.selector},plugin_name="${epp.prefixProducer}",endpoint_role="prefill"}[1m]))
+            sum(rate(llm_d_epp_prefix_prompt_tokens_sum{${prefill.epp.selector},plugin_name="${epp.prefixProducer}",endpoint_role="prefill"}[1m]))
           threshold: "1"
           activationThreshold: "0"
           ignoreNullValues: "false"
@@ -223,7 +227,7 @@ scalers:
         explain: The requests per second reaching the router, including those it turns away because no pod can take them.
         metadata:
           query: |
-            sum(rate(llm_d_epp_request_total{${epp.selector}}[1m])) + (sum(rate(llm_d_epp_request_error_total{${epp.selector},error_code="ServiceUnavailable"}[1m])) or vector(0))
+            sum(rate(llm_d_epp_request_total{${prefill.epp.selector}}[1m])) + (sum(rate(llm_d_epp_request_error_total{${prefill.epp.selector},error_code="ServiceUnavailable"}[1m])) or vector(0))
           threshold: "1"
           activationThreshold: "0"
           ignoreNullValues: "false"
@@ -247,11 +251,11 @@ scalers:
           activationThreshold: "0"
       - name: pods
         type: prometheus
-        says: the decode pods reporting metrics
-        explain: The decode pods that report metrics. It turns the per-pod KV cache and latency readings into a need for the whole pool.
+        says: the decode replicas reporting metrics
+        explain: The decode pods that report metrics, in replicas of decode.size pods. It turns the per-pod KV cache and latency readings into a need for the whole pool.
         metadata:
           query: |
-            count(count by (pod) (vllm:num_requests_running{${decode.selector}})) or vector(0)
+            (count(count by (pod) (vllm:num_requests_running{${decode.selector}})) / ${decode.size}) or vector(0)
           threshold: "1"
           activationThreshold: "0"
       - name: kv

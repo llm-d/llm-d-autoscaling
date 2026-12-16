@@ -72,7 +72,7 @@ each result ✓ (passes), ! (warns) or ✗ (fails), with a fix:
 | template | It loads, and every placeholder gets a value |
 | stack | The InferencePool (or the role pools joined behind a Coordinator), its EPP Service, one Deployment per role, and `*/gpu` limits on the pods. Warns when the pool has Deployments for roles the template does not scale |
 | epp | The EPP's configuration emits each EPP metric the template's signals use, read for each role from that role's own EPP when the roles have one each (see Discovery). It follows the InferencePool's EPP Service to the Deployment, its `epp` container's `--config-file` (or `--config-text`) and `--feature-gates`, and the ConfigMap key mounted at that path; without either flag, the EPP's built-in default. `flow_control_*` needs the `flowControl` feature gate; `inflight_*` an `inflight-load-producer`, listed or created for `token-load-scorer`, `active-request-scorer` or `concurrency-detector`, named as `producer_name` selects; `prefix_prompt_tokens` a prefix cache producer, named as `plugin_name` selects, and a scheduling profile named `prefill` for `endpoint_role="prefill"`. It checks the image version where a metric needs one (in-flight v0.10.0, prefix v1.0.0) and warns about in-flight series that go below zero on v1.0.0 and earlier. A missing metric fails for a KEDA trigger and warns for an observed signal |
-| coordinator | When an llm-d-router Coordinator fronts the stack: its Deployment, image and pipeline, read from the ConfigMap mounted at its `--config`. Warns when the pipeline has no step for a role the template scales, and for each signal that reads `llm_d_epp_request_total`, `_running` or `_error_total`, which count each phase the Coordinator sends through the EPP (up to one per `conditional-decode`, `encode`, `prefill` and `decode` step), not client requests: `llm_d_coordinator_request_total{${coordinator.selector}}` counts those once |
+| coordinator | When an llm-d-router Coordinator fronts the stack: its Deployment, image and pipeline, read from the ConfigMap mounted at its `--config`. Warns when the pipeline has no step for a role the template scales, and for each signal that reads `llm_d_epp_request_total`, `_running` or `_error_total`, which count each phase the Coordinator sends through the EPP (up to one per `conditional-decode`, `encode`, `prefill` and `decode` step), not client requests. A signal that reads one role's EPP (`${<role>.epp.selector}`) counts client requests when that role's step runs once for every request: a `prefill` or `decode` step, with no `conditional-decode`. `llm_d_coordinator_request_total` is no substitute: the Coordinator counts a request when it finishes, so its rate is the departure rate |
 | prometheus | Reachable |
 | signals | Each trigger's query returns the one series KEDA needs. No series fails when `ignoreNullValues` is false (KEDA errors, then falls back) and warns otherwise (it reads zero); several series, or a value below zero, fails. For each metric a query uses, it says whether the metric is missing or only lacks the query's labels. Most EPP series appear only after the first request (and Flow Control's go again after 5 idle minutes), so an EPP metric the configuration emits but Prometheus does not have yet passes; one it does not emit is explained in `epp`. For other metrics it gives a hint: a ServiceMonitor, a PodMonitor or kube-state-metrics. Observed signals warn instead of failing |
 | slos | The latency histograms have buckets |
@@ -109,6 +109,28 @@ prism.llm-d.ai) ship with it, under the SIL Open Font License
   for the replicas each signal asks for. Each raw signal says what it measures and how
   KEDA uses it, with a foldable snippet of
   its KEDA trigger, and each role shows its ScaledObject's bounds, fallback and formula;
+- move and resize the panels: the tiles, the charts and the raw signals. Drag a panel by
+  its grip (top corner, on hover) to another place in its own row or grid, or focus the grip
+  and use the arrow keys. Drag its bottom-right corner to resize it, or focus the corner and
+  use the arrow keys; double-click the corner to restore its size. A chart redraws to the
+  size it is given. The layout is kept in the browser, and **Reset layout** in the settings
+  puts every panel back;
+- read how each attainment tile is computed, by the ⓘ next to its label: the share of
+  requests at or under the threshold over the rate window, from the histogram's buckets,
+  interpolated inside the bucket that holds the threshold;
+- compare the stack's **incoming** and **outgoing** prompt-token rates, whatever the
+  template, as two tiles and two charts in the service level. Incoming is the prompt
+  tokens per second reaching the stack, read at the EPP that sees each request once (the
+  prefill EPP behind a Coordinator with an EPP per role). With Flow Control off it is the
+  prompt tokens the EPP's prefix cache producer records, since the EPP dispatches a request
+  when it arrives. With Flow Control on the EPP records them only at dispatch, so it is the
+  requests Flow Control finalizes (dispatched, rejected or evicted) plus its queue's growth,
+  times the mean prompt length. Flow Control is read from the EPP's configuration, or, when
+  that cannot be read, from the series Prometheus holds. Outgoing is the prompt tokens the
+  prefill pods (in P/D, else the decode pods) finish, from `vllm:prompt_tokens_total`. Both
+  are over 1 minute, and the ⓘ of each shows its query and how it is computed. Without a
+  prefix cache producer the EPP counts no prompt tokens before serving a request, and the
+  incoming rate has no value;
 - see whether the ScaledObjects KEDA runs on the cluster match the template, by the
   template selector: an icon (two stacked cards with a green tick) when they match, or "Deployed KEDA differs" with the
   differences per role. Where a role's ScaledObject differs, the advisor replays it too,
@@ -118,7 +140,9 @@ prism.llm-d.ai) ship with it, under the SIL Open Font License
   holds the role, the page says which one and what the configuration would do without it.
   At the maximum, or when a signal is missing, the result is a warning, never "keep";
 - get recommendations for tuning the KEDA configuration from what it does now (see below),
-  each with a **Try it** button that applies the change as an override;
+  each with a **Try it** button that applies the change as an override. An override lives
+  in the dashboard only, in your browser: the cluster and the ScaledObject KEDA runs are
+  unchanged, so apply a change you keep to the ScaledObject yourself;
 - read the latest recommendation's explanation, and predictions such as "The requests per
   second reaching the router (5) exceed the requests decode finishes (3), so the surplus
   builds up. At this pace, decode needs more than its current 2 replicas in about 4
@@ -169,6 +193,16 @@ router's over 1 minute, vLLM's over 5), so during a fast ramp the arriving rate 
 of the leaving one even without a queue. Attainment is shown as it is now, against the
 target.
 
+Predictions are text, in each role's Outlook; no chart draws them. Only the **Need by
+signal** chart has a forecast, and only for the terms of the formula that read nothing but
+rates: triggers whose query takes `rate()`, `irate()` or `increase()`, and no
+`histogram_quantile()`. Each such rate is extended along a straight line, the
+least-squares fit of its reads over the last 10 minutes, from its latest read and never
+below 0, and the term is recomputed with the formula. A term that reads a level (requests
+in progress, KV cache use, a queue) or a latency has no forecast, and neither has the need
+itself, the largest term. The chart's ⓘ shows this method, each forecast term's rates
+with their latest read and trend per minute, and why each other term has none.
+
 **Why attainment is below the target.** When a role's attainment misses the target in the
 range, the Service level card says why and what should change. Each point below the
 target gets the first cause that holds there; the causes are added up, the one now first:
@@ -181,7 +215,7 @@ target gets the first cause that holds there; the causes are added up, the one n
 | The signals asked for more than the maximum | Raise the maximum |
 | The scale-up window held back replicas the signals asked for | Shorten the window |
 | The rate policy held them back | Allow larger steps |
-| None of these: the configuration found the replicas enough | The pods hold less than the configuration assumes, or a signal misses part of the load: lower the capacity parameter |
+| None of these: the configuration found the replicas enough | The pods hold less than the configuration assumes, or a signal misses part of the load. It names the capacity parameter (`tuning.capacity`) to lower and a value: where the range's calibration shows the misses begin, else the tuning advice's bound, else below the median load per replica at the misses. Then calibrate it with a knee run |
 
 Settings that are template parameters come with **Try it**.
 
@@ -353,6 +387,7 @@ From the InferencePool, discovery finds:
   `namespace`, `pod=~"<deployment>-[0-9a-z]+-[0-9a-z]{5}"` (anchored on the ReplicaSet hash,
   so `x-decode` does not match `x-decode-canary`) and, when the series carry one, the role
   label (`role`, as the benchmark PodMonitors stamp it, or `llm_d_ai_role`).
+- `<role>.size`, the pods per replica: a LeaderWorkerSet's group size, otherwise 1.
 - `epp.selector`, which is `namespace` and `job`. When each role has its own EPP behind a
   Coordinator, it matches every role's EPP job (`job=~"a|b"`).
 - `<role>.epp.selector`, the EPP series of the one EPP that places that role's work:
@@ -415,7 +450,8 @@ overrides both. A placeholder with no value is an error that names it.
 | [`saturation`](scaling_advisor/templates/saturation.yaml) | The same guide, saturation overlay | The model servers to keep the pool's saturation level at 0.7 (a `Value` target), and on running requests (16 per replica). Needs Flow Control |
 | [`token-aware`](scaling_advisor/templates/token-aware.yaml) | llm-d's Token-Aware Autoscaling guide, P+D co-located overlay | The model servers on seconds of prefill backlog (in-flight tokens over a calibrated 15,928 tokens/s, 1.5 s per replica) and pods' worth of KV cache (0.8 per replica) |
 | [`token-aware-pd`](scaling_advisor/templates/token-aware-pd.yaml) | The same guide, P/D overlay | Prefill on seconds of prefill backlog (33,821 tokens/s, 1.5 s per replica); decode on pods' worth of KV cache (0.8 per replica) |
-| [`uncached-concurrency`](scaling_advisor/templates/uncached-concurrency.yaml) | This repo's `pd-disaggregation/uncached-concurrency` scenario | Prefill on uncached prompt work; decode on requests in progress, guarded by output demand, KV cache and ITL |
+| [`uncached-concurrency`](scaling_advisor/templates/uncached-concurrency.yaml) | This repo's `pd-disaggregation/uncached-concurrency` scenario | Prefill on uncached prompt work; decode on requests in progress, guarded by output demand, KV cache and ITL. Flow Control off |
+| [`uncached-concurrency-fc`](scaling_advisor/templates/uncached-concurrency-fc.yaml) | `uncached-concurrency`, with Flow Control on | The same signals, plus the requests Flow Control holds back, counted toward the most saturated stage. Needs Flow Control |
 
 Each guide template keeps the guide's constants, bounds and behavior as parameter
 defaults. Where a guide pins a query to `namespace` (or to the EPP's `service` and
@@ -452,7 +488,30 @@ Its defaults are the scenario's DeepSeek-V2-Lite H100 constants. Its parameters 
 | `decode.scaleUp*`, `decode.scaleDown*` | 0, 4 pods or 100 % / 15 s; 300, 1 / 120 s | Decode behavior |
 | `prefill.fallbackReplicas`, `decode.fallbackReplicas` | 2, 2 | Fallback size |
 | `epp.prefixProducer` | approx-prefix-cache-producer | EPP plugin that records `llm_d_epp_prefix_prompt_tokens` |
+| `decode.size` | 1 | Pods per decode replica. Discovery replaces it with a LeaderWorkerSet's group size |
 | `pollingInterval` | 15 | KEDA polling interval, seconds |
+
+It assumes Flow Control is off, so that the EPP dispatches each request when it arrives.
+Its EPP signals read `prefill.epp.selector`. That is the stack's one EPP, or, behind a
+Coordinator with an EPP per role, the prefill EPP, which places each request once.
+`epp.selector` would match every role's EPP there and count each request once per phase.
+
+[`uncached-concurrency-fc`](scaling_advisor/templates/uncached-concurrency-fc.yaml) is
+`uncached-concurrency` for an EPP with the `flowControl` feature gate on. The EPP then
+holds requests while a stage is saturated, and three signals stop seeing the load: it
+records prompt tokens and requests at dispatch, so `offered` and `lam` flatten; a
+`concurrency-detector` caps the requests on each engine, so `conc` stops at the cap; and
+the excess waits in `llm_d_epp_flow_control_queue_size`. Each scaler adds that queue to its
+need when its stage's `llm_d_epp_flow_control_pool_saturation` is the higher one and at
+least `flowControl.minCeiling`: as requests for decode, and as prompt work over
+`prefill.drain` seconds for prefill. It reads `prefill.epp.selector`, whose pool must hold
+both roles: a single P/D EPP, or a Coordinator's prefill EPP.
+
+Its defaults are for GLM-5.3 on H100 behind the Coordinator, in 4-pod groups of 8 GPUs per
+pod, with `epp.prefixProducer` `prefill-prefix-producer`. `prefill.knee` (63,500 computed
+tokens/s per group) comes from the router's prefill cost model, not a measurement.
+`decode.concurrency` (64 per group) is 0.8 of the router's cap of 20 per engine. `slo.itl`
+(0.1 s) is a placeholder. Calibrate them before using the bounds.
 
 ## What it replays
 

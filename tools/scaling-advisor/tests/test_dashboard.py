@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 
-from scaling_advisor import dashboard, diagnose, engine, predict, slo, template, tune  # noqa: E402
+from scaling_advisor import dashboard, diagnose, engine, flowrate, predict, slo, template, tune  # noqa: E402
 from test_scaling_advisor import DECODE, PREFILL, flat, history, scalers, UNCACHED  # noqa: E402
 
 
@@ -79,6 +79,92 @@ class Replay(unittest.TestCase):
         self.assertEqual(d.now.terms[0], 2)
 
 
+class Rates(unittest.TestCase):
+    """The incoming and outgoing prompt-token rates, by whether Flow Control is on."""
+
+    class Prom:
+        def __init__(self, rows=()):
+            self.rows = list(rows)
+
+        def query(self, expr, at=None):
+            return self.rows if "plugin_name" in expr else []
+
+    values = {"prefill.epp.selector": 'job="p"', "epp.selector": 'job=~"p|d"',
+              "prefill.selector": 'pod=~"x-prefill.*"', "decode.selector": 'pod=~"x-decode.*"'}
+
+    def test_flow_control_on_counts_arrivals_not_dispatches(self):
+        p = flowrate.plan(self.Prom(), self.values, ["prefill", "decode"], 0, 3600, True,
+                          {"prefill-prefix-producer"}, "ConfigMap c")
+        q = p["incoming"]["query"]
+        self.assertIn('llm_d_epp_flow_control_requests_total{job="p"}', q)
+        self.assertIn('deriv(llm_d_epp_flow_control_queue_size{job="p"}[1m])', q)
+        self.assertIn('plugin_name="prefill-prefix-producer",endpoint_role="prefill"', q)
+        self.assertIn("Flow Control is on, from the EPP's configuration", p["incoming"]["text"])
+        self.assertEqual(p["outgoing"]["query"],
+                         'sum(rate(vllm:prompt_tokens_total{pod=~"x-prefill.*"}[1m]))')
+
+    def test_without_config_prometheus_decides(self):
+        rows = [{"metric": {"plugin_name": "seen-producer"}, "value": [0, "1"]}]
+        p = flowrate.plan(self.Prom(rows), self.values, ["decode"], 0, 3600, None, set(), "")
+        self.assertFalse(p["flowControl"])
+        self.assertIn('plugin_name="seen-producer",endpoint_role="decode"',
+                      p["incoming"]["query"])
+        self.assertIn("cannot be read", p["incoming"]["text"])
+
+    def test_no_prefix_producer_no_incoming(self):
+        p = flowrate.plan(self.Prom(), self.values, ["decode"], 0, 3600, False, set(), "c")
+        self.assertEqual(p["incoming"]["query"], "")
+        self.assertIn("runs no prefix cache producer", p["incoming"]["text"])
+
+
+class Forecast(unittest.TestCase):
+    """The need chart's forecast: only terms that read nothing but rates, each rate extended
+    along its least-squares trend over the last 10 minutes."""
+
+    def setUp(self):
+        s = scalers()
+        self.prefill, self.decode = s["prefill"], s["decode"]
+
+    def test_only_rate_terms_are_forecast(self):
+        # offered grows by 10 tokens/s every 15 s; comp and done hold, so the uncached share
+        # is 1 and term 1 is offered / (0.7 x 53628).
+        sc = self.prefill
+        h = history(sc, lambda name, i, n: PREFILL[name] + (10 * i if name == "offered" else 0),
+                    lambda i, n: 2)
+        f = predict.forecast(sc, h, 1800)
+        self.assertEqual([t["index"] for t in f["terms"]], [0, 1])
+        t = f["terms"][0]
+        off = next(x for x in t["inputs"] if x["name"] == "offered")
+        self.assertAlmostEqual(off["slope"], 10 / 15)
+        self.assertEqual(off["points"], 41)            # 600 s at 15 s, both ends
+        later = off["latest"] + off["slope"] * (f["times"][-1] - f["times"][0])
+        self.assertAlmostEqual(t["values"][-1], later / (0.7 * 53628))
+        self.assertIn("least-squares fit of its reads over the last 10 minutes", f["method"])
+
+    def test_levels_and_latencies_are_not(self):
+        sc = self.decode
+        h = history(sc, flat(DECODE), lambda i, n: 2)
+        f = predict.forecast(sc, h, 1800)
+        self.assertEqual([t["label"] for t in f["terms"]],
+                         ["the output that incoming requests will need"])
+        why = {t["label"]: t["why"] for t in f["skipped"]}
+        self.assertEqual(why["the requests in progress"],
+                         "it reads the requests running and waiting on decode, which is not "
+                         "a rate")
+        self.assertIn("the decode inter-token latency", why["inter-token latency to stay "
+                                                            "under the SLO"])
+        self.assertFalse(predict.is_rate(sc.signal("itl")))
+        self.assertTrue(predict.is_rate(sc.signal("lam")))
+
+    def test_too_few_reads_no_forecast(self):
+        sc = self.prefill
+        h = history(sc, lambda name, i, n: PREFILL[name] if i >= n - 3 else None,
+                    lambda i, n: 2)
+        f = predict.forecast(sc, h, 1800)
+        self.assertEqual(f["terms"], [])
+        self.assertIn("fewer than 4 reads", f["skipped"][0]["why"])
+
+
 class Predict(unittest.TestCase):
     """Predictions read only the latest incoming and outgoing rates."""
 
@@ -113,8 +199,6 @@ class Predict(unittest.TestCase):
                          "replicas in about 4 minutes, and more than its maximum of 6 "
                          "replicas in about 20 minutes. From then on, the SLO is likely to "
                          "be violated.")
-        self.assertAlmostEqual(p.need[0], 600 / 510)
-        self.assertGreater(p.need[-1], p.need[0])
 
     def test_backlog_over_capacity_that_drains(self):
         p = predict.role(self.decode, self.now(self.decode, lam=2, ok=3, conc=1500), 2, 1800)
@@ -255,11 +339,12 @@ class Diagnose(unittest.TestCase):
     def setUp(self):
         self.decode = scalers()["decode"]
 
-    def run_(self, decisions, asked, actual, ready, att, live=True, idle=False):
+    def run_(self, decisions, asked, actual, ready, att, live=True, idle=False,
+             advice=None, calibration=None):
         times = [1_800_000_000 + 15 * i for i in range(len(att))]
         return diagnose.diagnose(self.decode, "inter-token latency", att, 0.9, decisions,
                                  asked, actual, ready, 15, template.params(UNCACHED, "decode"),
-                                 None, live, len(att) * 15, times, idle)
+                                 advice, live, len(att) * 15, times, idle, calibration)
 
     def test_met_target_has_no_diagnosis(self):
         self.assertIsNone(self.run_([D(2, 2)] * 40, [2] * 40, [2] * 40, [2] * 40, [0.95] * 40))
@@ -297,6 +382,30 @@ class Diagnose(unittest.TestCase):
         dg = self.run_([D(2, 2)] * 40, [2] * 40, [2] * 40, [2] * 40, [0.8] * 40)
         self.assertEqual(dg["causes"][0]["cause"], "capacity")
         self.assertIn("found decode's replicas enough", dg["causes"][0]["text"])
+        # With no data on where the misses begin, it still names the setting to change.
+        self.assertEqual(dg["causes"][0]["title"], "Lower decode.concurrency, or calibrate it")
+
+    def test_the_capacity_fix_names_a_value_from_the_data(self):
+        args = ([D(2, 2)] * 40, [2] * 40, [2] * 40, [2] * 40, [0.8] * 40)
+        # The range's calibration verdict says where the misses begin.
+        cal = {"verdict": "too-high", "title": "decode.concurrency is too high for this data",
+               "text": "Try decode.concurrency at about 300.", "set": {"decode.concurrency": "300"},
+               "value": 510, "per": "replica", "target": 0.9, "points": []}
+        c = self.run_(*args, calibration=cal)["causes"][0]
+        self.assertEqual((c["title"], c["set"]), (cal["title"], cal["set"]))
+        self.assertIn("Try decode.concurrency at about 300.", c["text"])
+        # Without one, the load each replica carried at the misses bounds the value.
+        pts = [[0, 400, 0.8]] * 5 + [[0, 200, 0.95]] * 5
+        c = self.run_(*args, calibration=dict(cal, verdict="no-data", set=None,
+                                              points=pts))["causes"][0]
+        self.assertEqual(c["title"], "Lower decode.concurrency below 400")
+        self.assertIn("decode.concurrency is 510 requests per replica", c["text"])
+        self.assertIn("each replica carried about 400 requests", c["text"])
+        # Advice from the latest decision is used when the range gives no value.
+        adv = {"kind": "capacity", "title": "Lower decode.concurrency below 250", "text": "t",
+               "set": None}
+        c = self.run_(*args, advice=adv)["causes"][0]
+        self.assertEqual(c["title"], "Lower decode.concurrency below 250")
 
     def test_past_misses_say_when_and_that_nothing_arrives_now(self):
         # Capped at the end of a load, then the load stops and attainment recovers.
@@ -423,6 +532,20 @@ class Server(unittest.TestCase):
         self.assertEqual(cal["slo"], "queue-prefill")
         self.assertEqual(dec["calibration"]["parameter"], "decode.concurrency")
         self.assertTrue(dec["prediction"]["sentences"])
+        # The need chart's forecast: decode's output-demand term reads only rates.
+        self.assertNotIn("times", dec["prediction"])
+        self.assertEqual([t["index"] for t in dec["forecast"]["terms"]], [1])
+        self.assertTrue(dec["forecast"]["method"])
+        # The stack's prompt-token rates: the fake EPP runs no Flow Control, so incoming is
+        # the prompt tokens its prefix producer records at dispatch.
+        rates = {m["name"]: m for m in d["rates"]["metrics"]}
+        self.assertFalse(d["rates"]["flowControl"])
+        self.assertIn('plugin_name="approx-prefix-cache-producer",endpoint_role="prefill"',
+                      rates["incoming"]["query"])
+        self.assertIn("vllm:prompt_tokens_total", rates["outgoing"]["query"])
+        self.assertIsNotNone(rates["incoming"]["latest"])
+        self.assertEqual(len(rates["outgoing"]["values"]), n)
+        self.assertIn("dispatches each request when it arrives", rates["incoming"]["text"])
         # TTFT and the prompts are distributions; the Flow Control queue, which the fake
         # EPP does not run, is left out.
         self.assertEqual([m["name"] for m in d["slo"]["metrics"]],
