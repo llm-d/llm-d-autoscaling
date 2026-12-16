@@ -102,7 +102,9 @@ prism.llm-d.ai) ship with it, under the SIL Open Font License
   OpenShift projects you may list, or any other by name), the InferencePool and the template, and
   the Prometheus when the cluster has none saved;
 - view a live range (the last 15 minutes to 24 hours, refreshed every few seconds) or a
-  historical one;
+  historical one. A refresh updates the page in place: it changes only the text and
+  attributes that differ, each chart redraws where it is, and focus, open sections, the
+  zoomed chart and the hovered time stay;
 - see, per role, the requested, Ready and recommended replicas and GPUs, the replicas each
   signal asks for, and each trigger's raw value, on SVG charts with a shared time axis.
   An ⓘ by each chart's title shows the Prometheus queries behind it, or the formula
