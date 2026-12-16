@@ -1,0 +1,33 @@
+stair: 8,187 sent, A 0.951 (X 0.95), errors 0
+Cost 28,560 GPU-s, Cost* 24,840 GPU-s, Cost*/Cost 0.870
+η 0.870, η_capped 0.870 (μ_SLO ±10 %: 0.821 to 0.966)
+waste GPU-s: surplus Ready 1,020 (floor 0), starting 2,760; below the need: cold-start lag 1,020, not requested 60 (above the cap 0); identity residual 0.0
+
+decode (2 GPU per replica, 1 to 4):
+| stage | s | set req/s | mix | μ_SLO | need | Ready | A | Cost* GPU-s | Cost GPU-s | surplus | starting | cold-start lag | not requested |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 690 | 0.697 | blend | 1.162 | 1 | 1–1 | 1.000 | 1,380 | 1,380 | 0 | 0 | 0 | 0 |
+| 2 | 690 | 1.394 | blend | 1.162 | 2 | 1–2 | 0.676 | 2,760 | 2,700 | 0 | 0 | 780 | 60 |
+| 3 | 690 | 2.324 | blend | 1.162 | 2 | 2–3 | 0.999 | 2,760 | 4,080 | 540 | 780 | 0 | 0 |
+| 4 | 690 | 3.254 | blend | 1.162 | 3 | 3–3 | 0.997 | 4,140 | 4,680 | 0 | 540 | 0 | 0 |
+| 5 | 690 | 4.183 | blend | 1.162 | 4 | 3–4 | 0.973 | 5,520 | 5,520 | 0 | 0 | 240 | 0 |
+note: schedule aligned by blis-run.json
+
+prefill (2 GPU per replica, 1 to 4):
+| stage | s | set req/s | mix | μ_SLO | need | Ready | A | Cost* GPU-s | Cost GPU-s | surplus | starting | cold-start lag | not requested |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 690 | 0.697 | blend | 3.962 | 1 | 1–1 | 1.000 | 1,380 | 1,380 | 0 | 0 | 0 | 0 |
+| 2 | 690 | 1.394 | blend | 3.962 | 1 | 1–1 | 0.676 | 1,380 | 1,380 | 0 | 0 | 0 | 0 |
+| 3 | 690 | 2.324 | blend | 3.962 | 1 | 1–1 | 0.999 | 1,380 | 1,980 | 0 | 600 | 0 | 0 |
+| 4 | 690 | 3.254 | blend | 3.962 | 1 | 1–2 | 0.997 | 1,380 | 2,700 | 480 | 840 | 0 | 0 |
+| 5 | 690 | 4.183 | blend | 3.962 | 2 | 2–2 | 0.973 | 2,760 | 2,760 | 0 | 0 | 0 | 0 |
+note: schedule aligned by blis-run.json
+
+load change and settled window per stage (settled 60 s after the stage's last scale event; at least 120 s), GPUs summed over the pools:
+| stage | need GPUs | change s | change: GPU-s above need | change: GPU-s Ready below need | change: A | settled s | settled: GPUs held | settled: A | settled: η |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 4 | 0 | 0 | 0 | – | 690 | 4.00 | 1.000 | 1.000 |
+| 2 | 6 | 480 | 0 | 840 | 0.497 | 210 | 6.00 | 1.000 | 1.000 |
+| 3 | 6 | 480 | 1,080 | 0 | 0.998 | 210 | 10.00 | 1.000 | 0.600 |
+| 4 | 8 | 510 | 1,140 | 0 | 0.996 | 180 | 12.00 | 0.998 | 0.667 |
+| 5 | 12 | 180 | 0 | 240 | 0.875 | 510 | 12.00 | 0.999 | 1.000 |

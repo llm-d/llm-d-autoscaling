@@ -1,0 +1,824 @@
+{
+ "run": "short-spikes",
+ "plant": "step3",
+ "objective": 0.95,
+ "sent": 5418,
+ "good": 4510,
+ "errors": {
+  "timeout": 671
+ },
+ "A": 0.8324104835732743,
+ "a_factor": 0.8762215616560782,
+ "cost": 29472.0,
+ "cost_star": 16296.0,
+ "ratio": 0.5529315960912052,
+ "eta": 0.4844905866160237,
+ "eta_capped": 0.4844905866160237,
+ "eta_capped_mu_range": [
+  0.4844905866160237,
+  0.5529899920875087
+ ],
+ "waste": {
+  "surplus": 11136.0,
+  "floor": 0.0,
+  "starting": 2160.0,
+  "under_cold": 960.0,
+  "under_unrequested": 120.0,
+  "under_cap": 0.0
+ },
+ "identity_residual": 0.0,
+ "flags": [],
+ "settle": {
+  "margin_s": 60.0,
+  "min_settled_s": 120.0,
+  "stages": [
+   {
+    "stage": 1,
+    "need_gpus": 4.0,
+    "change_s": 0.0,
+    "change_over": 0.0,
+    "change_under": 0.0,
+    "change_A": null,
+    "settled_s": 300.0,
+    "settled": true,
+    "held_gpus": 4.0,
+    "A": 1.0,
+    "eta": 1.0
+   },
+   {
+    "stage": 2,
+    "need_gpus": 8.0,
+    "change_s": 119.99879899999996,
+    "change_over": 118.0,
+    "change_under": 476.0,
+    "change_A": 0.30433333333333334,
+    "settled_s": 72.00120100000004,
+    "settled": false
+   },
+   {
+    "stage": 3,
+    "need_gpus": 4.0,
+    "change_s": 0.0,
+    "change_over": 0.0,
+    "change_under": 0.0,
+    "change_A": null,
+    "settled_s": 150.0,
+    "settled": true,
+    "held_gpus": 10.0,
+    "A": 0.0,
+    "eta": 0.0
+   },
+   {
+    "stage": 4,
+    "need_gpus": 8.0,
+    "change_s": 167.99879899999996,
+    "change_over": 572.0,
+    "change_under": 312.0,
+    "change_A": 0.5918,
+    "settled_s": 24.001201000000037,
+    "settled": false
+   },
+   {
+    "stage": 5,
+    "need_gpus": 4.0,
+    "change_s": 0.0,
+    "change_over": 0.0,
+    "change_under": 0.0,
+    "change_A": null,
+    "settled_s": 150.0,
+    "settled": true,
+    "held_gpus": 12.0,
+    "A": 1.0,
+    "eta": 0.3333333333333333
+   },
+   {
+    "stage": 6,
+    "need_gpus": 8.0,
+    "change_s": 155.99879899999996,
+    "change_over": 620.0,
+    "change_under": 0.0,
+    "change_A": 0.99715,
+    "settled_s": 36.00120100000004,
+    "settled": false
+   },
+   {
+    "stage": 7,
+    "need_gpus": 4.0,
+    "change_s": 0.0,
+    "change_over": 0.0,
+    "change_under": 0.0,
+    "change_A": null,
+    "settled_s": 150.0,
+    "settled": true,
+    "held_gpus": 12.0,
+    "A": 1.0,
+    "eta": 0.3333333333333333
+   },
+   {
+    "stage": 8,
+    "need_gpus": 8.0,
+    "change_s": 0.0,
+    "change_over": 0.0,
+    "change_under": 0.0,
+    "change_A": null,
+    "settled_s": 192.0,
+    "settled": true,
+    "held_gpus": 12.0,
+    "A": 1.0,
+    "eta": 0.6666666666666666
+   },
+   {
+    "stage": 9,
+    "need_gpus": 4.0,
+    "change_s": 0.0,
+    "change_over": 0.0,
+    "change_under": 0.0,
+    "change_A": null,
+    "settled_s": 150.0,
+    "settled": true,
+    "held_gpus": 12.0,
+    "A": 1.0,
+    "eta": 0.3333333333333333
+   },
+   {
+    "stage": 10,
+    "need_gpus": 8.0,
+    "change_s": 0.0,
+    "change_over": 0.0,
+    "change_under": 0.0,
+    "change_A": null,
+    "settled_s": 192.0,
+    "settled": true,
+    "held_gpus": 12.0,
+    "A": 1.0,
+    "eta": 0.6666666666666666
+   },
+   {
+    "stage": 11,
+    "need_gpus": 4.0,
+    "change_s": 0.0,
+    "change_over": 0.0,
+    "change_under": 0.0,
+    "change_A": null,
+    "settled_s": 150.0,
+    "settled": true,
+    "held_gpus": 12.0,
+    "A": 1.0,
+    "eta": 0.3333333333333333
+   },
+   {
+    "stage": 12,
+    "need_gpus": 8.0,
+    "change_s": 0.0,
+    "change_over": 0.0,
+    "change_under": 0.0,
+    "change_A": null,
+    "settled_s": 191.99999999999977,
+    "settled": true,
+    "held_gpus": 12.0,
+    "A": 1.0,
+    "eta": 0.6666666666666666
+   },
+   {
+    "stage": 13,
+    "need_gpus": 4.0,
+    "change_s": 617.9987990000004,
+    "change_over": 3382.0,
+    "change_under": 0.0,
+    "change_A": 1.0,
+    "settled_s": 102.00120099999958,
+    "settled": false
+   }
+  ]
+ },
+ "pools": [
+  {
+   "role": "decode",
+   "gpus_per_replica": 2.0,
+   "max_replicas": 4,
+   "min_replicas": 1,
+   "index": "loads/index.json",
+   "totals": {
+    "cost": 19428.0,
+    "cost_star": 10452.0,
+    "surplus": 7716.0,
+    "floor": 0.0,
+    "starting": 1380.0,
+    "under_cold": 960.0,
+    "under_unrequested": 120.0,
+    "under_cap": 0.0,
+    "requested_s": 19428.0
+   },
+   "cost_star_sensitivity": {
+    "0.9": 12756.0,
+    "1.1": 10452.0
+   },
+   "stages_over_cap": [],
+   "rows": [
+    {
+     "stage": 1,
+     "seconds": 300,
+     "rate": 0.9296,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 1.162,
+     "need": 1,
+     "ready": [
+      1.0,
+      1.0
+     ],
+     "A": 1.0,
+     "sent": 279,
+     "cost": 600.0,
+     "cost_star": 600.0,
+     "surplus": 0.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 2,
+     "seconds": 192,
+     "rate": 3.2536,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 1.162,
+     "need": 3,
+     "ready": [
+      1.0,
+      1.0
+     ],
+     "A": 0.14035087719298245,
+     "sent": 627,
+     "cost": 1032.0,
+     "cost_star": 1152.0,
+     "surplus": 0.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 648.0,
+     "under_unrequested": 120.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 3,
+     "seconds": 150,
+     "rate": 0.9296,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 1.162,
+     "need": 1,
+     "ready": [
+      1.0,
+      1.0
+     ],
+     "A": 0.0,
+     "sent": 141,
+     "cost": 900.0,
+     "cost_star": 300.0,
+     "surplus": 0.0,
+     "floor": 0.0,
+     "starting": 600.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 4,
+     "seconds": 192,
+     "rate": 3.2536,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 1.162,
+     "need": 3,
+     "ready": [
+      1.0,
+      3.0
+     ],
+     "A": 0.6395534290271132,
+     "sent": 627,
+     "cost": 1440.0,
+     "cost_star": 1152.0,
+     "surplus": 0.0,
+     "floor": 0.0,
+     "starting": 288.0,
+     "under_cold": 312.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 5,
+     "seconds": 150,
+     "rate": 0.9296,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 1.162,
+     "need": 1,
+     "ready": [
+      3.0,
+      3.0
+     ],
+     "A": 1.0,
+     "sent": 141,
+     "cost": 1200.0,
+     "cost_star": 300.0,
+     "surplus": 600.0,
+     "floor": 0.0,
+     "starting": 300.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 6,
+     "seconds": 192,
+     "rate": 3.2536,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 1.162,
+     "need": 3,
+     "ready": [
+      3.0,
+      4.0
+     ],
+     "A": 0.9968102073365231,
+     "sent": 627,
+     "cost": 1536.0,
+     "cost_star": 1152.0,
+     "surplus": 192.0,
+     "floor": 0.0,
+     "starting": 192.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 7,
+     "seconds": 150,
+     "rate": 0.9296,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 1.162,
+     "need": 1,
+     "ready": [
+      4.0,
+      4.0
+     ],
+     "A": 1.0,
+     "sent": 141,
+     "cost": 1200.0,
+     "cost_star": 300.0,
+     "surplus": 900.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 8,
+     "seconds": 192,
+     "rate": 3.2536,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 1.162,
+     "need": 3,
+     "ready": [
+      4.0,
+      4.0
+     ],
+     "A": 1.0,
+     "sent": 627,
+     "cost": 1536.0,
+     "cost_star": 1152.0,
+     "surplus": 384.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 9,
+     "seconds": 150,
+     "rate": 0.9296,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 1.162,
+     "need": 1,
+     "ready": [
+      4.0,
+      4.0
+     ],
+     "A": 1.0,
+     "sent": 141,
+     "cost": 1200.0,
+     "cost_star": 300.0,
+     "surplus": 900.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 10,
+     "seconds": 192,
+     "rate": 3.2536,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 1.162,
+     "need": 3,
+     "ready": [
+      4.0,
+      4.0
+     ],
+     "A": 1.0,
+     "sent": 627,
+     "cost": 1536.0,
+     "cost_star": 1152.0,
+     "surplus": 384.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 11,
+     "seconds": 150,
+     "rate": 0.9296,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 1.162,
+     "need": 1,
+     "ready": [
+      4.0,
+      4.0
+     ],
+     "A": 1.0,
+     "sent": 141,
+     "cost": 1200.0,
+     "cost_star": 300.0,
+     "surplus": 900.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 12,
+     "seconds": 192,
+     "rate": 3.2536,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 1.162,
+     "need": 3,
+     "ready": [
+      4.0,
+      4.0
+     ],
+     "A": 1.0,
+     "sent": 627,
+     "cost": 1536.0,
+     "cost_star": 1152.0,
+     "surplus": 384.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 13,
+     "seconds": 720,
+     "rate": 0.9296,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 1.162,
+     "need": 1,
+     "ready": [
+      2.0,
+      4.0
+     ],
+     "A": 1.0,
+     "sent": 672,
+     "cost": 4512.0,
+     "cost_star": 1440.0,
+     "surplus": 3072.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    }
+   ],
+   "notes": [
+    "schedule aligned by blis-run.json"
+   ]
+  },
+  {
+   "role": "prefill",
+   "gpus_per_replica": 2.0,
+   "max_replicas": 4,
+   "min_replicas": 1,
+   "index": "loads/index-prefill.json",
+   "totals": {
+    "cost": 10044.0,
+    "cost_star": 5844.0,
+    "surplus": 3420.0,
+    "floor": 0.0,
+    "starting": 780.0,
+    "under_cold": 0.0,
+    "under_unrequested": 0.0,
+    "under_cap": 0.0,
+    "requested_s": 10044.0
+   },
+   "cost_star_sensitivity": {
+    "0.9": 5844.0,
+    "1.1": 5844.0
+   },
+   "stages_over_cap": [],
+   "rows": [
+    {
+     "stage": 1,
+     "seconds": 300,
+     "rate": 0.9296,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 3.962,
+     "need": 1,
+     "ready": [
+      1.0,
+      1.0
+     ],
+     "A": 1.0,
+     "sent": 279,
+     "cost": 600.0,
+     "cost_star": 600.0,
+     "surplus": 0.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 2,
+     "seconds": 192,
+     "rate": 3.2536,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 3.962,
+     "need": 1,
+     "ready": [
+      1.0,
+      1.0
+     ],
+     "A": 0.14035087719298245,
+     "sent": 627,
+     "cost": 648.0,
+     "cost_star": 384.0,
+     "surplus": 0.0,
+     "floor": 0.0,
+     "starting": 264.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 3,
+     "seconds": 150,
+     "rate": 0.9296,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 3.962,
+     "need": 1,
+     "ready": [
+      1.0,
+      1.0
+     ],
+     "A": 0.0,
+     "sent": 141,
+     "cost": 600.0,
+     "cost_star": 300.0,
+     "surplus": 0.0,
+     "floor": 0.0,
+     "starting": 300.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 4,
+     "seconds": 192,
+     "rate": 3.2536,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 3.962,
+     "need": 1,
+     "ready": [
+      1.0,
+      2.0
+     ],
+     "A": 0.6395534290271132,
+     "sent": 627,
+     "cost": 768.0,
+     "cost_star": 384.0,
+     "surplus": 168.0,
+     "floor": 0.0,
+     "starting": 216.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 5,
+     "seconds": 150,
+     "rate": 0.9296,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 3.962,
+     "need": 1,
+     "ready": [
+      2.0,
+      2.0
+     ],
+     "A": 1.0,
+     "sent": 141,
+     "cost": 600.0,
+     "cost_star": 300.0,
+     "surplus": 300.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 6,
+     "seconds": 192,
+     "rate": 3.2536,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 3.962,
+     "need": 1,
+     "ready": [
+      2.0,
+      2.0
+     ],
+     "A": 0.9968102073365231,
+     "sent": 627,
+     "cost": 768.0,
+     "cost_star": 384.0,
+     "surplus": 384.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 7,
+     "seconds": 150,
+     "rate": 0.9296,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 3.962,
+     "need": 1,
+     "ready": [
+      2.0,
+      2.0
+     ],
+     "A": 1.0,
+     "sent": 141,
+     "cost": 600.0,
+     "cost_star": 300.0,
+     "surplus": 300.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 8,
+     "seconds": 192,
+     "rate": 3.2536,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 3.962,
+     "need": 1,
+     "ready": [
+      2.0,
+      2.0
+     ],
+     "A": 1.0,
+     "sent": 627,
+     "cost": 768.0,
+     "cost_star": 384.0,
+     "surplus": 384.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 9,
+     "seconds": 150,
+     "rate": 0.9296,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 3.962,
+     "need": 1,
+     "ready": [
+      2.0,
+      2.0
+     ],
+     "A": 1.0,
+     "sent": 141,
+     "cost": 600.0,
+     "cost_star": 300.0,
+     "surplus": 300.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 10,
+     "seconds": 192,
+     "rate": 3.2536,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 3.962,
+     "need": 1,
+     "ready": [
+      2.0,
+      2.0
+     ],
+     "A": 1.0,
+     "sent": 627,
+     "cost": 768.0,
+     "cost_star": 384.0,
+     "surplus": 384.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 11,
+     "seconds": 150,
+     "rate": 0.9296,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 3.962,
+     "need": 1,
+     "ready": [
+      2.0,
+      2.0
+     ],
+     "A": 1.0,
+     "sent": 141,
+     "cost": 600.0,
+     "cost_star": 300.0,
+     "surplus": 300.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 12,
+     "seconds": 192,
+     "rate": 3.2536,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 3.962,
+     "need": 1,
+     "ready": [
+      2.0,
+      2.0
+     ],
+     "A": 1.0,
+     "sent": 627,
+     "cost": 768.0,
+     "cost_star": 384.0,
+     "surplus": 384.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 13,
+     "seconds": 720,
+     "rate": 0.9296,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 3.962,
+     "need": 1,
+     "ready": [
+      1.0,
+      2.0
+     ],
+     "A": 1.0,
+     "sent": 672,
+     "cost": 1956.0,
+     "cost_star": 1440.0,
+     "surplus": 516.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    }
+   ],
+   "notes": [
+    "schedule aligned by blis-run.json"
+   ]
+  }
+ ]
+}
