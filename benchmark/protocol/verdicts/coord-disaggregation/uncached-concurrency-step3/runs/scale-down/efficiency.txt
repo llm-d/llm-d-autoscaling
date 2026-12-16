@@ -1,0 +1,30 @@
+scale-down: 9,123 sent, A 0.505 (X 0.95), errors {'timeout': 1805}
+Cost 40,050 GPU-s, Cost* 30,900 GPU-s, Cost*/Cost 0.772
+η 0.410, η_capped 0.410 (μ_SLO ±10 %: 0.382 to 0.410)
+waste GPU-s: surplus Ready 8,910 (floor 0), starting 660; below the need: cold-start lag 2,340, not requested 420 (above the cap 0); identity residual 0.0
+
+decode (2 GPU per replica, 1 to 4):
+| stage | s | set req/s | mix | μ_SLO | need | Ready | A | Cost* GPU-s | Cost GPU-s | surplus | starting | cold-start lag | not requested |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1045 | 4.183 | blend | 1.162 | 4 | 2–4 | 0.139 | 8,360 | 8,000 | 0 | 0 | 1,560 | 360 |
+| 2 | 1020 | 2.789 | blend | 1.162 | 3 | 4–4 | 0.736 | 6,120 | 8,160 | 2,040 | 0 | 0 | 0 |
+| 3 | 1020 | 1.394 | blend | 1.162 | 2 | 2–4 | 1.000 | 4,080 | 6,430 | 2,240 | 110 | 0 | 0 |
+| 4 | 1020 | 0.465 | blend | 1.162 | 1 | 2–2 | 1.000 | 2,040 | 4,630 | 2,040 | 550 | 0 | 0 |
+note: schedule aligned by blis-run.json
+
+prefill (2 GPU per replica, 1 to 4):
+| stage | s | set req/s | mix | μ_SLO | need | Ready | A | Cost* GPU-s | Cost GPU-s | surplus | starting | cold-start lag | not requested |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1045 | 4.183 | blend | 3.962 | 2 | 1–2 | 0.139 | 4,180 | 4,120 | 0 | 0 | 780 | 60 |
+| 2 | 1020 | 2.789 | blend | 3.962 | 1 | 2–2 | 0.736 | 2,040 | 4,080 | 2,040 | 0 | 0 | 0 |
+| 3 | 1020 | 1.394 | blend | 3.962 | 1 | 1–2 | 1.000 | 2,040 | 2,590 | 550 | 0 | 0 | 0 |
+| 4 | 1020 | 0.465 | blend | 3.962 | 1 | 1–1 | 1.000 | 2,040 | 2,040 | 0 | 0 | 0 | 0 |
+note: schedule aligned by blis-run.json
+
+load change and settled window per stage (settled 60 s after the stage's last scale event; at least 120 s), GPUs summed over the pools:
+| stage | need GPUs | change s | change: GPU-s above need | change: GPU-s Ready below need | change: A | settled s | settled: GPUs held | settled: A | settled: η |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 12 | 570 | 0 | 2,760 | 0.218 | 475 | 12.00 | 0.000 (A < X: backlog?) | 0.000 |
+| 2 | 8 | 0 | 0 | 0 | – | 1020 | 12.00 | 0.729 (A < X: backlog?) | 0.512 |
+| 3 | 6 | 1020 | 2,900 | 0 | 1.000 | 0 | not settled | | |
+| 4 | 4 | 335 | 1,220 | 0 | 1.000 | 685 | 6.00 | 1.000 | 0.667 |

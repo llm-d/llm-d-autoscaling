@@ -1,0 +1,41 @@
+{
+ "pods": [
+  {
+   "pod": "pd-disagg-coord-0-7493b25c-decode-5f859bbf8f-zq42c",
+   "transfers": 111,
+   "GBps": 6.02,
+   "mean_s": 0.178
+  },
+  {
+   "pod": "pd-disagg-coord-0-7493b25c-decode-5f859bbf8f-xtzj7",
+   "transfers": 1552,
+   "GBps": 8.75,
+   "mean_s": 0.123
+  },
+  {
+   "pod": "pd-disagg-coord-0-7493b25c-decode-5f859bbf8f-vt4v8",
+   "transfers": 1598,
+   "GBps": 8.41,
+   "mean_s": 0.128
+  },
+  {
+   "pod": "pd-disagg-coord-0-7493b25c-decode-5f859bbf8f-klvzq",
+   "transfers": 201,
+   "GBps": 6.23,
+   "mean_s": 0.172
+  },
+  {
+   "pod": "pd-disagg-coord-0-7493b25c-decode-5f859bbf8f-89xk2",
+   "transfers": 90,
+   "GBps": 6.25,
+   "mean_s": 0.172
+  },
+  {
+   "pod": "pd-disagg-coord-0-7493b25c-decode-5f859bbf8f-tltq5",
+   "transfers": 1116,
+   "GBps": 7.52,
+   "mean_s": 0.143
+  }
+ ],
+ "fail": []
+}

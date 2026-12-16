@@ -1,0 +1,743 @@
+series,t_s,value,source
+offered_in,15.0,2440.5333,"client records, sent per 30 s"
+offered_in,45.0,1416.5333,"client records, sent per 30 s"
+offered_in,75.0,5196.8,"client records, sent per 30 s"
+offered_in,105.0,1664.0,"client records, sent per 30 s"
+offered_in,135.0,2619.7333,"client records, sent per 30 s"
+offered_in,165.0,2082.1333,"client records, sent per 30 s"
+offered_in,195.0,3950.9333,"client records, sent per 30 s"
+offered_in,225.0,2141.8667,"client records, sent per 30 s"
+offered_in,255.0,2295.4667,"client records, sent per 30 s"
+offered_in,285.0,3268.2667,"client records, sent per 30 s"
+offered_in,315.0,3387.7333,"client records, sent per 30 s"
+offered_in,345.0,2133.3333,"client records, sent per 30 s"
+offered_in,375.0,1629.8667,"client records, sent per 30 s"
+offered_in,405.0,2995.2,"client records, sent per 30 s"
+offered_in,435.0,878.9333,"client records, sent per 30 s"
+offered_in,465.0,1169.0667,"client records, sent per 30 s"
+offered_in,495.0,2730.6667,"client records, sent per 30 s"
+offered_in,525.0,3387.7333,"client records, sent per 30 s"
+offered_in,555.0,2952.5333,"client records, sent per 30 s"
+offered_in,585.0,2790.4,"client records, sent per 30 s"
+offered_in,615.0,1979.7333,"client records, sent per 30 s"
+offered_in,645.0,1971.2,"client records, sent per 30 s"
+offered_in,675.0,3413.3333,"client records, sent per 30 s"
+offered_in,705.0,4693.3333,"client records, sent per 30 s"
+offered_in,735.0,4846.9333,"client records, sent per 30 s"
+offered_in,765.0,6041.6,"client records, sent per 30 s"
+offered_in,795.0,6468.2667,"client records, sent per 30 s"
+offered_in,825.0,3003.7333,"client records, sent per 30 s"
+offered_in,855.0,4420.2667,"client records, sent per 30 s"
+offered_in,885.0,2688.0,"client records, sent per 30 s"
+offered_in,915.0,6348.8,"client records, sent per 30 s"
+offered_in,945.0,5888.0,"client records, sent per 30 s"
+offered_in,975.0,6357.3333,"client records, sent per 30 s"
+offered_in,1005.0,4036.2667,"client records, sent per 30 s"
+offered_in,1035.0,4838.4,"client records, sent per 30 s"
+offered_in,1065.0,5282.1333,"client records, sent per 30 s"
+offered_in,1095.0,5085.8667,"client records, sent per 30 s"
+offered_in,1125.0,7099.7333,"client records, sent per 30 s"
+offered_in,1155.0,7253.3333,"client records, sent per 30 s"
+offered_in,1185.0,2670.9333,"client records, sent per 30 s"
+offered_in,1215.0,4454.4,"client records, sent per 30 s"
+offered_in,1245.0,4352.0,"client records, sent per 30 s"
+offered_in,1275.0,4206.9333,"client records, sent per 30 s"
+offered_in,1305.0,5026.1333,"client records, sent per 30 s"
+offered_in,1335.0,7893.3333,"client records, sent per 30 s"
+offered_in,1365.0,3660.8,"client records, sent per 30 s"
+offered_in,1395.0,9258.6667,"client records, sent per 30 s"
+offered_in,1425.0,7424.0,"client records, sent per 30 s"
+offered_in,1455.0,6203.7333,"client records, sent per 30 s"
+offered_in,1485.0,8405.3333,"client records, sent per 30 s"
+offered_in,1515.0,8405.3333,"client records, sent per 30 s"
+offered_in,1545.0,10240.0,"client records, sent per 30 s"
+offered_in,1575.0,10478.9333,"client records, sent per 30 s"
+offered_in,1605.0,7543.4667,"client records, sent per 30 s"
+offered_in,1635.0,8294.4,"client records, sent per 30 s"
+offered_in,1665.0,8832.0,"client records, sent per 30 s"
+offered_in,1695.0,9258.6667,"client records, sent per 30 s"
+offered_in,1725.0,5879.4667,"client records, sent per 30 s"
+offered_in,1755.0,7620.2667,"client records, sent per 30 s"
+offered_in,1785.0,9156.2667,"client records, sent per 30 s"
+offered_in,1815.0,8038.4,"client records, sent per 30 s"
+offered_in,1845.0,11793.0667,"client records, sent per 30 s"
+offered_in,1875.0,6400.0,"client records, sent per 30 s"
+offered_in,1905.0,12364.8,"client records, sent per 30 s"
+offered_in,1935.0,9497.6,"client records, sent per 30 s"
+offered_in,1965.0,9181.8667,"client records, sent per 30 s"
+offered_in,1995.0,7287.4667,"client records, sent per 30 s"
+offered_in,2025.0,9036.8,"client records, sent per 30 s"
+offered_in,2055.0,7065.6,"client records, sent per 30 s"
+offered_in,2085.0,9932.8,"client records, sent per 30 s"
+offered_in,2115.0,11485.8667,"client records, sent per 30 s"
+offered_in,2145.0,8934.4,"client records, sent per 30 s"
+offered_in,2175.0,13004.8,"client records, sent per 30 s"
+offered_in,2205.0,11665.0667,"client records, sent per 30 s"
+offered_in,2235.0,12185.6,"client records, sent per 30 s"
+offered_in,2265.0,11938.1333,"client records, sent per 30 s"
+offered_in,2295.0,13926.4,"client records, sent per 30 s"
+offered_in,2325.0,12168.5333,"client records, sent per 30 s"
+offered_in,2355.0,11673.6,"client records, sent per 30 s"
+offered_in,2385.0,11025.0667,"client records, sent per 30 s"
+offered_in,2415.0,14361.6,"client records, sent per 30 s"
+offered_in,2445.0,9506.1333,"client records, sent per 30 s"
+offered_in,2475.0,14660.2667,"client records, sent per 30 s"
+offered_in,2505.0,10120.5333,"client records, sent per 30 s"
+offered_in,2535.0,13704.5333,"client records, sent per 30 s"
+offered_in,2565.0,12612.2667,"client records, sent per 30 s"
+offered_in,2595.0,11059.2,"client records, sent per 30 s"
+offered_in,2625.0,11195.7333,"client records, sent per 30 s"
+offered_in,2655.0,14327.4667,"client records, sent per 30 s"
+offered_in,2685.0,15402.6667,"client records, sent per 30 s"
+offered_in,2715.0,13508.2667,"client records, sent per 30 s"
+offered_in,2745.0,11724.8,"client records, sent per 30 s"
+offered_in,2775.0,16128.0,"client records, sent per 30 s"
+offered_in,2805.0,14967.4667,"client records, sent per 30 s"
+offered_in,2835.0,14856.5333,"client records, sent per 30 s"
+offered_in,2865.0,13252.2667,"client records, sent per 30 s"
+offered_in,2895.0,12928.0,"client records, sent per 30 s"
+offered_in,2925.0,16110.9333,"client records, sent per 30 s"
+offered_in,2955.0,13474.1333,"client records, sent per 30 s"
+offered_in,2985.0,17655.4667,"client records, sent per 30 s"
+offered_in,3015.0,15607.4667,"client records, sent per 30 s"
+offered_in,3045.0,16170.6667,"client records, sent per 30 s"
+offered_in,3075.0,16221.8667,"client records, sent per 30 s"
+offered_in,3105.0,14540.8,"client records, sent per 30 s"
+offered_in,3135.0,14609.0667,"client records, sent per 30 s"
+offered_in,3165.0,14933.3333,"client records, sent per 30 s"
+offered_in,3195.0,14685.8667,"client records, sent per 30 s"
+offered_in,3225.0,15598.9333,"client records, sent per 30 s"
+offered_in,3255.0,15180.8,"client records, sent per 30 s"
+offered_in,3285.0,14865.0667,"client records, sent per 30 s"
+offered_in,3315.0,16989.8667,"client records, sent per 30 s"
+offered_in,3345.0,14216.5333,"client records, sent per 30 s"
+offered_in,3375.0,17143.4667,"client records, sent per 30 s"
+offered_in,3405.0,17083.7333,"client records, sent per 30 s"
+offered_in,3435.0,18850.1333,"client records, sent per 30 s"
+offered_in,3465.0,477.8667,"client records, sent per 30 s"
+offered_in,3495.0,0.0,"client records, sent per 30 s"
+offered_in,3525.0,0.0,"client records, sent per 30 s"
+offered_out,15.0,2380.8,"client records, sent per 30 s"
+offered_out,45.0,1390.9333,"client records, sent per 30 s"
+offered_out,75.0,1851.7333,"client records, sent per 30 s"
+offered_out,105.0,989.8667,"client records, sent per 30 s"
+offered_out,135.0,2440.5333,"client records, sent per 30 s"
+offered_out,165.0,2295.4667,"client records, sent per 30 s"
+offered_out,195.0,1672.5333,"client records, sent per 30 s"
+offered_out,225.0,674.1333,"client records, sent per 30 s"
+offered_out,255.0,1083.7333,"client records, sent per 30 s"
+offered_out,285.0,1518.9333,"client records, sent per 30 s"
+offered_out,315.0,1382.4,"client records, sent per 30 s"
+offered_out,345.0,1826.1333,"client records, sent per 30 s"
+offered_out,375.0,1467.7333,"client records, sent per 30 s"
+offered_out,405.0,1510.4,"client records, sent per 30 s"
+offered_out,435.0,1245.8667,"client records, sent per 30 s"
+offered_out,465.0,503.4667,"client records, sent per 30 s"
+offered_out,495.0,1638.4,"client records, sent per 30 s"
+offered_out,525.0,2141.8667,"client records, sent per 30 s"
+offered_out,555.0,1851.7333,"client records, sent per 30 s"
+offered_out,585.0,1570.1333,"client records, sent per 30 s"
+offered_out,615.0,1681.0667,"client records, sent per 30 s"
+offered_out,645.0,1544.5333,"client records, sent per 30 s"
+offered_out,675.0,1262.9333,"client records, sent per 30 s"
+offered_out,705.0,2517.3333,"client records, sent per 30 s"
+offered_out,735.0,3456.0,"client records, sent per 30 s"
+offered_out,765.0,3080.5333,"client records, sent per 30 s"
+offered_out,795.0,3234.1333,"client records, sent per 30 s"
+offered_out,825.0,3200.0,"client records, sent per 30 s"
+offered_out,855.0,3037.8667,"client records, sent per 30 s"
+offered_out,885.0,2773.3333,"client records, sent per 30 s"
+offered_out,915.0,3635.2,"client records, sent per 30 s"
+offered_out,945.0,2406.4,"client records, sent per 30 s"
+offered_out,975.0,4266.6667,"client records, sent per 30 s"
+offered_out,1005.0,2013.8667,"client records, sent per 30 s"
+offered_out,1035.0,2790.4,"client records, sent per 30 s"
+offered_out,1065.0,4010.6667,"client records, sent per 30 s"
+offered_out,1095.0,2918.4,"client records, sent per 30 s"
+offered_out,1125.0,3592.5333,"client records, sent per 30 s"
+offered_out,1155.0,2713.6,"client records, sent per 30 s"
+offered_out,1185.0,1971.2,"client records, sent per 30 s"
+offered_out,1215.0,2560.0,"client records, sent per 30 s"
+offered_out,1245.0,2969.6,"client records, sent per 30 s"
+offered_out,1275.0,3720.5333,"client records, sent per 30 s"
+offered_out,1305.0,3251.2,"client records, sent per 30 s"
+offered_out,1335.0,3208.5333,"client records, sent per 30 s"
+offered_out,1365.0,3473.0667,"client records, sent per 30 s"
+offered_out,1395.0,7116.8,"client records, sent per 30 s"
+offered_out,1425.0,5213.8667,"client records, sent per 30 s"
+offered_out,1455.0,5179.7333,"client records, sent per 30 s"
+offered_out,1485.0,5521.0667,"client records, sent per 30 s"
+offered_out,1515.0,5751.4667,"client records, sent per 30 s"
+offered_out,1545.0,6169.6,"client records, sent per 30 s"
+offered_out,1575.0,5862.4,"client records, sent per 30 s"
+offered_out,1605.0,5077.3333,"client records, sent per 30 s"
+offered_out,1635.0,4770.1333,"client records, sent per 30 s"
+offered_out,1665.0,7227.7333,"client records, sent per 30 s"
+offered_out,1695.0,6092.8,"client records, sent per 30 s"
+offered_out,1725.0,5376.0,"client records, sent per 30 s"
+offered_out,1755.0,5512.5333,"client records, sent per 30 s"
+offered_out,1785.0,5742.9333,"client records, sent per 30 s"
+offered_out,1815.0,4770.1333,"client records, sent per 30 s"
+offered_out,1845.0,5085.8667,"client records, sent per 30 s"
+offered_out,1875.0,3430.4,"client records, sent per 30 s"
+offered_out,1905.0,5777.0667,"client records, sent per 30 s"
+offered_out,1935.0,4266.6667,"client records, sent per 30 s"
+offered_out,1965.0,5358.9333,"client records, sent per 30 s"
+offered_out,1995.0,6630.4,"client records, sent per 30 s"
+offered_out,2025.0,5879.4667,"client records, sent per 30 s"
+offered_out,2055.0,5128.5333,"client records, sent per 30 s"
+offered_out,2085.0,6109.8667,"client records, sent per 30 s"
+offered_out,2115.0,7108.2667,"client records, sent per 30 s"
+offered_out,2145.0,7577.6,"client records, sent per 30 s"
+offered_out,2175.0,6536.5333,"client records, sent per 30 s"
+offered_out,2205.0,7927.4667,"client records, sent per 30 s"
+offered_out,2235.0,9088.0,"client records, sent per 30 s"
+offered_out,2265.0,7176.5333,"client records, sent per 30 s"
+offered_out,2295.0,8200.5333,"client records, sent per 30 s"
+offered_out,2325.0,7261.8667,"client records, sent per 30 s"
+offered_out,2355.0,6246.4,"client records, sent per 30 s"
+offered_out,2385.0,6408.5333,"client records, sent per 30 s"
+offered_out,2415.0,7995.7333,"client records, sent per 30 s"
+offered_out,2445.0,6980.2667,"client records, sent per 30 s"
+offered_out,2475.0,7884.8,"client records, sent per 30 s"
+offered_out,2505.0,8089.6,"client records, sent per 30 s"
+offered_out,2535.0,7458.1333,"client records, sent per 30 s"
+offered_out,2565.0,7424.0,"client records, sent per 30 s"
+offered_out,2595.0,6425.6,"client records, sent per 30 s"
+offered_out,2625.0,8379.7333,"client records, sent per 30 s"
+offered_out,2655.0,6161.0667,"client records, sent per 30 s"
+offered_out,2685.0,9787.7333,"client records, sent per 30 s"
+offered_out,2715.0,7159.4667,"client records, sent per 30 s"
+offered_out,2745.0,7364.2667,"client records, sent per 30 s"
+offered_out,2775.0,9070.9333,"client records, sent per 30 s"
+offered_out,2805.0,9233.0667,"client records, sent per 30 s"
+offered_out,2835.0,9770.6667,"client records, sent per 30 s"
+offered_out,2865.0,8448.0,"client records, sent per 30 s"
+offered_out,2895.0,9668.2667,"client records, sent per 30 s"
+offered_out,2925.0,12168.5333,"client records, sent per 30 s"
+offered_out,2955.0,8925.8667,"client records, sent per 30 s"
+offered_out,2985.0,8106.6667,"client records, sent per 30 s"
+offered_out,3015.0,8439.4667,"client records, sent per 30 s"
+offered_out,3045.0,9753.6,"client records, sent per 30 s"
+offered_out,3075.0,8789.3333,"client records, sent per 30 s"
+offered_out,3105.0,8814.9333,"client records, sent per 30 s"
+offered_out,3135.0,10171.7333,"client records, sent per 30 s"
+offered_out,3165.0,9941.3333,"client records, sent per 30 s"
+offered_out,3195.0,10376.5333,"client records, sent per 30 s"
+offered_out,3225.0,9591.4667,"client records, sent per 30 s"
+offered_out,3255.0,11357.8667,"client records, sent per 30 s"
+offered_out,3285.0,8618.6667,"client records, sent per 30 s"
+offered_out,3315.0,10308.2667,"client records, sent per 30 s"
+offered_out,3345.0,10299.7333,"client records, sent per 30 s"
+offered_out,3375.0,6323.2,"client records, sent per 30 s"
+offered_out,3405.0,9497.6,"client records, sent per 30 s"
+offered_out,3435.0,8524.8,"client records, sent per 30 s"
+offered_out,3465.0,213.3333,"client records, sent per 30 s"
+offered_out,3495.0,0.0,"client records, sent per 30 s"
+offered_out,3525.0,0.0,"client records, sent per 30 s"
+offered_req,15.0,0.9,"client records, sent per 30 s"
+offered_req,45.0,0.5667,"client records, sent per 30 s"
+offered_req,75.0,1.1,"client records, sent per 30 s"
+offered_req,105.0,0.5,"client records, sent per 30 s"
+offered_req,135.0,1.0,"client records, sent per 30 s"
+offered_req,165.0,0.8667,"client records, sent per 30 s"
+offered_req,195.0,0.9333,"client records, sent per 30 s"
+offered_req,225.0,0.4333,"client records, sent per 30 s"
+offered_req,255.0,0.5667,"client records, sent per 30 s"
+offered_req,285.0,0.8,"client records, sent per 30 s"
+offered_req,315.0,0.8,"client records, sent per 30 s"
+offered_req,345.0,0.7333,"client records, sent per 30 s"
+offered_req,375.0,0.6,"client records, sent per 30 s"
+offered_req,405.0,0.7667,"client records, sent per 30 s"
+offered_req,435.0,0.4333,"client records, sent per 30 s"
+offered_req,465.0,0.3,"client records, sent per 30 s"
+offered_req,495.0,0.7667,"client records, sent per 30 s"
+offered_req,525.0,0.9333,"client records, sent per 30 s"
+offered_req,555.0,0.8333,"client records, sent per 30 s"
+offered_req,585.0,0.7667,"client records, sent per 30 s"
+offered_req,615.0,0.7,"client records, sent per 30 s"
+offered_req,645.0,0.6667,"client records, sent per 30 s"
+offered_req,675.0,0.7,"client records, sent per 30 s"
+offered_req,705.0,1.2,"client records, sent per 30 s"
+offered_req,735.0,1.5333,"client records, sent per 30 s"
+offered_req,765.0,1.6,"client records, sent per 30 s"
+offered_req,795.0,1.6667,"client records, sent per 30 s"
+offered_req,825.0,1.2333,"client records, sent per 30 s"
+offered_req,855.0,1.3667,"client records, sent per 30 s"
+offered_req,885.0,1.1333,"client records, sent per 30 s"
+offered_req,915.0,1.7667,"client records, sent per 30 s"
+offered_req,945.0,1.3667,"client records, sent per 30 s"
+offered_req,975.0,1.8333,"client records, sent per 30 s"
+offered_req,1005.0,1.0333,"client records, sent per 30 s"
+offered_req,1035.0,1.3,"client records, sent per 30 s"
+offered_req,1065.0,1.7333,"client records, sent per 30 s"
+offered_req,1095.0,1.4333,"client records, sent per 30 s"
+offered_req,1125.0,1.8333,"client records, sent per 30 s"
+offered_req,1155.0,1.6333,"client records, sent per 30 s"
+offered_req,1185.0,0.8667,"client records, sent per 30 s"
+offered_req,1215.0,1.2667,"client records, sent per 30 s"
+offered_req,1245.0,1.3333,"client records, sent per 30 s"
+offered_req,1275.0,1.4667,"client records, sent per 30 s"
+offered_req,1305.0,1.5333,"client records, sent per 30 s"
+offered_req,1335.0,1.8333,"client records, sent per 30 s"
+offered_req,1365.0,1.4667,"client records, sent per 30 s"
+offered_req,1395.0,3.0,"client records, sent per 30 s"
+offered_req,1425.0,2.3667,"client records, sent per 30 s"
+offered_req,1455.0,2.2,"client records, sent per 30 s"
+offered_req,1485.0,2.5333,"client records, sent per 30 s"
+offered_req,1515.0,2.4667,"client records, sent per 30 s"
+offered_req,1545.0,3.0,"client records, sent per 30 s"
+offered_req,1575.0,2.8333,"client records, sent per 30 s"
+offered_req,1605.0,2.3667,"client records, sent per 30 s"
+offered_req,1635.0,2.3333,"client records, sent per 30 s"
+offered_req,1665.0,3.0333,"client records, sent per 30 s"
+offered_req,1695.0,2.7667,"client records, sent per 30 s"
+offered_req,1725.0,2.2,"client records, sent per 30 s"
+offered_req,1755.0,2.3667,"client records, sent per 30 s"
+offered_req,1785.0,2.7,"client records, sent per 30 s"
+offered_req,1815.0,2.2667,"client records, sent per 30 s"
+offered_req,1845.0,2.8,"client records, sent per 30 s"
+offered_req,1875.0,1.7333,"client records, sent per 30 s"
+offered_req,1905.0,3.0667,"client records, sent per 30 s"
+offered_req,1935.0,2.3333,"client records, sent per 30 s"
+offered_req,1965.0,2.5,"client records, sent per 30 s"
+offered_req,1995.0,2.7333,"client records, sent per 30 s"
+offered_req,2025.0,2.7,"client records, sent per 30 s"
+offered_req,2055.0,2.3333,"client records, sent per 30 s"
+offered_req,2085.0,2.8667,"client records, sent per 30 s"
+offered_req,2115.0,3.3,"client records, sent per 30 s"
+offered_req,2145.0,3.1,"client records, sent per 30 s"
+offered_req,2175.0,3.3667,"client records, sent per 30 s"
+offered_req,2205.0,3.5333,"client records, sent per 30 s"
+offered_req,2235.0,3.9333,"client records, sent per 30 s"
+offered_req,2265.0,3.4333,"client records, sent per 30 s"
+offered_req,2295.0,3.8667,"client records, sent per 30 s"
+offered_req,2325.0,3.4333,"client records, sent per 30 s"
+offered_req,2355.0,3.0333,"client records, sent per 30 s"
+offered_req,2385.0,3.1,"client records, sent per 30 s"
+offered_req,2415.0,3.9333,"client records, sent per 30 s"
+offered_req,2445.0,3.0333,"client records, sent per 30 s"
+offered_req,2475.0,3.8667,"client records, sent per 30 s"
+offered_req,2505.0,3.3667,"client records, sent per 30 s"
+offered_req,2535.0,3.6,"client records, sent per 30 s"
+offered_req,2565.0,3.4667,"client records, sent per 30 s"
+offered_req,2595.0,3.0333,"client records, sent per 30 s"
+offered_req,2625.0,3.6333,"client records, sent per 30 s"
+offered_req,2655.0,3.4667,"client records, sent per 30 s"
+offered_req,2685.0,4.5333,"client records, sent per 30 s"
+offered_req,2715.0,3.6,"client records, sent per 30 s"
+offered_req,2745.0,3.5,"client records, sent per 30 s"
+offered_req,2775.0,4.4,"client records, sent per 30 s"
+offered_req,2805.0,4.3333,"client records, sent per 30 s"
+offered_req,2835.0,4.4667,"client records, sent per 30 s"
+offered_req,2865.0,3.8667,"client records, sent per 30 s"
+offered_req,2895.0,4.1,"client records, sent per 30 s"
+offered_req,2925.0,5.3,"client records, sent per 30 s"
+offered_req,2955.0,4.0333,"client records, sent per 30 s"
+offered_req,2985.0,4.3,"client records, sent per 30 s"
+offered_req,3015.0,4.2,"client records, sent per 30 s"
+offered_req,3045.0,4.5667,"client records, sent per 30 s"
+offered_req,3075.0,4.4,"client records, sent per 30 s"
+offered_req,3105.0,4.1667,"client records, sent per 30 s"
+offered_req,3135.0,4.5333,"client records, sent per 30 s"
+offered_req,3165.0,4.3667,"client records, sent per 30 s"
+offered_req,3195.0,4.6,"client records, sent per 30 s"
+offered_req,3225.0,4.5,"client records, sent per 30 s"
+offered_req,3255.0,4.8333,"client records, sent per 30 s"
+offered_req,3285.0,4.1667,"client records, sent per 30 s"
+offered_req,3315.0,4.8667,"client records, sent per 30 s"
+offered_req,3345.0,4.5,"client records, sent per 30 s"
+offered_req,3375.0,3.8,"client records, sent per 30 s"
+offered_req,3405.0,4.6667,"client records, sent per 30 s"
+offered_req,3435.0,4.6667,"client records, sent per 30 s"
+offered_req,3465.0,0.1333,"client records, sent per 30 s"
+offered_req,3495.0,0.0,"client records, sent per 30 s"
+offered_req,3525.0,0.0,"client records, sent per 30 s"
+ready,-31.91,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,-16.91,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,-1.91,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,13.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,28.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,43.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,58.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,73.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,88.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,103.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,118.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,133.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,148.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,163.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,178.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,193.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,208.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,223.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,238.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,253.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,268.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,283.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,298.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,313.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,328.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,343.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,358.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,373.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,388.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,403.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,418.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,433.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,448.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,463.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,478.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,493.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,508.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,523.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,538.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,553.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,568.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,583.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,598.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,613.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,628.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,643.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,658.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,673.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,688.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,703.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,718.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,733.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,748.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,763.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,778.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,793.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,808.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,823.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,838.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,853.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,868.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,883.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,898.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,913.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,928.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,943.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,958.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,973.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,988.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1003.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1018.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1033.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1048.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1063.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1078.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1093.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1108.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1123.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1138.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1153.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1168.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1183.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1198.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1213.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1228.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1243.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1258.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1273.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1288.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1303.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1318.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1333.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1348.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1363.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1378.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1393.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1408.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1423.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1438.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1453.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1468.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1483.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1498.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1513.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1528.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1543.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1558.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1573.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1588.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1603.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1618.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1633.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1648.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1663.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1678.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1693.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1708.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1723.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1738.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1753.09,2.0,Prometheus kube_deployment_status_replicas_ready
+ready,1768.09,3.0,Prometheus kube_deployment_status_replicas_ready
+ready,1783.09,3.0,Prometheus kube_deployment_status_replicas_ready
+ready,1798.09,3.0,Prometheus kube_deployment_status_replicas_ready
+ready,1813.09,3.0,Prometheus kube_deployment_status_replicas_ready
+ready,1828.09,3.0,Prometheus kube_deployment_status_replicas_ready
+ready,1843.09,3.0,Prometheus kube_deployment_status_replicas_ready
+ready,1858.09,3.0,Prometheus kube_deployment_status_replicas_ready
+ready,1873.09,3.0,Prometheus kube_deployment_status_replicas_ready
+ready,1888.09,3.0,Prometheus kube_deployment_status_replicas_ready
+ready,1903.09,3.0,Prometheus kube_deployment_status_replicas_ready
+ready,1918.09,3.0,Prometheus kube_deployment_status_replicas_ready
+ready,1933.09,3.0,Prometheus kube_deployment_status_replicas_ready
+ready,1948.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,1963.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,1978.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,1993.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2008.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2023.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2038.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2053.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2068.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2083.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2098.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2113.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2128.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2143.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2158.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2173.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2188.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2203.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2218.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2233.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2248.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2263.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2278.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2293.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2308.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2323.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2338.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2353.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2368.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2383.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2398.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2413.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2428.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2443.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2458.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2473.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2488.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2503.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2518.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2533.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2548.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2563.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2578.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2593.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2608.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2623.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2638.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2653.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2668.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2683.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2698.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2713.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2728.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2743.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2758.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2773.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2788.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2803.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2818.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2833.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2848.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2863.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2878.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2893.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2908.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2923.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2938.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2953.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2968.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2983.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,2998.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3013.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3028.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3043.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3058.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3073.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3088.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3103.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3118.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3133.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3148.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3163.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3178.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3193.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3208.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3223.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3238.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3253.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3268.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3283.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3298.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3313.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3328.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3343.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3358.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3373.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3388.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3403.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3418.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3433.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3448.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3463.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3478.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3493.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3508.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3523.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3538.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3553.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3568.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3583.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3598.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3613.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3628.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3643.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3658.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3673.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3688.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3703.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3718.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3733.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3748.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3763.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3778.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3793.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3808.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3823.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3838.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3853.09,4.0,Prometheus kube_deployment_status_replicas_ready
+ready,3868.09,3.0,Prometheus kube_deployment_status_replicas_ready
+ready,3883.09,3.0,Prometheus kube_deployment_status_replicas_ready
+ready,3898.09,3.0,Prometheus kube_deployment_status_replicas_ready
+ready,3913.09,3.0,Prometheus kube_deployment_status_replicas_ready
+ready,3928.09,3.0,Prometheus kube_deployment_status_replicas_ready
+ready,3943.09,3.0,Prometheus kube_deployment_status_replicas_ready
+ready,3958.09,3.0,Prometheus kube_deployment_status_replicas_ready
+ready,3973.09,3.0,Prometheus kube_deployment_status_replicas_ready
+ready,3988.09,3.0,Prometheus kube_deployment_status_replicas_ready
+ready,4003.09,3.0,Prometheus kube_deployment_status_replicas_ready
+ready,4018.09,3.0,Prometheus kube_deployment_status_replicas_ready
+ready,4033.09,3.0,Prometheus kube_deployment_status_replicas_ready
+attainment,15.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,45.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,75.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,105.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,135.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,165.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,195.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,225.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,255.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,285.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,315.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,345.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,375.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,405.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,435.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,465.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,495.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,525.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,555.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,585.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,615.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,645.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,675.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,705.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,735.0,0.9783,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,765.0,0.9792,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,795.0,0.98,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,825.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,855.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,885.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,915.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,945.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,975.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1005.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1035.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1065.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1095.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1125.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1155.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1185.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1215.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1245.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1275.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1305.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1335.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1365.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1395.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1425.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1455.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1485.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1515.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1545.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1575.0,0.9412,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1605.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1635.0,0.9857,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1665.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1695.0,0.8916,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1725.0,0.8333,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1755.0,0.9437,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1785.0,0.9012,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1815.0,0.9118,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1845.0,0.8452,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1875.0,0.9231,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1905.0,0.8913,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1935.0,0.8714,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1965.0,0.8933,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1995.0,0.9878,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2025.0,0.9383,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2055.0,0.9571,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2085.0,0.9419,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2115.0,0.9495,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2145.0,0.9674,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2175.0,0.9307,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2205.0,0.9151,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2235.0,0.9153,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2265.0,0.9223,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2295.0,0.9224,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2325.0,0.9223,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2355.0,0.9451,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2385.0,0.9247,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2415.0,0.9068,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2445.0,0.9121,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2475.0,0.9043,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2505.0,0.9208,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2535.0,0.9074,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2565.0,0.9423,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2595.0,0.9333,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2625.0,0.9266,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2655.0,0.9231,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2685.0,0.9191,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2715.0,0.9537,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2745.0,0.9524,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2775.0,0.9318,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2805.0,0.9,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2835.0,0.9179,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2865.0,0.9741,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2895.0,0.9512,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2925.0,0.9371,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2955.0,0.9091,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2985.0,0.907,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,3015.0,0.9603,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,3045.0,0.9343,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,3075.0,0.9091,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,3105.0,0.904,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,3135.0,0.8971,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,3165.0,0.9618,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,3195.0,0.9275,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,3225.0,0.9333,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,3255.0,0.9379,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,3285.0,0.936,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,3315.0,0.9041,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,3345.0,0.9407,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,3375.0,0.9298,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,3405.0,0.9286,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,3435.0,0.9857,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,3465.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"

@@ -1,0 +1,288 @@
+{
+    "apiVersion": "keda.sh/v1alpha1",
+    "kind": "ScaledObject",
+    "metadata": {
+        "annotations": {
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"keda.sh/v1alpha1\",\"kind\":\"ScaledObject\",\"metadata\":{\"annotations\":{\"llm-d.ai/managed\":\"true\",\"llm-d.ai/model-id\":\"Qwen/Qwen3-VL-32B-Instruct\"},\"name\":\"coord-pd-decode\",\"namespace\":\"step5-coord-uncached-concurrency-20261203\"},\"spec\":{\"advanced\":{\"horizontalPodAutoscalerConfig\":{\"behavior\":{\"scaleDown\":{\"policies\":[{\"periodSeconds\":300,\"type\":\"Pods\",\"value\":1}],\"stabilizationWindowSeconds\":300},\"scaleUp\":{\"policies\":[{\"periodSeconds\":60,\"type\":\"Pods\",\"value\":4}],\"stabilizationWindowSeconds\":0}}},\"scalingModifiers\":{\"formula\":\"max(conc / 72, (ok \\u003e 0 ? lam * gen / ok : lam * 2133) / (0.882 * 2133), pods * kv / 0.8, pods * itl / 0.05)\",\"metricType\":\"AverageValue\",\"target\":\"1\"}},\"fallback\":{\"behavior\":\"currentReplicasIfHigher\",\"failureThreshold\":3,\"replicas\":2},\"maxReplicaCount\":4,\"minReplicaCount\":2,\"pollingInterval\":15,\"scaleTargetRef\":{\"apiVersion\":\"disaggregatedset.x-k8s.io/v1\",\"kind\":\"DisaggregatedSetRoleScaler\",\"name\":\"pd-disagg-coord-decode\"},\"triggers\":[{\"authenticationRef\":{\"name\":\"keda-prometheus-auth\"},\"metadata\":{\"activationThreshold\":\"0\",\"authModes\":\"bearer\",\"ignoreNullValues\":\"false\",\"query\":\"sum(max by (pod, engine) (vllm:num_requests_running{namespace=\\\"step5-coord-uncached-concurrency-20261203\\\",pod=~\\\"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})\\\"}))\\n+ sum(max by (pod, engine) (vllm:num_requests_waiting{namespace=\\\"step5-coord-uncached-concurrency-20261203\\\",pod=~\\\"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})\\\"}))\\n\",\"serverAddress\":\"https://thanos-querier.openshift-monitoring.svc.cluster.local:9091\",\"threshold\":\"1\",\"unsafeSsl\":\"true\"},\"metricType\":\"AverageValue\",\"name\":\"conc\",\"type\":\"prometheus\"},{\"authenticationRef\":{\"name\":\"keda-prometheus-auth\"},\"metadata\":{\"activationThreshold\":\"0\",\"authModes\":\"bearer\",\"ignoreNullValues\":\"false\",\"query\":\"sum(rate(llm_d_epp_request_total{namespace=\\\"step5-coord-uncached-concurrency-20261203\\\",job=\\\"coord-disaggregation-epp\\\"}[1m]))\\n- (sum(rate(llm_d_epp_prefix_prompt_tokens_count{namespace=\\\"step5-coord-uncached-concurrency-20261203\\\",job=\\\"coord-disaggregation-epp\\\",endpoint_role=\\\"prefill\\\",plugin_name=\\\"decode-prefix-producer\\\"}[1m])) or vector(0))\\n+ (sum(rate(llm_d_epp_request_error_total{namespace=\\\"step5-coord-uncached-concurrency-20261203\\\",job=\\\"coord-disaggregation-epp\\\",error_code=\\\"ServiceUnavailable\\\"}[1m])) or vector(0))\\n\",\"serverAddress\":\"https://thanos-querier.openshift-monitoring.svc.cluster.local:9091\",\"threshold\":\"1\",\"unsafeSsl\":\"true\"},\"metricType\":\"AverageValue\",\"name\":\"lam\",\"type\":\"prometheus\"},{\"authenticationRef\":{\"name\":\"keda-prometheus-auth\"},\"metadata\":{\"activationThreshold\":\"0\",\"authModes\":\"bearer\",\"query\":\"sum(max by (pod, engine) (rate(vllm:generation_tokens_total{namespace=\\\"step5-coord-uncached-concurrency-20261203\\\",pod=~\\\"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})\\\"}[5m]))) or vector(0)\\n\",\"serverAddress\":\"https://thanos-querier.openshift-monitoring.svc.cluster.local:9091\",\"threshold\":\"1\",\"unsafeSsl\":\"true\"},\"metricType\":\"AverageValue\",\"name\":\"gen\",\"type\":\"prometheus\"},{\"authenticationRef\":{\"name\":\"keda-prometheus-auth\"},\"metadata\":{\"activationThreshold\":\"0\",\"authModes\":\"bearer\",\"query\":\"sum(max by (pod, engine) (rate(vllm:request_success_total{namespace=\\\"step5-coord-uncached-concurrency-20261203\\\",pod=~\\\"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})\\\"}[5m]))) or vector(0)\\n\",\"serverAddress\":\"https://thanos-querier.openshift-monitoring.svc.cluster.local:9091\",\"threshold\":\"1\",\"unsafeSsl\":\"true\"},\"metricType\":\"AverageValue\",\"name\":\"ok\",\"type\":\"prometheus\"},{\"authenticationRef\":{\"name\":\"keda-prometheus-auth\"},\"metadata\":{\"activationThreshold\":\"0\",\"authModes\":\"bearer\",\"query\":\"count(count by (pod) (vllm:num_requests_running{namespace=\\\"step5-coord-uncached-concurrency-20261203\\\",pod=~\\\"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})\\\"})) or vector(0)\\n\",\"serverAddress\":\"https://thanos-querier.openshift-monitoring.svc.cluster.local:9091\",\"threshold\":\"1\",\"unsafeSsl\":\"true\"},\"metricType\":\"AverageValue\",\"name\":\"pods\",\"type\":\"prometheus\"},{\"authenticationRef\":{\"name\":\"keda-prometheus-auth\"},\"metadata\":{\"activationThreshold\":\"0\",\"authModes\":\"bearer\",\"query\":\"avg(max by (pod, engine) (vllm:kv_cache_usage_perc{namespace=\\\"step5-coord-uncached-concurrency-20261203\\\",pod=~\\\"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})\\\"})) or vector(0)\\n\",\"serverAddress\":\"https://thanos-querier.openshift-monitoring.svc.cluster.local:9091\",\"threshold\":\"1\",\"unsafeSsl\":\"true\"},\"metricType\":\"AverageValue\",\"name\":\"kv\",\"type\":\"prometheus\"},{\"authenticationRef\":{\"name\":\"keda-prometheus-auth\"},\"metadata\":{\"activationThreshold\":\"0\",\"authModes\":\"bearer\",\"query\":\"(histogram_quantile(0.9, sum by (le) (rate(vllm:inter_token_latency_seconds_bucket{namespace=\\\"step5-coord-uncached-concurrency-20261203\\\",pod=~\\\"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})\\\"}[2m]))) \\u003e 0)\\nor vector(0)\\n\",\"serverAddress\":\"https://thanos-querier.openshift-monitoring.svc.cluster.local:9091\",\"threshold\":\"1\",\"unsafeSsl\":\"true\"},\"metricType\":\"AverageValue\",\"name\":\"itl\",\"type\":\"prometheus\"}]}}\n",
+            "llm-d.ai/managed": "true",
+            "llm-d.ai/model-id": "Qwen/Qwen3-VL-32B-Instruct"
+        },
+        "creationTimestamp": "2026-12-03T21:55:56Z",
+        "finalizers": [
+            "finalizer.keda.sh"
+        ],
+        "generation": 2,
+        "labels": {
+            "scaledobject.keda.sh/name": "coord-pd-decode"
+        },
+        "name": "coord-pd-decode",
+        "namespace": "step5-coord-uncached-concurrency-20261203",
+        "resourceVersion": "3226010609",
+        "uid": "839ed3e7-c7f1-4149-8544-c55629ca24e6"
+    },
+    "spec": {
+        "advanced": {
+            "horizontalPodAutoscalerConfig": {
+                "behavior": {
+                    "scaleDown": {
+                        "policies": [
+                            {
+                                "periodSeconds": 300,
+                                "type": "Pods",
+                                "value": 1
+                            }
+                        ],
+                        "stabilizationWindowSeconds": 300
+                    },
+                    "scaleUp": {
+                        "policies": [
+                            {
+                                "periodSeconds": 60,
+                                "type": "Pods",
+                                "value": 4
+                            }
+                        ],
+                        "stabilizationWindowSeconds": 0
+                    }
+                }
+            },
+            "scalingModifiers": {
+                "formula": "max(conc / 62, (ok \u003e 0 ? lam * gen / ok : lam * 2133) / (0.919 * 2133), pods * kv / 0.8, pods * itl / 0.05)",
+                "metricType": "AverageValue",
+                "target": "1"
+            }
+        },
+        "fallback": {
+            "behavior": "currentReplicasIfHigher",
+            "failureThreshold": 3,
+            "replicas": 2
+        },
+        "maxReplicaCount": 4,
+        "minReplicaCount": 2,
+        "pollingInterval": 15,
+        "scaleTargetRef": {
+            "apiVersion": "disaggregatedset.x-k8s.io/v1",
+            "kind": "DisaggregatedSetRoleScaler",
+            "name": "pd-disagg-coord-decode"
+        },
+        "triggers": [
+            {
+                "authenticationRef": {
+                    "name": "keda-prometheus-auth"
+                },
+                "metadata": {
+                    "activationThreshold": "0",
+                    "authModes": "bearer",
+                    "ignoreNullValues": "false",
+                    "query": "sum(max by (pod, engine) (vllm:num_requests_running{namespace=\"step5-coord-uncached-concurrency-20261203\",pod=~\"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})\"}))\n+ sum(max by (pod, engine) (vllm:num_requests_waiting{namespace=\"step5-coord-uncached-concurrency-20261203\",pod=~\"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})\"}))\n",
+                    "serverAddress": "https://thanos-querier.openshift-monitoring.svc.cluster.local:9091",
+                    "threshold": "1",
+                    "unsafeSsl": "true"
+                },
+                "metricType": "AverageValue",
+                "name": "conc",
+                "type": "prometheus"
+            },
+            {
+                "authenticationRef": {
+                    "name": "keda-prometheus-auth"
+                },
+                "metadata": {
+                    "activationThreshold": "0",
+                    "authModes": "bearer",
+                    "ignoreNullValues": "false",
+                    "query": "sum(rate(llm_d_epp_request_total{namespace=\"step5-coord-uncached-concurrency-20261203\",job=\"coord-disaggregation-epp\"}[1m]))\n- (sum(rate(llm_d_epp_prefix_prompt_tokens_count{namespace=\"step5-coord-uncached-concurrency-20261203\",job=\"coord-disaggregation-epp\",endpoint_role=\"prefill\",plugin_name=\"decode-prefix-producer\"}[1m])) or vector(0))\n+ (sum(rate(llm_d_epp_request_error_total{namespace=\"step5-coord-uncached-concurrency-20261203\",job=\"coord-disaggregation-epp\",error_code=\"ServiceUnavailable\"}[1m])) or vector(0))\n",
+                    "serverAddress": "https://thanos-querier.openshift-monitoring.svc.cluster.local:9091",
+                    "threshold": "1",
+                    "unsafeSsl": "true"
+                },
+                "metricType": "AverageValue",
+                "name": "lam",
+                "type": "prometheus"
+            },
+            {
+                "authenticationRef": {
+                    "name": "keda-prometheus-auth"
+                },
+                "metadata": {
+                    "activationThreshold": "0",
+                    "authModes": "bearer",
+                    "query": "sum(max by (pod, engine) (rate(vllm:generation_tokens_total{namespace=\"step5-coord-uncached-concurrency-20261203\",pod=~\"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})\"}[5m]))) or vector(0)\n",
+                    "serverAddress": "https://thanos-querier.openshift-monitoring.svc.cluster.local:9091",
+                    "threshold": "1",
+                    "unsafeSsl": "true"
+                },
+                "metricType": "AverageValue",
+                "name": "gen",
+                "type": "prometheus"
+            },
+            {
+                "authenticationRef": {
+                    "name": "keda-prometheus-auth"
+                },
+                "metadata": {
+                    "activationThreshold": "0",
+                    "authModes": "bearer",
+                    "query": "sum(max by (pod, engine) (rate(vllm:request_success_total{namespace=\"step5-coord-uncached-concurrency-20261203\",pod=~\"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})\"}[5m]))) or vector(0)\n",
+                    "serverAddress": "https://thanos-querier.openshift-monitoring.svc.cluster.local:9091",
+                    "threshold": "1",
+                    "unsafeSsl": "true"
+                },
+                "metricType": "AverageValue",
+                "name": "ok",
+                "type": "prometheus"
+            },
+            {
+                "authenticationRef": {
+                    "name": "keda-prometheus-auth"
+                },
+                "metadata": {
+                    "activationThreshold": "0",
+                    "authModes": "bearer",
+                    "query": "count(count by (pod) (vllm:num_requests_running{namespace=\"step5-coord-uncached-concurrency-20261203\",pod=~\"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})\"})) or vector(0)\n",
+                    "serverAddress": "https://thanos-querier.openshift-monitoring.svc.cluster.local:9091",
+                    "threshold": "1",
+                    "unsafeSsl": "true"
+                },
+                "metricType": "AverageValue",
+                "name": "pods",
+                "type": "prometheus"
+            },
+            {
+                "authenticationRef": {
+                    "name": "keda-prometheus-auth"
+                },
+                "metadata": {
+                    "activationThreshold": "0",
+                    "authModes": "bearer",
+                    "query": "avg(max by (pod, engine) (vllm:kv_cache_usage_perc{namespace=\"step5-coord-uncached-concurrency-20261203\",pod=~\"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})\"})) or vector(0)\n",
+                    "serverAddress": "https://thanos-querier.openshift-monitoring.svc.cluster.local:9091",
+                    "threshold": "1",
+                    "unsafeSsl": "true"
+                },
+                "metricType": "AverageValue",
+                "name": "kv",
+                "type": "prometheus"
+            },
+            {
+                "authenticationRef": {
+                    "name": "keda-prometheus-auth"
+                },
+                "metadata": {
+                    "activationThreshold": "0",
+                    "authModes": "bearer",
+                    "query": "(histogram_quantile(0.9, sum by (le) (rate(vllm:inter_token_latency_seconds_bucket{namespace=\"step5-coord-uncached-concurrency-20261203\",pod=~\"pd-disagg-coord-[0-9]+-[0-9a-f]{8}-decode-([0-9]+(-[0-9]+)?|[a-z0-9]+-[a-z0-9]{5})\"}[2m]))) \u003e 0)\nor vector(0)\n",
+                    "serverAddress": "https://thanos-querier.openshift-monitoring.svc.cluster.local:9091",
+                    "threshold": "1",
+                    "unsafeSsl": "true"
+                },
+                "metricType": "AverageValue",
+                "name": "itl",
+                "type": "prometheus"
+            }
+        ]
+    },
+    "status": {
+        "authenticationsTypes": "keda-prometheus-auth",
+        "compositeScalerName": "composite-metric",
+        "conditions": [
+            {
+                "message": "ScaledObject is defined correctly and is ready for scaling",
+                "reason": "ScaledObjectReady",
+                "status": "True",
+                "type": "Ready"
+            },
+            {
+                "message": "Scaling is not performed because triggers are not active",
+                "reason": "ScalerNotActive",
+                "status": "False",
+                "type": "Active"
+            },
+            {
+                "message": "No fallbacks are active on this scaled object",
+                "reason": "NoFallbackFound",
+                "status": "False",
+                "type": "Fallback"
+            },
+            {
+                "message": "pause annotation removed for ScaledObject",
+                "reason": "ScaledObjectUnpaused",
+                "status": "False",
+                "type": "Paused"
+            }
+        ],
+        "externalMetricNames": [
+            "s0-prometheus",
+            "s1-prometheus",
+            "s2-prometheus",
+            "s3-prometheus",
+            "s4-prometheus",
+            "s5-prometheus",
+            "s6-prometheus"
+        ],
+        "health": {
+            "s0-prometheus": {
+                "numberOfFailures": 0,
+                "status": "Happy"
+            },
+            "s1-prometheus": {
+                "numberOfFailures": 0,
+                "status": "Happy"
+            },
+            "s2-prometheus": {
+                "numberOfFailures": 0,
+                "status": "Happy"
+            },
+            "s3-prometheus": {
+                "numberOfFailures": 0,
+                "status": "Happy"
+            },
+            "s4-prometheus": {
+                "numberOfFailures": 0,
+                "status": "Happy"
+            },
+            "s5-prometheus": {
+                "numberOfFailures": 0,
+                "status": "Happy"
+            },
+            "s6-prometheus": {
+                "numberOfFailures": 0,
+                "status": "Happy"
+            }
+        },
+        "hpaName": "keda-hpa-coord-pd-decode",
+        "lastActiveTime": "2026-12-04T20:12:07Z",
+        "originalReplicaCount": 1,
+        "scaleTargetGVKR": {
+            "group": "disaggregatedset.x-k8s.io",
+            "kind": "DisaggregatedSetRoleScaler",
+            "resource": "disaggregatedsetrolescalers",
+            "version": "v1"
+        },
+        "scaleTargetKind": "disaggregatedset.x-k8s.io/v1.DisaggregatedSetRoleScaler",
+        "triggersActivity": {
+            "s0-prometheus": {
+                "isActive": false
+            },
+            "s1-prometheus": {
+                "isActive": false
+            },
+            "s2-prometheus": {
+                "isActive": false
+            },
+            "s3-prometheus": {
+                "isActive": false
+            },
+            "s4-prometheus": {
+                "isActive": false
+            },
+            "s5-prometheus": {
+                "isActive": false
+            },
+            "s6-prometheus": {
+                "isActive": false
+            }
+        },
+        "triggersTypes": "prometheus"
+    }
+}

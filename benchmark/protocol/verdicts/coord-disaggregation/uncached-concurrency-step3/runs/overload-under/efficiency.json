@@ -1,0 +1,209 @@
+{
+ "run": "overload-under",
+ "plant": "step3",
+ "objective": 0.95,
+ "sent": 7059,
+ "good": 4257,
+ "errors": {
+  "timeout": 485
+ },
+ "A": 0.6030599235019124,
+ "a_factor": 0.6347999194756972,
+ "cost": 24660.0,
+ "cost_star": 22080.0,
+ "ratio": 0.8953771289537713,
+ "eta": 0.568385329360235,
+ "eta_capped": 0.568385329360235,
+ "eta_capped_mu_range": [
+  0.49733716319020566,
+  0.6347999194756972
+ ],
+ "waste": {
+  "surplus": 1920.0,
+  "floor": 0.0,
+  "starting": 780.0,
+  "under_cold": 1560.0,
+  "under_unrequested": 120.0,
+  "under_cap": 0.0
+ },
+ "identity_residual": 0.0,
+ "flags": [],
+ "settle": {
+  "margin_s": 60.0,
+  "min_settled_s": 120.0,
+  "stages": [
+   {
+    "stage": 1,
+    "need_gpus": 6.0,
+    "change_s": 0.0,
+    "change_over": 0.0,
+    "change_under": 0.0,
+    "change_A": null,
+    "settled_s": 1380.0,
+    "settled": true,
+    "held_gpus": 6.0,
+    "A": 0.9995266666666668,
+    "eta": 1.0
+   },
+   {
+    "stage": 2,
+    "need_gpus": 10.0,
+    "change_s": 480.00294299999996,
+    "change_over": 900.0,
+    "change_under": 1680.0,
+    "change_A": 0.28829333333333335,
+    "settled_s": 899.9970570000003,
+    "settled": true,
+    "held_gpus": 12.0,
+    "A": 0.49072758620689655,
+    "eta": 0.43046279491833034
+   }
+  ]
+ },
+ "pools": [
+  {
+   "role": "decode",
+   "gpus_per_replica": 2.0,
+   "max_replicas": 4,
+   "min_replicas": 1,
+   "index": "loads/index.json",
+   "totals": {
+    "cost": 16440.0,
+    "cost_star": 16560.0,
+    "surplus": 0.0,
+    "floor": 0.0,
+    "starting": 0.0,
+    "under_cold": 1560.0,
+    "under_unrequested": 120.0,
+    "under_cap": 0.0,
+    "requested_s": 16440.0
+   },
+   "cost_star_sensitivity": {
+    "0.9": 16560.0,
+    "1.1": 13800.0
+   },
+   "stages_over_cap": [],
+   "rows": [
+    {
+     "stage": 1,
+     "seconds": 1380,
+     "rate": 1.3944,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 1.162,
+     "need": 2,
+     "ready": [
+      2.0,
+      2.0
+     ],
+     "A": 0.9994807892004154,
+     "sent": 1926,
+     "cost": 5520.0,
+     "cost_star": 5520.0,
+     "surplus": 0.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 2,
+     "seconds": 1380,
+     "rate": 3.7184,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 1.162,
+     "need": 4,
+     "ready": [
+      2.0,
+      4.0
+     ],
+     "A": 0.4543152152737191,
+     "sent": 5133,
+     "cost": 10920.0,
+     "cost_star": 11040.0,
+     "surplus": 0.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 1560.0,
+     "under_unrequested": 120.0,
+     "under_cap": 0.0
+    }
+   ],
+   "notes": [
+    "schedule aligned by blis-run.json"
+   ]
+  },
+  {
+   "role": "prefill",
+   "gpus_per_replica": 2.0,
+   "max_replicas": 4,
+   "min_replicas": 1,
+   "index": "loads/index-prefill.json",
+   "totals": {
+    "cost": 8220.0,
+    "cost_star": 5520.0,
+    "surplus": 1920.0,
+    "floor": 0.0,
+    "starting": 780.0,
+    "under_cold": 0.0,
+    "under_unrequested": 0.0,
+    "under_cap": 0.0,
+    "requested_s": 8220.0
+   },
+   "cost_star_sensitivity": {
+    "0.9": 8280.0,
+    "1.1": 5520.0
+   },
+   "stages_over_cap": [],
+   "rows": [
+    {
+     "stage": 1,
+     "seconds": 1380,
+     "rate": 1.3944,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 3.962,
+     "need": 1,
+     "ready": [
+      1.0,
+      1.0
+     ],
+     "A": 0.9994807892004154,
+     "sent": 1926,
+     "cost": 2760.0,
+     "cost_star": 2760.0,
+     "surplus": 0.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 2,
+     "seconds": 1380,
+     "rate": 3.7184,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 3.962,
+     "need": 1,
+     "ready": [
+      1.0,
+      2.0
+     ],
+     "A": 0.4543152152737191,
+     "sent": 5133,
+     "cost": 5460.0,
+     "cost_star": 2760.0,
+     "surplus": 1920.0,
+     "floor": 0.0,
+     "starting": 780.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    }
+   ],
+   "notes": [
+    "schedule aligned by blis-run.json"
+   ]
+  }
+ ]
+}

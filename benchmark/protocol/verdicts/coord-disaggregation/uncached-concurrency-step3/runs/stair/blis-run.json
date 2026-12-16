@@ -1,0 +1,78 @@
+{
+ "run": "stair",
+ "epoch0": 1767225600.0,
+ "first_arrival_s": 0.460836,
+ "horizon_s": 3761.0,
+ "lead_in_s": 0.0,
+ "ready_at_load_start": {
+  "prefill": 1,
+  "decode": 2
+ },
+ "arm": {
+  "pin": null,
+  "static": null,
+  "start": {
+   "prefill": 1,
+   "decode": 2
+  }
+ },
+ "lab": "<lab>",
+ "lab_commit": "ce063ffc29bc0c55eabaaa599369a757c1c5506a",
+ "scenario": "coord-pd-qwen3-vl-32b-h100-bf16-tp2.yaml",
+ "seed": null,
+ "memory": {
+  "available_at_start_gib": 9.14,
+  "reserve_gib": 6.4,
+  "max_rss_gib": 8.0,
+  "peak_rss_gib": 4.47,
+  "killed": null
+ },
+ "fates": {
+  "generated": 8187,
+  "completed": 8187,
+  "timed_out": 0,
+  "in_flight_at_horizon": 0,
+  "queued_at_horizon": 0,
+  "not_started": 0,
+  "length_capped": 0
+ },
+ "hpa_log_sha256": {
+  "signals-hpa-decode.csv": "b3eb3a8231fb893e994ec8f1924327c5a5be286854db882f58c5a5d34d036b2c",
+  "signals-hpa-prefill.csv": "68e80aa8c9278fc6ca4c75eb9afec2f5265bb397903944517bb59d701582ded0"
+ },
+ "schedule": {
+  "what": "SO-active staircase, blend, stages at (0.15, 0.3, 0.5, 0.7, 0.9) x C (C = 4.648 req/s)",
+  "seed": 102,
+  "duration_s": 3450,
+  "expected_requests": 8178,
+  "timeout_s": 311,
+  "drain_s": 311,
+  "phases": [
+   {
+    "seconds": 690,
+    "rate": 0.6972,
+    "mix": "8192:256,2048:2048,256:4096"
+   },
+   {
+    "seconds": 690,
+    "rate": 1.3944,
+    "mix": "8192:256,2048:2048,256:4096"
+   },
+   {
+    "seconds": 690,
+    "rate": 2.324,
+    "mix": "8192:256,2048:2048,256:4096"
+   },
+   {
+    "seconds": 690,
+    "rate": 3.2536,
+    "mix": "8192:256,2048:2048,256:4096"
+   },
+   {
+    "seconds": 690,
+    "rate": 4.1832,
+    "mix": "8192:256,2048:2048,256:4096"
+   }
+  ]
+ }
+}

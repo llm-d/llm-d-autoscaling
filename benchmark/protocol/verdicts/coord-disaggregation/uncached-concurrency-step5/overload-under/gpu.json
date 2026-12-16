@@ -1,0 +1,41 @@
+{
+ "itl_ms": {
+  "pd-disagg-coord-0-7493b25c-decode-5f859bbf8f-blzl6": 25.4,
+  "pd-disagg-coord-0-7493b25c-decode-5f859bbf8f-xtzj7": 25.4,
+  "pd-disagg-coord-0-7493b25c-decode-5f859bbf8f-vt4v8": 25.2,
+  "pd-disagg-coord-0-7493b25c-decode-5f859bbf8f-4xfxt": 25.1
+ },
+ "clocks": [
+  {
+   "pod": "pd-disagg-coord-0-7493b25c-decode-5f859bbf8f-vt4v8",
+   "gpu": "0",
+   "mhz": 1980
+  },
+  {
+   "pod": "pd-disagg-coord-0-7493b25c-decode-5f859bbf8f-vt4v8",
+   "gpu": "1",
+   "mhz": 1980
+  },
+  {
+   "pod": "pd-disagg-coord-0-7493b25c-decode-5f859bbf8f-xtzj7",
+   "gpu": "0",
+   "mhz": 1980
+  },
+  {
+   "pod": "pd-disagg-coord-0-7493b25c-decode-5f859bbf8f-xtzj7",
+   "gpu": "1",
+   "mhz": 1980
+  },
+  {
+   "pod": "pd-disagg-coord-0-7493b25c-prefill-6dc6cd7659-89zql",
+   "gpu": "0",
+   "mhz": 1980
+  },
+  {
+   "pod": "pd-disagg-coord-0-7493b25c-prefill-6dc6cd7659-89zql",
+   "gpu": "1",
+   "mhz": 1980
+  }
+ ],
+ "fail": []
+}
