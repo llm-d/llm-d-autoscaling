@@ -208,6 +208,7 @@ def search_pools(kube: Kube, namespace: Optional[str]) -> Tuple[List[dict], str]
             items = kube.json(["get", res] + (["-n", scope] if scope else ["-A"]),
                               timeout=30).get("items", [])
         except KubectlError as e:
+            _raise_on_credentials(kube, e)
             if not e.forbidden:
                 continue
             if scope:
@@ -217,6 +218,7 @@ def search_pools(kube: Kube, namespace: Optional[str]) -> Tuple[List[dict], str]
             try:
                 items = kube.json(["get", res, "-n", scope], timeout=30).get("items", [])
             except KubectlError as e2:
+                _raise_on_credentials(kube, e2)
                 denied = scope if e2.forbidden else denied
                 continue
         out = []
@@ -249,13 +251,22 @@ def _search(kube: Kube, scope: str, res: str) -> Tuple[Optional[List[dict]], str
         return kube.json(["get", res] + (["-n", scope] if scope else ["-A"]),
                          timeout=30).get("items", []), scope
     except KubectlError as e:
+        _raise_on_credentials(kube, e)
         if scope or not e.forbidden:
             return None, scope
     scope = kube.current_namespace()
     try:
         return kube.json(["get", res, "-n", scope], timeout=30).get("items", []), scope
-    except KubectlError:
+    except KubectlError as e:
+        _raise_on_credentials(kube, e)
         return None, scope
+
+
+def _raise_on_credentials(kube: Kube, e: KubectlError) -> None:
+    """Expired or missing credentials fail every call: say so, rather than report that
+    the cluster holds nothing."""
+    if e.unauthorized or e.no_credentials:
+        raise DiscoveryError(kube.credentials().get("message") or str(e)) from e
 
 
 def _epp_container(pod_spec: dict) -> Optional[dict]:
