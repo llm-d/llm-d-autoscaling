@@ -47,9 +47,17 @@ def scaledobjects(kube: Kube, namespace: str) -> List[dict]:
                      timeout=30).get("items", [])
 
 
-def targeting(items: List[dict], deployment: str) -> List[dict]:
-    return [o for o in items
-            if (o.get("spec", {}).get("scaleTargetRef") or {}).get("name") == deployment]
+def targeting(items: List[dict], targets) -> List[dict]:
+    """The ScaledObjects that scale a role. `targets` is the workload's name, or the
+    (kind, name) pairs of Role.scale_targets(); a pair with kind "" matches any kind."""
+    if isinstance(targets, str):
+        targets = [("", targets)]
+    out = []
+    for o in items:
+        ref = o.get("spec", {}).get("scaleTargetRef") or {}
+        if any(ref.get("name") == n and (not k or ref.get("kind") == k) for k, n in targets):
+            out.append(o)
+    return out
 
 
 def _rules(r: template.Rules) -> str:

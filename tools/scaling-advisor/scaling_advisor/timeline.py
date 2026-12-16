@@ -160,7 +160,7 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
         hists = list(ex.map(fetch, setup.scalers))
     # The ScaledObjects KEDA runs, when the page can read them: each role's is compared
     # with the template, and replayed too when it differs.
-    deps = {r.name: r.deployment for r in st.roles.values()}
+    deps = {r.name: r.scale_targets() for r in st.roles.values()}
     if getattr(setup, "scaledobjects", None) is not None:      # read once, by Setup
         live_so = {sc.name: (deployed.targeting(setup.scaledobjects, deps[sc.role]) or [None])[0]
                    for sc in setup.scalers}

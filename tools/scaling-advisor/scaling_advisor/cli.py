@@ -101,7 +101,7 @@ class Setup:
             if self.scaledobjects is not None:
                 self.deployed_values, notes = deployed.parameter_values(
                     self.tpl, self.scaledobjects,
-                    {r.name: r.deployment for r in self.stack.roles.values()})
+                    {r.name: r.scale_targets() for r in self.stack.roles.values()})
                 self.notes += notes
         self.values = {**self.stack.values(), **self.deployed_values, **self.given}
         unknown = sorted(set(self.given) - set(self.tpl.placeholders())

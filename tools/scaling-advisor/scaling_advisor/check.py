@@ -334,7 +334,7 @@ def _scaledobjects(rep: Report, kube: Kube, st: discover.Stack,
         return
     for sc in scalers:
         dep = st.roles[sc.role].deployment
-        mine = deployed.targeting(items, dep)
+        mine = deployed.targeting(items, st.roles[sc.role].scale_targets())
         if not mine:
             rep.add("keda", WARN, f"{sc.name}: no ScaledObject scales {dep}, so nothing acts on "
                                   f"the recommendations.",
@@ -441,7 +441,7 @@ def check(kube: Kube, prom_: Optional[prom.Prom], tpl_ref: str, namespace: Optio
             items = None
         if items is not None:
             dv, conflicts = deployed.parameter_values(
-                tpl, items, {r.name: r.deployment for r in st.roles.values()})
+                tpl, items, {r.name: r.scale_targets() for r in st.roles.values()})
             for c in conflicts:
                 rep.add("template", WARN, c[:1].upper() + c[1:] + ".")
             changed = [f"{k} {v} (default {tpl.parameters[k]})" for k, v in sorted(dv.items())

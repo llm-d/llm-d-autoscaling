@@ -73,6 +73,16 @@ class Role:
     size: int = 1          # pods per replica: a LeaderWorkerSet's group size
     owner: str = ""        # the DisaggregatedSet that owns the LeaderWorkerSet, if any
     identity: str = ""     # a LeaderWorkerSet's groupIdentity: "Hash", or "" for Ordinal
+    set_role: str = ""     # the role's name in its DisaggregatedSet, when one owns it
+
+    def scale_targets(self) -> List[Tuple[str, str]]:
+        """What a ScaledObject's scaleTargetRef names to scale this role, as (kind, name):
+        the workload itself (any kind), and for a role a DisaggregatedSet owns, the set's
+        DisaggregatedSetRoleScaler <set>-<role>."""
+        out = [("", self.deployment)]
+        if self.owner:
+            out.append(("DisaggregatedSetRoleScaler", f"{self.owner}-{self.set_role or self.name}"))
+        return out
 
     @property
     def runs_as(self) -> str:
@@ -685,7 +695,8 @@ def stack(kube: Kube, prom: Optional[Prom], pool: dict, roles: List[str],
         w = deps[0]
         st.roles[r] = Role(name=r, deployment=w.name, replicas=w.replicas, ready=w.ready,
                            gpus=w.gpus, kind=w.kind, size=w.size, owner=w.owner,
-                           identity=w.identity)
+                           identity=w.identity,
+                           set_role=w.labels.get("disaggregatedset.x-k8s.io/role", ""))
     _metric_labels(prom, st, given.get("epp.job", ""))
     if st.epps:
         _role_jobs(prom, kube, st, pool.get("epp_deployments") or {})

@@ -200,6 +200,30 @@ class Check(unittest.TestCase):
         self.assertIn("decode.maxReplicas 8 (default 6)", out)    # a value, not a difference
         self.assertIn("! prefill: no ScaledObject scales ds-lite-prefill", out)
 
+    def test_scaledobject_on_a_disaggregatedset_role_scaler(self):
+        # A DisaggregatedSet role is scaled through its DisaggregatedSetRoleScaler
+        # <set>-<role>, not its LeaderWorkerSet: that ScaledObject is the role's.
+        so = [{"metadata": {"name": "so-decode"},
+               "spec": {"scaleTargetRef": {"apiVersion": "disaggregatedset.x-k8s.io/v1",
+                                           "kind": "DisaggregatedSetRoleScaler",
+                                           "name": "ds-lite-decode"},
+                        "minReplicaCount": 2, "maxReplicaCount": 8,
+                        "triggers": [{"name": "conc", "metadata": {"threshold": "1"}}]},
+               "status": {"conditions": [{"type": "Fallback", "status": "True"}]}}]
+        from unittest import mock
+        with mock.patch.dict(os.environ, {"FAKE_LWS": "1"}):
+            code, out = self.run_("uncached-concurrency", scaledobjects=so)
+        self.assertIn("keda status ✗ decode: so-decode is in fallback", out)
+        self.assertNotIn("no ScaledObject scales ds-lite-5a369303-decode", out)
+        self.assertIn("! prefill: no ScaledObject scales ds-lite-5a369303-prefill", out)
+        # Only the RoleScaler kind matches <set>-<role>; a Deployment of that name does not.
+        from scaling_advisor import deployed, discover
+        r = discover.Role(name="decode", deployment="ds-lite-5a369303-decode", replicas=1,
+                          ready=1, kind="LeaderWorkerSet", owner="ds-lite", set_role="decode")
+        other = [{"spec": {"scaleTargetRef": {"kind": "Deployment", "name": "ds-lite-decode"}}}]
+        self.assertEqual(deployed.targeting(other, r.scale_targets()), [])
+        self.assertEqual(len(deployed.targeting(so, r.scale_targets())), 1)
+
     def test_two_scaledobjects_on_one_deployment_fail(self):
         so = [{"metadata": {"name": f"so-{i}"},
                "spec": {"scaleTargetRef": {"name": "ds-lite-decode"}}} for i in range(2)]
