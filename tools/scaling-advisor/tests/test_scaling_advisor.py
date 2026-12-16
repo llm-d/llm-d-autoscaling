@@ -635,6 +635,47 @@ class CLI(unittest.TestCase):
                       "pool; the advisor uses ds-lite-router-epp, because a proxy that a "
                       "Service routes to names its Service ds-lite-router-epp-headless", err)
 
+    def test_the_model_the_pods_run(self):
+        # The llm-d.ai/model label of the role workloads: a line of its own, and a value.
+        code, out, _ = self.cli("discover", "--no-prom")
+        self.assertEqual(code, 0, out)
+        self.assertIn("  model    DeepSeek-V2-Lite\n", out)
+        self.assertIn("model = DeepSeek-V2-Lite\n", out)
+        # LeaderWorkerSets carry it too.
+        code, out, _ = self.cli("discover", "--no-prom", lws="1")
+        self.assertEqual(code, 0, out)
+        self.assertIn("  model    DeepSeek-V2-Lite\n", out)
+        # Roles that run different models: a note says so.
+        code, _, err = self.cli("discover", "--no-prom",
+                                models={"prefill": "DeepSeek-V2-Lite", "decode": "Qwen3-32B"})
+        self.assertEqual(code, 0, err)
+        self.assertIn("the roles run different models (DeepSeek-V2-Lite, Qwen3-32B); "
+                      "the advisor reads DeepSeek-V2-Lite", err)
+        # Workloads with no model label: no model value.
+        code, out, _ = self.cli("discover", "--no-prom", model="")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("model     ", out)
+        self.assertNotIn("model =", out)
+
+    def test_the_model_of_the_template(self):
+        # Templates name the model their constants were calibrated for.
+        self.assertEqual(template.load("token-aware-pd").model, "gpt-oss-120b")
+        self.assertEqual(template.load("token-aware").model, "Qwen3-32B")
+        self.assertEqual(template.load("uncached-concurrency").model, "DeepSeek-V2-Lite")
+        self.assertEqual(template.load("uncached-concurrency-fc").model, "GLM-5.3")
+        self.assertEqual(template.load("inflight").model, "")     # the guide pins no model
+
+    def test_a_template_calibrated_for_another_model_warns(self):
+        # The stack runs DeepSeek-V2-Lite: uncached-concurrency matches it, token-aware-pd
+        # was calibrated for gpt-oss-120b and says so.
+        code, _, err = self.cli("run", "uncached-concurrency", "--once")
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("calibrated for", err)
+        code, _, err = self.cli("run", "token-aware-pd", "--once")
+        self.assertEqual(code, 0, err)
+        self.assertIn("the template's constants were calibrated for gpt-oss-120b; "
+                      "this stack runs DeepSeek-V2-Lite", err)
+
     def test_epp_order_without_a_routed_proxy(self):
         class K:
             def json(self, args, timeout=0):

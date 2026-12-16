@@ -267,24 +267,27 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
         entry["calibration"] = None
         if sc.capacity and sc.capacity.peak:
             entry["calibration"] = _peak(setup, sc, st.roles[sc.role], end_t, notes)
-            continue
-        m = by_name.get(sc.capacity.slo) if sc.capacity else None
-        if m is None:
-            continue
-        h = hists[setup.scalers.index(sc)]
-        index = {t: i for i, t in enumerate(h.times)}
-        idx = [index[t] for t in times]
-        ready = [h.ready[i] if h.ready and h.ready[i] is not None else h.replicas[i]
-                 for i in idx]
-        role = st.roles[sc.role]
-        entry["calibration"] = calibrate.assess(
-            sc.capacity, {**setup.tpl.parameters, **setup.values}, m["says"],
-            slo_out["target"], times, [_num(h.reads[sc.capacity.load][i]) for i in idx],
-            ready, m["values"], "group" if role.kind == "LeaderWorkerSet" else "replica")
+        else:
+            m = by_name.get(sc.capacity.slo) if sc.capacity else None
+            if m is not None:
+                h = hists[setup.scalers.index(sc)]
+                index = {t: i for i, t in enumerate(h.times)}
+                idx = [index[t] for t in times]
+                ready = [h.ready[i] if h.ready and h.ready[i] is not None else h.replicas[i]
+                         for i in idx]
+                role = st.roles[sc.role]
+                entry["calibration"] = calibrate.assess(
+                    sc.capacity, {**setup.tpl.parameters, **setup.values}, m["says"],
+                    slo_out["target"], times, [_num(h.reads[sc.capacity.load][i]) for i in idx],
+                    ready, m["values"], "group" if role.kind == "LeaderWorkerSet" else "replica")
+                if entry["calibration"]:
+                    entry["calibration"].update(load=sc.capacity.load,
+                                                loadQuery=sc.signal(sc.capacity.load).query,
+                                                sloQuery=m["query"], threshold=m["threshold"])
         if entry["calibration"]:
-            entry["calibration"].update(load=sc.capacity.load,
-                                        loadQuery=sc.signal(sc.capacity.load).query,
-                                        sloQuery=m["query"], threshold=m["threshold"])
+            # Which model the stack runs and which the template was calibrated for: the
+            # panel warns when they differ, since the constants are model-specific.
+            entry["calibration"].update(stackModel=st.model, templateModel=setup.tpl.model)
 
     for m in (slo_out or {}).get("metrics") or []:
         m["diagnosis"] = None
@@ -303,8 +306,9 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
         "times": times,
         "stack": {"cluster": setup.context, "namespace": st.namespace, "pool": st.pool, "epp": st.epp_service,
                   "coordinator": st.coordinator.deployment if st.coordinator else "",
+                  "model": st.model,
                   "prometheus": setup.prom.ep.describe() if setup.prom else ""},
-        "template": {"name": t.name, "description": t.description},
+        "template": {"name": t.name, "description": t.description, "model": t.model},
         "values": [{"name": n, "value": setup.values.get(n, t.parameters.get(n, "")),
                     "source": setup.source(n), "default": t.parameters.get(n)}
                    for n in t.placeholders()],

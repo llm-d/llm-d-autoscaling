@@ -25,6 +25,9 @@
 name: uncached-concurrency
 description: Prefill scales on the uncached prompt work the router sends it. Decode scales on requests in progress, guarded by the offered output, KV cache use and inter-token latency.
 source: benchmark/config/scenarios/staging/pd-disaggregation/uncached-concurrency.yaml
+# The model this template's calibrated constants (prefill.knee, decode.concurrency) were
+# measured on; the advisor warns when the stack it runs against serves another.
+model: DeepSeek-V2-Lite
 
 parameters:
   # EPP plugin that records llm_d_epp_prefix_prompt_tokens (llm-d-router >= v1.0.0).

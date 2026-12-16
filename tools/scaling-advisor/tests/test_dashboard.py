@@ -712,6 +712,33 @@ class Server(unittest.TestCase):
                            {"prefill": "ds-lite-prefill", "decode": "ds-lite-decode"})])
         self.assertNotIn("EPP", pools[0]["note"])
 
+    def test_the_model_the_stack_runs(self):
+        # The stack's model (its pods' llm-d.ai/model label) and the template's, matched
+        # in the answer and on each calibration panel, with a note when they differ.
+        code, d = self.call("/api/timeline", {
+            "cluster": "fake", "namespace": "llm-d", "pool": "ds-lite",
+            "template": "uncached-concurrency", "start": -3600, "end": None})
+        self.assertEqual(code, 200, d)
+        self.assertEqual(d["stack"]["model"], "DeepSeek-V2-Lite")
+        self.assertEqual(d["template"]["model"], "DeepSeek-V2-Lite")
+        cal = d["roles"][0]["calibration"]
+        self.assertEqual((cal["stackModel"], cal["templateModel"]),
+                         ("DeepSeek-V2-Lite", "DeepSeek-V2-Lite"))
+        self.assertFalse(any("calibrated for" in n for n in d["notes"]))
+        # token-aware-pd was calibrated for gpt-oss-120b: the answer says so, and each
+        # calibration panel carries both models for the page to warn about.
+        code, d = self.call("/api/timeline", {
+            "cluster": "fake", "namespace": "llm-d", "pool": "ds-lite",
+            "template": "token-aware-pd", "start": -3600, "end": None})
+        self.assertEqual(code, 200, d)
+        self.assertEqual(d["stack"]["model"], "DeepSeek-V2-Lite")
+        self.assertEqual(d["template"]["model"], "gpt-oss-120b")
+        cal = d["roles"][0]["calibration"]
+        self.assertEqual((cal["stackModel"], cal["templateModel"]),
+                         ("DeepSeek-V2-Lite", "gpt-oss-120b"))
+        self.assertIn("the template's constants were calibrated for gpt-oss-120b; "
+                      "this stack runs DeepSeek-V2-Lite", d["notes"])
+
     def test_saved_contexts(self):
         self.assertEqual(self.call("/api/contexts")[1], {"contexts": []})
         pool = {"cluster": "fake", "namespace": "llm-d", "pool": "ds-lite",

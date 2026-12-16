@@ -129,6 +129,7 @@ class Template:
     path: Path
     text: str
     parameters: Dict[str, str]
+    model: str = ""     # the model its constants were calibrated for, when one is named
 
     @property
     def body(self) -> str:
@@ -199,7 +200,8 @@ def load(ref: str) -> Template:
     doc = yamlsub.load(text)
     params = {str(k): _text(v) for k, v in (doc.get("parameters") or {}).items()}
     return Template(name=str(doc.get("name") or p.stem), description=str(doc.get("description") or ""),
-                    source=str(doc.get("source") or ""), path=p, text=text, parameters=params)
+                    source=str(doc.get("source") or ""), path=p, text=text, parameters=params,
+                    model=str(doc.get("model") or ""))
 
 
 def _text(v) -> str:

@@ -89,6 +89,10 @@ class Setup:
             found = discover.pick_pool(kube, namespace, pool)
             stack = discover.stack(kube, self.prom, found, self.tpl.roles(), self.given)
         self.stack = stack
+        if self.tpl.model and self.stack.model and \
+                self.tpl.model.lower() != self.stack.model.lower():
+            self.notes.append(f"the template's constants were calibrated for "
+                              f"{self.tpl.model}; this stack runs {self.stack.model}")
         # The ScaledObjects on the cluster (None when they cannot be listed), and the
         # parameter values they set.
         self.scaledobjects: Optional[List[dict]] = None
@@ -207,6 +211,8 @@ def cmd_discover(args, kube: Kube) -> int:
         if c:
             print(f"  {'coordinator':<8} Deployment {c.deployment}: {c.pipeline()}, "
                   f"{c.ready} ready")
+        if st.model:
+            print(f"  {'model':<8} {st.model}")
         for r in st.roles.values():
             print(f"  {r.name:<8} {r.workload()}: {r.counted(r.replicas)}, "
                   f"{r.ready} ready" + (f", {r.gpus} GPUs each" if r.kind != "Deployment"
@@ -298,6 +304,8 @@ def cmd_run(args, kube: Kube) -> int:
     s = Setup.from_args(args, kube)
     _notes(s.stack.notes)
     s.stack.notes = []
+    _notes(s.notes)
+    s.notes = []
     interval = args.interval or min(sc.polling for sc in s.scalers)
     n = 0
     while True:

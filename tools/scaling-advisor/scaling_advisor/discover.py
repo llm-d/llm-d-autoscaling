@@ -7,6 +7,7 @@ The values it fills, for templates to use:
   <role>.deployment, <role>.selector, <role>.epp.selector, <role>.size  (per role: prefill,
   decode, ...; size is the pods per replica, a LeaderWorkerSet's group size, else 1)
   coordinator.deployment, coordinator.selector  (when a Coordinator fronts the stack)
+  model  (the model the pods run, their llm-d.ai/model label, when they carry one)
 
 A stack behind an llm-d-router Coordinator may have one InferencePool and EPP per role (see
 coordinator.py). Those pools are followed as one stack: epp.selector picks every role's EPP,
@@ -25,6 +26,7 @@ from .prom import Prom, PromError
 POOL_RESOURCES = ("inferencepools.inference.networking.k8s.io",
                   "inferencepools.inference.networking.x-k8s.io")
 ROLE_LABELS = ("llm-d.ai/role", "llm-d.ai/llm-d-role", "disaggregatedset.x-k8s.io/role")
+MODEL_LABEL = "llm-d.ai/model"     # the model the stack's pods run
 LWS = "leaderworkersets.leaderworkerset.x-k8s.io"
 # Labels a scrape may stamp with the role: the benchmark PodMonitors' `role`, and the pod
 # label `llm-d.ai/role` as Prometheus names it.
@@ -149,6 +151,7 @@ class Stack:
     epps: Dict[str, str] = field(default_factory=dict)
     epp_jobs: Dict[str, str] = field(default_factory=dict)
     coordinator: Optional[coordinator.Coordinator] = None
+    model: str = ""            # the model its pods run, their llm-d.ai/model label
 
     def values(self) -> Dict[str, str]:
         ns = q(self.namespace)
@@ -157,6 +160,8 @@ class Stack:
              "epp.job": self.epp_job,
              "epp.selector": f"namespace={ns},job={q(self.epp_job)}" if len(jobs) == 1 else
              f"namespace={ns},job=~{q('|'.join(map(_re_literal, jobs)))}"}
+        if self.model:
+            v["model"] = self.model
         for r in self.roles.values():
             v[f"{r.name}.deployment"] = r.deployment
             v[f"{r.name}.selector"] = r.selector
@@ -670,6 +675,7 @@ def stack(kube: Kube, prom: Optional[Prom], pool: dict, roles: List[str],
         by_role = _members(kube, pool, roles)
     except KubectlError as e:
         raise DiscoveryError(f"cannot list Deployments in {ns}: {e.stderr or e}") from None
+    models: List[str] = []
     for r in roles:
         deps = by_role.get(r, [])
         if given.get(f"{r}.deployment"):
@@ -697,6 +703,15 @@ def stack(kube: Kube, prom: Optional[Prom], pool: dict, roles: List[str],
                            gpus=w.gpus, kind=w.kind, size=w.size, owner=w.owner,
                            identity=w.identity,
                            set_role=w.labels.get("disaggregatedset.x-k8s.io/role", ""))
+        if w.labels.get(MODEL_LABEL) and w.labels[MODEL_LABEL] not in models:
+            models.append(w.labels[MODEL_LABEL])
+    if len(models) == 1:
+        st.model = models[0]
+    elif models:
+        # Roles that run different models: the first names what the advisor reads.
+        st.model = sorted(models)[0]
+        st.notes.append(f"the roles run different models ({', '.join(sorted(models))}); "
+                        f"the advisor reads {st.model}")
     _metric_labels(prom, st, given.get("epp.job", ""))
     if st.epps:
         _role_jobs(prom, kube, st, pool.get("epp_deployments") or {})

@@ -495,6 +495,8 @@ body.zoom-open { overflow: hidden; }
 
 /* Deployed KEDA against the template: a pill by the template selector, a popover, a note. */
 .deployed-wrap { position: relative; flex: none; display: flex; }
+.model-pill { cursor: help; flex: none; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.model-pill.mismatch { color: var(--warning-ink); border-color: var(--warning); background: var(--warning-wash); }
 .kpill { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--ink-2); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .kpill svg { width: 14px; height: 14px; flex: none; }
 .kpill.ok { color: var(--good-ink); }

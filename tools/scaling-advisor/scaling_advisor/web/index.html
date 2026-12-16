@@ -28,7 +28,13 @@
     </div>
     <label class="field"><span class="field-label">Cluster</span><select id="sel-cluster" aria-label="Cluster: a kube context"></select></label>
     <label class="field"><span class="field-label">Namespace</span><select id="sel-ns" aria-label="Namespace to search for stacks"></select></label>
-    <label class="field"><span class="field-label">Stack</span><select id="sel-pool" aria-label="InferencePool"></select></label>
+    <div class="field">
+      <span class="field-label">Stack</span>
+      <div class="field-row">
+        <select id="sel-pool" aria-label="InferencePool"></select>
+        <span class="kpill model-pill" id="model-pill" hidden></span>
+      </div>
+    </div>
     <div class="field field-tpl">
       <span class="field-label" id="tpl-label">Scaling template</span>
       <div class="field-row">

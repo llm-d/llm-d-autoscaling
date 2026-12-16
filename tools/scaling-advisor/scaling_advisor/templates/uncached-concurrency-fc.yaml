@@ -32,6 +32,9 @@
 name: uncached-concurrency-fc
 description: uncached-concurrency with Flow Control on. Prefill scales on the uncached prompt work the EPP sends it, decode on requests in progress, and each counts the requests Flow Control holds back for it.
 source: tools/scaling-advisor/scaling_advisor/templates/uncached-concurrency.yaml
+# The model this template's calibrated constants (prefill.knee, decode.concurrency) were
+# measured on; the advisor warns when the stack it runs against serves another.
+model: GLM-5.3
 
 parameters:
   # The EPP's prefix cache producer, as `name:` in its EndpointPickerConfig.
