@@ -181,6 +181,13 @@ class Guides(unittest.TestCase):
         self.assertEqual(s["decode"].triggers[0].threshold, 0.8)
         self.assertIsNone(s["decode"].flow)
 
+    def test_fc_knee_is_a_ceiling_per_group(self):
+        _, s = self.build("uncached-concurrency-fc", **{"prefill.deployment": "glm-5-prefill"})
+        cap = s["prefill"].capacity
+        self.assertEqual((cap.parameter, cap.lookback, cap.slo), ("prefill.knee", "24h", ""))
+        self.assertTrue(cap.peak.startswith("sum by (group) (label_replace("), cap.peak)
+        self.assertIn('"pod", "(glm-5-prefill-[0-9]+)(-[0-9]+)?"', cap.peak)
+
     def test_fc_gives_the_flow_control_queue_to_the_saturated_stage(self):
         _, s = self.build("uncached-concurrency-fc")
         pre, dec = s["prefill"], s["decode"]

@@ -168,10 +168,13 @@ def peak(cap: Capacity, values: Dict[str, str], rows: List[dict],
         except (KeyError, IndexError, TypeError, ValueError):
             continue
         if math.isfinite(v) and v >= 0:
-            pods.append({"pod": r.get("metric", {}).get("pod", ""), "peak": v})
+            # One label names the pod, or the group its pods add up to.
+            m = r.get("metric") or {}
+            pods.append({"pod": m.get("pod") or next(iter(m.values()), ""), "peak": v})
     pods.sort(key=lambda p: -p["peak"])
     sized = param * cap.scale
     unit = f" {cap.unit}" if cap.unit else ""
+    who = "group" if per == "group" else "pod"
     pv = f"{cap.parameter} {param:,.0f}" if param >= 100 else f"{cap.parameter} {param:g}"
     out = {"kind": "peak", "parameter": cap.parameter, "value": param, "scale": cap.scale,
            "sized": sized, "unit": cap.unit, "per": per, "lookback": cap.lookback,
@@ -180,15 +183,15 @@ def peak(cap: Capacity, values: Dict[str, str], rows: List[dict],
            "verdict": None, "title": "", "text": "", "set": None}
     if not pods:
         out.update(verdict="no-data", title="No data",
-                   text=f"No pod has a rate in the last {cap.lookback}, so nothing shows how "
+                   text=f"No {who} has a rate in the last {cap.lookback}, so nothing shows how "
                         f"much one computes.")
         return out
-    top, who = pods[0]["peak"], pods[0]["pod"]
-    seen = (f"The most any pod computed in the last {cap.lookback} is about {_f(top)}{unit}"
-            + (f" ({who})" if who else ""))
+    top, name = pods[0]["peak"], pods[0]["pod"]
+    seen = (f"The most any {who} computed in the last {cap.lookback} is about {_f(top)}{unit}"
+            + (f" ({name})" if name else ""))
     if top > param * (1 + PEAK_TOLERANCE):
         out.update(verdict="low", title=f"{cap.parameter} is lower than the pods computed",
-                   text=f"{seen}, above {pv}. A pod holds more than the configuration "
+                   text=f"{seen}, above {pv}. A {per} holds more than the configuration "
                         f"assumes, so it adds replicas early. Try {cap.parameter} at about "
                         f"{_f(top)}, or rerun the knee.",
                    set={cap.parameter: f"{_sig(top):g}"})
@@ -199,6 +202,6 @@ def peak(cap: Capacity, values: Dict[str, str], rows: List[dict],
         past = (f"past the {_f(sized)} each {per} is sized to"
                 if top >= sized else f"short of the {_f(sized)} each {per} is sized to")
         out.update(verdict="unproven", title="Not pushed to the ceiling",
-                   text=f"{seen}, below {pv} and {past}. Either no pod was saturated in "
+                   text=f"{seen}, below {pv} and {past}. Either no {per} was saturated in "
                         f"that time, or {cap.parameter} is too high; a knee run tells which.")
     return out

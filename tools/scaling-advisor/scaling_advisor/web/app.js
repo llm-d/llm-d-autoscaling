@@ -1508,17 +1508,18 @@
   function peakBlock(r, c, box) {
     if (!c.pods.length) return box;
     var unit = c.unit ? ', ' + c.unit : '';
-    var spec = { id: 'role-' + r.name + '-peak', queries: [{ label: 'Each pod\'s highest rate over the last ' + c.lookback, query: c.query }] };
+    var who = c.per === 'group' ? 'group' : 'pod';
+    var spec = { id: 'role-' + r.name + '-peak', queries: [{ label: 'Each ' + who + '\'s highest rate over the last ' + c.lookback, query: c.query }] };
     var tb = el('tbody');
     c.pods.forEach(function (p) {
       tb.appendChild(el('tr', null, el('td', { text: p.pod || '—' }), el('td', { text: fmtSI(p.peak) }),
         el('td', { text: fmtPct(p.peak / c.value) }), el('td', { text: fmtPct(p.peak / c.sized) })));
     });
     box.appendChild(el('div', { class: 'chart-block' },
-      el('div', { class: 'chart-title' }, el('h3', { text: 'Most computed per pod' }),
+      el('div', { class: 'chart-title' }, el('h3', { text: 'Most computed per ' + who }),
         el('span', { class: 'sub', text: 'over the last ' + c.lookback + unit }), queryInfo(spec)),
       el('div', { class: 'table-view' }, el('table', null, el('thead', null, el('tr', null,
-        el('th', { text: 'Pod' }), el('th', { text: 'Most computed' + unit }),
+        el('th', { text: capital(who) }), el('th', { text: 'Most computed' + unit }),
         el('th', { text: 'Of ' + c.parameter + ' ' + fmtSI(c.value) }),
         el('th', { text: 'Of the ' + fmtSI(c.sized) + ' sized to' }))), tb))));
     return box;

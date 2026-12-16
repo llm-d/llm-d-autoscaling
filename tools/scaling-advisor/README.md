@@ -224,7 +224,7 @@ Settings that are template parameters come with **Try it**.
 
 `prefill.knee` is a ceiling: the most prompt tokens per second one prefill pod can compute
 (not find in its prefix cache or receive from another pod), which a knee run calibrates.
-The panel shows the most each prefill pod computed over the last `prefill.peakLookback`
+The panel shows the most each prefill pod (or LeaderWorkerSet group) computed over the last `prefill.peakLookback`
 (24h by default, ending with the range), from a 1-minute rate, and compares the highest
 with the parameter:
 
@@ -526,7 +526,8 @@ both roles: a single P/D EPP, or a Coordinator's prefill EPP.
 
 Its defaults are for GLM-5.3 on H100 behind the Coordinator, in 4-pod groups of 8 GPUs per
 pod, with `epp.prefixProducer` `prefill-prefix-producer`. `prefill.knee` (63,500 computed
-tokens/s per group) comes from the router's prefill cost model, not a measurement.
+tokens/s per group) comes from the router's prefill cost model, not a measurement; its
+Calibration panel sums each group's pods before taking the most computed.
 `decode.concurrency` (64 per group) is 0.8 of the router's cap of 20 per engine. `slo.itl`
 (0.1 s) is a placeholder. Calibrate them before using the bounds.
 

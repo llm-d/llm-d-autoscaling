@@ -136,6 +136,16 @@ class Peak(unittest.TestCase):
     def test_a_parameter_that_is_not_a_number(self):
         self.assertIsNone(peak(1.0, knee="${x}"))
 
+    def test_groups(self):
+        # A LeaderWorkerSet's peak is per group, named by its own label.
+        rows = [{"metric": {"group": "glm-prefill-1"}, "value": [0, "70000"]}]
+        c = calibrate.peak(CEILING, {"prefill.knee": "63500"}, rows, "group")
+        self.assertEqual((c["verdict"], c["pod"], c["per"]), ("low", "glm-prefill-1", "group"))
+        self.assertIn("The most any group computed", c["text"])
+        self.assertIn("A group holds more", c["text"])
+        self.assertIn("No group has", calibrate.peak(CEILING, {"prefill.knee": "1"}, [],
+                                                     "group")["text"])
+
 
 if __name__ == "__main__":
     unittest.main()
