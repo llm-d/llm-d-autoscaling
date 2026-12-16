@@ -680,10 +680,14 @@ class Server(unittest.TestCase):
         os.environ["FAKE_AUTH"] = "expired"
         try:
             d = self.call("/api/auth?cluster=fake")[1]
+            # Expired credentials are not an empty cluster: the stack list says why it fails.
+            code, pools = self.call("/api/pools?cluster=fake&namespace=llm-d")
         finally:
             os.environ.pop("FAKE_AUTH")
         self.assertEqual((d["ok"], d["expired"]), (False, True))
         self.assertIn("they have expired or been revoked", d["message"])
+        self.assertEqual(code, 400, pools)
+        self.assertIn("they have expired or been revoked", pools["error"])
 
     def test_pools_behind_a_coordinator(self):
         # One pool per role behind a Coordinator: the list has one stack, the Coordinator's.
