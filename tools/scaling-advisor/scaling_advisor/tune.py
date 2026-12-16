@@ -107,7 +107,9 @@ def advise(s: Scaler, params: Dict[str, str], values: Dict[str, str], d: Decisio
                  f"returning burst then has to wait for.", "scaleDownWindow", new)
 
     cap = s.capacity
-    if cap and missing and asked <= current and ready and ready >= current \
+    # A ceiling (cap.peak) is not judged by the SLO: missing it says nothing about how much
+    # a pod computes.
+    if cap and cap.load and missing and asked <= current and ready and ready >= current \
             and load is not None:
         try:
             sized = float(values.get(cap.parameter, "nan"))

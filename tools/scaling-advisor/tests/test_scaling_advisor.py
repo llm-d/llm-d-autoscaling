@@ -130,6 +130,17 @@ class Template(unittest.TestCase):
         finally:
             os.unlink(f.name)
 
+    def test_prefill_knee_is_a_ceiling(self):
+        cap = scalers(**{"prefill.peakLookback": "7d"})["prefill"].capacity
+        self.assertEqual((cap.parameter, cap.lookback, cap.load, cap.slo, cap.scale),
+                         ("prefill.knee", "7d", "", "", 0.7))
+        self.assertIn('source="local_compute"}[1m]', cap.peak)
+        self.assertTrue(cap.peak.startswith("sum by (pod) (max by (pod, engine)"))
+
+    def test_peak_lookback_must_be_a_duration(self):
+        with self.assertRaisesRegex(template.TemplateError, "lookback 1 day"):
+            scalers(**{"prefill.peakLookback": "1 day"})
+
 
 class Guides(unittest.TestCase):
     """The llm-d workload-autoscaling guides' ScaledObjects, as templates."""
@@ -169,6 +180,13 @@ class Guides(unittest.TestCase):
         self.assertIn('endpoint_name=~".*prefill.*"', s["prefill"].triggers[0].query)
         self.assertEqual(s["decode"].triggers[0].threshold, 0.8)
         self.assertIsNone(s["decode"].flow)
+
+    def test_fc_knee_is_a_ceiling_per_group(self):
+        _, s = self.build("uncached-concurrency-fc", **{"prefill.deployment": "glm-5-prefill"})
+        cap = s["prefill"].capacity
+        self.assertEqual((cap.parameter, cap.lookback, cap.slo), ("prefill.knee", "24h", ""))
+        self.assertTrue(cap.peak.startswith("sum by (group) (label_replace("), cap.peak)
+        self.assertIn('"pod", "(glm-5-prefill-[0-9]+)(-[0-9]+)?"', cap.peak)
 
     def test_fc_gives_the_flow_control_queue_to_the_saturated_stage(self):
         _, s = self.build("uncached-concurrency-fc")

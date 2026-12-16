@@ -50,6 +50,8 @@ parameters:
   prefill.knee: 63500
   # Share of the knee each replica is sized to.
   prefill.target: 0.7
+  # How far back the advisor looks for the most prompt tokens/s a prefill group computed.
+  prefill.peakLookback: 24h
   # Seconds prefill is sized to clear the prompt work that Flow Control holds for it.
   prefill.drain: 60
   prefill.scaleUpWindow: 900
@@ -126,13 +128,17 @@ scalers:
       incoming: offered
       outgoing: done
       wait: ${slo.queue}
+    # prefill.knee is a ceiling per replica, here a LeaderWorkerSet group: the advisor
+    # reports the most any group computed over prefill.peakLookback. Its pods are
+    # <name>-<group> and <name>-<group>-<worker>.
     tuning:
       capacity:
         parameter: prefill.knee
-        load: comp
         unit: prompt tokens/s
         scale: ${prefill.target}
-        slo: queue-prefill
+        peak: |
+          sum by (group) (label_replace(max by (pod, engine) (rate(vllm:prompt_tokens_by_source_total{${prefill.selector},source="local_compute"}[1m])), "group", "$1", "pod", "(${prefill.deployment}-[0-9]+)(-[0-9]+)?"))
+        lookback: ${prefill.peakLookback}
     triggers:
       - name: offered
         type: prometheus

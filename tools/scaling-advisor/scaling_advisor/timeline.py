@@ -14,6 +14,7 @@ from typing import Dict, List, Optional
 from . import (calibrate, collect, deployed, describe, diagnose, engine, eppconfig, explain,
                flowrate, predict, slo, template, tune)
 from .engine import HPA_SYNC
+from .prom import PromError
 
 MAX_SPAN = 24 * 3600
 MAX_DISPLAY = 720
@@ -64,6 +65,24 @@ def _idle(sc, h) -> bool:
     return v is not None and v <= 0
 
 
+def _peak(setup, sc, role, end_t, notes) -> Optional[dict]:
+    """The verdict on a ceiling capacity: each pod's highest rate over the lookback that
+    ends with the range."""
+    q = calibrate.peak_query(sc.capacity)
+    rows: List[dict] = []
+    if setup.prom is not None:
+        try:
+            rows = setup.prom.query(q, end_t)
+        except PromError as e:
+            notes.append(f"{sc.name}: cannot read the peak of {sc.capacity.parameter}: "
+                         f"{str(e).splitlines()[0][:120]}")
+    out = calibrate.peak(sc.capacity, {**setup.tpl.parameters, **setup.values}, rows,
+                         "group" if role.kind == "LeaderWorkerSet" else "replica")
+    if out:
+        out["query"] = q
+    return out
+
+
 def _advice(setup, sc, h, decisions, asked, slo_out, gpus, live):
     """Tuning advice for one scaler from its decision now, against the SLO its capacity
     protects or, without one, the first SLO measured on its role. None in a historical
@@ -75,7 +94,7 @@ def _advice(setup, sc, h, decisions, asked, slo_out, gpus, live):
     m = next((x for x in metrics if x["name"] == want), None) or \
         next((x for x in metrics if x["role"] == sc.role), None)
     ready = h.ready[-1] if h.ready and h.ready[-1] is not None else h.replicas[-1]
-    load = _num(h.reads[sc.capacity.load][-1]) if sc.capacity else None
+    load = _num(h.reads[sc.capacity.load][-1]) if sc.capacity and sc.capacity.load else None
     return tune.advise(sc, template.params(setup.tpl, sc.name),
                        {**setup.tpl.parameters, **setup.values}, decisions[-1], asked[-1],
                        ready, load, m["latest"] if m else None,
@@ -246,6 +265,9 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
     by_name = {m["name"]: m for m in (slo_out or {}).get("metrics") or []}
     for sc, entry in zip(setup.scalers, roles):
         entry["calibration"] = None
+        if sc.capacity and sc.capacity.peak:
+            entry["calibration"] = _peak(setup, sc, st.roles[sc.role], end_t, notes)
+            continue
         m = by_name.get(sc.capacity.slo) if sc.capacity else None
         if m is None:
             continue

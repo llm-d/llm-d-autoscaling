@@ -220,11 +220,24 @@ target gets the first cause that holds there; the causes are added up, the one n
 Settings that are template parameters come with **Try it**.
 
 **Calibration.** A scaler whose `tuning.capacity` names a calibrated parameter, such as
-`prefill.knee` or `decode.concurrency`, gets a Calibration panel judging that value
-against the chosen range. Each moment of the range is a point: the load each Ready replica
-(or LeaderWorkerSet group) carried, from the capacity's `load` trigger, against the
-attainment of the SLO it protects (`slo`: prefill queueing for `prefill.knee`, ITL for
-`decode.concurrency`). Sorted by load into 12 bins, the lowest bin whose median attainment
+`prefill.knee` or `decode.concurrency`, gets a Calibration panel judging that value.
+
+`prefill.knee` is a ceiling: the most prompt tokens per second one prefill pod can compute
+(not find in its prefix cache or receive from another pod), which a knee run calibrates.
+The panel shows the most each prefill pod (or LeaderWorkerSet group) computed over the last `prefill.peakLookback`
+(24h by default, ending with the range), from a 1-minute rate, and compares the highest
+with the parameter:
+
+| Verdict | When | Try it |
+|---|---|---|
+| Lower than the pods computed | A pod computed more than 5 % above `prefill.knee` | The highest rate seen |
+| Reached the ceiling | The highest rate is within 5 % of it | |
+| Not pushed to the ceiling | Every pod stayed below it: none was saturated in the lookback, or the value is too high. Only a knee run tells which | |
+
+An operating point such as `decode.concurrency` is judged against the chosen range
+instead. Each moment of the range is a point: the load each Ready replica (or
+LeaderWorkerSet group) carried, from the capacity's `load` trigger, against the attainment
+of the SLO it protects (`slo`: ITL for `decode.concurrency`). Sorted by load into 12 bins, the lowest bin whose median attainment
 is below the target is where misses begin, the knee this data shows. The panel draws the
 points with the parameter, the load each replica is sized to (the parameter times
 `scale`) and that knee, and says which holds:
@@ -253,11 +266,12 @@ never a pattern over the range, and appear in live mode only:
 | Shorter scale-up window | The window holds back replicas the signals ask for, and the role's attainment is below the target |
 | Larger scale-up steps | The `Pods` rate policy holds them back, and attainment is below the target |
 | Shorter scale-down window | The window keeps replicas the signals no longer ask for, and attainment meets the target |
-| Lower a capacity parameter | Attainment is below the target although the signals ask for no more than the current size, all of it Ready. It gives the load each pod carries now as the ceiling for the parameter |
+| Lower a capacity parameter | Attainment is below the target although the signals ask for no more than the current size, all of it Ready. It gives the load each pod carries now as the ceiling for the parameter. Operating points only, not ceilings such as `prefill.knee` |
 
 The capacity check reads the template's `tuning.capacity` for the scaler: the parameter
-(`decode.concurrency`, or `prefill.knee` scaled by `prefill.target`), the trigger that
-measures the load in its unit, and the SLO it protects. A value to try is a starting
+(`decode.concurrency`), the trigger that measures the load in its unit, and the SLO it
+protects. A ceiling such as `prefill.knee` gets no capacity check: missing an SLO says
+nothing about how much a pod can compute. A value to try is a starting
 point, not a calibration: a capacity value still needs a knee run (step 3 or 5 of the
 [evaluation protocol](../../benchmark/protocol/)).
 
@@ -421,7 +435,9 @@ predictions compare: `incoming` and `outgoing`, the work arriving and leaving in
 unit per second, and either `backlog` and `perReplica` (the work in the role now, and how
 much of it one replica is sized to) or `wait` (the seconds a queue must clear within). A
 scaler may also carry `tuning.capacity` (`parameter`, `load`, `slo`, and an optional
-`scale` and `unit`) for the capacity recommendation and the calibration panel. A top-level `slos` section
+`scale` and `unit`) for the capacity recommendation and the calibration panel. A ceiling
+names `peak` instead of `load` and `slo`: a query with one series per pod, whose highest
+value over `lookback` (a Prometheus duration, 24h by default) the panel reports. A top-level `slos` section
 lists the histograms the dashboard reads, each with a `role`, `histogram` and `selector`,
 and the target share as `attainment`. A metric's `kind` is `attainment` (the default),
 which needs a `threshold`, or `distribution`, shown as quantiles; `unit` is `s` (the
@@ -475,6 +491,7 @@ Its defaults are the scenario's DeepSeek-V2-Lite H100 constants. Its parameters 
 | `prefill.minReplicas`, `prefill.maxReplicas` | 2, 4 | Prefill bounds |
 | `prefill.knee` | 53628 | Computed prompt tokens/s one prefill pod serves at its knee |
 | `prefill.target` | 0.7 | Share of the knee each prefill pod is sized to |
+| `prefill.peakLookback` | 24h | How far back the calibration panel looks for the most a prefill pod computed |
 | `prefill.scaleUpWindow`, `prefill.scaleDownWindow` | 900, 3600 | Stabilization windows, seconds |
 | `prefill.scaleUpPods`/`Period`, `prefill.scaleDownPods`/`Period` | 1/300, 1/600 | Rate policies |
 | `decode.minReplicas`, `decode.maxReplicas` | 2, 6 | Decode bounds |
@@ -509,7 +526,8 @@ both roles: a single P/D EPP, or a Coordinator's prefill EPP.
 
 Its defaults are for GLM-5.3 on H100 behind the Coordinator, in 4-pod groups of 8 GPUs per
 pod, with `epp.prefixProducer` `prefill-prefix-producer`. `prefill.knee` (63,500 computed
-tokens/s per group) comes from the router's prefill cost model, not a measurement.
+tokens/s per group) comes from the router's prefill cost model, not a measurement; its
+Calibration panel sums each group's pods before taking the most computed.
 `decode.concurrency` (64 per group) is 0.8 of the router's cap of 20 per engine. `slo.itl`
 (0.1 s) is a placeholder. Calibrate them before using the bounds.
 

@@ -1106,11 +1106,12 @@
   var TERM_COLORS = ['var(--s3)', 'var(--s4)', 'var(--s5)', 'var(--s6)', 'var(--s7)', 'var(--s8)'];
   var SLO_COLORS = ['var(--s7)', 'var(--s3)', 'var(--s5)', 'var(--s4)'];
   var charts = [];            // {host, spec, legendHost}
-  // Redraws a chart whose host changes width: a resized panel, a moved one, the window.
+  // Redraws a chart whose host changes size: a resized panel, a moved one, the window, or
+  // a taller panel in its row.
   var sizer = window.ResizeObserver ? new ResizeObserver(function (entries) {
     entries.forEach(function (e) {
-      var h = e.target, w = h.clientWidth;
-      if (!w || w === h._w || h.hidden || !h.isConnected || !h._spec) return;
+      var h = e.target, w = h.clientWidth, ht = h.clientHeight;
+      if (!w || (w === h._w && ht === h._h) || h.hidden || !h.isConnected || !h._spec) return;
       h._w = w;
       requestAnimationFrame(function () { drawChart(h, h._spec); });
     });
@@ -1485,12 +1486,14 @@
   // ---------- calibration ----------
   // How the template's calibrated capacity (prefill.knee, say) fares against the range: each
   // point is the load one Ready replica carried and the attainment that capacity protects.
-  var CAL_ICONS = { 'too-high': 'warn', tight: 'warn', agrees: 'good', conservative: 'up', unproven: 'none', untested: 'none', 'no-data': 'none' };
+  // A ceiling (kind "peak") is instead the most each pod computed over a lookback.
+  var CAL_ICONS = { 'too-high': 'warn', tight: 'warn', agrees: 'good', conservative: 'up', unproven: 'none', untested: 'none', 'no-data': 'none', low: 'up' };
   function calibrationBlock(r) {
     var c = r.calibration;
     var box = el('div', { class: 'calibration' });
     box.appendChild(adviceBox([{ title: c.title, text: c.text, set: c.set }],
       { title: 'Calibration of ' + c.parameter, icon: CAL_ICONS[c.verdict] || 'none', cls: 'calibration-box' }));
+    if (c.kind === 'peak') return peakBlock(r, c, box);
     if (!c.points.length) return box;
     var unit = c.unit ? ' (' + c.unit + ')' : '';
     box.appendChild(chartBlock({
@@ -1501,6 +1504,25 @@
       series: [{ label: 'Moments of the range', color: 'var(--s7)' }],
       fmt: function (v) { return fmtSI(v); }
     }));
+    return box;
+  }
+  function peakBlock(r, c, box) {
+    if (!c.pods.length) return box;
+    var unit = c.unit ? ', ' + c.unit : '';
+    var who = c.per === 'group' ? 'group' : 'pod';
+    var spec = { id: 'role-' + r.name + '-peak', queries: [{ label: 'Each ' + who + '\'s highest rate over the last ' + c.lookback, query: c.query }] };
+    var tb = el('tbody');
+    c.pods.forEach(function (p) {
+      tb.appendChild(el('tr', null, el('td', { text: p.pod || '—' }), el('td', { text: fmtSI(p.peak) }),
+        el('td', { text: fmtPct(p.peak / c.value) }), el('td', { text: fmtPct(p.peak / c.sized) })));
+    });
+    box.appendChild(el('div', { class: 'chart-block' },
+      el('div', { class: 'chart-title' }, el('h3', { text: 'Most computed per ' + who }),
+        el('span', { class: 'sub', text: 'over the last ' + c.lookback + unit }), queryInfo(spec)),
+      el('div', { class: 'table-view' }, el('table', null, el('thead', null, el('tr', null,
+        el('th', { text: capital(who) }), el('th', { text: 'Most computed' + unit }),
+        el('th', { text: 'Of ' + c.parameter + ' ' + fmtSI(c.value) }),
+        el('th', { text: 'Of the ' + fmtSI(c.sized) + ' sized to' }))), tb))));
     return box;
   }
   function calLines(c) {
@@ -2049,7 +2071,11 @@
     if (spec.panelH && host._panel && host._panel.isConnected) {
       H = Math.max(spec.small ? 80 : 120, Math.round(spec.panelH - (host._panel.offsetHeight - host.offsetHeight)));
       host.style.minHeight = H + 'px';
+    } else if (host._panel && host._panel.parentNode && host._panel.parentNode.classList.contains('arranged')) {
+      // A taller panel in the row stretches this one: the chart takes the height it leaves.
+      H = Math.max(spec.height, host.clientHeight);
     }
+    host._h = host.clientHeight;
     var m = { top: spec.small ? 8 : 12, right: spec.small ? 8 : 56, bottom: 24, left: spec.small ? 44 : 44 };
     var pw = Math.max(40, W - m.left - m.right), ph = H - m.top - m.bottom;
     var x0 = spec.x[0], x1 = spec.x[1];

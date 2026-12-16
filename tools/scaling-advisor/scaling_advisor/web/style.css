@@ -567,12 +567,19 @@ body.zoom-open { overflow: hidden; }
 
 /* Panels: tiles, charts and raw signals, moved by their grip and resized from their corner,
    within their row or grid. An arranged container wraps its panels as a flexbox, so a resized
-   panel keeps its width and the others share the rest. */
-.kpi-row.arranged, .chart-grid.arranged, .multiples.arranged { display: flex; flex-wrap: wrap; align-items: flex-start; }
+   panel keeps its width and the others share the rest. The panels of one line stretch to the
+   tallest, so a row's panels share one height. */
+.kpi-row.arranged, .chart-grid.arranged, .multiples.arranged { display: flex; flex-wrap: wrap; align-items: stretch; }
 .kpi-row.arranged > .panel { flex: 1 1 210px; }
 .chart-grid.arranged > .panel { flex: 1 1 440px; }
 .multiples.arranged > .panel { flex: 1 1 340px; }
 .arranged > .panel.sized { flex: 0 0 auto; max-width: 100%; }
+/* A stretched chart panel gives its chart the height left under the title and legend. The
+   chart is out of the flow, so its drawn height never keeps the row tall. */
+.arranged > .panel.chart-block, .arranged > .panel.signal, .arranged > .panel.signal > .chart-block { display: flex; flex-direction: column; }
+.arranged > .panel.chart-block > .chart-host, .arranged > .panel.signal > .chart-block,
+.arranged > .panel.signal > .chart-block > .chart-host { flex: 1 1 auto; }
+.arranged > .panel .chart-host > svg { position: absolute; top: 0; left: 0; }
 .panel { position: relative; }
 .panel-grip {
   position: absolute; top: 2px; right: 2px; width: 14px; height: 20px; padding: 2px; border: 0;
