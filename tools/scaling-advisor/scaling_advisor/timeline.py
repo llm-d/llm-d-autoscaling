@@ -6,13 +6,14 @@ from the history before it and the workload's size then.
 """
 from __future__ import annotations
 
+import dataclasses
 import math
 import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, List, Optional
 
-from . import (calibrate, collect, deployed, describe, diagnose, engine, eppconfig, explain,
-               flowrate, predict, slo, template, tune)
+from . import (calibrate, check, collect, deployed, describe, diagnose, engine, eppconfig,
+               explain, flowrate, predict, slo, template, tune)
 from .engine import HPA_SYNC
 from .prom import PromError
 
@@ -63,6 +64,30 @@ def _idle(sc, h) -> bool:
         return False
     v = _num(h.reads[sc.flow.incoming][-1])
     return v is not None and v <= 0
+
+
+# The EPP's request count, taken when it dispatches a request.
+DISPATCHED = "llm_d_epp_request_total"
+
+
+def _outlook(setup, sc, h, flow_control: bool):
+    """The history the Outlook and the idle test read, and whether it differs from `h`. A
+    flow's incoming signal that counts the EPP's requests (llm_d_epp_request_total) stops
+    while Flow Control holds requests, since the EPP counts them at dispatch: with Flow
+    Control on, these two read the EPP's Flow Control arrivals instead (flowrate.arrivals).
+    The replay, the signal's chart and the forecast keep the signal as KEDA reads it."""
+    if not (flow_control and sc.flow and setup.prom is not None):
+        return h, False
+    tr = sc.signal(sc.flow.incoming)
+    sel = next((m for name, m in check.selectors(tr.query) if name == DISPATCHED), None) \
+        if tr is not None else None
+    if sel is None:
+        return h, False
+    step = int(round(h.times[1] - h.times[0])) if len(h.times) > 1 else HPA_SYNC
+    vals = flowrate.series(setup.prom, {"query": flowrate.arrivals(sel)}, h.times, step)
+    if all(v is None for v in vals):
+        return h, False
+    return dataclasses.replace(h, reads={**h.reads, sc.flow.incoming: vals}), True
 
 
 def _peak(setup, sc, role, end_t, notes) -> Optional[dict]:
@@ -208,6 +233,8 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
 
     roles = []
     seen: Dict[str, tuple] = {}      # role: what the SLO diagnosis needs from its replay
+    fc = bool(rates and rates.get("flowControl"))
+    outlooks: Dict[str, object] = {}   # role: the history its Outlook and idle test read
     for sc, h in zip(setup.scalers, hists):
         index = {t: i for i, t in enumerate(h.times)}
         at_idx = [index[t] for t in times]
@@ -251,7 +278,14 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
             "prediction": None, "forecast": None,
         }
         if live:
-            pr = predict.role(sc, h, role.replicas, horizon)
+            oh, swapped = _outlook(setup, sc, h, fc)
+            outlooks[sc.name] = oh
+            pr = predict.role(sc, oh, role.replicas, horizon)
+            if swapped:
+                pr.sentences.append(
+                    f"With Flow Control on, the EPP counts its requests only when it dispatches "
+                    f"them, so {sc.signal(sc.flow.incoming).says} here is what Flow Control "
+                    f"finished with (dispatched, rejected or evicted) plus its queue's growth.")
             entry["prediction"] = {
                 "sentences": pr.sentences,
                 "exceedsCurrentIn": pr.exceeds_current_in, "exceedsMaxIn": pr.exceeds_max_in,
@@ -301,7 +335,8 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
             m["diagnosis"] = diagnose.diagnose(
                 sc, m["says"], m["values"], slo_out["target"], decs, asked, actual, ready,
                 step, template.params(setup.tpl, sc.name), cap, live, end_t - start_t,
-                times, idle=live and _idle(sc, hists[setup.scalers.index(sc)]),
+                times,
+                idle=live and _idle(sc, outlooks.get(sc.name, hists[setup.scalers.index(sc)])),
                 calibration=roles[setup.scalers.index(sc)]["calibration"],
                 paused=deployed.paused(live_so.get(sc.name)))
 

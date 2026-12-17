@@ -153,7 +153,9 @@ def _metrics(rep: Report, area: str, p: prom.Prom, query: str, namespace: str,
 
 
 def _signal(rep: Report, area: str, p: prom.Prom, tr: template.Trigger, namespace: str,
-            keda: bool, verdicts: Verdicts) -> None:
+            keda: bool, verdicts: Verdicts, role: str = "", replicas: Optional[int] = None) -> None:
+    """`replicas` is the role's: at 0 no pod exports vLLM series, so a query that reads
+    them cannot be checked, which is not a failure of the template."""
     try:
         rows = p.query(tr.query)
     except prom.PromError as e:
@@ -190,6 +192,12 @@ def _signal(rep: Report, area: str, p: prom.Prom, tr: template.Trigger, namespac
                 f"{tr.name}: the query returns no series, and cannot: the EPP does not emit "
                 f"{', '.join(dict.fromkeys(off))} (see epp).")
         _metrics(rep, area, p, tr.query, namespace, WARN, verdicts)
+        return
+    podless = sorted({m for m, _ in selectors(tr.query) if m.startswith("vllm:")})
+    if replicas == 0 and podless:
+        rep.add(area, WARN, f"{tr.name}: the query returns no series, and cannot be checked: "
+                            f"{role} has 0 replicas, so no pod exports {', '.join(podless)}.",
+                "Check again once a pod runs.")
         return
     if keda and not tr.ignore_null:
         rep.add(area, FAIL, f"{tr.name}: the query returns no series. With ignoreNullValues "
@@ -269,7 +277,7 @@ def _epp_config(rep: Report, kube: Kube, st: discover.Stack, service: str,
 
 # EPP metrics that count each request the EPP schedules: behind a Coordinator, each phase.
 PER_PHASE = ("llm_d_epp_request_total", "llm_d_epp_request_running",
-             "llm_d_epp_request_error_total", "llm_d_epp_flow_control_requests_total")
+             "llm_d_epp_request_error_total")
 
 
 def _coordinator(rep: Report, st: discover.Stack, scalers: List[template.Scaler]) -> None:
@@ -492,10 +500,14 @@ def check(kube: Kube, prom_: Optional[prom.Prom], tpl_ref: str, namespace: Optio
 
     for sc in scalers:
         area = f"signals: {sc.name}"
+        r = st.roles.get(sc.role)
+        n = r.replicas if r is not None else None
         for tr in sc.triggers:
-            _signal(rep, area, prom_, tr, st.namespace, keda=True, verdicts=verdicts)
+            _signal(rep, area, prom_, tr, st.namespace, keda=True, verdicts=verdicts,
+                    role=sc.role, replicas=n)
         for ob in sc.observed:
-            _signal(rep, area, prom_, ob, st.namespace, keda=False, verdicts=verdicts)
+            _signal(rep, area, prom_, ob, st.namespace, keda=False, verdicts=verdicts,
+                    role=sc.role, replicas=n)
     for m in (slos.metrics if slos else []):
         expr = f"{m.histogram}_bucket{{{m.selector}}}"
         try:
@@ -512,8 +524,13 @@ def check(kube: Kube, prom_: Optional[prom.Prom], tpl_ref: str, namespace: Optio
             rep.add("slos", OK, f"{m.name}: no {m.histogram} buckets, so the dashboard leaves "
                                 f"its {what} out. {why}")
         else:
-            rep.add("slos", WARN, f"{m.name}: no {m.histogram} buckets for {m.role}, so its "
-                                  f"{what} has no data.", _hint(m.histogram))
+            r = st.roles.get(m.role)
+            hint = (f"{m.role} has 0 replicas, so no pod exports it."
+                    if r is not None and r.replicas == 0 and m.histogram.startswith("vllm:")
+                    else _hint(m.histogram))
+            rep.add("slos", WARN, f"{m.name}: no {m.histogram} buckets"
+                                  + (f" for {m.role}" if m.role else "")
+                                  + f", so its {what} has no data.", hint)
 
     for sc in scalers:
         r = st.roles[sc.role]
