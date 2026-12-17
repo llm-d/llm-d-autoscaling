@@ -110,7 +110,9 @@ prism.llm-d.ai) ship with it, under the SIL Open Font License
   calibrated (which constants were measured for which model, their values now and how to
   measure them again), and each parameter with its value, where the value comes from, and,
   where a ScaledObject sets it, whether the deployed value is the same. Without a stack it
-  shows the template as written;
+  shows the template as written. An index on the right lists the sections, each scaler
+  under Scalers, marks the one in view, and carries the KEDA status as a dot and the count
+  of parameters that differ from the deployed values;
 - pick the cluster (a kube context), the namespace to search (all of them, one of the namespaces or
   OpenShift projects you may list, or any other by name), the InferencePool and the template, and
   the Prometheus when the cluster has none saved;

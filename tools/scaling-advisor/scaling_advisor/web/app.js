@@ -708,7 +708,9 @@
       if (my !== tp.seq) return;
       page.setAttribute('data-template', name);
       clear(page); page.appendChild(templatePage(r));
-    }).catch(function (e) { if (my === tp.seq) { clear(page); page.removeAttribute('data-template'); tplError(e); } });
+      tp.clicked = null;
+      renderIndex();
+    }).catch(function (e) { if (my === tp.seq) { clear(page); page.removeAttribute('data-template'); renderIndex(); tplError(e); } });
   }
   function tplError(e) {
     var p = $('tpl-error');
@@ -769,19 +771,67 @@
       k.instanceOf ? el('p', null, 'The ScaledObjects match the template ', el('button', { type: 'button', class: 'link-btn', text: k.instanceOf,
         onclick: function () { showTemplate(k.instanceOf); } }), ' instead.') : null));
   }
+  // A heading the index lists: `short` is its entry, `dot` a status mark, `count` a badge.
+  function section(tag, key, text, short, dot, count) {
+    return el(tag, { id: 'tpl-s-' + key, 'data-index': short || text, 'data-dot': dot || null, 'data-count': count || null, text: text });
+  }
+  // The index on the right: the page's sections, the scalers under Scalers.
+  function renderIndex() {
+    var ol = $('tpl-index'), parent = ol, top = null;
+    clear(ol);
+    $('tpl-page').querySelectorAll('[data-index]').forEach(function (h) {
+      var a = el('a', { href: '#' + h.id, 'data-for': h.id, onclick: function (e) {
+        e.preventDefault();
+        var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+        $('tpl-view').scrollTo({ top: Math.max(0, h.offsetTop - 14), behavior: calm ? 'auto' : 'smooth' });
+        tp.clicked = h.id;
+        markIndex(h.id);
+      } }, h.getAttribute('data-dot') ? el('span', { class: 'dot ' + h.getAttribute('data-dot'), 'aria-hidden': 'true' }) : null,
+        el('span', { text: h.getAttribute('data-index') }),
+        h.getAttribute('data-count') ? el('span', { class: 'count', text: h.getAttribute('data-count') }) : null);
+      var li = el('li', null, a);
+      if (h.tagName === 'H5' && top) {
+        var sub = top.querySelector('ol') || top.appendChild(el('ol'));
+        sub.appendChild(li);
+      } else { ol.appendChild(li); top = li; }
+    });
+    spyIndex();
+  }
+  function markIndex(id) {
+    $('tpl-index').querySelectorAll('a').forEach(function (a) { a.setAttribute('aria-current', String(a.getAttribute('data-for') === id)); });
+  }
+  // The section in view: the last heading above the top fifth of the view, or the last one
+  // when the view is scrolled to its end. A section picked in the index stays marked while
+  // its heading is in view, since the page may end before it reaches the top.
+  function spyIndex() {
+    var v = $('tpl-view'), hs = $('tpl-page').querySelectorAll('[data-index]');
+    if (!hs.length) return;
+    var picked = tp.clicked && document.getElementById(tp.clicked);
+    if (picked && picked.offsetTop >= v.scrollTop - 20 && picked.offsetTop < v.scrollTop + v.clientHeight) { markIndex(picked.id); return; }
+    var line = v.scrollTop + v.clientHeight / 5, cur = hs[0];
+    hs.forEach(function (h) { if (h.offsetTop <= line) cur = h; });
+    if (v.scrollTop + v.clientHeight >= v.scrollHeight - 2) cur = hs[hs.length - 1];
+    markIndex(cur.id);
+  }
   function templatePage(t) {
     var cal = t.calibration || {}, filled = !!t.filled;
     var out = el('div', null,
       el('h3', null, t.name, cal.required ? el('span', { class: 'tag tag-warn', text: 'Calibration required' })
         : el('span', { class: 'tag tag-good', text: 'No calibration required' })),
       el('p', { text: t.description }));
-    if (filled) out.insertBefore(kedaStatus(t.keda, t), out.firstChild);
+    if (filled) {
+      var ks = kedaStatus(t.keda, t), k = t.keda;
+      ks.id = 'tpl-s-keda';
+      ks.setAttribute('data-index', !k.listed ? 'KEDA: unknown' : !k.deployed ? 'KEDA: not deployed' : k.inSync ? 'KEDA: in sync' : 'KEDA: out of sync');
+      ks.setAttribute('data-dot', !k.listed || !k.deployed ? 'none' : k.inSync ? 'good' : 'warn');
+      out.insertBefore(ks, out.firstChild);
+    }
     if (filled && t.modelMismatch) out.appendChild(el('div', { class: 'tpl-callout warn', text: 'This stack runs ' + t.stack.model + ', but the template was calibrated for ' + t.model + ': measure the constants below again before trusting the replica counts.' }));
     out.appendChild(facts([t.source ? ['Source', el('code', { text: t.source })] : null,
       filled ? ['Stack', t.stack.namespace + '/' + t.stack.pool + (t.stack.model ? ', ' + t.stack.model : '')] : ['Roles', t.roles.join(', ')],
       t.model ? ['Calibrated for', t.model] : null,
       !filled && t.discovered.length ? ['Filled in by discovery', chips(t.discovered)] : null]));
-    out.appendChild(el('h4', { text: 'Calibration' }));
+    out.appendChild(section('h4', 'calibration', 'Calibration', null, cal.required ? 'warn' : 'good'));
     if (cal.required) {
       out.appendChild(el('div', { class: 'tpl-callout warn' },
         el('p', { text: 'Its constants were measured' + (t.model ? ' on ' + t.model : '') + '. Measure them again for another model, GPU or parallelism before trusting the replica counts:' }),
@@ -793,9 +843,9 @@
     } else {
       out.appendChild(el('p', { text: 'No calibration required: its constants are targets for one replica, such as requests in flight, not measurements of a model on given hardware. The tuning recommendations on the page adjust them from what the stack does.' }));
     }
-    out.appendChild(el('h4', { text: 'Scalers' }));
+    out.appendChild(section('h4', 'scalers', 'Scalers'));
     (t.scalers || []).forEach(function (sc) {
-      out.appendChild(el('h5', { text: capital(sc.name) + (filled ? ': ' + sc.workload + ', ' + sc.ready + ' of ' + sc.replicas + ' ready' : sc.role !== sc.name ? ' (role ' + sc.role + ')' : '') }));
+      out.appendChild(section('h5', 'scaler-' + sc.name, capital(sc.name) + (filled ? ': ' + sc.workload + ', ' + sc.ready + ' of ' + sc.replicas + ' ready' : sc.role !== sc.name ? ' (role ' + sc.role + ')' : ''), capital(sc.name)));
       out.appendChild(facts([['Replicas', el('code', { text: sc.min + ' to ' + sc.max })],
         filled ? ['Polling', sc.polling + ' s'] : null,
         sc.formula ? ['Formula', el('code', { text: sc.formula })] : null,
@@ -811,18 +861,19 @@
           g.metrics.length ? el('div', { class: 'meta' }, 'Reads ', chips(g.metrics)) : null));
       });
     });
-    out.appendChild(el('h4', { text: 'Metrics' }));
+    out.appendChild(section('h4', 'metrics', 'Metrics', 'Metrics (' + (t.metrics || []).length + ')'));
     out.appendChild(el('p', { class: 'hint', text: 'Every metric its signals and SLOs read. Since is the first release of the component that has the metric under this name.' }));
     out.appendChild(metricsTable(t.metrics || []));
     if ((t.slos || []).length) {
-      out.appendChild(el('h4', { text: 'Service level' }));
+      out.appendChild(section('h4', 'slos', 'Service level'));
       out.appendChild(el('ul', null, t.slos.map(function (m) {
         return el('li', null, capital(m.says), m.role ? ' on ' + m.role : '', ': ', el('code', { text: m.histogram }),
           m.kind === 'distribution' ? ', shown as its quantiles' : [', under ', el('code', { text: m.threshold + (filled && m.unit === 's' ? ' s' : '') })],
           m.optional ? ' (left out when it has no series)' : '');
       })));
     }
-    out.appendChild(el('h4', { text: 'Parameters' }));
+    var drift = filled ? t.parameters.filter(function (p) { return p.sync === 'differs'; }).length : 0;
+    out.appendChild(section('h4', 'parameters', 'Parameters', null, null, drift ? drift + ' differ' + (drift === 1 ? 's' : '') : null));
     if (filled) {
       var x = savedContext();
       out.appendChild(el('p', { class: 'hint', text: 'The values the page uses. ' + (x ? 'Those you set are saved with context ' + x.name + '.' : 'Those you set are kept in this browser; save the selection as a context to keep them with it.') + ' Change them in SLO and settings.' }));
@@ -1054,6 +1105,11 @@
     $('btn-contexts').addEventListener('click', function () { openContexts(); });
     $('btn-templates').addEventListener('click', function () { openTemplates(); });
     $('tpl-pick').addEventListener('change', function (e) { showTemplate(e.target.value); });
+    $('tpl-view').addEventListener('scroll', spyIndex, { passive: true });
+    // Scrolling by hand lets the index follow the view again.
+    ['wheel', 'touchstart', 'keydown', 'mousedown'].forEach(function (t) {
+      $('tpl-view').addEventListener(t, function () { tp.clicked = null; }, { passive: true });
+    });
     $('tpl-close').addEventListener('click', function () { $('tpl-dialog').close(); });
     $('tpl-use').addEventListener('click', function () {
       var name = tp.pick;

@@ -214,14 +214,20 @@
       <span id="tpl-for" class="hint"></span>
     </div>
   </div>
-  <div class="ctx-form tpl-view">
-    <article id="tpl-page" class="tpl-page" aria-live="polite"></article>
-    <div class="dialog-foot">
-      <p class="form-error" id="tpl-error" hidden></p>
-      <div class="spacer"></div>
-      <button type="button" class="btn btn-ghost" id="tpl-close">Close</button>
-      <button type="button" class="btn btn-primary" id="tpl-use" hidden>Use this template</button>
+  <div class="tpl-body">
+    <div class="ctx-form tpl-view" id="tpl-view">
+      <article id="tpl-page" class="tpl-page" aria-live="polite"></article>
+      <div class="dialog-foot">
+        <p class="form-error" id="tpl-error" hidden></p>
+        <div class="spacer"></div>
+        <button type="button" class="btn btn-ghost" id="tpl-close">Close</button>
+        <button type="button" class="btn btn-primary" id="tpl-use" hidden>Use this template</button>
+      </div>
     </div>
+    <nav class="tpl-index" aria-labelledby="tpl-index-head">
+      <h3 class="tpl-index-head" id="tpl-index-head">On this page</h3>
+      <ol id="tpl-index"></ol>
+    </nav>
   </div>
 </dialog>
 
