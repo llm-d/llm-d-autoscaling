@@ -56,10 +56,13 @@ def _present(prom: Prom, expr: str, at: float) -> List[dict]:
 
 
 def plan(prom: Prom, values: Dict[str, str], roles: List[str], at: float, span: float,
-         flow_control: Optional[bool], producers: Set[str], config_source: str) -> dict:
+         flow_control: Optional[bool], producers: Set[str], config_source: str,
+         epp_calls: int = 1, coordinator: str = "") -> dict:
     """The two rates' queries and how each is computed. `flow_control` and `producers` come
     from the EPP's configuration; None and an empty set when it cannot be read, and then
-    Prometheus decides from the series it holds over the range."""
+    Prometheus decides from the series it holds over the range. `epp_calls` is how many
+    requests one client request can make to the EPP read, through Coordinator
+    `coordinator`: one per phase when one EPP places every role."""
     pd = "prefill" in roles
     role = "prefill" if pd else "decode"
     epp = values.get(f"{role}.epp.selector") or values.get("epp.selector", "")
@@ -96,6 +99,18 @@ def plan(prom: Prom, values: Dict[str, str], roles: List[str], at: float, span: 
         "query": f"sum(rate(vllm:prompt_tokens_total{{{pods}}}[{WINDOW}]))",
         "text": (f"The prompt tokens per second the {role} pods finish, cached or not, over "
                  f"{WINDOW}: vLLM counts a request's prompt once its prefill is done.")}
+    if flow_control and epp_calls > 1:
+        # Flow Control counts and holds every phase call in one queue, which does not say
+        # which calls a request makes for this role; dispatched calls alone under-read.
+        out["incoming"] = {
+            "name": "incoming", "says": "incoming rate", "unit": "tokens/s", "query": "",
+            "text": (f"{fc_how} Coordinator {coordinator} sends each request through this "
+                     f"EPP up to {epp_calls} times, once per phase, and Flow Control counts and "
+                     f"holds those calls in one queue that does not say which are for {role}. "
+                     f"So the requests arriving for {role} cannot be counted: those dispatched "
+                     f"to it are a lower bound while Flow Control holds requests. Behind one "
+                     f"EPP per role, the {role} EPP sees each request once.")}
+        return out
     if not producer:
         out["incoming"] = {
             "name": "incoming", "says": "incoming rate", "unit": "tokens/s", "query": "",

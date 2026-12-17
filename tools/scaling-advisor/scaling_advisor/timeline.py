@@ -115,8 +115,12 @@ def _rates(setup, kube, times, step, end_t, span) -> Optional[dict]:
         cfg = eppconfig.read(kube, st.namespace, service)
         if not cfg.error:
             fc, producers, source = cfg.flow_control, cfg.producers("prefix"), cfg.source
+    # Behind a Coordinator, the EPP read may see each request once per phase.
+    c = getattr(st, "coordinator", None)
+    calls = (c.calls_through(role, getattr(st, "epp_jobs", None) or {}, getattr(st, "epp_job", ""))
+             if c is not None and not c.error else 1)
     p = flowrate.plan(setup.prom, setup.values, list(st.roles), end_t, span, fc, producers,
-                      source)
+                      source, epp_calls=calls, coordinator=c.deployment if c else "")
     out = {"flowControl": p["flowControl"], "role": p["role"], "notes": p["notes"],
            "metrics": []}
     for r in (p["incoming"], p["outgoing"]):

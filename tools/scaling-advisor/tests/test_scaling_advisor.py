@@ -840,6 +840,12 @@ class CLI(unittest.TestCase):
         self.assertEqual(c.roles(), ["decode", "encode", "prefill"])
         self.assertEqual(c.calls(), 4)
         self.assertFalse(c.once("prefill"))     # conditional-decode decides whether it runs
+        # One EPP places every role: each phase step goes through it. One EPP per role:
+        # only that role's steps (conditional-decode goes to decode).
+        self.assertEqual(c.calls_through("prefill", {}, "router-epp"), 4)
+        per_role = {"prefill": "p-epp", "decode": "d-epp", "encode": "e-epp"}
+        self.assertEqual((c.calls_through("prefill", per_role, ""),
+                          c.calls_through("decode", per_role, "")), (1, 2))
         coordinator.parse("pipeline:\n  steps:\n  - type: render\n  - type: prefill\n"
                           "  - type: decode\n", c)
         self.assertEqual((c.once("prefill"), c.once("decode"), c.once("encode")),

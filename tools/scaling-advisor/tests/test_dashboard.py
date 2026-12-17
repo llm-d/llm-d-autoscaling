@@ -136,6 +136,21 @@ class Rates(unittest.TestCase):
         self.assertEqual(p["incoming"]["query"], "")
         self.assertIn("runs no prefix cache producer", p["incoming"]["text"])
 
+    def test_one_epp_behind_a_coordinator_with_flow_control(self):
+        # Flow Control counts and holds the Coordinator's probe, prefill and decode calls in
+        # one queue: the requests arriving for prefill cannot be told apart, so no incoming.
+        p = flowrate.plan(self.Prom(), self.values, ["prefill", "decode"], 0, 3600, True,
+                          {"prefill-prefix-producer"}, "ConfigMap c", epp_calls=3,
+                          coordinator="co")
+        self.assertEqual(p["incoming"]["query"], "")
+        self.assertIn("Coordinator co sends each request through this EPP up to 3 times",
+                      p["incoming"]["text"])
+        # Flow Control off: the producer counts each prefill call once, when it arrives.
+        p = flowrate.plan(self.Prom(), self.values, ["prefill", "decode"], 0, 3600, False,
+                          {"prefill-prefix-producer"}, "ConfigMap c", epp_calls=3,
+                          coordinator="co")
+        self.assertIn('endpoint_role="prefill"', p["incoming"]["query"])
+
 
 class Forecast(unittest.TestCase):
     """The need chart's forecast: only terms that read nothing but rates, each rate extended
