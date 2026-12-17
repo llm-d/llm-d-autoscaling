@@ -258,10 +258,10 @@
     return state.overrides[tpl] || {};
   }
   function currentOverrides() { return state.template ? overridesFor(state.template) : {}; }
-  function setOverrides(o) {
-    if (!state.template) return;
-    var x = savedContext(), tpl = state.template;
-    if (!x) { state.overrides[tpl] = o; return; }
+  function setOverrides(o) { if (state.template) setOverridesFor(state.template, o); }
+  function setOverridesFor(tpl, o) {
+    var x = savedContext();
+    if (!x) { state.overrides[tpl] = o; saveState(); return; }
     x.parameters = Object.assign({}, x.parameters || {});
     x.parameters[tpl] = o;
     api('/api/contexts/parameters', { name: x.name, template: tpl, parameters: o })
@@ -696,16 +696,16 @@
     fillSelect($('tpl-pick'), templates.map(function (t) {
       return { value: t.name, label: t.name + (t.name === state.template ? ' (on the page)' : ''), title: t.description };
     }), name, 'No templates');
-    $('tpl-use').hidden = !name || name === state.template;
-    // Alone, Close is the dialog's button; beside Use this template, it steps back.
-    $('tpl-close').classList.toggle('btn-ghost', !$('tpl-use').hidden);
+    // Alone, Close is the dialog's button; beside Use this template or Apply, it steps back.
+    tp.pick = name;
     var p = currentPool(), x = savedContext();
     $('tpl-for').textContent = p ? 'for ' + (x ? 'context ' + x.name + ', ' : '') + state.cluster + ' · ' + poolKey(p)
       : 'as written: pick a stack on the page to fill it in';
     var page = $('tpl-page'), my = ++tp.seq;
     if (page.getAttribute('data-template') !== name) { clear(page); page.appendChild(el('p', { class: 'hint', text: 'Filling in the template…' })); }
-    var req = p ? api('/api/template', { cluster: state.cluster, namespace: p.namespace, pool: p.name, template: name,
-      use: state.context || undefined, set: overridesFor(name) }) : api('/api/template?name=' + enc(name));
+    tp.edits = {}; tp.resets = {};
+    renderEditFoot();
+    var req = p ? fetchFilled(name, overridesFor(name)) : api('/api/template?name=' + enc(name));
     req.then(function (r) {
       if (my !== tp.seq) return;
       page.setAttribute('data-template', name);
@@ -713,6 +713,82 @@
       tp.clicked = null;
       renderIndex();
     }).catch(function (e) { if (my === tp.seq) { clear(page); page.removeAttribute('data-template'); renderIndex(); tplError(e); } });
+  }
+  // The template filled in with these values; for the page's template, the SLO settings
+  // too, as the timeline sends them.
+  function fetchFilled(name, ov) {
+    var p = currentPool(), set = Object.assign({}, ov);
+    if (name === state.template) {
+      var sl = slo();
+      ['slo.queue', 'slo.itl', 'slo.attainment'].forEach(function (k, i) {
+        if (templateParam(k) !== undefined) set[k] = cleanFloat([sl.queue, sl.itlMs / 1000, sl.attPct / 100][i]);
+      });
+    }
+    return api('/api/template', { cluster: state.cluster, namespace: p.namespace, pool: p.name, template: name,
+      use: state.context || undefined, set: set });
+  }
+  // ---- editing: values typed in the page wait for Apply; each row may be reset ----
+  function pendingCount() { return Object.keys(tp.edits || {}).length + Object.keys(tp.resets || {}).length; }
+  function renderEditFoot() {
+    var n = pendingCount(), use = $('tpl-use');
+    $('tpl-apply').hidden = !n; $('tpl-discard').hidden = !n;
+    $('tpl-apply').textContent = n ? 'Apply ' + n + ' change' + (n === 1 ? '' : 's') : 'Apply';
+    use.hidden = !!n || !tp.pick || tp.pick === state.template;
+    $('tpl-close').classList.toggle('btn-ghost', !use.hidden || !!n);
+  }
+  // An input for one value: `key` is what --set names (a parameter, or keda.<scaler>.<field>).
+  function editor(key, value, kind, label) {
+    var opts = kind && kind.indexOf('enum:') === 0 ? kind.slice(5).split(',') : null;
+    var cur = key in tp.edits ? tp.edits[key] : value;
+    var input = opts ? el('select', { 'data-key': key, 'aria-label': label },
+      opts.map(function (o) { return el('option', { value: o, text: o, selected: o === cur }); }))
+      : el('input', { type: 'text', 'data-key': key, value: cur, 'aria-label': label, spellcheck: 'false', autocomplete: 'off',
+        inputmode: kind === 'int' || kind === 'number' ? 'decimal' : null, size: Math.min(28, Math.max(6, String(cur).length + 2)) });
+    if (key in tp.edits) input.classList.add('changed');
+    var onEdit = function () {
+      if (input.value === value) delete tp.edits[key]; else tp.edits[key] = input.value;
+      input.classList.toggle('changed', key in tp.edits);
+      renderEditFoot();
+    };
+    input.addEventListener(opts ? 'change' : 'input', onEdit);
+    return input;
+  }
+  function resetButton(key, label) {
+    var pending = tp.resets[key];
+    return el('button', { type: 'button', class: 'btn btn-ghost btn-small', text: pending ? 'Undo reset' : 'Reset',
+      title: pending ? 'Keep the value you set' : 'Go back to the value without yours: deployed, discovered or the template\'s',
+      'aria-label': (pending ? 'Undo the reset of ' : 'Reset ') + label,
+      onclick: function () {
+        if (tp.resets[key]) delete tp.resets[key]; else { tp.resets[key] = true; delete tp.edits[key]; }
+        this.textContent = tp.resets[key] ? 'Undo reset' : 'Reset';
+        var row = this.closest('tr'), inp = row && row.querySelector('[data-key]');
+        if (inp) { inp.disabled = !!tp.resets[key]; inp.classList.remove('changed'); }
+        renderEditFoot();
+      } });
+  }
+  function applyEdits() {
+    var name = tp.pick, ov = Object.assign({}, overridesFor(name));
+    Object.keys(tp.resets).forEach(function (k) { delete ov[k]; });
+    Object.keys(tp.edits).forEach(function (k) { ov[k] = tp.edits[k]; });
+    var my = ++tp.seq, btn = $('tpl-apply');
+    btn.disabled = true; tplError(null);
+    fetchFilled(name, ov).then(function (r) {
+      if (my !== tp.seq) return;
+      setOverridesFor(name, ov);
+      tp.edits = {}; tp.resets = {};
+      var v = $('tpl-view'), top = v.scrollTop, page = $('tpl-page');
+      clear(page); page.appendChild(templatePage(r)); renderIndex();
+      v.scrollTop = top;
+      renderEditFoot();
+      if (name === state.template) loadTimeline();
+    }).catch(function (e) { if (my === tp.seq) tplError(e); }).then(function () { btn.disabled = false; });
+  }
+  function discardEdits() {
+    tp.edits = {}; tp.resets = {};
+    $('tpl-page').querySelectorAll('[data-key]').forEach(function (inp) {
+      inp.disabled = false; inp.classList.remove('changed');
+    });
+    showTemplate(tp.pick);
   }
   function tplError(e) {
     var p = $('tpl-error');
@@ -760,7 +836,7 @@
     if (!k.deployed) return el('div', { class: 'tpl-status' }, icon('none'), el('div', null, el('b', { text: 'No KEDA ScaledObject is deployed for this stack.' }),
       'Nothing scales ' + k.roles.map(function (x) { return x.workload; }).join(' or ') + ': the page shows what this template would do.'));
     if (k.inSync) return el('div', { class: 'tpl-status good' }, icon('good'), el('div', null, el('b', { text: 'KEDA is deployed and in sync.' }),
-      'ScaledObject' + (on.length > 1 ? 's ' : ' ') + names(on) + ' match this template with these parameters: bounds, triggers, thresholds, formula and behavior.'));
+      'ScaledObject' + (on.length > 1 ? 's ' : ' ') + names(on) + ' match this template with these parameters: bounds, polling, triggers, formula, fallback and behavior.'));
     var items = [];
     k.roles.forEach(function (x) {
       if (!x.scaledobject) items.push(el('li', { text: capital(x.role) + ': no ScaledObject scales ' + x.workload + '.' }));
@@ -815,6 +891,25 @@
     if (v.scrollTop + v.clientHeight >= v.scrollHeight - 2) cur = hs[hs.length - 1];
     markIndex(cur.id);
   }
+  // A scaler's KEDA and HPA settings, by group. A field the template writes as a parameter
+  // edits that parameter, which other fields may share; any other is set on its own.
+  function settingsTable(sc) {
+    var rows = [], group = null;
+    sc.settings.forEach(function (f) {
+      if (f.group !== group) { group = f.group; rows.push(el('tr', { class: 'tpl-group' }, el('th', { colspan: 3, scope: 'colgroup', text: group }))); }
+      var key = f.parameter || f.key;
+      rows.push(el('tr', null,
+        el('td', { text: f.label }),
+        el('td', { class: 'tpl-edit' }, el('div', { class: 'tpl-edit-row' }, editor(key, f.value, f.kind, sc.name + ' ' + f.label),
+          f.source === 'set' ? resetButton(key, sc.name + ' ' + f.label) : null)),
+        el('td', null, sourceBadge(f.source === 'KEDA default' || f.source === 'HPA default' || f.source === 'template' ? 'default' : f.source),
+          el('small', { text: f.parameter ? 'parameter ' + f.parameter : f.source === 'template' ? 'written in the template' : f.source === 'set' ? f.key : f.source }))));
+    });
+    var n = sc.settings.filter(function (f) { return f.source === 'set'; }).length;
+    return el('details', { class: 'tpl-settings', 'data-key': 'settings-' + sc.name, open: n > 0 },
+      el('summary', null, 'KEDA and HPA settings', n ? el('span', { class: 'tag', text: n + ' set' }) : null),
+      el('table', { class: 'tpl-table' }, el('tbody', null, rows)));
+  }
   function templatePage(t) {
     var cal = t.calibration || {}, filled = !!t.filled;
     var out = el('div', null,
@@ -854,6 +949,7 @@
         sc.terms.length ? ['It needs replicas for', el('ul', null, sc.terms.map(function (x) { return el('li', { text: x }); }))] : null,
         filled ? ['Scaling up', sc.scaleUp] : null, filled ? ['Scaling down', sc.scaleDown] : null,
         filled && sc.fallback ? ['Fallback', 'after ' + sc.fallback.failures + ' failed reads, ' + sc.fallback.replicas + ' replicas (' + sc.fallback.behavior + ')'] : null]));
+      if (filled && sc.settings) out.appendChild(settingsTable(sc));
       sc.signals.forEach(function (g) {
         out.appendChild(el('div', { class: 'tpl-signal' },
           el('div', null, el('b', { text: g.name }), ' ', el('span', { class: 'meta', text: g.kind === 'trigger' ? 'KEDA trigger' + (g.threshold ? ', threshold ' + g.threshold : '') : 'read by the advisor only' }),
@@ -880,9 +976,13 @@
       var x = savedContext();
       out.appendChild(el('p', { class: 'hint', text: 'The values the page uses. ' + (x ? 'Those you set are saved with context ' + x.name + '.' : 'Those you set are kept in this browser; save the selection as a context to keep them with it.') + ' Change them in SLO and settings.' }));
       out.appendChild(tplTable(['Parameter', 'Value', 'Deployed', 'Meaning'], t.parameters.map(function (p) {
-        var sy = SYNC[p.sync];
+        var sy = SYNC[p.sync], isSlo = SLO_KEYS[p.name] && t.name === state.template;
         return el('tr', null, el('td', null, el('code', { text: p.name }), p.calibrate ? el('small', { text: 'calibrate' }) : null),
-          el('td', null, p.value, ' ', sourceBadge(p.source), p.default != null && p.default !== p.value ? el('small', { text: 'default ' + p.default }) : null),
+          el('td', { class: 'tpl-edit' },
+            el('div', { class: 'tpl-edit-row' }, isSlo ? el('span', { text: p.value }) : editor(p.name, p.value, null, p.name),
+              sourceBadge(p.source), p.source === 'set' && !isSlo ? resetButton(p.name, p.name) : null),
+            isSlo ? el('small', { text: 'Set it in SLO and settings' })
+              : p.default != null && p.default !== p.value ? el('small', { text: 'default ' + p.default }) : null),
           el('td', null, el('span', { class: 'sync ' + p.sync, title: sy[1], text: sy[0] }), p.sync === 'differs' ? el('small', { text: p.deployed }) : null),
           el('td', { text: p.doc }));
       })));
@@ -1106,13 +1206,24 @@
     $('sel-context').addEventListener('change', function (e) { contextPicked(e.target.value); });
     $('btn-contexts').addEventListener('click', function () { openContexts(); });
     $('btn-templates').addEventListener('click', function () { openTemplates(); });
-    $('tpl-pick').addEventListener('change', function (e) { showTemplate(e.target.value); });
+    $('tpl-pick').addEventListener('change', function (e) {
+      if (pendingCount() && !confirm('Discard the ' + pendingCount() + ' changes not applied?')) { e.target.value = tp.pick; return; }
+      showTemplate(e.target.value);
+    });
+    $('tpl-apply').addEventListener('click', applyEdits);
+    $('tpl-discard').addEventListener('click', discardEdits);
+    $('tpl-dialog').addEventListener('cancel', function (e) {
+      if (pendingCount() && !confirm('Discard the ' + pendingCount() + ' changes not applied?')) e.preventDefault();
+    });
     $('tpl-view').addEventListener('scroll', spyIndex, { passive: true });
     // Scrolling by hand lets the index follow the view again.
     ['wheel', 'touchstart', 'keydown', 'mousedown'].forEach(function (t) {
       $('tpl-view').addEventListener(t, function () { tp.clicked = null; }, { passive: true });
     });
-    $('tpl-close').addEventListener('click', function () { $('tpl-dialog').close(); });
+    $('tpl-close').addEventListener('click', function () {
+      if (pendingCount() && !confirm('Discard the ' + pendingCount() + ' changes not applied?')) return;
+      $('tpl-dialog').close();
+    });
     $('tpl-use').addEventListener('click', function () {
       var name = tp.pick;
       if (!name) return;

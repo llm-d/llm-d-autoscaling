@@ -77,7 +77,7 @@ each result ✓ (passes), ! (warns) or ✗ (fails), with a fix:
 | signals | Each trigger's query returns the one series KEDA needs. No series fails when `ignoreNullValues` is false (KEDA errors, then falls back) and warns otherwise (it reads zero); several series, or a value below zero, fails. For each metric a query uses, it says whether the metric is missing or only lacks the query's labels. Most EPP series appear only after the first request (and Flow Control's go again after 5 idle minutes), so an EPP metric the configuration emits but Prometheus does not have yet passes; one it does not emit is explained in `epp`. For other metrics it gives a hint: a ServiceMonitor, a PodMonitor or kube-state-metrics. Observed signals warn instead of failing |
 | slos | The latency histograms have buckets |
 | history | `kube_deployment_spec_replicas` exists for each role |
-| keda | The ScaledObjects that target the role workloads (for a DisaggregatedSet role, its DisaggregatedSetRoleScaler `<set>-<role>`), against the template: bounds, trigger names, thresholds, metric types, formula (compared by value, so `0.7 * 53628` matches `37540`) and scaling behavior. Queries are not compared, since discovery fills their selectors, and neither are the values `--set` overrides, which are meant to differ. Fails when two scale one Deployment |
+| keda | The ScaledObjects that target the role workloads (for a DisaggregatedSet role, its DisaggregatedSetRoleScaler `<set>-<role>`), against the template: bounds, polling interval, cooldown, trigger names, thresholds, activation thresholds, metric types, `ignoreNullValues`, formula (compared by value, so `0.7 * 53628` matches `37540`) and its targets, fallback, and scaling behavior with its tolerance. Queries are not compared, since discovery fills their selectors, and neither are the values `--set` overrides, which are meant to differ. Fails when two scale one Deployment |
 | keda status | KEDA reports each ScaledObject Ready and out of fallback. A failure here is KEDA's, not the template's, for example a TriggerAuthentication that cannot reach Prometheus: the verdict reads "compatible, but KEDA is not working" |
 
 It exits 1 when a check fails, 0 otherwise, so a script can gate on it. The dashboard
@@ -109,8 +109,14 @@ prism.llm-d.ai) ship with it, under the SIL Open Font License
   measures and what must be configured for it), the SLOs, whether the template must be
   calibrated (which constants were measured for which model, their values now and how to
   measure them again), and each parameter with its value, where the value comes from, and,
-  where a ScaledObject sets it, whether the deployed value is the same. Without a stack it
-  shows the template as written. An index on the right lists the sections, each scaler
+  where a ScaledObject sets it, whether the deployed value is the same. The values are
+  editable: each parameter, and under each scaler its KEDA and HPA settings (bounds,
+  polling, cooldown, fallback, the formula's targets, each trigger's thresholds and missing
+  values, and per direction the stabilization window, policy choice, tolerance and each
+  policy). A setting the template writes as a parameter edits that parameter; any other is
+  set as `keda.<scaler>.<field>` (see [Templates](#templates)). **Apply** checks the values
+  with the server and keeps them as overrides, with the context or in the browser; **Reset**
+  drops one. Without a stack it shows the template as written. An index on the right lists the sections, each scaler
   under Scalers, marks the one in view, and carries the KEDA status as a dot and the count
   of parameters that differ from the deployed values;
 - pick the cluster (a kube context), the namespace to search (all of them, one of the namespaces or
@@ -486,6 +492,18 @@ deployed number and keeps its default; the formulas are compared by value instea
 `${name}` placeholders can appear anywhere, such as a query, a formula or a replica bound.
 The `parameters` section gives defaults. Discovery fills the stack's names, and `--set`
 overrides both. A placeholder with no value is an error that names it.
+
+**KEDA and HPA settings.** A field the template writes as a literal, or leaves to KEDA's
+or the HPA's default, is set with `--set keda.<scaler>.<field>=VALUE`, applied after the
+placeholders are filled in, so it also wins over a parameter in that field. `<field>` is
+`minReplicaCount`, `maxReplicaCount`, `pollingInterval`, `cooldownPeriod`,
+`fallback.failureThreshold`, `fallback.replicas`, `fallback.behavior` (when the scaler has
+a fallback), `target` or `activationTarget` (when it has scalingModifiers),
+`trigger.<name>.threshold`, `.activationThreshold` or `.ignoreNullValues`, and
+`scaleUp` or `scaleDown` followed by `.stabilizationWindowSeconds`, `.selectPolicy`,
+`.tolerance`, or `.Pods` or `.Percent` and `.value` or `.periodSeconds` (for a policy the
+behavior has). Without a behavior in the template, the HPA's defaults are written out
+first. For example `--set keda.decode.fallback.failureThreshold=5`.
 
 ### Built-in templates
 

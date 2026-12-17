@@ -108,8 +108,10 @@ class Setup:
                     {r.name: r.scale_targets() for r in self.stack.roles.values()})
                 self.notes += notes
         self.values = {**self.stack.values(), **self.deployed_values, **self.given}
+        # keda.<scaler>.<field> settings are checked when the template is filled in.
         unknown = sorted(set(self.given) - set(self.tpl.placeholders())
-                         - set(discover.CHOICES))
+                         - set(discover.CHOICES)
+                         - {k for k in self.given if k.startswith(template.SETTING)})
         if unknown:
             raise template.TemplateError(f"--set {', '.join(unknown)}: the template does not "
                                          f"use {'it' if len(unknown) == 1 else 'them'}")

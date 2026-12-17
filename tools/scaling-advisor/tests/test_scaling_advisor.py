@@ -115,6 +115,34 @@ class Template(unittest.TestCase):
         self.assertEqual(d.max_replicas, 9)
         self.assertIn("conc / 274", d.formula)
 
+    def test_set_a_keda_or_hpa_field(self):
+        s = scalers(**{"keda.decode.fallback.failureThreshold": "5",
+                       "keda.decode.trigger.conc.threshold": "2",
+                       "keda.prefill.scaleDown.Pods.periodSeconds": "60",
+                       "keda.decode.cooldownPeriod": "120",
+                       # It wins over the parameter the field holds.
+                       "keda.decode.maxReplicaCount": "11"})
+        p, d = s["prefill"], s["decode"]
+        self.assertEqual((d.fallback_failures, d.triggers[0].threshold, d.cooldown,
+                          d.max_replicas), (5, 2.0, 120, 11))
+        self.assertEqual(p.scale_down.policies[0].period, 60)
+        # Without behavior in the template, the HPA's defaults are written out first.
+        with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False) as f:
+            f.write("scalers:\n  - name: a\n    triggers:\n      - name: x\n"
+                    "        type: prometheus\n        metadata:\n          query: up\n")
+        try:
+            a = template.instantiate(template.load(f.name), {"keda.a.scaleUp.tolerance": "0.05"})[0]
+            self.assertEqual((a.scale_up.tolerance, a.scale_up.window,
+                              [x.type for x in a.scale_up.policies]), (0.05, 0, ["Pods", "Percent"]))
+        finally:
+            os.unlink(f.name)
+        for key, msg in (("keda.nope.minReplicaCount", "no scaler nope"),
+                         ("keda.decode.bogus", "bogus is not a KEDA or HPA setting"),
+                         ("keda.decode.trigger.nope.threshold", "no trigger nope"),
+                         ("keda.prefill.scaleUp.Percent.value", "no Percent policy")):
+            with self.subTest(key=key), self.assertRaisesRegex(template.TemplateError, msg):
+                scalers(**{key: "1"})
+
     def test_missing_value_is_named(self):
         with self.assertRaisesRegex(template.TemplateError, "decode.selector"):
             template.instantiate(UNCACHED, {"prefill.selector": "x", "epp.selector": "y"})

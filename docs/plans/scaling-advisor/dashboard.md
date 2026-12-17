@@ -100,6 +100,20 @@ own), plus:
                  "deployed": "8", "sync": "differs", "doc": "...", "calibrate": false}]}
 ```
 
+Each scaler also lists its KEDA and HPA `settings`, the fields the page edits:
+
+```json
+{"group": "HPA scaling up", "key": "keda.decode.scaleUp.Pods.value", "label": "Pods policy: at most, pods",
+ "value": "4", "parameter": "decode.scaleUpPods", "kind": "int", "source": "default"}
+```
+
+`parameter` names the template parameter when the field is a lone placeholder: the page sets
+that parameter. Otherwise it sets `key`, a `keda.<scaler>.<field>` value (README, Templates).
+`kind` is `int`, `number` or `enum:<a>,<b>,...`. `source` is a parameter's (`set`,
+`deployed`, `discovered`, `default`), or `set`, `template` (written in it), `KEDA default` or
+`HPA default`. Apply sends the edited values as `set`; a 400 names a value the template
+refuses, and the page keeps the edits.
+
 `keda.listed` is false when the ScaledObjects cannot be listed. `deployed` says whether one
 scales any of the template's roles, and `inSync` whether every role has one and each matches
 its filled-in scaler, as `check`'s keda area compares them. Out of sync, `instanceOf` names

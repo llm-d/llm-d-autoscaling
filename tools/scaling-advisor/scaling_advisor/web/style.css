@@ -575,6 +575,18 @@ body.zoom-open { overflow: hidden; }
 .tpl-foot { margin: 0; padding: 12px 22px 16px; border-top: 1px solid var(--border); background: var(--surface); }
 .tpl-foot .btn { white-space: nowrap; }
 .tpl-foot .form-error { margin: 0; }
+/* Editable values: an input, where it comes from, and a reset for a value you set. */
+.tpl-edit-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tpl-edit input, .tpl-edit select { font: inherit; font-size: 12.5px; height: 26px; padding: 0 6px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--ink); max-width: 100%; }
+.tpl-edit input { font-family: var(--font-mono); }
+.tpl-edit-row input[type="text"], .tpl-edit-row select { flex: 1 1 auto; width: auto; min-width: 80px; height: 28px; }
+.tpl-edit-row .btn-small { flex: none; }
+.tpl-edit input.changed, .tpl-edit select.changed { border-color: var(--accent); background: var(--accent-wash); }
+.tpl-edit input:disabled, .tpl-edit select:disabled { opacity: 0.5; text-decoration: line-through; }
+.tpl-settings { margin: 6px 0 10px; border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+.tpl-settings > summary { cursor: pointer; font-weight: 600; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+.tpl-settings .tpl-table { margin-top: 6px; }
+.tpl-group th { background: none; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; padding-top: 10px; }
 .tpl-index { border-left: 1px solid var(--border); background: var(--page); padding: 14px 12px; overflow: auto; min-height: 0; }
 .tpl-index-head { margin: 0 0 8px 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
 .tpl-index ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }

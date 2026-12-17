@@ -150,12 +150,88 @@ def _keda(setup) -> dict:
     return out
 
 
+def _raw(node, path):
+    """The template's own text at a path, before filling in: policies by type, triggers by
+    name. None when the template leaves the field out."""
+    for step in path:
+        if isinstance(node, list):
+            node = next((x for x in node if isinstance(x, dict)
+                         and step in (x.get("type"), x.get("name"))), None)
+        elif isinstance(node, dict):
+            node = node.get(step)
+        else:
+            return None
+    return node
+
+
+def _num(v) -> str:
+    return f"{v:g}" if isinstance(v, float) else str(v)
+
+
+def _settings(setup, sc, raw: dict) -> List[dict]:
+    """The scaler's KEDA and HPA settings, editable: a field that is a lone placeholder is
+    edited through its parameter, any other through keda.<scaler>.<field>."""
+    beh = ("advanced", "horizontalPodAutoscalerConfig", "behavior")
+    rows = [("KEDA", "minReplicaCount", "Minimum replicas", ("minReplicaCount",), sc.min_replicas, "int"),
+            ("KEDA", "maxReplicaCount", "Maximum replicas", ("maxReplicaCount",), sc.max_replicas, "int"),
+            ("KEDA", "pollingInterval", "Polling interval, s", ("pollingInterval",), sc.polling, "int"),
+            ("KEDA", "cooldownPeriod", "Cooldown before zero, s", ("cooldownPeriod",), sc.cooldown, "int")]
+    if sc.fallback:
+        rows += [("KEDA", "fallback.failureThreshold", "Fallback after failed reads",
+                  ("fallback", "failureThreshold"), sc.fallback_failures, "int"),
+                 ("KEDA", "fallback.replicas", "Fallback replicas", ("fallback", "replicas"),
+                  sc.fallback_replicas, "int"),
+                 ("KEDA", "fallback.behavior", "Fallback behavior", ("fallback", "behavior"),
+                  sc.fallback_behavior, "enum:" + ",".join(template.FALLBACK_BEHAVIORS))]
+    if sc.formula:
+        sm = ("advanced", "scalingModifiers")
+        rows += [("KEDA", "target", "Formula target", sm + ("target",), sc.target, "number"),
+                 ("KEDA", "activationTarget", "Formula activation target",
+                  sm + ("activationTarget",), sc.activation_target, "number")]
+    for tr in sc.triggers:
+        tp = ("triggers", tr.name, "metadata")
+        rows += [("Trigger " + tr.name, f"trigger.{tr.name}.threshold", "Threshold",
+                  tp + ("threshold",), tr.threshold, "number"),
+                 ("Trigger " + tr.name, f"trigger.{tr.name}.activationThreshold",
+                  "Activation threshold", tp + ("activationThreshold",), tr.activation, "number"),
+                 ("Trigger " + tr.name, f"trigger.{tr.name}.ignoreNullValues",
+                  "No value reads zero", tp + ("ignoreNullValues",),
+                  "true" if tr.ignore_null else "false", "enum:true,false")]
+    for word, d, r in (("Scaling up", "scaleUp", sc.scale_up), ("Scaling down", "scaleDown", sc.scale_down)):
+        g = "HPA " + word.lower()
+        rows += [(g, f"{d}.stabilizationWindowSeconds", "Stabilization window, s",
+                  beh + (d, "stabilizationWindowSeconds"), r.window, "int"),
+                 (g, f"{d}.selectPolicy", "Policy chosen", beh + (d, "selectPolicy"), r.select,
+                  "enum:Max,Min,Disabled"),
+                 (g, f"{d}.tolerance", "Tolerance", beh + (d, "tolerance"), r.tolerance, "number")]
+        for pol in r.policies:
+            pp = beh + (d, "policies", pol.type)
+            unit = "pods" if pol.type == "Pods" else "percent"
+            rows += [(g, f"{d}.{pol.type}.value", f"{pol.type} policy: at most, {unit}",
+                      pp + ("value",), pol.value, "int"),
+                     (g, f"{d}.{pol.type}.periodSeconds", f"{pol.type} policy: per period, s",
+                      pp + ("periodSeconds",), pol.period, "int")]
+    out = []
+    for group, field_, label, path, value, kind in rows:
+        key = f"{template.SETTING}{sc.name}.{field_}"
+        node = _raw(raw, path)
+        m = template.PLACEHOLDER.fullmatch(str(node).strip()) if node is not None else None
+        param = m.group(1) if m and key not in setup.given else None
+        source = ("set" if key in setup.given else setup.source(param) if param else
+                  "template" if node is not None else "KEDA default" if group == "KEDA"
+                  or group.startswith("Trigger") else "HPA default")
+        out.append({"group": group, "key": key, "label": label, "value": _num(value),
+                    "parameter": param, "kind": kind, "source": source})
+    return out
+
+
 def filled_page(setup) -> dict:
     """The template filled in for a stack: a cli.Setup, with the deployed ScaledObjects
     read (setup.scaledobjects is None when they cannot be listed)."""
     t, st = setup.tpl, setup.stack
     page = template_page(t)
     used: Dict[str, List[str]] = {}
+    raws = {str(x.get("name") or ""): x for x in yamlsub.load(t.body).get("scalers") or []}
     scalers = []
     for sc in setup.scalers:
         role = st.roles[sc.role]
@@ -177,6 +253,7 @@ def filled_page(setup) -> dict:
                          "behavior": sc.fallback_behavior} if sc.fallback else None,
             "scaleUp": deployed.rules_text(sc.scale_up),
             "scaleDown": deployed.rules_text(sc.scale_down),
+            "settings": _settings(setup, sc, raws.get(sc.name) or {}),
             "signals": signals})
     for m in (setup.slos.metrics if setup.slos else []):
         used.setdefault(m.histogram, []).append(f"SLO {m.name}")

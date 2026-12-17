@@ -2,8 +2,9 @@
 
 The advisor sees two configurations per role: the template it was given and the
 ScaledObject KEDA runs. `compare` lists where they differ in what decides the replica
-count (bounds, triggers, thresholds, metric types, the formula, the behavior), not in how
-the template's parameters are written: `0.7 * 53628` matches a deployed `37540`, and the
+count (bounds, polling, cooldown, triggers and their thresholds, activation and missing
+values, the formula and its targets, fallback, the behavior), not in how the template's
+parameters are written: `0.7 * 53628` matches a deployed `37540`, and the
 queries' label selectors, which discovery fills in, are not compared. `to_scaler` turns a
 deployed ScaledObject into a scaler the engine replays like a template's.
 """
@@ -83,11 +84,21 @@ def targeting(items: List[dict], targets) -> List[dict]:
 
 def rules_text(r: template.Rules) -> str:
     pols = ", ".join(f"{p.type} {p.value} per {p.period} s" for p in r.policies)
-    return f"window {r.window} s, {r.select} of {pols}"
+    tol = "" if abs(r.tolerance - 0.1) < 1e-12 else f", tolerance {r.tolerance:g}"
+    return f"window {r.window} s, {r.select} of {pols}{tol}"
+
+
+def _fallback_text(s: template.Scaler) -> str:
+    if not s.fallback:
+        return "none"
+    return (f"{s.fallback_replicas} replicas after {s.fallback_failures} failed reads, "
+            f"{s.fallback_behavior}")
 
 
 def compare(sc: template.Scaler, obj: dict) -> List[str]:
-    """Where a deployed ScaledObject differs from the template's scaler, in words."""
+    """Where a deployed ScaledObject differs from the template's scaler, in words: bounds,
+    polling and cooldown, triggers (thresholds, activation, metric types, missing values),
+    the formula and its targets, fallback, and the HPA's behavior."""
     spec = obj.get("spec", {})
     diffs = []
     for field, have, want in (("minReplicaCount", spec.get("minReplicaCount", 0),
@@ -128,6 +139,31 @@ def compare(sc: template.Scaler, obj: dict) -> List[str]:
                                      ("scale-down", mine.scale_down, sc.scale_down)):
             if rules_text(have_r) != rules_text(want_r):
                 diffs.append(f"{word} {rules_text(have_r)} (the template says {rules_text(want_r)})")
+        for field, have_v, want_v in (("pollingInterval", mine.polling, sc.polling),
+                                      ("cooldownPeriod", mine.cooldown, sc.cooldown)):
+            if have_v != want_v:
+                diffs.append(f"{field} {have_v} (the template says {want_v})")
+        if _fallback_text(mine) != _fallback_text(sc):
+            diffs.append(f"fallback {_fallback_text(mine)} (the template says "
+                         f"{_fallback_text(sc)})")
+        if sc.formula and mine.formula:
+            for field, have_v, want_v in (("target", mine.target, sc.target),
+                                          ("activationTarget", mine.activation_target,
+                                           sc.activation_target)):
+                if abs(have_v - want_v) > 1e-9 * max(1, abs(want_v)):
+                    diffs.append(f"scalingModifiers {field} {have_v:g} (the template says "
+                                 f"{want_v:g})")
+        theirs = {t.name: t for t in mine.triggers}
+        for t in sc.triggers:
+            d = theirs.get(t.name)
+            if d is None:
+                continue
+            if abs(d.activation - t.activation) > 1e-9 * max(1, abs(t.activation)):
+                diffs.append(f"{t.name} activationThreshold {d.activation:g} (the template says "
+                             f"{t.activation:g})")
+            if d.ignore_null != t.ignore_null:
+                diffs.append(f"{t.name} ignoreNullValues {str(d.ignore_null).lower()} (the "
+                             f"template says {str(t.ignore_null).lower()})")
     return diffs
 
 

@@ -88,11 +88,29 @@
       return { name: p.name, value: value, source: set[p.name] ? 'set' : d ? 'deployed' : 'default', default: p.default,
         doc: p.doc, calibrate: p.calibrate, deployed: d || null, sync: d == null ? 'not-deployed' : d === value ? 'in-sync' : 'differs' };
     });
-    var drift = !synced || Object.keys(set).length > 0;
+    var drift = !synced || Object.keys(set).some(function (k) { return k.indexOf('slo.') !== 0; });
     page.scalers.forEach(function (sc) {
       sc.workload = 'Deployment ' + body.pool + '-' + sc.role; sc.replicas = 2; sc.ready = 2;
       sc.min = 2; sc.max = sc.role === 'decode' ? 6 : 4; sc.polling = 15;
       sc.scaleUp = 'window 0 s, Max of Pods 4 per 15 s'; sc.scaleDown = 'window 300 s, Max of Pods 1 per 120 s';
+      var k = 'keda.' + sc.name + '.';
+      var field = function (group, f, label, value, param, kind, src) {
+        var key = k + f, mine = set[param || key];
+        return { group: group, key: key, label: label, value: mine || value, parameter: param || null, kind: kind,
+          source: mine ? 'set' : src };
+      };
+      sc.settings = [
+        field('KEDA', 'minReplicaCount', 'Minimum replicas', '2', sc.role + '.minReplicas', 'int', 'default'),
+        field('KEDA', 'maxReplicaCount', 'Maximum replicas', String(sc.max), sc.role + '.maxReplicas', 'int', 'default'),
+        field('KEDA', 'pollingInterval', 'Polling interval, s', '15', 'pollingInterval', 'int', 'default'),
+        field('KEDA', 'cooldownPeriod', 'Cooldown before zero, s', '300', null, 'int', 'KEDA default'),
+        field('KEDA', 'fallback.behavior', 'Fallback behavior', 'currentReplicasIfHigher', null,
+          'enum:static,currentReplicas,currentReplicasIfHigher,currentReplicasIfLower', 'template'),
+        field('Trigger ' + sc.signals[0].name, 'trigger.' + sc.signals[0].name + '.threshold', 'Threshold', sc.signals[0].threshold.replace(/\$\{([\w.]+)\}/, function (m, x) { return set[x] || t.parameters[x] || m; }), null, 'number', 'template'),
+        field('HPA scaling up', 'scaleUp.stabilizationWindowSeconds', 'Stabilization window, s', '0', null, 'int', 'template'),
+        field('HPA scaling up', 'scaleUp.tolerance', 'Tolerance', '0.1', null, 'number', 'HPA default'),
+        field('HPA scaling up', 'scaleUp.Pods.value', 'Pods policy: at most, pods', '4', null, 'int', 'template')
+      ];
       sc.signals.forEach(function (g) { g.threshold = g.threshold.replace(/\$\{([\w.]+)\}/, function (m, k) { return set[k] || t.parameters[k] || m; }); g.query = g.query.replace(/\$\{[\w.]+\.selector\}/, 'namespace="' + body.namespace + '",pod=~"' + body.pool + '-' + sc.role + '-.*"'); });
     });
     page.keda = { listed: true, deployed: true, inSync: !drift, instanceOf: null, roles: ['prefill', 'decode'].map(function (r) {

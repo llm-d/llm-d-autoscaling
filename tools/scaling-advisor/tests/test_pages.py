@@ -132,6 +132,24 @@ class FilledPage(unittest.TestCase):
         prefill = next(r for r in k["roles"] if r["role"] == "prefill")
         self.assertIsNone(prefill["scaledobject"])
 
+    def test_settings_edit_parameters_or_literals(self):
+        self.deploy("uncached-concurrency")
+        d = self.page(given={"keda.decode.fallback.failureThreshold": "5",
+                             "keda.decode.trigger.conc.ignoreNullValues": "true"})
+        by = {f["key"]: f for f in d["scalers"][1]["settings"]}
+        # A lone placeholder is edited through its parameter.
+        self.assertEqual((by["keda.decode.maxReplicaCount"]["parameter"],
+                          by["keda.decode.maxReplicaCount"]["source"]),
+                         ("decode.maxReplicas", "deployed"))
+        self.assertEqual((by["keda.decode.fallback.failureThreshold"]["value"],
+                          by["keda.decode.fallback.failureThreshold"]["source"]), ("5", "set"))
+        self.assertEqual(by["keda.decode.trigger.conc.ignoreNullValues"]["value"], "true")
+        self.assertEqual(by["keda.decode.fallback.behavior"]["source"], "template")
+        self.assertEqual(by["keda.decode.scaleUp.tolerance"]["source"], "HPA default")
+        self.assertEqual(by["keda.decode.cooldownPeriod"]["source"], "KEDA default")
+        decode = next(r for r in d["keda"]["roles"] if r["role"] == "decode")
+        self.assertFalse(decode["inSync"])
+
     def test_nothing_deployed(self):
         os.environ["FAKE_SCALEDOBJECTS"] = json.dumps(
             [{"metadata": {"name": "other"}, "spec": {"scaleTargetRef": {"name": "other"}}}])
