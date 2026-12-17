@@ -97,11 +97,31 @@ class Rates(unittest.TestCase):
                           {"prefill-prefix-producer"}, "ConfigMap c")
         q = p["incoming"]["query"]
         self.assertIn('llm_d_epp_flow_control_requests_total{job="p"}', q)
-        self.assertIn('deriv(llm_d_epp_flow_control_queue_size{job="p"}[1m])', q)
-        self.assertIn('plugin_name="prefill-prefix-producer",endpoint_role="prefill"', q)
+        # The queue's growth is its change over the window, not deriv()'s fitted slope.
+        self.assertIn('sum(delta(llm_d_epp_flow_control_queue_size{job="p"}[1m])) / 60', q)
+        self.assertNotIn("deriv(", q)
         self.assertIn("Flow Control is on, from the EPP's configuration", p["incoming"]["text"])
         self.assertEqual(p["outgoing"]["query"],
                          'sum(rate(vllm:prompt_tokens_total{pod=~"x-prefill.*"}[1m]))')
+
+    def test_incoming_is_in_vllm_tokens(self):
+        # approx-prefix-cache-producer estimates prompt tokens from the text, which can
+        # differ from vLLM's count; incoming takes the prompt length from the pods outgoing
+        # reads, so the two rates are in the same tokens, Flow Control on or off.
+        plen = ('(sum(rate(vllm:request_prompt_tokens_sum{pod=~"x-prefill.*"}[5m])) / '
+                'sum(rate(vllm:request_prompt_tokens_count{pod=~"x-prefill.*"}[5m])))')
+        for fc in (True, False):
+            p = flowrate.plan(self.Prom(), self.values, ["prefill", "decode"], 0, 3600, fc,
+                              {"prefill-prefix-producer"}, "ConfigMap c")
+            q = p["incoming"]["query"]
+            self.assertTrue(q.endswith(" * " + plen), q)
+            self.assertNotIn("prefix_prompt_tokens_sum", q)
+            self.assertIn("mean prompt length vLLM counts on the prefill pods",
+                          p["incoming"]["text"])
+        # Flow Control off: the producer counts each request when it arrives.
+        self.assertTrue(q.startswith('sum(rate(llm_d_epp_prefix_prompt_tokens_count{job="p",'
+                                     'plugin_name="prefill-prefix-producer",'
+                                     'endpoint_role="prefill"}[1m])) * '), q)
 
     def test_without_config_prometheus_decides(self):
         rows = [{"metric": {"plugin_name": "seen-producer"}, "value": [0, "1"]}]
