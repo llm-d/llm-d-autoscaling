@@ -107,6 +107,10 @@ Each scaler also lists its KEDA and HPA `settings`, the fields the page edits:
  "value": "4", "parameter": "decode.scaleUpPods", "kind": "int", "source": "default"}
 ```
 
+A trigger's own fields (threshold, activation threshold, ignoreNullValues) are not in the
+scaler's list: each signal carries them as its `settings`, in the same shape, with `trigger`
+naming it, and the page shows them beside the query.
+
 `parameter` names the template parameter when the field is a lone placeholder: the page sets
 that parameter. Otherwise it sets `key`, a `keda.<scaler>.<field>` value (README, Templates).
 `kind` is `int`, `number` or `enum:<a>,<b>,...`. `source` is a parameter's (`set`,

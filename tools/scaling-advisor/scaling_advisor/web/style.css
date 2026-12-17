@@ -583,6 +583,11 @@ body.zoom-open { overflow: hidden; }
 .tpl-edit-row .btn-small { flex: none; }
 .tpl-edit input.changed, .tpl-edit select.changed { border-color: var(--accent); background: var(--accent-wash); }
 .tpl-edit input:disabled, .tpl-edit select:disabled { opacity: 0.5; text-decoration: line-through; }
+/* A trigger's settings, in its card under the query. */
+.tpl-trigger-fields { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 8px 0 4px; }
+.tpl-field { display: flex; flex-direction: column; gap: 3px; min-width: 150px; }
+.tpl-field-label { font-size: 11.5px; color: var(--muted); }
+.tpl-field .tpl-edit-row input[type="text"], .tpl-field .tpl-edit-row select { min-width: 70px; max-width: 160px; }
 .tpl-settings { margin: 6px 0 10px; border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
 .tpl-settings > summary { cursor: pointer; font-weight: 600; font-size: 13px; display: flex; align-items: center; gap: 8px; }
 .tpl-settings .tpl-table { margin-top: 6px; }

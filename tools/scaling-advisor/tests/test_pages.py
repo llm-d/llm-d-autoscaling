@@ -136,7 +136,14 @@ class FilledPage(unittest.TestCase):
         self.deploy("uncached-concurrency")
         d = self.page(given={"keda.decode.fallback.failureThreshold": "5",
                              "keda.decode.trigger.conc.ignoreNullValues": "true"})
-        by = {f["key"]: f for f in d["scalers"][1]["settings"]}
+        decode = d["scalers"][1]
+        by = {f["key"]: f for f in decode["settings"]}
+        # A trigger's settings sit with its query, not in the scaler's table.
+        self.assertFalse([k for k in by if ".trigger." in k])
+        conc = next(g for g in decode["signals"] if g["name"] == "conc")
+        self.assertEqual([f["label"] for f in conc["settings"]],
+                         ["Threshold", "Activation threshold", "No value reads zero"])
+        by.update({f["key"]: f for f in conc["settings"]})
         # A lone placeholder is edited through its parameter.
         self.assertEqual((by["keda.decode.maxReplicaCount"]["parameter"],
                           by["keda.decode.maxReplicaCount"]["source"]),

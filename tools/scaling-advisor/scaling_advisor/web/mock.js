@@ -66,7 +66,7 @@
       roles: ['prefill', 'decode'], discovered: ['decode.selector', 'prefill.selector'],
       parameters: Object.keys(p).map(function (k) { return { name: k, default: p[k], doc: '', calibrate: t.calibrate && k === 'decode.concurrency' }; }),
       scalers: ['prefill', 'decode'].map(function (r) {
-        return { name: r, role: r, min: '${' + r + '.minReplicas}', max: '${' + r + '.maxReplicas}', formula: '', terms: [], signals: [sig] };
+        return { name: r, role: r, min: '${' + r + '.minReplicas}', max: '${' + r + '.maxReplicas}', formula: '', terms: [], signals: [Object.assign({}, sig)] };
       }),
       slos: [{ name: 'itl', says: 'inter-token latency', kind: 'attainment', role: 'decode', histogram: 'vllm:inter_token_latency_seconds', threshold: '${slo.itl}', optional: false }],
       metrics: [metric(sig.metrics[0], ['prefill ' + sig.name, 'decode ' + sig.name])]
@@ -106,11 +106,20 @@
         field('KEDA', 'cooldownPeriod', 'Cooldown before zero, s', '300', null, 'int', 'KEDA default'),
         field('KEDA', 'fallback.behavior', 'Fallback behavior', 'currentReplicasIfHigher', null,
           'enum:static,currentReplicas,currentReplicasIfHigher,currentReplicasIfLower', 'template'),
-        field('Trigger ' + sc.signals[0].name, 'trigger.' + sc.signals[0].name + '.threshold', 'Threshold', sc.signals[0].threshold.replace(/\$\{([\w.]+)\}/, function (m, x) { return set[x] || t.parameters[x] || m; }), null, 'number', 'template'),
         field('HPA scaling up', 'scaleUp.stabilizationWindowSeconds', 'Stabilization window, s', '0', null, 'int', 'template'),
         field('HPA scaling up', 'scaleUp.tolerance', 'Tolerance', '0.1', null, 'number', 'HPA default'),
         field('HPA scaling up', 'scaleUp.Pods.value', 'Pods policy: at most, pods', '4', null, 'int', 'template')
       ];
+      sc.signals.forEach(function (g) {
+        var th = g.threshold.replace(/\$\{([\w.]+)\}/, function (m, x) { return set[x] || t.parameters[x] || m; });
+        var tf = function (f, label, value, kind) {
+          var key = k + 'trigger.' + g.name + '.' + f;
+          return { group: 'Trigger ' + g.name, key: key, label: label, value: set[key] || value, parameter: null, kind: kind,
+            source: set[key] ? 'set' : 'template', trigger: g.name };
+        };
+        g.settings = [tf('threshold', 'Threshold', th, 'number'), tf('activationThreshold', 'Activation threshold', '0', 'number'),
+          tf('ignoreNullValues', 'No value reads zero', 'false', 'enum:true,false')];
+      });
       sc.signals.forEach(function (g) { g.threshold = g.threshold.replace(/\$\{([\w.]+)\}/, function (m, k) { return set[k] || t.parameters[k] || m; }); g.query = g.query.replace(/\$\{[\w.]+\.selector\}/, 'namespace="' + body.namespace + '",pod=~"' + body.pool + '-' + sc.role + '-.*"'); });
     });
     page.keda = { listed: true, deployed: true, inSync: !drift, instanceOf: null, roles: ['prefill', 'decode'].map(function (r) {

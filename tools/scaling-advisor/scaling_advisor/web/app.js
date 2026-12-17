@@ -891,8 +891,18 @@
     if (v.scrollTop + v.clientHeight >= v.scrollHeight - 2) cur = hs[hs.length - 1];
     markIndex(cur.id);
   }
-  // A scaler's KEDA and HPA settings, by group. A field the template writes as a parameter
-  // edits that parameter, which other fields may share; any other is set on its own.
+  // One of a trigger's KEDA settings, beside its query: label, input, where it comes from.
+  function triggerField(sc, f) {
+    var key = f.parameter || f.key, label = sc.name + ' ' + f.trigger + ' ' + f.label;
+    return el('div', { class: 'tpl-field', title: f.parameter ? 'Parameter ' + f.parameter : f.source === 'set' ? f.key : f.source === 'template' ? 'Written in the template' : f.source },
+      el('span', { class: 'tpl-field-label', text: f.label }),
+      el('div', { class: 'tpl-edit tpl-edit-row' }, editor(key, f.value, f.kind, label),
+        sourceBadge(settingSource(f.source)), f.source === 'set' ? resetButton(key, label) : null));
+  }
+  function settingSource(src) { return src === 'KEDA default' || src === 'HPA default' || src === 'template' ? 'default' : src; }
+  // A scaler's KEDA and HPA settings, by group; its triggers' sit with their queries. A
+  // field the template writes as a parameter edits that parameter, which other fields may
+  // share; any other is set on its own.
   function settingsTable(sc) {
     var rows = [], group = null;
     sc.settings.forEach(function (f) {
@@ -902,7 +912,7 @@
         el('td', { text: f.label }),
         el('td', { class: 'tpl-edit' }, el('div', { class: 'tpl-edit-row' }, editor(key, f.value, f.kind, sc.name + ' ' + f.label),
           f.source === 'set' ? resetButton(key, sc.name + ' ' + f.label) : null)),
-        el('td', null, sourceBadge(f.source === 'KEDA default' || f.source === 'HPA default' || f.source === 'template' ? 'default' : f.source),
+        el('td', null, sourceBadge(settingSource(f.source)),
           el('small', { text: f.parameter ? 'parameter ' + f.parameter : f.source === 'template' ? 'written in the template' : f.source === 'set' ? f.key : f.source }))));
     });
     var n = sc.settings.filter(function (f) { return f.source === 'set'; }).length;
@@ -951,11 +961,13 @@
         filled && sc.fallback ? ['Fallback', 'after ' + sc.fallback.failures + ' failed reads, ' + sc.fallback.replicas + ' replicas (' + sc.fallback.behavior + ')'] : null]));
       if (filled && sc.settings) out.appendChild(settingsTable(sc));
       sc.signals.forEach(function (g) {
+        var editable = filled && g.settings && g.settings.length;
         out.appendChild(el('div', { class: 'tpl-signal' },
-          el('div', null, el('b', { text: g.name }), ' ', el('span', { class: 'meta', text: g.kind === 'trigger' ? 'KEDA trigger' + (g.threshold ? ', threshold ' + g.threshold : '') : 'read by the advisor only' }),
+          el('div', null, el('b', { text: g.name }), ' ', el('span', { class: 'meta', text: g.kind === 'trigger' ? 'KEDA trigger' + (g.threshold && !editable ? ', threshold ' + g.threshold : '') : 'read by the advisor only' }),
             ': ', g.says),
           g.explain ? el('p', { class: 'meta', text: g.explain }) : null,
           el('details', null, el('summary', { text: 'Query' }), el('code', { text: g.query })),
+          editable ? el('div', { class: 'tpl-trigger-fields' }, g.settings.map(function (f) { return triggerField(sc, f); })) : null,
           g.metrics.length ? el('div', { class: 'meta' }, 'Reads ', chips(g.metrics)) : null));
       });
     });

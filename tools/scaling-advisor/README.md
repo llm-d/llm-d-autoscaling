@@ -110,10 +110,10 @@ prism.llm-d.ai) ship with it, under the SIL Open Font License
   calibrated (which constants were measured for which model, their values now and how to
   measure them again), and each parameter with its value, where the value comes from, and,
   where a ScaledObject sets it, whether the deployed value is the same. The values are
-  editable: each parameter, and under each scaler its KEDA and HPA settings (bounds,
-  polling, cooldown, fallback, the formula's targets, each trigger's thresholds and missing
-  values, and per direction the stabilization window, policy choice, tolerance and each
-  policy). A setting the template writes as a parameter edits that parameter; any other is
+  editable: each parameter; under each scaler its KEDA and HPA settings (bounds, polling,
+  cooldown, fallback, the formula's targets, and per direction the stabilization window,
+  policy choice, tolerance and each policy); and beside each trigger's query its threshold,
+  activation threshold and what a missing value reads. A setting the template writes as a parameter edits that parameter; any other is
   set as `keda.<scaler>.<field>` (see [Templates](#templates)). **Apply** checks the values
   with the server and keeps them as overrides, with the context or in the browser; **Reset**
   drops one. Without a stack it shows the template as written. An index on the right lists the sections, each scaler

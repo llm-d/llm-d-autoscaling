@@ -170,7 +170,8 @@ def _num(v) -> str:
 
 def _settings(setup, sc, raw: dict) -> List[dict]:
     """The scaler's KEDA and HPA settings, editable: a field that is a lone placeholder is
-    edited through its parameter, any other through keda.<scaler>.<field>."""
+    edited through its parameter, any other through keda.<scaler>.<field>. A trigger's
+    carry its name in `trigger`."""
     beh = ("advanced", "horizontalPodAutoscalerConfig", "behavior")
     rows = [("KEDA", "minReplicaCount", "Minimum replicas", ("minReplicaCount",), sc.min_replicas, "int"),
             ("KEDA", "maxReplicaCount", "Maximum replicas", ("maxReplicaCount",), sc.max_replicas, "int"),
@@ -214,6 +215,7 @@ def _settings(setup, sc, raw: dict) -> List[dict]:
     out = []
     for group, field_, label, path, value, kind in rows:
         key = f"{template.SETTING}{sc.name}.{field_}"
+        trig = field_.split(".")[1] if field_.startswith("trigger.") else ""
         node = _raw(raw, path)
         m = template.PLACEHOLDER.fullmatch(str(node).strip()) if node is not None else None
         param = m.group(1) if m and key not in setup.given else None
@@ -221,7 +223,7 @@ def _settings(setup, sc, raw: dict) -> List[dict]:
                   "template" if node is not None else "KEDA default" if group == "KEDA"
                   or group.startswith("Trigger") else "HPA default")
         out.append({"group": group, "key": key, "label": label, "value": _num(value),
-                    "parameter": param, "kind": kind, "source": source})
+                    "parameter": param, "kind": kind, "source": source, "trigger": trig})
     return out
 
 
@@ -243,6 +245,10 @@ def filled_page(setup) -> dict:
                    for tr in sc.triggers + sc.observed]
         if sc.capacity and sc.capacity.peak:
             _use(used, sc.capacity.peak, f"{sc.name} calibration")
+        # A trigger's settings sit with its query; the scaler's own, in its table.
+        settings = _settings(setup, sc, raws.get(sc.name) or {})
+        for g in signals:
+            g["settings"] = [f for f in settings if f["trigger"] == g["name"]]
         scalers.append({
             "name": sc.name, "role": sc.role, "workload": role.workload(),
             "replicas": role.replicas, "ready": role.ready,
@@ -253,7 +259,7 @@ def filled_page(setup) -> dict:
                          "behavior": sc.fallback_behavior} if sc.fallback else None,
             "scaleUp": deployed.rules_text(sc.scale_up),
             "scaleDown": deployed.rules_text(sc.scale_down),
-            "settings": _settings(setup, sc, raws.get(sc.name) or {}),
+            "settings": [f for f in settings if not f["trigger"]],
             "signals": signals})
     for m in (setup.slos.metrics if setup.slos else []):
         used.setdefault(m.histogram, []).append(f"SLO {m.name}")
