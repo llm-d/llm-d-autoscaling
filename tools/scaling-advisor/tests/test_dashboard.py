@@ -517,6 +517,42 @@ class Diagnose(unittest.TestCase):
                          [45, 30])
 
 
+class Gpus(unittest.TestCase):
+    """The GPUs a recommendation saves or needs, per role and for the stack."""
+
+    def test_scale_down_saves_a_replica_of_gpus(self):
+        # A LeaderWorkerSet of 4-pod groups, 8 GPUs a pod: 32 GPUs a replica.
+        self.assertEqual(timeline.gpus(32, 4, 3), {"perReplica": 32, "current": 128,
+                                                   "recommended": 96, "change": -32})
+
+    def test_scale_up_needs_more(self):
+        self.assertEqual(timeline.gpus(2, 2, 5)["change"], 6)
+
+    def test_keep_changes_nothing(self):
+        self.assertEqual(timeline.gpus(8, 3, 3)["change"], 0)
+
+    def test_no_gpus_or_no_size_no_figure(self):
+        self.assertIsNone(timeline.gpus(0, 4, 3))
+        self.assertIsNone(timeline.gpus(8, None, 3))
+        self.assertIsNone(timeline.gpus(8, 4, None))
+
+    def test_stack_total_over_the_roles(self):
+        roles = [timeline.gpus(32, 4, 3), timeline.gpus(32, 11, 10)]
+        self.assertEqual(timeline.gpu_total(roles),
+                         {"current": 480, "recommended": 416, "change": -64})
+
+    def test_no_total_when_a_role_has_none(self):
+        # A total without a role would read as the whole stack.
+        self.assertIsNone(timeline.gpu_total([timeline.gpus(32, 4, 3), None]))
+        self.assertIsNone(timeline.gpu_total([]))
+
+    def test_page_shows_the_gpus(self):
+        with open(Path(dashboard.WEB) / "app.js") as f:
+            js = f.read()
+        self.assertIn("tile('GPUs'", js)
+        self.assertIn("'saves ' + fmtGpus(-g.change)", js)
+
+
 class Server(unittest.TestCase):
     """The API end to end, against the fake cluster."""
 
@@ -616,6 +652,14 @@ class Server(unittest.TestCase):
             self.assertEqual(len(dec[k]), n, k)
         self.assertEqual(dec["gpusPerPod"], 1)
         self.assertEqual(dec["recommended"][-1], 3)
+        # GPUs now and at the recommended size, per role and over the stack.
+        for r in d["roles"]:
+            cur, fin = r["latest"]["current"], r["latest"]["final"]
+            self.assertEqual(r["gpus"], {"perReplica": r["gpusPerPod"],
+                                         "current": cur * r["gpusPerPod"],
+                                         "recommended": fin * r["gpusPerPod"],
+                                         "change": (fin - cur) * r["gpusPerPod"]}, r["name"])
+        self.assertEqual(d["gpus"]["change"], sum(r["gpus"]["change"] for r in d["roles"]))
         self.assertEqual(dec["asked"][-1], 3)
         pre = d["roles"][0]
         self.assertEqual((pre["latest"]["asked"], pre["latest"]["bound"],

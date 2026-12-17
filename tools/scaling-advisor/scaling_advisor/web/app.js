@@ -374,6 +374,14 @@
     var g = r.gpusPerPod + ' GPU' + (r.gpusPerPod === 1 ? '' : 's');
     return r.groupSize > 1 ? g + ' per group of ' + r.groupSize + ' pods' : g + ' per pod';
   }
+  function fmtGpus(n, more) { return fmtInt(n) + (more ? ' more' : '') + ' GPU' + (n === 1 ? '' : 's'); }
+  // What the recommendation does to the GPUs: g is a role's or the stack's `gpus`.
+  function gpuChange(g) {
+    return g.change < 0 ? 'saves ' + fmtGpus(-g.change) : g.change > 0 ? 'needs ' + fmtGpus(g.change, true) : 'no GPU change';
+  }
+  function gpuLine(g) {
+    return g.change ? fmtInt(g.current) + ' → ' + fmtGpus(g.recommended) + ', ' + gpuChange(g) : fmtGpus(g.current) + ', no change';
+  }
   function workloadName(r) {
     return (r.kind && r.kind !== 'Deployment' ? r.kind + ' ' : '') + r.deployment + (r.owner ? ' of DisaggregatedSet ' + r.owner : '');
   }
@@ -1837,8 +1845,17 @@
       var lt = r.latest || {};
       var ask = isNum(lt.asked) ? 'signals ask for ' + fmtInt(Math.max(0, lt.asked)) + (lt.bound === 'min' ? ', below the minimum of ' + r.min : lt.bound === 'max' ? ', above the maximum of ' + r.max : '') + ' · ' : '';
       capRow.appendChild(tile(capital(r.name) + ' replicas', arrowValue(cur, fin),
-        ask + fmtInt(r.ready) + ' ready · bounds ' + r.min + ' to ' + r.max + ' · ' + gpuUnit(r), st, { id: 'replicas-' + r.name }));
+        ask + fmtInt(r.ready) + ' ready · bounds ' + r.min + ' to ' + r.max + ' · ' + gpuUnit(r) + (r.gpus ? ' · ' + gpuLine(r.gpus) : ''), st, { id: 'replicas-' + r.name }));
     });
+    // The GPUs of all the roles together, and what the recommendation saves or needs.
+    var g = d.gpus;
+    if (g) {
+      var gst = g.change < 0 ? el('span', { class: 'status none' }, icon('down'), 'Saves ' + fmtGpus(-g.change))
+        : g.change > 0 ? statusEl('up', 'Needs ' + fmtGpus(g.change, true)) : statusEl('good', 'No change');
+      capRow.appendChild(tile('GPUs', arrowValue(g.current, g.recommended), roles.filter(function (r) { return r.gpus; }).map(function (r) {
+        return r.name + ' ' + gpuChange(r.gpus);
+      }).join(' · '), gst, { id: 'gpus', info: [{ label: 'GPUs', text: 'Replicas times the GPUs each replica requests (the */gpu limits of its pods; for a LeaderWorkerSet, of its whole group), now and at the recommended size. These are requested GPUs: they are free for other work only when nothing else holds their nodes.' }] }));
+    }
     if (sloRow.childNodes.length) box.appendChild(sloRow);
     box.appendChild(capRow);
     arrange(sloRow, 'kpi-slo');
