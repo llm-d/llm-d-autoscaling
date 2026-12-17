@@ -116,7 +116,8 @@ def diagnose(s: Scaler, says: str, attainment: List[Optional[float]], target: fl
              decisions: List[Decision], asked: List[Optional[int]], actual: List[int],
              ready: List[Optional[int]], step: int, params: Dict[str, str],
              capacity: Optional[dict], live: bool, span: float, times: List[float],
-             idle: bool = False, calibration: Optional[dict] = None) -> Optional[dict]:
+             idle: bool = False, calibration: Optional[dict] = None,
+             paused: Optional[str] = None) -> Optional[dict]:
     """None when attainment never missed the target over the range. `idle` says no work
     arrives at the role now, so past misses are not read as the state now. `capacity` is
     the tuning advice of that kind, if any, and `calibration` the range's verdict on the
@@ -158,11 +159,18 @@ def diagnose(s: Scaler, says: str, attainment: List[Optional[float]], target: fl
                            f"model from a local cache or pre-pulling the image.")
         elif cause == "not-applied":
             top = max(decisions[i].final for i in ix)
-            out["title"] = "Check that KEDA acts on the configuration"
-            out["text"] = (f"For {t}, the configuration would have set {role} to up to "
-                           f"{_n(top)}, but the workload did not grow. Check that the "
-                           f"ScaledObject is Ready and not in fallback, for example because "
-                           f"KEDA cannot read Prometheus with its own credentials.")
+            if paused:
+                out["title"] = "KEDA is paused on this role"
+                out["text"] = (f"For {t}, the configuration would have set {role} to up to "
+                               f"{_n(top)}, but the workload did not grow: its ScaledObject is "
+                               f"{paused}, so KEDA does not scale it. Remove the annotation "
+                               f"to let KEDA act.")
+            else:
+                out["title"] = "Check that KEDA acts on the configuration"
+                out["text"] = (f"For {t}, the configuration would have set {role} to up to "
+                               f"{_n(top)}, but the workload did not grow. Check that the "
+                               f"ScaledObject is Ready and not in fallback, for example because "
+                               f"KEDA cannot read Prometheus with its own credentials.")
         elif cause == "capped":
             top = max(asked[i] for i in ix if asked[i] is not None)
             out["title"] = f"Raise the maximum to {top}"
@@ -209,8 +217,10 @@ def diagnose(s: Scaler, says: str, attainment: List[Optional[float]], target: fl
         summary += (" Now, " if first["now"] else " Mostly, ") + {
             "signals": f"a scaling signal {is_} missing",
             "cold-start": f"new {role} pods {are} still starting",
-            "not-applied": f"KEDA {'does' if first['now'] else 'did'} not act on the "
-                           f"configuration",
+            "not-applied": (f"KEDA {'is' if first['now'] else 'was'} paused on {role}"
+                            if paused else
+                            f"KEDA {'does' if first['now'] else 'did'} not act on the "
+                            f"configuration"),
             "capped": f"{role} {is_} held at its maximum",
             "window": f"the scale-up window {holds} back replicas",
             "rate": f"the rate policy {holds} back replicas",

@@ -368,6 +368,19 @@ class Diagnose(unittest.TestCase):
         self.assertTrue(dg["causes"][0]["now"])
         self.assertIn("throughout the last 10 minutes. Now, KEDA does not act", dg["summary"])
 
+    def test_paused_keda_is_named(self):
+        times = [1_800_000_000 + 15 * i for i in range(40)]
+        dg = diagnose.diagnose(self.decode, "inter-token latency", [0.8] * 40, 0.9,
+                               [D(3, 2)] * 40, [3] * 40, [2] * 40, [2] * 40, 15,
+                               template.params(UNCACHED, "decode"), None, True, 40 * 15, times,
+                               paused="paused (autoscaling.keda.sh/paused)")
+        c = dg["causes"][0]
+        self.assertEqual(c["cause"], "not-applied")
+        self.assertEqual(c["title"], "KEDA is paused on this role")
+        self.assertIn("its ScaledObject is paused (autoscaling.keda.sh/paused)", c["text"])
+        self.assertNotIn("credentials", c["text"])
+        self.assertIn("Now, KEDA is paused on decode.", dg["summary"])
+
     def test_capped_window_and_rate_propose_a_setting(self):
         dg = self.run_([D(6, 6)] * 20 + [D(4, 4, "stabilization-up")] * 20
                        + [D(5, 4, "rate-up")] * 20,
