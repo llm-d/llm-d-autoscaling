@@ -6,6 +6,7 @@ can sit anywhere: in a query, a formula or a replica bound.
 """
 from __future__ import annotations
 
+import functools
 import math
 import re
 from dataclasses import dataclass, field
@@ -147,11 +148,10 @@ class Template:
         return "\n".join(ln for ln in self.text.splitlines() if not ln.lstrip().startswith("#"))
 
     def placeholders(self) -> List[str]:
-        return sorted(set(PLACEHOLDER.findall(self.body)))
+        return list(_placeholders(self.body))
 
     def roles(self) -> List[str]:
-        doc = yamlsub.load(self.body)
-        return [str(x.get("role") or x.get("name")) for x in doc.get("scalers") or []]
+        return list(_roles(self.body))
 
     def needs(self) -> List[str]:
         """Placeholders with no default: the values discovery or --set must give."""
@@ -174,6 +174,17 @@ class Template:
                     out[key] = " ".join(lines)
                 lines = []
         return out
+
+
+@functools.lru_cache(maxsize=64)
+def _placeholders(body: str) -> tuple:
+    return tuple(sorted(set(PLACEHOLDER.findall(body))))
+
+
+@functools.lru_cache(maxsize=64)
+def _roles(body: str) -> tuple:
+    doc = yamlsub.load(body)
+    return tuple(str(x.get("role") or x.get("name")) for x in doc.get("scalers") or [])
 
 
 BEHAVIOR = ("advanced", "horizontalPodAutoscalerConfig", "behavior")
@@ -217,13 +228,25 @@ def builtin_names() -> List[str]:
     return sorted(p.stem for p in BUILTIN.glob("*.yaml"))
 
 
+# Loaded templates by file and modification time: the dashboard loads each on every call.
+_LOADED: Dict[tuple, Template] = {}
+
+
 def load(ref: str) -> Template:
+    """A template by file or built-in name. The result is shared: do not change it."""
     p = Path(ref)
     if not p.exists():
         p = BUILTIN / f"{ref}.yaml"
         if not p.exists():
             raise TemplateError(f"no template {ref!r}: not a file, and not one of "
                                 f"{', '.join(builtin_names())}")
+    key = (str(p.resolve()), p.stat().st_mtime_ns)
+    if key not in _LOADED:
+        _LOADED[key] = _load(p)
+    return _LOADED[key]
+
+
+def _load(p: Path) -> Template:
     text = p.read_text()
     doc = yamlsub.load(text)
     params = {str(k): _text(v) for k, v in (doc.get("parameters") or {}).items()}

@@ -76,8 +76,10 @@ class Setup:
 
     def __init__(self, kube: Kube, tpl: str, namespace: Optional[str], pool: Optional[str],
                  given: Dict[str, str], prom_: Optional[prom.Prom],
-                 stack: Optional[discover.Stack] = None, use_deployed: bool = True):
-        """`stack` reuses an earlier discovery of the same pool. With `use_deployed`, the
+                 stack: Optional[discover.Stack] = None, use_deployed: bool = True,
+                 scaledobjects: Optional[List[dict]] = None):
+        """`stack` reuses an earlier discovery of the same pool, and `scaledobjects` an
+        earlier listing of its namespace's ScaledObjects. With `use_deployed`, the
         template's parameters take the values the deployed ScaledObjects run, where a field
         is a lone parameter; --set still overrides them."""
         self.tpl = template.load(tpl)
@@ -98,10 +100,12 @@ class Setup:
         self.scaledobjects: Optional[List[dict]] = None
         self.deployed_values: Dict[str, str] = {}
         if use_deployed:
-            try:
-                self.scaledobjects = deployed.scaledobjects(kube, self.stack.namespace)
-            except KubectlError:
-                pass
+            self.scaledobjects = scaledobjects
+            if self.scaledobjects is None:
+                try:
+                    self.scaledobjects = deployed.scaledobjects(kube, self.stack.namespace)
+                except KubectlError:
+                    pass
             if self.scaledobjects is not None:
                 self.deployed_values, notes = deployed.parameter_values(
                     self.tpl, self.scaledobjects,

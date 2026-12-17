@@ -702,17 +702,28 @@
     $('tpl-for').textContent = p ? 'for ' + (x ? 'context ' + x.name + ', ' : '') + state.cluster + ' · ' + poolKey(p)
       : 'as written: pick a stack on the page to fill it in';
     var page = $('tpl-page'), my = ++tp.seq;
-    if (page.getAttribute('data-template') !== name) { clear(page); page.appendChild(el('p', { class: 'hint', text: 'Filling in the template…' })); }
+    // The last answer for the same selection shows at once; the fresh one replaces it only
+    // when it differs.
+    var key = JSON.stringify([state.cluster, p ? poolKey(p) : '', name, p ? overridesFor(name) : null]);
+    var seen = tp.cache && tp.cache.key === key ? tp.cache.text : null;
     tp.edits = {}; tp.resets = {};
     renderEditFoot();
+    if (seen && page.getAttribute('data-key') !== key) showPage(JSON.parse(seen), key);
+    else if (!seen) { clear(page); page.removeAttribute('data-key'); page.appendChild(el('p', { class: 'hint', text: 'Filling in the template…' })); }
     var req = p ? fetchFilled(name, overridesFor(name)) : api('/api/template?name=' + enc(name));
     req.then(function (r) {
       if (my !== tp.seq) return;
-      page.setAttribute('data-template', name);
-      clear(page); page.appendChild(templatePage(r));
-      tp.clicked = null;
-      renderIndex();
-    }).catch(function (e) { if (my === tp.seq) { clear(page); page.removeAttribute('data-template'); renderIndex(); tplError(e); } });
+      var text = JSON.stringify(r);
+      tp.cache = { key: key, text: text };
+      if (text !== seen || page.getAttribute('data-key') !== key) showPage(r, key);
+    }).catch(function (e) { if (my === tp.seq) { clear(page); page.removeAttribute('data-key'); renderIndex(); tplError(e); } });
+  }
+  function showPage(r, key) {
+    var page = $('tpl-page');
+    page.setAttribute('data-key', key);
+    clear(page); page.appendChild(templatePage(r));
+    tp.clicked = null;
+    renderIndex();
   }
   // The template filled in with these values; for the page's template, the SLO settings
   // too, as the timeline sends them.
@@ -776,8 +787,10 @@
       if (my !== tp.seq) return;
       setOverridesFor(name, ov);
       tp.edits = {}; tp.resets = {};
-      var v = $('tpl-view'), top = v.scrollTop, page = $('tpl-page');
-      clear(page); page.appendChild(templatePage(r)); renderIndex();
+      var v = $('tpl-view'), top = v.scrollTop, p = currentPool();
+      var key = JSON.stringify([state.cluster, p ? poolKey(p) : '', name, ov]);
+      tp.cache = { key: key, text: JSON.stringify(r) };
+      showPage(r, key);
       v.scrollTop = top;
       renderEditFoot();
       if (name === state.template) loadTimeline();
@@ -855,8 +868,9 @@
   }
   // The index on the right: the page's sections, the scalers under Scalers.
   function renderIndex() {
-    var ol = $('tpl-index'), parent = ol, top = null;
+    var ol = $('tpl-index'), top = null;
     clear(ol);
+    ol.removeAttribute('data-marked');
     $('tpl-page').querySelectorAll('[data-index]').forEach(function (h) {
       var a = el('a', { href: '#' + h.id, 'data-for': h.id, onclick: function (e) {
         e.preventDefault();
@@ -876,7 +890,10 @@
     spyIndex();
   }
   function markIndex(id) {
-    $('tpl-index').querySelectorAll('a').forEach(function (a) { a.setAttribute('aria-current', String(a.getAttribute('data-for') === id)); });
+    var ol = $('tpl-index');
+    if (ol.getAttribute('data-marked') === id) return;     // scrolling within one section
+    ol.setAttribute('data-marked', id);
+    ol.querySelectorAll('a').forEach(function (a) { a.setAttribute('aria-current', String(a.getAttribute('data-for') === id)); });
   }
   // The section in view: the last heading above the top fifth of the view, or the last one
   // when the view is scrolled to its end. A section picked in the index stays marked while
@@ -1227,7 +1244,11 @@
     $('tpl-dialog').addEventListener('cancel', function (e) {
       if (pendingCount() && !confirm('Discard the ' + pendingCount() + ' changes not applied?')) e.preventDefault();
     });
-    $('tpl-view').addEventListener('scroll', spyIndex, { passive: true });
+    $('tpl-view').addEventListener('scroll', function () {
+      if (tp.spying) return;
+      tp.spying = true;
+      requestAnimationFrame(function () { tp.spying = false; spyIndex(); });
+    }, { passive: true });
     // Scrolling by hand lets the index follow the view again.
     ['wheel', 'touchstart', 'keydown', 'mousedown'].forEach(function (t) {
       $('tpl-view').addEventListener(t, function () { tp.clicked = null; }, { passive: true });

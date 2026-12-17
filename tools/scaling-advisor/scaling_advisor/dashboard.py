@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from . import check, config, discover, pages, prom, template, timeline
+from . import check, config, deployed, discover, pages, prom, template, timeline
 from .cli import Setup
 from .kube import Kube, KubectlError
 
@@ -27,6 +27,9 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
          ".txt": "text/plain; charset=utf-8"}
 # Discovery is kept this long; the Deployments' sizes are re-read on every call.
 STACK_TTL = 600
+# A namespace's ScaledObjects are listed at most this often: the page and its template
+# details share one listing.
+SO_TTL = 10
 
 
 class ApiError(Exception):
@@ -54,6 +57,7 @@ class State:
         self.proms: Dict[Tuple, prom.Prom] = {}       # (cluster, endpoint key or None)
         self.candidates: Dict[str, List[prom.Endpoint]] = {}
         self.stacks: Dict[Tuple, Tuple[float, discover.Stack]] = {}
+        self.listed: Dict[Tuple[str, str], Tuple[float, List[dict]]] = {}
         self.locks: Dict[Tuple, threading.Lock] = {}
 
     def kube(self, cluster: Optional[str]) -> Kube:
@@ -162,6 +166,7 @@ class State:
                 config.set_prometheus(cluster, ep.to_dict())
                 self.proms[(cluster, None)] = prom.Prom(kube, ep)
             self.stacks = {k: v for k, v in self.stacks.items() if k[0] != cluster}
+            self.listed = {k: v for k, v in self.listed.items() if k[0] != cluster}
         return self.prom_info(cluster, name)
 
     def list_contexts(self) -> dict:
@@ -214,6 +219,7 @@ class State:
             if previous and previous != name:
                 config.remove_context(previous)
             self.stacks = {k: v for k, v in self.stacks.items() if k[0] != cluster}
+            self.listed = {k: v for k, v in self.listed.items() if k[0] != cluster}
         return {**self.list_contexts(), "saved": name}
 
     def save_parameters(self, body: dict) -> dict:
@@ -244,9 +250,28 @@ class State:
             self.proms.clear()
             self.candidates.clear()
             self.stacks.clear()
+            self.listed.clear()
         return {**self.list_contexts(), "removed": removed}
 
-    def setup(self, body: dict):
+    def scaledobjects(self, kube: Kube, cluster: str, ns: str) -> Optional[List[dict]]:
+        """The namespace's ScaledObjects, listed at most every SO_TTL seconds; None when
+        they cannot be listed."""
+        now = time.time()
+        with self.lock:
+            hit = self.listed.get((cluster, ns))
+        if hit and now - hit[0] < SO_TTL:
+            return hit[1]
+        try:
+            items = deployed.scaledobjects(kube, ns)
+        except KubectlError:
+            return None
+        with self.lock:
+            self.listed[(cluster, ns)] = (now, items)
+        return items
+
+    def setup(self, body: dict, refresh: bool = True):
+        """The template on the stack, and the lock that guards the stack's sizes. Without
+        `refresh`, a cached stack keeps the sizes last read, and nothing waits on the lock."""
         cluster = str(body.get("cluster") or self.context or self.kube(None).current_context())
         tpl = str(body.get("template") or "")
         if not tpl:
@@ -257,19 +282,24 @@ class State:
         kube = self.kube(cluster)
         p = self.prom_for(cluster, body.get("use") or None)
         deps = tuple(sorted((k, v) for k, v in given.items() if k.endswith(".deployment")))
-        key = (cluster, ns, pool, tpl, deps, p.ep.key)
+        # Templates that scale the same roles share one discovery of the stack.
+        key = (cluster, ns, pool, tuple(sorted(template.load(tpl).roles())), deps, p.ep.key)
         with self.lock:
             lock = self.locks.setdefault(key, threading.Lock())
             cached = self.stacks.get(key)
         if cached and time.time() - cached[0] > STACK_TTL:
             cached = None
-        s = Setup(kube, tpl, ns, pool, given, p, cached[1] if cached else None)
-        if cached:
+        objs = self.scaledobjects(kube, cluster, cached[1].namespace) if cached else None
+        s = Setup(kube, tpl, ns, pool, given, p, cached[1] if cached else None,
+                  scaledobjects=objs)
+        if cached and refresh:
             with lock:                  # the Stack is shared by every call on this pool
                 s.refresh(kube)
-        else:
+        elif not cached:
             with self.lock:
                 self.stacks[key] = (time.time(), s.stack)
+                if s.scaledobjects is not None:
+                    self.listed[(cluster, s.stack.namespace)] = (time.time(), s.scaledobjects)
         return s, lock
 
     def check(self, body: dict) -> dict:
@@ -295,9 +325,10 @@ class State:
 
     def filled(self, body: dict) -> dict:
         """The template filled in for the selection, beside the ScaledObjects KEDA runs."""
-        s, lock = self.setup(body)
-        with lock:
-            return pages.filled_page(s)
+        # It reads the stack as the last refresh left it: waiting for the page's timeline,
+        # which holds the stack's lock while it queries Prometheus, would stall it.
+        s, _ = self.setup(body, refresh=False)
+        return pages.filled_page(s)
 
     def timeline(self, body: dict) -> dict:
         s, lock = self.setup(body)
