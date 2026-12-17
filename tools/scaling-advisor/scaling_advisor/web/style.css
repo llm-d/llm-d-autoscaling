@@ -570,7 +570,11 @@ body.zoom-open { overflow: hidden; }
 .tpl-pick .hint { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The page scrolls on the left; its index stays on the right and marks the section in view. */
 .tpl-body { display: grid; grid-template-columns: 1fr clamp(170px, 22%, 220px); flex: 1; min-height: 0; }
-.tpl-view { position: relative; min-height: 0; }   /* the headings' offsetParent */
+.tpl-view { position: relative; min-height: 0; padding-bottom: 18px; }   /* the headings' offsetParent */
+/* The foot spans the page and its index, as the other dialogs' do. */
+.tpl-foot { margin: 0; padding: 12px 22px 16px; border-top: 1px solid var(--border); background: var(--surface); }
+.tpl-foot .btn { white-space: nowrap; }
+.tpl-foot .form-error { margin: 0; }
 .tpl-index { border-left: 1px solid var(--border); background: var(--page); padding: 14px 12px; overflow: auto; min-height: 0; }
 .tpl-index-head { margin: 0 0 8px 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
 .tpl-index ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
@@ -621,7 +625,6 @@ body.zoom-open { overflow: hidden; }
 .tpl-callout.warn { background: var(--warning-wash); }
 .tpl-callout ul { margin: 4px 0 0; padding-left: 18px; }
 .link-btn { border: 0; background: none; padding: 0; font: inherit; color: var(--accent-ink); text-decoration: underline; cursor: pointer; }
-.tpl-view .dialog-foot .form-error { margin: 0; }
 .btn-danger { color: var(--critical-ink); }
 .btn-danger-solid { background: var(--critical); border-color: var(--critical); color: #fff; font-weight: 600; }
 .btn-danger-solid:hover { background: var(--critical-ink); border-color: var(--critical-ink); }

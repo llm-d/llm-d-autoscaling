@@ -697,6 +697,8 @@
       return { value: t.name, label: t.name + (t.name === state.template ? ' (on the page)' : ''), title: t.description };
     }), name, 'No templates');
     $('tpl-use').hidden = !name || name === state.template;
+    // Alone, Close is the dialog's button; beside Use this template, it steps back.
+    $('tpl-close').classList.toggle('btn-ghost', !$('tpl-use').hidden);
     var p = currentPool(), x = savedContext();
     $('tpl-for').textContent = p ? 'for ' + (x ? 'context ' + x.name + ', ' : '') + state.cluster + ' · ' + poolKey(p)
       : 'as written: pick a stack on the page to fill it in';
