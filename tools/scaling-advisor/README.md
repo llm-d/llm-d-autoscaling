@@ -126,7 +126,9 @@ prism.llm-d.ai) ship with it, under the SIL Open Font License
   historical one. A refresh updates the page in place: it changes only the text and
   attributes that differ, each chart redraws where it is, and focus, open sections, the
   zoomed chart and the hovered time stay;
-- see, per role, the requested, Ready and recommended replicas and GPUs, the replicas each
+- see, per role, the requested, Ready and recommended replicas and GPUs, and in a GPUs
+  tile, the GPUs of all the roles now and at the recommended size: how many the
+  recommendation saves or needs, in total and per role; the replicas each
   signal asks for, and each trigger's raw value, on SVG charts with a shared time axis.
   An ⓘ by each chart's title shows the Prometheus queries behind it, or the formula
   for the replicas each signal asks for. Each raw signal says what it measures and how
@@ -177,7 +179,9 @@ prism.llm-d.ai) ship with it, under the SIL Open Font License
 
 Each point on a chart is the decision KEDA and the HPA would make then, from the history
 before it and the Deployment's size at that time. GPUs are replicas times the pod
-template's `*/gpu` limits.
+template's `*/gpu` limits (for a LeaderWorkerSet, the whole group's). They are the GPUs the
+pods request: a saving frees them for other work only when nothing else holds their nodes.
+The GPUs tile shows no total when a role's pods request no GPUs.
 
 **Attainment** is the share of requests under the threshold over the last 2 minutes. It is
 read from the histogram named under the template's `slos`, interpolated inside the

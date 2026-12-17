@@ -29,6 +29,24 @@ def _num(v) -> Optional[float]:
     return v if isinstance(v, float) and math.isfinite(v) else None
 
 
+def gpus(per_replica: int, current: Optional[int], recommended: Optional[int]) -> Optional[dict]:
+    """A role's GPUs now and at the recommended size, and the change: negative when the
+    recommendation frees GPUs. None when its pods request no GPUs or a size is unknown."""
+    if not per_replica or current is None or recommended is None:
+        return None
+    return {"perReplica": per_replica, "current": current * per_replica,
+            "recommended": recommended * per_replica,
+            "change": (recommended - current) * per_replica}
+
+
+def gpu_total(roles: List[Optional[dict]]) -> Optional[dict]:
+    """The stack's GPUs over all its roles, from each role's `gpus`. None when a role has
+    none, since a total without it would read as the whole stack."""
+    if not roles or any(r is None for r in roles):
+        return None
+    return {k: sum(r[k] for r in roles) for k in ("current", "recommended", "change")}
+
+
 def _deployed(setup, sc, obj, st, times, start_t, end_t, live, notes) -> Optional[dict]:
     """The role's deployed ScaledObject against the template: whether it matches, where it
     differs, and when it does, its own replay on the same grid. None when none is deployed."""
@@ -276,6 +294,7 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
                        "severity": e.severity or None,
                        "unbounded": e.unbounded},
             "prediction": None, "forecast": None,
+            "gpus": gpus(role.gpus, e.current, e.final),
         }
         if live:
             oh, swapped = _outlook(setup, sc, h, fc)
@@ -356,4 +375,5 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
         "slo": slo_out,
         "rates": rates,
         "roles": roles,
+        "gpus": gpu_total([r["gpus"] for r in roles]),
     }

@@ -385,6 +385,7 @@
           formula: 'max(tokens / 37540, queue / 8)',
           scaling: 'minReplicaCount: 2\nmaxReplicaCount: 4\npollingInterval: 15\nadvanced:\n  scalingModifiers:\n    target: "1"\n    metricType: AverageValue\n    formula: "max(tokens / 37540, queue / 8)"',
           latest: { headline: headline(pCur, pFin), current: pCur, final: pFin, reasons: pReasons },
+          gpus: mockGpus(1, pCur, pFin),
           calibration: { kind: 'peak', parameter: 'prefill.knee', value: 53628, scale: 0.7, sized: 37540, unit: 'prompt tokens/s', per: 'replica',
             stackModel: stackModel, templateModel: tplEntry.model || '',
             lookback: '24h', peak: 41260, pod: 'ds-lite-prefill-7d9f-0abcd', verdict: 'unproven',
@@ -401,9 +402,14 @@
           queries: { requested: 'max(kube_deployment_spec_replicas{namespace="llm-d",deployment="ds-lite-decode"})', ready: 'max(kube_deployment_status_replicas_ready{namespace="llm-d",deployment="ds-lite-decode"})' },
           formula: 'max(conc / 510, pods * kv / 0.8)',
           scaling: 'minReplicaCount: 2\nmaxReplicaCount: 6\npollingInterval: 15\nadvanced:\n  scalingModifiers:\n    target: "1"\n    metricType: AverageValue\n    formula: "max(conc / 510, pods * kv / 0.8)"',
-          latest: { headline: headline(dCur, dFin), current: dCur, final: dFin, reasons: dReasons } }
+          latest: { headline: headline(dCur, dFin), current: dCur, final: dFin, reasons: dReasons },
+          gpus: mockGpus(2, dCur, dFin) }
       ]
     };
+    // As timeline.gpu_total: the stack's GPUs, over the roles.
+    out.gpus = ['current', 'recommended', 'change'].reduce(function (t, k) {
+      t[k] = out.roles[0].gpus[k] + out.roles[1].gpus[k]; return t;
+    }, {});
 
     // Values: the template's parameters plus what discovery found, marked by source.
     var discovered = {
@@ -430,6 +436,9 @@
     if (live) predict(out, req.predict || { window: 600, horizon: 1800 });
     return out;
   }
+
+  // As timeline.gpus: a role's GPUs now and at the recommended size.
+  function mockGpus(per, cur, fin) { return { perReplica: per, current: cur * per, recommended: fin * per, change: (fin - cur) * per }; }
 
   function lastNum(a) { for (var i = a.length - 1; i >= 0; i--) if (a[i] != null) return a[i]; return null; }
   function slope(times, vals, window) {
