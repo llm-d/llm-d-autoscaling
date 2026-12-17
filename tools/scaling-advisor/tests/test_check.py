@@ -224,6 +224,29 @@ class Check(unittest.TestCase):
         self.assertEqual(deployed.targeting(other, r.scale_targets()), [])
         self.assertEqual(len(deployed.targeting(so, r.scale_targets())), 1)
 
+    def test_paused_scaledobject_is_reported(self):
+        # A paused ScaledObject is Ready and out of fallback, but KEDA does not scale it.
+        so = [{"metadata": {"name": "so-decode",
+                            "annotations": {"autoscaling.keda.sh/paused": "true"}},
+               "spec": {"scaleTargetRef": {"name": "ds-lite-decode"}, "minReplicaCount": 2,
+                        "maxReplicaCount": 8, "triggers": [{"name": "conc", "metadata":
+                                                            {"threshold": "1"}}]},
+               "status": {"conditions": [{"type": "Ready", "status": "True"},
+                                         {"type": "Fallback", "status": "False"},
+                                         {"type": "Paused", "status": "True"}]}}]
+        code, out = self.run_("uncached-concurrency", scaledobjects=so)
+        self.assertIn("decode: so-decode is paused (autoscaling.keda.sh/paused): KEDA does "
+                      "not act on the recommendations.", out)
+        from scaling_advisor import deployed
+        self.assertEqual(deployed.paused({"metadata": {"annotations": {
+            "autoscaling.keda.sh/paused-replicas": "3"}}}),
+            "paused at 3 replicas (autoscaling.keda.sh/paused-replicas)")
+        self.assertEqual(deployed.paused({"status": {"conditions": [
+            {"type": "Paused", "status": "True"}]}}), "paused (its Paused condition is True)")
+        self.assertIsNone(deployed.paused({"metadata": {"annotations": {
+            "autoscaling.keda.sh/paused": "false"}}}))
+        self.assertIsNone(deployed.paused(None))
+
     def test_two_scaledobjects_on_one_deployment_fail(self):
         so = [{"metadata": {"name": f"so-{i}"},
                "spec": {"scaleTargetRef": {"name": "ds-lite-decode"}}} for i in range(2)]

@@ -369,6 +369,11 @@ def _scaledobjects(rep: Report, kube: Kube, st: discover.Stack,
                                              f"follow the load.",
                         "Check KEDA's access to Prometheus, for example the token in its "
                         "TriggerAuthentication's Secret.", runtime=True)
+            how = deployed.paused(o)
+            if how:
+                rep.add("keda status", WARN, f"{sc.name}: {name} is {how}: KEDA does not act on "
+                                             f"the recommendations.",
+                        "Remove the annotation to let KEDA scale the role.")
 
 
 def check(kube: Kube, prom_: Optional[prom.Prom], tpl_ref: str, namespace: Optional[str],

@@ -47,6 +47,27 @@ def scaledobjects(kube: Kube, namespace: str) -> List[dict]:
                      timeout=30).get("items", [])
 
 
+PAUSED = "autoscaling.keda.sh/paused"
+PAUSED_REPLICAS = "autoscaling.keda.sh/paused-replicas"
+
+
+def paused(obj: Optional[dict]) -> Optional[str]:
+    """How a ScaledObject is paused, in words, or None. KEDA stops scaling it while the
+    autoscaling.keda.sh/paused annotation is "true", or holds it at the count that
+    autoscaling.keda.sh/paused-replicas names; its Paused condition reports either."""
+    if not obj:
+        return None
+    ann = (obj.get("metadata") or {}).get("annotations") or {}
+    if str(ann.get(PAUSED_REPLICAS, "")).strip():
+        return f"paused at {ann[PAUSED_REPLICAS]} replicas ({PAUSED_REPLICAS})"
+    if str(ann.get(PAUSED, "")).strip().lower() == "true":
+        return f"paused ({PAUSED})"
+    cond = {c.get("type"): c for c in ((obj.get("status") or {}).get("conditions") or [])}
+    if (cond.get("Paused") or {}).get("status") == "True":
+        return "paused (its Paused condition is True)"
+    return None
+
+
 def targeting(items: List[dict], targets) -> List[dict]:
     """The ScaledObjects that scale a role. `targets` is the workload's name, or the
     (kind, name) pairs of Role.scale_targets(); a pair with kind "" matches any kind."""
