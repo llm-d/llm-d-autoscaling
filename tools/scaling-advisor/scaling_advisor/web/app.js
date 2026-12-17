@@ -1974,13 +1974,26 @@
   // The model the stack's pods run (their llm-d.ai/model label), as a pill next to the
   // stack selector. It turns into a warning when the template's constants were calibrated
   // for another model, since its capacity parameters are model-specific.
+  // A little chip with a face: content when the template was calibrated for this model, or
+  // names none; puzzled, with a warning badge, when it was calibrated for another.
+  function modelFace(puzzled) {
+    return sv('svg', { class: 'model-face', viewBox: '0 0 16 16', 'aria-hidden': 'true' },
+      sv('path', { d: 'M5 1.5v2M8 1.5v2M11 1.5v2M5 12.5v2M8 12.5v2M11 12.5v2M1.5 5h2M1.5 8h2M1.5 11h2M12.5 5h2M12.5 8h2M12.5 11h2',
+        stroke: 'currentColor', 'stroke-width': 1.1, 'stroke-linecap': 'round', opacity: 0.55 }),
+      sv('rect', { x: 3.5, y: 3.5, width: 9, height: 9, rx: 2.6, fill: 'currentColor', 'fill-opacity': 0.16, stroke: 'currentColor', 'stroke-width': 1.2 }),
+      sv('circle', { cx: 6.4, cy: 7.3, r: 0.75, fill: 'currentColor' }),
+      sv('circle', { cx: 9.6, cy: 7.3, r: 0.75, fill: 'currentColor' }),
+      sv('path', { d: puzzled ? 'M6.6 10.2q1.4-.8 2.8 0' : 'M6.6 9.5q1.4 1.1 2.8 0', fill: 'none', stroke: 'currentColor', 'stroke-width': 0.9, 'stroke-linecap': 'round' }),
+      puzzled ? [sv('circle', { cx: 12.6, cy: 3.4, r: 3, fill: 'var(--warning)', stroke: 'var(--surface)', 'stroke-width': 1 }),
+        sv('path', { d: 'M12.6 2v1.7M12.6 4.8v.05', stroke: '#fff', 'stroke-width': 1.2, 'stroke-linecap': 'round' })] : null);
+  }
   function renderModel(d) {
     var pill = $('model-pill'), st = (d && d.stack) || {}, t = (d && d.template) || {};
     var m = st.model || '';
     pill.hidden = !m;
     if (!m) return;
     var other = t.model && t.model.toLowerCase() !== m.toLowerCase();
-    pill.textContent = other ? m + ' · template: ' + t.model : m;
+    patchChildren(pill, el('span', null, modelFace(other), el('span', { class: 'model-name', text: m })));
     pill.className = 'kpill model-pill' + (other ? ' mismatch' : '');
     pill.title = other
       ? 'This stack runs ' + m + ', but the template ' + t.name + ' was calibrated for '
