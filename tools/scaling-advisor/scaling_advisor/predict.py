@@ -45,6 +45,11 @@ def _n(k: int) -> str:
     return f"{k} replica{'s' if k != 1 else ''}"
 
 
+def _wait(sec: float) -> str:
+    """A queueing SLO such as 0.5 s, which duration() would round to 0 seconds."""
+    return f"{sec:g} seconds" if 0 < sec < 10 and sec != int(sec) else duration(sec)
+
+
 def _about(sec: float) -> str:
     return "less than a minute" if sec < 60 else f"about {duration(sec)}"
 
@@ -115,7 +120,7 @@ def role(s: Scaler, h: History, current: int, horizon: float) -> Prediction:
         over = p.exceeds_current_in == 0
         if over:
             p.sentences.append(f"{_cap(s.name)} already holds more work than its current "
-                               f"{_n(current)} are sized for.")
+                               f"{_n(current)} {'is' if current == 1 else 'are'} sized for.")
         p.sentences.append(rates.format(verb=verb) + (
             ", so that backlog drains." if over and net < 0 else
             ", so it stays." if over else
@@ -149,13 +154,13 @@ def role(s: Scaler, h: History, current: int, horizon: float) -> Prediction:
                                f"current {_n(current)} in the next {duration(horizon)}.")
     elif fl.wait:
         if p.violates_in is not None:
-            p.sentences.append(f"At this pace, the work queued for {s.name} takes more than "
-                               f"{duration(fl.wait)} to clear in {_about(p.violates_in)}. "
+            p.sentences.append(f"At this pace, in {_about(p.violates_in)} the work queued for "
+                               f"{s.name} takes more than {_wait(fl.wait)} to clear. "
                                f"From then on, the SLO is likely to be violated unless "
                                f"{s.name} adds replicas.{late}")
         else:
             p.sentences.append(f"At this pace, the work queued for {s.name} still clears "
-                               f"within {duration(fl.wait)} in {duration(horizon)}.")
+                               f"within {_wait(fl.wait)} in {duration(horizon)}.")
     return p
 
 

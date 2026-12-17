@@ -404,7 +404,7 @@
   function renderSaved() {
     var sel = $('sel-context');
     // Patched, not rebuilt: a refresh leaves the list open when it is.
-    patchChildren(sel, el('select', null, el('option', { value: '', text: contexts.length ? 'No context' : 'None yet' }),
+    patchChildren(sel, el('select', null, el('option', { value: '', text: contexts.length ? 'No context' : 'No saved context' }),
       contexts.map(function (x) { return el('option', { value: x.name, text: x.name, title: describeContext(x) }); })));
     sel.value = savedContext() ? state.context : '';
     var cur = savedContext();

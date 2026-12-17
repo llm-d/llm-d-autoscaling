@@ -285,6 +285,16 @@ class Check(unittest.TestCase):
                                                  "--feature-gates=flowControl"])
         self.assertIn("Flow Control is on", out)
 
+    def test_flow_control_queue_histogram_before_traffic(self):
+        gone = ["llm_d_epp_flow_control_request_queue_duration_seconds"]
+        cfg = "featureGates:\n- flowControl\nplugins:\n- type: queue-scorer\n"
+        code, out = self.run_("queue", epp_config=cfg, missing=gone)
+        self.assertIn("That is expected until a request goes through the EPP's Flow Control "
+                      "queue.", out)
+        self.assertNotIn("expected while the feature is off", out)
+        code, out = self.run_("queue", missing=gone)
+        self.assertIn("That is expected while the feature is off.", out)
+
     def test_inflight_producer_created_for_a_scorer(self):
         code, out = self.run_("inflight")
         self.assertIn("✓ pool inflight: llm_d_epp_inflight_requests: the EPP runs an in-flight "
