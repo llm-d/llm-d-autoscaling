@@ -97,11 +97,32 @@ class Rates(unittest.TestCase):
                           {"prefill-prefix-producer"}, "ConfigMap c")
         q = p["incoming"]["query"]
         self.assertIn('llm_d_epp_flow_control_requests_total{job="p"}', q)
-        self.assertIn('deriv(llm_d_epp_flow_control_queue_size{job="p"}[1m])', q)
-        self.assertIn('plugin_name="prefill-prefix-producer",endpoint_role="prefill"', q)
+        # The queue's growth is its change over the window, not deriv()'s fitted slope.
+        self.assertIn('sum(delta(llm_d_epp_flow_control_queue_size{job="p"}[1m])) / 60', q)
+        self.assertNotIn("deriv(", q)
         self.assertIn("Flow Control is on, from the EPP's configuration", p["incoming"]["text"])
         self.assertEqual(p["outgoing"]["query"],
                          'sum(rate(vllm:prompt_tokens_total{pod=~"x-prefill.*"}[1m]))')
+
+    def test_incoming_is_in_vllm_tokens(self):
+        # With the token producer's default `estimate` backend (about 4 bytes per token), the
+        # prefix producers' prompt tokens can differ from vLLM's count; incoming takes the
+        # prompt length from the pods outgoing reads, so the two rates are in the same
+        # tokens, Flow Control on or off.
+        plen = ('(sum(rate(vllm:request_prompt_tokens_sum{pod=~"x-prefill.*"}[5m])) / '
+                'sum(rate(vllm:request_prompt_tokens_count{pod=~"x-prefill.*"}[5m])))')
+        for fc in (True, False):
+            p = flowrate.plan(self.Prom(), self.values, ["prefill", "decode"], 0, 3600, fc,
+                              {"prefill-prefix-producer"}, "ConfigMap c")
+            q = p["incoming"]["query"]
+            self.assertTrue(q.endswith(" * " + plen), q)
+            self.assertNotIn("prefix_prompt_tokens_sum", q)
+            self.assertIn("mean prompt length vLLM counts on the prefill pods",
+                          p["incoming"]["text"])
+        # Flow Control off: the producer counts each request when it arrives.
+        self.assertTrue(q.startswith('sum(rate(llm_d_epp_prefix_prompt_tokens_count{job="p",'
+                                     'plugin_name="prefill-prefix-producer",'
+                                     'endpoint_role="prefill"}[1m])) * '), q)
 
     def test_without_config_prometheus_decides(self):
         rows = [{"metric": {"plugin_name": "seen-producer"}, "value": [0, "1"]}]
@@ -115,6 +136,21 @@ class Rates(unittest.TestCase):
         p = flowrate.plan(self.Prom(), self.values, ["decode"], 0, 3600, False, set(), "c")
         self.assertEqual(p["incoming"]["query"], "")
         self.assertIn("runs no prefix cache producer", p["incoming"]["text"])
+
+    def test_one_epp_behind_a_coordinator_with_flow_control(self):
+        # Flow Control counts and holds the Coordinator's probe, prefill and decode calls in
+        # one queue: the requests arriving for prefill cannot be told apart, so no incoming.
+        p = flowrate.plan(self.Prom(), self.values, ["prefill", "decode"], 0, 3600, True,
+                          {"prefill-prefix-producer"}, "ConfigMap c", epp_calls=3,
+                          coordinator="co")
+        self.assertEqual(p["incoming"]["query"], "")
+        self.assertIn("Coordinator co sends each request through this EPP up to 3 times",
+                      p["incoming"]["text"])
+        # Flow Control off: the producer counts each prefill call once, when it arrives.
+        p = flowrate.plan(self.Prom(), self.values, ["prefill", "decode"], 0, 3600, False,
+                          {"prefill-prefix-producer"}, "ConfigMap c", epp_calls=3,
+                          coordinator="co")
+        self.assertIn('endpoint_role="prefill"', p["incoming"]["query"])
 
 
 class Forecast(unittest.TestCase):

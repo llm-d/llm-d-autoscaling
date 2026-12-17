@@ -237,6 +237,17 @@ class Guides(unittest.TestCase):
                            {k: [v] * n for k, v in reads.items()}, [2] * n)
         self.assertEqual(engine.decide(sc, h).now.ask, 3)
 
+    def test_arrivals_with_flow_control(self):
+        # The queue and saturation templates need Flow Control, which holds requests the
+        # EPP has not dispatched: llm_d_epp_request_total, counted at dispatch, reads 0
+        # then. Arrivals are what Flow Control finalized plus its queue's growth.
+        for name in ("queue", "saturation"):
+            _, s = self.build(name)
+            q = next(o for o in s["pool"].observed if o.name == "arriving").query
+            self.assertIn("rate(llm_d_epp_flow_control_requests_total{", q, name)
+            self.assertIn("sum(delta(llm_d_epp_flow_control_queue_size{", q, name)
+            self.assertNotIn("llm_d_epp_request_total", q, name)
+
     def test_per_replica_takes_arithmetic(self):
         with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False) as f:
             f.write("scalers:\n  - name: a\n    flow:\n      incoming: x\n      outgoing: x\n"
@@ -767,6 +778,11 @@ class CLI(unittest.TestCase):
         self.assertIn("! prefill arriving: llm_d_epp_request_total counts each phase the "
                       "Coordinator sends through the EPP, up to 3 times per client request", out)
         self.assertNotIn("read llm_d_coordinator_request_total", out)
+        # Flow Control's request count is per phase too.
+        code, out, err = self.cli("check", "queue", coordinator="1")
+        self.assertIn("arriving: llm_d_epp_flow_control_requests_total counts each phase the "
+                      "Coordinator sends through the EPP, up to 3 times per client request",
+                      " ".join(out.split()))
         code, out, err = self.cli("check", "token-aware-pd", coordinator="1",
                                   coordinator_config="pipeline:\n  steps:\n  - type: prefill\n")
         out = " ".join(out.split())
@@ -824,6 +840,12 @@ class CLI(unittest.TestCase):
         self.assertEqual(c.roles(), ["decode", "encode", "prefill"])
         self.assertEqual(c.calls(), 4)
         self.assertFalse(c.once("prefill"))     # conditional-decode decides whether it runs
+        # One EPP places every role: each phase step goes through it. One EPP per role:
+        # only that role's steps (conditional-decode goes to decode).
+        self.assertEqual(c.calls_through("prefill", {}, "router-epp"), 4)
+        per_role = {"prefill": "p-epp", "decode": "d-epp", "encode": "e-epp"}
+        self.assertEqual((c.calls_through("prefill", per_role, ""),
+                          c.calls_through("decode", per_role, "")), (1, 2))
         coordinator.parse("pipeline:\n  steps:\n  - type: render\n  - type: prefill\n"
                           "  - type: decode\n", c)
         self.assertEqual((c.once("prefill"), c.once("decode"), c.once("encode")),

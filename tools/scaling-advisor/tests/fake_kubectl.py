@@ -256,9 +256,11 @@ def trigger(expr):
              ("kube_deployment_status_replicas_ready", "replicas"),
              ("kube_statefulset_replicas", "replicas"),
              ("kube_statefulset_status_replicas_ready", "replicas"), ("count(count by (pod)", "pods"),
-             ("prefix_prompt_tokens_sum", "offered"), ("local_compute", "comp"),
+             ("prefix_prompt_tokens_sum", "offered"), ("prefix_prompt_tokens_count", "offered"),
+             ("local_compute", "comp"),
              ("prompt_tokens_total", "done"), ("num_requests_waiting", "conc"),
-             ("llm_d_epp_request_total", "lam"), ("generation_tokens_total", "gen"),
+             ("llm_d_epp_request_total", "lam"), ("flow_control_requests_total", "lam"),
+             ("generation_tokens_total", "gen"),
              ("request_success_total", "ok"), ("kv_cache_usage_perc", "kv"),
              ("inter_token_latency", "itl")]
     for needle, name in order:

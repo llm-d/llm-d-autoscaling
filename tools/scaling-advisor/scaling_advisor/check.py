@@ -269,7 +269,7 @@ def _epp_config(rep: Report, kube: Kube, st: discover.Stack, service: str,
 
 # EPP metrics that count each request the EPP schedules: behind a Coordinator, each phase.
 PER_PHASE = ("llm_d_epp_request_total", "llm_d_epp_request_running",
-             "llm_d_epp_request_error_total")
+             "llm_d_epp_request_error_total", "llm_d_epp_flow_control_requests_total")
 
 
 def _coordinator(rep: Report, st: discover.Stack, scalers: List[template.Scaler]) -> None:

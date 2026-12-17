@@ -64,6 +64,13 @@ class Coordinator:
         """How many EPP requests one client request can make: one per phase step."""
         return sum(1 for s in self.steps if s in PHASES)
 
+    def calls_through(self, role: str, epp_of: Dict[str, str], default: str) -> int:
+        """How many EPP requests one client request can make to the EPP that places `role`'s
+        phase: every phase step when one EPP places every role, only that role's behind one
+        EPP per role. `epp_of` maps a role to its EPP; a role it lacks has `default`'s."""
+        mine = epp_of.get(role, default)
+        return sum(1 for s in self.steps if s in PHASES and epp_of.get(PHASES[s], default) == mine)
+
     def once(self, role: str) -> bool:
         """Does every client request send exactly one phase to `role`? Its only step must be
         prefill or decode, and no conditional-decode may decide whether the others run;
