@@ -5,6 +5,7 @@ import stat
 import sys
 import tempfile
 import threading
+import types
 import unittest
 import urllib.error
 import urllib.request
@@ -15,7 +16,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 
-from scaling_advisor import dashboard, diagnose, engine, flowrate, predict, slo, template, tune  # noqa: E402
+from scaling_advisor import (dashboard, diagnose, engine, flowrate, predict, slo,  # noqa: E402
+                             template, timeline, tune)
 from test_scaling_advisor import DECODE, PREFILL, flat, history, scalers, UNCACHED  # noqa: E402
 
 
@@ -151,6 +153,42 @@ class Rates(unittest.TestCase):
                           {"prefill-prefix-producer"}, "ConfigMap c", epp_calls=3,
                           coordinator="co")
         self.assertIn('endpoint_role="prefill"', p["incoming"]["query"])
+
+
+class Outlook(unittest.TestCase):
+    """With Flow Control on, the Outlook reads arrivals, not the EPP's dispatch count."""
+
+    class Prom:
+        def __init__(self):
+            self.exprs = []
+
+        def query_range(self, expr, start, end, step):
+            self.exprs.append(expr)
+            return [{"metric": {}, "values": [[start, "7"], [end, "7"]]}]
+
+    def setUp(self):
+        t = template.load("queue")
+        self.sc = template.instantiate(t, {k: 'job="j"' for k in t.needs()})[0]
+        names = [x.name for x in self.sc.triggers + self.sc.observed]
+        # Flow Control holds every request: the EPP dispatches none.
+        self.h = engine.History([0.0, 15.0], {n: [0.0, 0.0] for n in names}, [1, 1])
+        self.setup = types.SimpleNamespace(prom=self.Prom())
+
+    def test_flow_control_on_reads_arrivals(self):
+        oh, swapped = timeline._outlook(self.setup, self.sc, self.h, True)
+        self.assertTrue(swapped)
+        self.assertEqual(self.setup.prom.exprs, [flowrate.arrivals('job="j"')])
+        self.assertEqual(oh.reads["arriving"], [7.0, 7.0])
+        self.assertEqual(self.h.reads["arriving"], [0.0, 0.0])    # the replay keeps KEDA's
+        self.assertFalse(timeline._idle(self.sc, oh))
+        self.assertTrue(timeline._idle(self.sc, self.h))
+        self.assertIn("(7)", predict.role(self.sc, oh, 1, 600).sentences[0])
+
+    def test_flow_control_off_keeps_the_signal(self):
+        oh, swapped = timeline._outlook(self.setup, self.sc, self.h, False)
+        self.assertFalse(swapped)
+        self.assertIs(oh, self.h)
+        self.assertEqual(self.setup.prom.exprs, [])
 
 
 class Forecast(unittest.TestCase):

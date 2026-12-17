@@ -196,6 +196,19 @@ class Check(unittest.TestCase):
                       "configuration emits it", out)
         self.assertIn("not compatible", out)
 
+    def test_role_at_zero_replicas_cannot_be_checked(self):
+        # A role scaled to 0 has no pod to export vLLM series: not a template failure, and
+        # not the PodMonitor.
+        code, out = self.run_("uncached-concurrency", missing=["vllm:"])
+        self.assertIn("check their PodMonitor", out)          # with pods, it is the scrape
+        code, out = self.run_("uncached-concurrency", missing=["vllm:"],
+                              replicas={"prefill": 0, "decode": 0})
+        out = " ".join(out.split())
+        self.assertIn("the query returns no series, and cannot be checked: prefill has 0 "
+                      "replicas, so no pod exports vllm:", out)
+        self.assertIn("decode has 0 replicas, so no pod exports it.", out)     # the SLOs
+        self.assertNotIn("check their PodMonitor", out)
+
     def test_no_series_yet_is_expected_when_the_config_emits_it(self):
         cfg = "featureGates:\n- flowControl\nplugins:\n- type: queue-scorer\n"
         code, out = self.run_("queue", epp_config=cfg,

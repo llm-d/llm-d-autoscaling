@@ -265,17 +265,15 @@ class Guides(unittest.TestCase):
                            {k: [v] * n for k, v in reads.items()}, [2] * n)
         self.assertEqual(engine.decide(sc, h).now.ask, 3)
 
-    def test_arrivals_with_flow_control(self):
-        # The queue and saturation templates need Flow Control, which holds requests the
-        # EPP has not dispatched: llm_d_epp_request_total, counted at dispatch, reads 0
-        # then. Arrivals are what Flow Control finalized plus its queue's growth.
-        for name in ("queue", "saturation"):
-            _, s = self.build(name)
-            q = next(o for o in s["pool"].observed if o.name == "arriving").query
-            self.assertIn("rate(llm_d_epp_flow_control_requests_total{", q, name)
-            self.assertIn("sum(delta(llm_d_epp_flow_control_queue_size{", q, name)
-            self.assertNotIn("llm_d_epp_request_total", q, name)
-
+    def test_flow_control_slo_is_optional(self):
+        # The EPP deletes its Flow Control series after 5 idle minutes, so a missing
+        # queue-duration histogram is no data yet, not a missed SLO.
+        for name in template.builtin_names():
+            t = template.load(name)
+            s = template.slos(t, {k: "X" for k in t.needs()})
+            for m in (s.metrics if s else []):
+                if m.histogram.startswith("llm_d_epp_flow_control_"):
+                    self.assertTrue(m.optional, f"{name} {m.name}")
     def test_per_replica_takes_arithmetic(self):
         with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False) as f:
             f.write("scalers:\n  - name: a\n    flow:\n      incoming: x\n      outgoing: x\n"
@@ -806,11 +804,6 @@ class CLI(unittest.TestCase):
         self.assertIn("! prefill arriving: llm_d_epp_request_total counts each phase the "
                       "Coordinator sends through the EPP, up to 3 times per client request", out)
         self.assertNotIn("read llm_d_coordinator_request_total", out)
-        # Flow Control's request count is per phase too.
-        code, out, err = self.cli("check", "queue", coordinator="1")
-        self.assertIn("arriving: llm_d_epp_flow_control_requests_total counts each phase the "
-                      "Coordinator sends through the EPP, up to 3 times per client request",
-                      " ".join(out.split()))
         code, out, err = self.cli("check", "token-aware-pd", coordinator="1",
                                   coordinator_config="pipeline:\n  steps:\n  - type: prefill\n")
         out = " ".join(out.split())
