@@ -208,13 +208,19 @@ class Predict(unittest.TestCase):
             "The requests per second reaching the router (2) are below the requests decode "
             "finishes (3), so that backlog drains."])
 
+    def test_backlog_over_one_replica(self):
+        p = predict.role(self.decode, self.now(self.decode, lam=2, ok=3, conc=1500), 1, 1800)
+        self.assertEqual(p.sentences[0],
+                         "Decode already holds more work than its current 1 replica is sized for.")
+
     def test_queue_wait_against_the_queueing_slo(self):
         # 1,000 more prompt tokens/s arrive than prefill finishes (20,000/s): the queue
         # takes more than slo.queue, 0.5 s, to clear after 10 s.
         p = predict.role(self.prefill, self.now(self.prefill, offered=21000, done=20000),
                          2, 1800)
         self.assertAlmostEqual(p.violates_in, 10)
-        self.assertIn("the work queued for prefill takes more than", p.sentences[1])
+        self.assertIn("At this pace, in less than a minute the work queued for prefill takes "
+                      "more than 0.5 seconds to clear.", p.sentences[1])
         self.assertIn("only after 15 minutes of sustained demand", p.sentences[1])
         self.assertEqual(p.need, [])
 
@@ -485,6 +491,13 @@ class Server(unittest.TestCase):
                 self.assertTrue(r.read(4), name)
         with open(Path(dashboard.WEB) / "index.html") as f:
             self.assertNotIn("googleapis", f.read())
+
+    def test_context_picker_label(self):
+        # With no saved context the picker says so, instead of reading like a missing value.
+        with open(Path(dashboard.WEB) / "app.js") as f:
+            js = f.read()
+        self.assertIn("'No saved context'", js)
+        self.assertNotIn("'None yet'", js)
 
     def test_lists(self):
         self.assertEqual(self.call("/api/clusters")[1], {"clusters": ["fake", "other"],

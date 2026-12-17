@@ -55,6 +55,7 @@ class Result:
 @dataclass
 class Report:
     results: List[Result] = field(default_factory=list)
+    flow_control: Optional[bool] = None   # from the EPP's configuration; None when unread
 
     def add(self, area: str, status: str, text: str, fix: str = "",
             runtime: bool = False) -> None:
@@ -227,6 +228,7 @@ def _epp_config(rep: Report, kube: Kube, st: discover.Stack, service: str,
         rep.add("epp", WARN, f"Cannot read the EPP's configuration: {cfg.error}.",
                 "The signal checks below fall back to what Prometheus has now.")
         return
+    rep.flow_control = bool(rep.flow_control) or cfg.flow_control
     infl = cfg.producers("inflight-load-producer")
     pref = cfg.producers("prefix")
     rep.add("epp", OK, f"Deployment {cfg.deployment} runs {cfg.image or 'an unknown image'}, "
@@ -500,8 +502,10 @@ def check(kube: Kube, prom_: Optional[prom.Prom], tpl_ref: str, namespace: Optio
         if n:
             rep.add("slos", OK, f"{m.name}: {m.histogram} has {n} bucket series.")
         elif m.optional:
+            why = ("That is expected until a request goes through the EPP's Flow Control "
+                   "queue." if rep.flow_control else "That is expected while the feature is off.")
             rep.add("slos", OK, f"{m.name}: no {m.histogram} buckets, so the dashboard leaves "
-                                f"its {what} out. That is expected while the feature is off.")
+                                f"its {what} out. {why}")
         else:
             rep.add("slos", WARN, f"{m.name}: no {m.histogram} buckets for {m.role}, so its "
                                   f"{what} has no data.", _hint(m.histogram))

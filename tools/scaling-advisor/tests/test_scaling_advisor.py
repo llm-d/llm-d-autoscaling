@@ -979,5 +979,16 @@ class CLI(unittest.TestCase):
         self.assertEqual(sorted(cfg["saved_contexts"]), ["new", "old"])
         self.assertEqual(cfg["saved_contexts"]["old"]["cluster"], "fake")
 
+
+class Counted(unittest.TestCase):
+    def test_counts_agree(self):
+        lws = discover.Role(name="decode", deployment="d", replicas=1, ready=1,
+                            kind="LeaderWorkerSet", size=1)
+        self.assertEqual(lws.counted(1), "1 group of 1 pod")
+        lws.size = 4
+        self.assertEqual(lws.counted(2), "2 groups of 4 pods")
+        dep = discover.Role(name="decode", deployment="d", replicas=1, ready=1)
+        self.assertEqual(dep.counted(1), "1 replica")
+
 if __name__ == "__main__":
     unittest.main()

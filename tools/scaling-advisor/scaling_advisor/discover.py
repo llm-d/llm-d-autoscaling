@@ -110,7 +110,8 @@ class Role:
     def counted(self, n: int) -> str:
         """`n replicas`, or for a LeaderWorkerSet `n groups of 4 pods`."""
         if self.kind == "LeaderWorkerSet":
-            return f"{n} group{'' if n == 1 else 's'} of {self.size} pods"
+            return (f"{n} group{'' if n == 1 else 's'} of {self.size} "
+                    f"pod{'' if self.size == 1 else 's'}")
         return f"{n} replica{'' if n == 1 else 's'}"
 
 
