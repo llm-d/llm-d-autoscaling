@@ -39,6 +39,9 @@
       <span class="field-label" id="tpl-label">Scaling template</span>
       <div class="field-row">
         <select id="sel-template" aria-labelledby="tpl-label"></select>
+        <button type="button" id="btn-templates" class="btn btn-ghost btn-square" title="The template filled in for this stack: its signals, metrics and parameters, and whether KEDA runs it" aria-label="Scaling template details">
+          <svg class="stack-icon" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M3 2.2h5.8l2.9 2.9v8.7H3z" fill="currentColor" fill-opacity=".14"/><path d="M8.8 2.2v2.9h2.9" stroke-linecap="round"/></g><circle cx="5.8" cy="8" r=".6" fill="currentColor"/><circle cx="8.6" cy="8" r=".6" fill="currentColor"/><path d="M6.4 9.4q.8.6 1.6 0" fill="none" stroke="currentColor" stroke-width=".7" stroke-linecap="round"/><circle class="badge-add" cx="12.2" cy="11.8" r="3.2"/><path class="badge-cog" d="M12.2 9.7l.55 1.55 1.55.55-1.55.55-.55 1.55-.55-1.55-1.55-.55 1.55-.55z"/></svg>
+        </button>
         <div class="deployed-wrap">
           <button type="button" id="deployed-pill" class="kpill" aria-haspopup="dialog" aria-expanded="false" hidden></button>
           <div id="deployed-pop" class="deployed-pop" role="dialog" aria-label="Deployed KEDA against the template" hidden></div>
@@ -200,6 +203,33 @@
         <button type="button" class="btn btn-primary" id="ctx-open">Save and open</button>
       </div>
     </form>
+  </div>
+</dialog>
+
+<dialog id="tpl-dialog" class="ctx-dialog tpl-dialog" aria-labelledby="tpl-title">
+  <div class="ctx-head tpl-head">
+    <h2 id="tpl-title">Scaling template</h2>
+    <div class="tpl-pick">
+      <select id="tpl-pick" aria-label="Template"></select>
+      <span id="tpl-for" class="hint"></span>
+    </div>
+  </div>
+  <div class="tpl-body">
+    <div class="ctx-form tpl-view" id="tpl-view">
+      <article id="tpl-page" class="tpl-page" aria-live="polite"></article>
+    </div>
+    <nav class="tpl-index" aria-labelledby="tpl-index-head">
+      <h3 class="tpl-index-head" id="tpl-index-head">On this page</h3>
+      <ol id="tpl-index"></ol>
+    </nav>
+  </div>
+  <div class="dialog-foot tpl-foot">
+    <p class="form-error" id="tpl-error" hidden></p>
+    <div class="spacer"></div>
+    <button type="button" class="btn btn-ghost" id="tpl-discard" hidden>Discard</button>
+    <button type="button" class="btn" id="tpl-close">Close</button>
+    <button type="button" class="btn btn-primary" id="tpl-use" hidden>Use this template</button>
+    <button type="button" class="btn btn-primary" id="tpl-apply" hidden>Apply</button>
   </div>
 </dialog>
 

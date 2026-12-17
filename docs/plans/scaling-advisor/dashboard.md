@@ -43,8 +43,88 @@ The kube contexts, which the page calls clusters.
 
 ```json
 {"templates": [{"name": "uncached-concurrency", "description": "...", "source": "...",
+                "model": "DeepSeek-V2-Lite", "calibrate": true,
                 "parameters": {"decode.maxReplicas": "6", "slo.itl": "0.05", "...": "..."}}]}
 ```
+
+### `GET /api/template?name=T`
+
+One built-in template as written, for the Templates page without a stack: placeholders stay
+`${name}`. 404 for a name that is no built-in template (the page reads no file).
+
+```json
+{"name": "uncached-concurrency", "description": "...", "source": "...", "model": "DeepSeek-V2-Lite",
+ "builtin": true, "roles": ["prefill", "decode"], "discovered": ["decode.selector", "..."],
+ "calibration": {"required": true,
+                 "parameters": [{"parameter": "prefill.knee", "default": "53628", "how": "..."}]},
+ "parameters": [{"name": "prefill.knee", "default": "53628", "doc": "...", "calibrate": true}],
+ "scalers": [{"name": "prefill", "role": "prefill", "min": "${prefill.minReplicas}", "max": "...",
+              "formula": "...", "terms": ["..."],
+              "signals": [{"name": "offered", "kind": "trigger", "says": "...", "explain": "...",
+                           "query": "...", "threshold": "1",
+                           "metrics": ["llm_d_epp_prefix_prompt_tokens"]}]}],
+ "slos": [{"name": "itl", "says": "...", "kind": "attainment", "role": "decode",
+           "histogram": "vllm:inter_token_latency_seconds", "threshold": "${slo.itl}", "optional": false}],
+ "metrics": [{"name": "llm_d_epp_prefix_prompt_tokens", "component": "llm-d-router EPP",
+              "kind": "histogram", "since": "v1.0.0", "means": "...", "needs": "...",
+              "used": ["prefill offered"]}]}
+```
+
+A signal's `kind` is `trigger` (KEDA reads it) or `observed` (the advisor only). A metric's
+`since` is the component's first release with it under that name, and `used` names each
+signal (`<scaler> <signal>`), calibration query (`<scaler> calibration`) and SLO (`SLO <name>`)
+that reads it.
+
+### `POST /api/template`
+
+The template filled in for a stack, as the Templates page shows it. Body `{"cluster",
+"namespace", "pool", "template", "set", "use"}`, as for `/api/timeline`. It returns the `GET`
+shape with the values filled in (`min`, `max`, thresholds and queries are the scalers'
+own), plus:
+
+```json
+{"filled": true, "modelMismatch": false, "notes": ["..."],
+ "stack": {"cluster": "kind", "namespace": "llm-d", "pool": "ds-lite", "model": "DeepSeek-V2-Lite"},
+ "keda": {"listed": true, "deployed": true, "inSync": false, "instanceOf": null,
+          "roles": [{"scaler": "decode", "role": "decode", "workload": "Deployment ds-lite-decode",
+                     "scaledobject": "ds-lite-decode", "inSync": false,
+                     "diffs": ["maxReplicaCount 8 (the template says 6)"]}]},
+ "scalers": [{"name": "decode", "workload": "Deployment ds-lite-decode", "replicas": 2, "ready": 2,
+              "min": 2, "max": 6, "polling": 15, "cooldown": 300, "target": 1.0,
+              "scaleUp": "window 0 s, Max of Pods 4 per 15 s, Percent 100 per 15 s",
+              "scaleDown": "...", "fallback": {"failures": 3, "replicas": 2,
+                                               "behavior": "currentReplicasIfHigher"}, "...": "..."}],
+ "calibration": {"required": true, "parameters": [{"parameter": "decode.concurrency",
+                 "default": "510", "value": "274", "source": "set", "how": "..."}]},
+ "parameters": [{"name": "decode.maxReplicas", "value": "6", "source": "default", "default": "6",
+                 "deployed": "8", "sync": "differs", "doc": "...", "calibrate": false}]}
+```
+
+Each scaler also lists its KEDA and HPA `settings`, the fields the page edits:
+
+```json
+{"group": "HPA scaling up", "key": "keda.decode.scaleUp.Pods.value", "label": "Pods policy: at most, pods",
+ "value": "4", "parameter": "decode.scaleUpPods", "kind": "int", "source": "default"}
+```
+
+A trigger's own fields (threshold, activation threshold, ignoreNullValues) are not in the
+scaler's list: each signal carries them as its `settings`, in the same shape, with `trigger`
+naming it, and the page shows them beside the query.
+
+`parameter` names the template parameter when the field is a lone placeholder: the page sets
+that parameter. Otherwise it sets `key`, a `keda.<scaler>.<field>` value (README, Templates).
+`kind` is `int`, `number` or `enum:<a>,<b>,...`. `source` is a parameter's (`set`,
+`deployed`, `discovered`, `default`), or `set`, `template` (written in it), `KEDA default` or
+`HPA default`. Apply sends the edited values as `set`; a 400 names a value the template
+refuses, and the page keeps the edits.
+
+`keda.listed` is false when the ScaledObjects cannot be listed. `deployed` says whether one
+scales any of the template's roles, and `inSync` whether every role has one and each matches
+its filled-in scaler, as `check`'s keda area compares them. Out of sync, `instanceOf` names
+another built-in template the ScaledObjects match, if one does. A parameter's `deployed` is
+the value the ScaledObjects set where it is a lone placeholder, and `sync` is `in-sync`,
+`differs` or `not-deployed` (no ScaledObject sets it on its own: no ScaledObject scales its
+role, or it sits inside a formula, which `keda` compares as a whole).
 
 ### Contexts
 
@@ -58,10 +138,17 @@ description, or null when the context reads its cluster's.
              "prometheus": "svc/monitoring/prometheus-k8s:9090"}]}
 ```
 
+A context also holds `parameters`, the values set for it by template (`{"uncached-concurrency":
+{"decode.concurrency": "274"}}`, or null). `POST /api/contexts/parameters` with `{"name",
+"template", "parameters"}` replaces one template's values (`{}` forgets them) and returns the
+list; 404 when there is no context by that name. While the page shows a saved context, it
+sends the context's values for the template as `set`.
+
 `POST /api/contexts` creates or edits one: body `{"name",
-"previous", "cluster", "namespace", "pool", "epp", "template", "prometheus"}`. `previous`
-names the one being edited, so a different `name` renames it; without it, a `name` that
-exists is a 409. `prometheus` is `"default"` (the cluster's, the default), `"keep"` (the one
+"previous", "cluster", "namespace", "pool", "epp", "template", "prometheus", "parameters"}`.
+`previous` names the one being edited, so a different `name` renames it, keeping its
+`parameters`; without it, a `name` that exists is a 409, and `parameters` gives a new
+context its values. `prometheus` is `"default"` (the cluster's, the default), `"keep"` (the one
 `previous` has, on the same cluster), a discovered candidate's `{"index"}`, or `{"url",
 "token", "insecure"}`; a candidate or a URL is probed first, 502 when it does not answer.
 Returns the list and `"saved": "<name>"`. `POST /api/contexts/remove` with `{"name"}` forgets one and

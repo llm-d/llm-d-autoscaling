@@ -20,7 +20,8 @@
 # what the signal measures and why it is there. `flow` on a scaler names the triggers that
 # measure the work arriving and leaving, for the dashboard's predictions, and
 # `tuning.capacity` ties a capacity parameter to its load trigger and SLO. `slos`
-# lists the latency histograms the dashboard reads attainment from.
+# lists the latency histograms the dashboard reads attainment from, and `calibration` the
+# parameters measured for `model`, with how to measure them again.
 
 name: uncached-concurrency
 description: Prefill scales on the uncached prompt work the router sends it. Decode scales on requests in progress, guarded by the offered output, KV cache use and inter-token latency.
@@ -28,6 +29,15 @@ source: benchmark/config/scenarios/staging/pd-disaggregation/uncached-concurrenc
 # The model this template's calibrated constants (prefill.knee, decode.concurrency) were
 # measured on; the advisor warns when the stack it runs against serves another.
 model: DeepSeek-V2-Lite
+# The constants measured on that model and hardware. Measure them again for another model,
+# GPU or parallelism before trusting the replica counts.
+calibration:
+  - parameter: prefill.knee
+    how: The most computed prompt tokens per second one prefill pod sustains, from a knee staircase run (benchmark/protocol/). The dashboard's Calibration panel reports the most any pod computed.
+  - parameter: decode.concurrency
+    how: The requests (running and waiting) one decode pod holds while inter-token latency meets its SLO, from a knee staircase run. The Calibration panel compares it with ITL attainment.
+  - parameter: decode.completions
+    how: The requests per second one decode pod finishes at that same operating point, read from the same run.
 
 parameters:
   # EPP plugin that records llm_d_epp_prefix_prompt_tokens (llm-d-router >= v1.0.0).

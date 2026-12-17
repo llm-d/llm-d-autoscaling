@@ -13,11 +13,11 @@
   var realFetch = window.fetch.bind(window);
 
   var TEMPLATES = [
-    { name: 'uncached-concurrency', source: 'built-in', model: 'DeepSeek-V2-Lite',
+    { name: 'uncached-concurrency', source: 'built-in', model: 'DeepSeek-V2-Lite', calibrate: true,
       description: 'Prefill scales on the uncached prompt work the router sends it, decode on the requests in progress and its KV cache.',
       parameters: { 'prefill.minReplicas': '1', 'prefill.maxReplicas': '4', 'decode.minReplicas': '2', 'decode.maxReplicas': '6',
         'decode.concurrency': '510', 'prefill.tokensPerSecond': '3000', 'slo.queue': '0.5', 'slo.itl': '0.05', 'slo.attainment': '0.95' } },
-    { name: 'kv-cache', source: 'built-in', model: 'Qwen3-32B',
+    { name: 'kv-cache', source: 'built-in', model: 'Qwen3-32B', calibrate: false,
       description: 'Both roles scale on KV cache use.',
       parameters: { 'prefill.minReplicas': '1', 'prefill.maxReplicas': '4', 'decode.minReplicas': '2', 'decode.maxReplicas': '6',
         'decode.kvTarget': '0.7', 'slo.queue': '0.5', 'slo.itl': '0.05', 'slo.attainment': '0.95' } }
@@ -41,6 +41,96 @@
     { index: 1, describe: 'service openshift-monitoring/thanos-querier:9091', source: 'Thanos Service' },
     { index: 2, describe: 'service monitoring/prometheus-operated:9090', source: 'Prometheus CR' }
   ];
+
+  var METRICS = {
+    'vllm:num_requests_running': ['vLLM', 'gauge', 'v0.2.3', 'The requests the engine runs now, in its current batch.', ''],
+    'vllm:kv_cache_usage_perc': ['vLLM', 'gauge', 'v0.9.2', 'The share of the engine\'s KV cache blocks in use, from 0 to 1.', ''],
+    'llm_d_epp_prefix_prompt_tokens': ['llm-d-router EPP', 'histogram', 'v1.0.0', 'The prompt tokens of each request the EPP\'s prefix cache producer scored.',
+      'an approx- or precise-prefix-cache-producer']
+  };
+  function metric(name, used) {
+    var m = METRICS[name];
+    return { name: name, component: m[0], kind: m[1], since: m[2], means: m[3], needs: m[4], used: used };
+  }
+  // A template's page, built from the list's entry: one scaler per role in its bounds.
+  function templatePage(t) {
+    var p = t.parameters, kv = t.name === 'kv-cache';
+    var sig = kv ? { name: 'kv', kind: 'trigger', says: 'the mean KV cache use', explain: 'The mean share of KV cache in use.', threshold: '${decode.kvTarget}',
+      query: 'avg(vllm:kv_cache_usage_perc{${decode.selector}})', metrics: ['vllm:kv_cache_usage_perc'] }
+      : { name: 'conc', kind: 'trigger', says: 'the requests running on decode', explain: 'The requests on the decode pods.', threshold: '${decode.concurrency}',
+        query: 'sum(vllm:num_requests_running{${decode.selector}})', metrics: ['vllm:num_requests_running'] };
+    return {
+      name: t.name, description: t.description, source: t.source, model: t.model, builtin: true,
+      calibration: { required: t.calibrate, parameters: t.calibrate ? [{ parameter: 'decode.concurrency', default: p['decode.concurrency'],
+        how: 'The requests one decode pod holds while inter-token latency meets its SLO, from a knee staircase run.' }] : [] },
+      roles: ['prefill', 'decode'], discovered: ['decode.selector', 'prefill.selector'],
+      parameters: Object.keys(p).map(function (k) { return { name: k, default: p[k], doc: '', calibrate: t.calibrate && k === 'decode.concurrency' }; }),
+      scalers: ['prefill', 'decode'].map(function (r) {
+        return { name: r, role: r, min: '${' + r + '.minReplicas}', max: '${' + r + '.maxReplicas}', formula: '', terms: [], signals: [Object.assign({}, sig)] };
+      }),
+      slos: [{ name: 'itl', says: 'inter-token latency', kind: 'attainment', role: 'decode', histogram: 'vllm:inter_token_latency_seconds', threshold: '${slo.itl}', optional: false }],
+      metrics: [metric(sig.metrics[0], ['prefill ' + sig.name, 'decode ' + sig.name])]
+    };
+  }
+  // The template filled in for a stack: ds-lite runs it in sync, other stacks run a
+  // decode ScaledObject with another maximum and nothing for prefill.
+  function filledPage(t, body) {
+    var page = templatePage(t), set = body.set || {}, synced = body.pool === 'ds-lite';
+    var dep = synced ? { 'decode.maxReplicas': t.parameters['decode.maxReplicas'] } : { 'decode.maxReplicas': '8' };
+    page.filled = true;
+    page.stack = { cluster: body.cluster, namespace: body.namespace, pool: body.pool, model: 'DeepSeek-V2-Lite' };
+    page.modelMismatch = !!t.model && t.model !== 'DeepSeek-V2-Lite';
+    page.calibration.parameters.forEach(function (c) {
+      c.value = set[c.parameter] || c.default; c.source = set[c.parameter] ? 'set' : 'default';
+    });
+    page.parameters = page.parameters.map(function (p) {
+      var value = set[p.name] || dep[p.name] || p.default, d = dep[p.name];
+      return { name: p.name, value: value, source: set[p.name] ? 'set' : d ? 'deployed' : 'default', default: p.default,
+        doc: p.doc, calibrate: p.calibrate, deployed: d || null, sync: d == null ? 'not-deployed' : d === value ? 'in-sync' : 'differs' };
+    });
+    var drift = !synced || Object.keys(set).some(function (k) { return k.indexOf('slo.') !== 0; });
+    page.scalers.forEach(function (sc) {
+      sc.workload = 'Deployment ' + body.pool + '-' + sc.role; sc.replicas = 2; sc.ready = 2;
+      sc.min = 2; sc.max = sc.role === 'decode' ? 6 : 4; sc.polling = 15;
+      sc.scaleUp = 'window 0 s, Max of Pods 4 per 15 s'; sc.scaleDown = 'window 300 s, Max of Pods 1 per 120 s';
+      var k = 'keda.' + sc.name + '.';
+      var field = function (group, f, label, value, param, kind, src) {
+        var key = k + f, mine = set[param || key];
+        return { group: group, key: key, label: label, value: mine || value, parameter: param || null, kind: kind,
+          source: mine ? 'set' : src };
+      };
+      sc.settings = [
+        field('KEDA', 'minReplicaCount', 'Minimum replicas', '2', sc.role + '.minReplicas', 'int', 'default'),
+        field('KEDA', 'maxReplicaCount', 'Maximum replicas', String(sc.max), sc.role + '.maxReplicas', 'int', 'default'),
+        field('KEDA', 'pollingInterval', 'Polling interval, s', '15', 'pollingInterval', 'int', 'default'),
+        field('KEDA', 'cooldownPeriod', 'Cooldown before zero, s', '300', null, 'int', 'KEDA default'),
+        field('KEDA', 'fallback.behavior', 'Fallback behavior', 'currentReplicasIfHigher', null,
+          'enum:static,currentReplicas,currentReplicasIfHigher,currentReplicasIfLower', 'template'),
+        field('HPA scaling up', 'scaleUp.stabilizationWindowSeconds', 'Stabilization window, s', '0', null, 'int', 'template'),
+        field('HPA scaling up', 'scaleUp.tolerance', 'Tolerance', '0.1', null, 'number', 'HPA default'),
+        field('HPA scaling up', 'scaleUp.Pods.value', 'Pods policy: at most, pods', '4', null, 'int', 'template')
+      ];
+      sc.signals.forEach(function (g) {
+        var th = g.threshold.replace(/\$\{([\w.]+)\}/, function (m, x) { return set[x] || t.parameters[x] || m; });
+        var tf = function (f, label, value, kind) {
+          var key = k + 'trigger.' + g.name + '.' + f;
+          return { group: 'Trigger ' + g.name, key: key, label: label, value: set[key] || value, parameter: null, kind: kind,
+            source: set[key] ? 'set' : 'template', trigger: g.name };
+        };
+        g.settings = [tf('threshold', 'Threshold', th, 'number'), tf('activationThreshold', 'Activation threshold', '0', 'number'),
+          tf('ignoreNullValues', 'No value reads zero', 'false', 'enum:true,false')];
+      });
+      sc.signals.forEach(function (g) { g.threshold = g.threshold.replace(/\$\{([\w.]+)\}/, function (m, k) { return set[k] || t.parameters[k] || m; }); g.query = g.query.replace(/\$\{[\w.]+\.selector\}/, 'namespace="' + body.namespace + '",pod=~"' + body.pool + '-' + sc.role + '-.*"'); });
+    });
+    page.keda = { listed: true, deployed: true, inSync: !drift, instanceOf: null, roles: ['prefill', 'decode'].map(function (r) {
+      var none = !synced && r === 'prefill';
+      return { scaler: r, role: r, workload: 'Deployment ' + body.pool + '-' + r, scaledobject: none ? null : body.pool + '-' + r,
+        inSync: none ? null : !drift, diffs: none || !drift ? [] : ['maxReplicaCount ' + (synced ? 6 : 8) + ' (the template says ' + (set['decode.maxReplicas'] || 6) + ')'] };
+    }) };
+    page.slos.forEach(function (m) { m.threshold = set['slo.itl'] || t.parameters['slo.itl']; m.unit = 's'; });
+    page.notes = [];
+    return page;
+  }
 
   function reply(status, body, delay) {
     return new Promise(function (resolve) {
@@ -72,6 +162,12 @@
     switch (method + ' ' + u.pathname) {
       case 'GET /api/clusters': return reply(200, { clusters: Object.keys(POOLS), current: 'kind-llmd' });
       case 'GET /api/templates': return reply(200, { templates: TEMPLATES });
+      case 'GET /api/template':
+        var tp = TEMPLATES.find(function (x) { return x.name === u.searchParams.get('name'); });
+        return tp ? reply(200, templatePage(tp)) : reply(404, { error: 'No built-in template ' + u.searchParams.get('name') + '.' });
+      case 'POST /api/template':
+        var tf = TEMPLATES.find(function (x) { return x.name === body.template; });
+        return tf ? reply(200, filledPage(tf, body), 600) : reply(400, { error: 'No template ' + body.template + '.' });
       case 'GET /api/pools':
         if (!POOLS[ctx]) return reply(400, { error: 'There is no cluster named ' + ctx + '.' });
         var ns = u.searchParams.get('namespace') || '';
@@ -117,10 +213,16 @@
           promDesc = cand.describe;
         }
         var rec = { name: name, cluster: body.cluster, namespace: body.namespace, pool: body.pool, epp: body.epp || '', coordinator: body.coordinator || '',
-          prometheus: promDesc, template: body.template || null };
+          prometheus: promDesc, template: body.template || null, parameters: old ? old.parameters : body.parameters || null };
         CONTEXTS = CONTEXTS.filter(function (x) { return x.name !== name && x.name !== body.previous; }).concat([rec])
           .sort(function (a, b) { return a.name < b.name ? -1 : 1; });
         return reply(200, { contexts: CONTEXTS, saved: name }, 400);
+      case 'POST /api/contexts/parameters':
+        var cp = findContext(body.name);
+        if (!cp) return reply(404, { error: 'There is no saved context named ' + body.name + '.' });
+        cp.parameters = Object.assign({}, cp.parameters || {});
+        if (Object.keys(body.parameters || {}).length) cp.parameters[body.template] = body.parameters; else delete cp.parameters[body.template];
+        return reply(200, { contexts: CONTEXTS });
       case 'POST /api/contexts/reset':
         var n = CONTEXTS.length;
         CONTEXTS = [];

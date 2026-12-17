@@ -22,6 +22,11 @@ source: llm-d/llm-d guides/workload-autoscaling/keda-epp-token-aware (optimized-
 # The model this template's calibrated constants (prefill.peakThroughput) were measured on;
 # the advisor warns when the stack it runs against serves another.
 model: Qwen3-32B
+# The constants measured on that model and hardware. Measure them again for another model,
+# GPU or parallelism before trusting the replica counts.
+calibration:
+  - parameter: prefill.peakThroughput
+    how: The prompt tokens per second one replica prefills at its peak, measured with guides/recipes/router/calibration/calibrate.sh in llm-d.
 
 parameters:
   minReplicas: 1

@@ -6,6 +6,7 @@ can sit anywhere: in a query, a formula or a replica bound.
 """
 from __future__ import annotations
 
+import functools
 import math
 import re
 from dataclasses import dataclass, field
@@ -122,6 +123,13 @@ class Scaler:
 
 
 @dataclass
+class Calibration:
+    """A constant measured for one model and hardware, and how to measure it again."""
+    parameter: str
+    how: str
+
+
+@dataclass
 class Template:
     name: str
     description: str
@@ -130,6 +138,9 @@ class Template:
     text: str
     parameters: Dict[str, str]
     model: str = ""     # the model its constants were calibrated for, when one is named
+    # The parameters to measure again for another model or hardware; none when its
+    # constants are targets rather than measurements.
+    calibration: List[Calibration] = field(default_factory=list)
 
     @property
     def body(self) -> str:
@@ -137,15 +148,43 @@ class Template:
         return "\n".join(ln for ln in self.text.splitlines() if not ln.lstrip().startswith("#"))
 
     def placeholders(self) -> List[str]:
-        return sorted(set(PLACEHOLDER.findall(self.body)))
+        return list(_placeholders(self.body))
 
     def roles(self) -> List[str]:
-        doc = yamlsub.load(self.body)
-        return [str(x.get("role") or x.get("name")) for x in doc.get("scalers") or []]
+        return list(_roles(self.body))
 
     def needs(self) -> List[str]:
         """Placeholders with no default: the values discovery or --set must give."""
         return [p for p in self.placeholders() if p not in self.parameters]
+
+    def parameter_docs(self) -> Dict[str, str]:
+        """Each parameter's comment, the comment lines right above it under `parameters`."""
+        out: Dict[str, str] = {}
+        inside, lines = False, []
+        for ln in self.text.splitlines():
+            if not ln.strip():
+                lines = []
+            elif not ln[0].isspace():
+                inside, lines = ln.startswith("parameters:"), []
+            elif inside and ln.lstrip().startswith("#"):
+                lines.append(ln.lstrip()[1:].strip())
+            elif inside:
+                key = ln.split(":", 1)[0].strip()
+                if lines and key in self.parameters:
+                    out[key] = " ".join(lines)
+                lines = []
+        return out
+
+
+@functools.lru_cache(maxsize=64)
+def _placeholders(body: str) -> tuple:
+    return tuple(sorted(set(PLACEHOLDER.findall(body))))
+
+
+@functools.lru_cache(maxsize=64)
+def _roles(body: str) -> tuple:
+    doc = yamlsub.load(body)
+    return tuple(str(x.get("role") or x.get("name")) for x in doc.get("scalers") or [])
 
 
 BEHAVIOR = ("advanced", "horizontalPodAutoscalerConfig", "behavior")
@@ -189,19 +228,38 @@ def builtin_names() -> List[str]:
     return sorted(p.stem for p in BUILTIN.glob("*.yaml"))
 
 
+# Loaded templates by file and modification time: the dashboard loads each on every call.
+_LOADED: Dict[tuple, Template] = {}
+
+
 def load(ref: str) -> Template:
+    """A template by file or built-in name. The result is shared: do not change it."""
     p = Path(ref)
     if not p.exists():
         p = BUILTIN / f"{ref}.yaml"
         if not p.exists():
             raise TemplateError(f"no template {ref!r}: not a file, and not one of "
                                 f"{', '.join(builtin_names())}")
+    key = (str(p.resolve()), p.stat().st_mtime_ns)
+    if key not in _LOADED:
+        _LOADED[key] = _load(p)
+    return _LOADED[key]
+
+
+def _load(p: Path) -> Template:
     text = p.read_text()
     doc = yamlsub.load(text)
     params = {str(k): _text(v) for k, v in (doc.get("parameters") or {}).items()}
+    cal = []
+    for c in doc.get("calibration") or []:
+        name = str((c or {}).get("parameter") or "")
+        if name not in params:
+            raise TemplateError(f"{p}: calibration names {name or 'no parameter'}, which is not "
+                                f"one of its parameters")
+        cal.append(Calibration(parameter=name, how=" ".join(str(c.get("how") or "").split())))
     return Template(name=str(doc.get("name") or p.stem), description=str(doc.get("description") or ""),
                     source=str(doc.get("source") or ""), path=p, text=text, parameters=params,
-                    model=str(doc.get("model") or ""))
+                    model=str(doc.get("model") or ""), calibration=cal)
 
 
 def _text(v) -> str:
@@ -239,7 +297,81 @@ def _filled(t: Template, values: Dict[str, str]) -> dict:
     if missing:
         raise TemplateError("no value for " + ", ".join(missing) +
                             "; discovery did not find them, so pass --set name=value")
-    return yamlsub.load(PLACEHOLDER.sub(lambda m: env[m.group(1)], t.body))
+    doc = yamlsub.load(PLACEHOLDER.sub(lambda m: env[m.group(1)], t.body))
+    for key, v in values.items():
+        if key.startswith(SETTING):
+            apply_setting(doc, key, v)
+    return doc
+
+
+# A KEDA or HPA field the template writes as a literal, set like a parameter:
+# keda.<scaler>.<field>, with <field> one of
+#   minReplicaCount maxReplicaCount pollingInterval cooldownPeriod
+#   fallback.failureThreshold fallback.replicas fallback.behavior
+#   target activationTarget                      (scalingModifiers)
+#   trigger.<name>.threshold trigger.<name>.activationThreshold trigger.<name>.ignoreNullValues
+#   scaleUp|scaleDown.stabilizationWindowSeconds .selectPolicy .tolerance
+#   scaleUp|scaleDown.Pods|Percent.value .periodSeconds
+# It applies after the placeholders are filled in, so it wins over a parameter in the field.
+SETTING = "keda."
+TOP = ("minReplicaCount", "maxReplicaCount", "pollingInterval", "cooldownPeriod")
+FALLBACK = ("failureThreshold", "replicas", "behavior")
+MODIFIERS = ("target", "activationTarget")
+TRIGGER = ("threshold", "activationThreshold", "ignoreNullValues")
+RULES = ("stabilizationWindowSeconds", "selectPolicy", "tolerance")
+POLICY = ("value", "periodSeconds")
+
+
+def _rules_dict(r: "Rules") -> dict:
+    return {"stabilizationWindowSeconds": r.window, "selectPolicy": r.select,
+            "policies": [{"type": p.type, "value": p.value, "periodSeconds": p.period}
+                         for p in r.policies]}
+
+
+def apply_setting(doc: dict, key: str, value: str) -> None:
+    """Set one keda.<scaler>.<field> in a filled-in template's document."""
+    scaler, _, field_ = key[len(SETTING):].partition(".")
+    sc = next((x for x in doc.get("scalers") or [] if str(x.get("name") or "") == scaler), None)
+    if sc is None:
+        raise TemplateError(f"--set {key}: the template has no scaler {scaler}")
+    parts = field_.split(".")
+    bad = TemplateError(f"--set {key}: {field_ or 'nothing'} is not a KEDA or HPA setting "
+                        f"of {scaler}")
+    if len(parts) == 1 and parts[0] in TOP:
+        sc[parts[0]] = value
+    elif len(parts) == 2 and parts[0] == "fallback" and parts[1] in FALLBACK:
+        fb = sc.get("fallback")
+        if not isinstance(fb, dict):
+            raise TemplateError(f"--set {key}: {scaler} has no fallback")
+        fb[parts[1]] = value
+    elif len(parts) == 1 and parts[0] in MODIFIERS:
+        sm = (sc.get("advanced") or {}).get("scalingModifiers")
+        if not isinstance(sm, dict):
+            raise TemplateError(f"--set {key}: {scaler} has no scalingModifiers")
+        sm[parts[0]] = value
+    elif len(parts) == 3 and parts[0] == "trigger" and parts[2] in TRIGGER:
+        tr = next((x for x in sc.get("triggers") or [] if x.get("name") == parts[1]), None)
+        if tr is None:
+            raise TemplateError(f"--set {key}: {scaler} has no trigger {parts[1]}")
+        tr.setdefault("metadata", {})[parts[2]] = value
+    elif parts[0] in ("scaleUp", "scaleDown") and len(parts) in (2, 3):
+        beh = sc.setdefault("advanced", {}).setdefault("horizontalPodAutoscalerConfig", {}) \
+            .setdefault("behavior", {})
+        if not isinstance(beh.get(parts[0]), dict):
+            # The HPA's defaults, written out, so that one field changes and the rest stays.
+            beh[parts[0]] = _rules_dict(DEFAULT_UP if parts[0] == "scaleUp" else DEFAULT_DOWN)
+        rules = beh[parts[0]]
+        if len(parts) == 2 and parts[1] in RULES:
+            rules[parts[1]] = value
+        elif len(parts) == 3 and parts[1] in ("Pods", "Percent") and parts[2] in POLICY:
+            pol = next((p for p in rules.get("policies") or [] if p.get("type") == parts[1]), None)
+            if pol is None:
+                raise TemplateError(f"--set {key}: {scaler} {parts[0]} has no {parts[1]} policy")
+            pol[parts[2]] = value
+        else:
+            raise bad
+    else:
+        raise bad
 
 
 def instantiate(t: Template, values: Dict[str, str]) -> List[Scaler]:

@@ -76,8 +76,10 @@ class Setup:
 
     def __init__(self, kube: Kube, tpl: str, namespace: Optional[str], pool: Optional[str],
                  given: Dict[str, str], prom_: Optional[prom.Prom],
-                 stack: Optional[discover.Stack] = None, use_deployed: bool = True):
-        """`stack` reuses an earlier discovery of the same pool. With `use_deployed`, the
+                 stack: Optional[discover.Stack] = None, use_deployed: bool = True,
+                 scaledobjects: Optional[List[dict]] = None):
+        """`stack` reuses an earlier discovery of the same pool, and `scaledobjects` an
+        earlier listing of its namespace's ScaledObjects. With `use_deployed`, the
         template's parameters take the values the deployed ScaledObjects run, where a field
         is a lone parameter; --set still overrides them."""
         self.tpl = template.load(tpl)
@@ -98,18 +100,22 @@ class Setup:
         self.scaledobjects: Optional[List[dict]] = None
         self.deployed_values: Dict[str, str] = {}
         if use_deployed:
-            try:
-                self.scaledobjects = deployed.scaledobjects(kube, self.stack.namespace)
-            except KubectlError:
-                pass
+            self.scaledobjects = scaledobjects
+            if self.scaledobjects is None:
+                try:
+                    self.scaledobjects = deployed.scaledobjects(kube, self.stack.namespace)
+                except KubectlError:
+                    pass
             if self.scaledobjects is not None:
                 self.deployed_values, notes = deployed.parameter_values(
                     self.tpl, self.scaledobjects,
                     {r.name: r.scale_targets() for r in self.stack.roles.values()})
                 self.notes += notes
         self.values = {**self.stack.values(), **self.deployed_values, **self.given}
+        # keda.<scaler>.<field> settings are checked when the template is filled in.
         unknown = sorted(set(self.given) - set(self.tpl.placeholders())
-                         - set(discover.CHOICES))
+                         - set(discover.CHOICES)
+                         - {k for k in self.given if k.startswith(template.SETTING)})
         if unknown:
             raise template.TemplateError(f"--set {', '.join(unknown)}: the template does not "
                                          f"use {'it' if len(unknown) == 1 else 'them'}")
@@ -157,7 +163,8 @@ def _prom(args, kube: Kube) -> prom.Prom:
 
 def use_context(args) -> None:
     """Fill the flags a saved context (--use) names: the kube context, namespace, pool,
-    template and Prometheus. A flag given with --use wins over the context's own field."""
+    template, Prometheus and the parameter values it sets for that template. A flag given
+    with --use wins over the context's own field."""
     st = config.get_context(args.use)
     if st is None:
         raise SystemExit(f"scaling-advisor: no saved context {args.use!r}; "
@@ -170,6 +177,10 @@ def use_context(args) -> None:
         if hasattr(args, k) and not getattr(args, k):
             setattr(args, k, st.get(k) or None)
     args.context_prom = st.get("prometheus")
+    # The values the context sets for its template come first: --set overrides them.
+    if hasattr(args, "set") and getattr(args, "template", None):
+        saved = config.context_parameters(st, args.template)
+        args.set = [f"{k}={v}" for k, v in saved.items()] + list(args.set or [])
 
 
 # ---------------------------------------------------------------- commands
@@ -429,7 +440,8 @@ def cmd_context(args, kube: Kube) -> int:
     path = config.save_context(name, {"cluster": kube.current_context(),
                                       "namespace": found["namespace"], "pool": found["name"],
                                       "epp": found.get("epp") or "",
-                                      "prometheus": p.ep.to_dict(), "template": tpl})
+                                      "prometheus": p.ep.to_dict(), "template": tpl,
+                                      "parameters": (old or {}).get("parameters")})
     ok, msg = prom.probe(prom.Prom(kube, p.ep, timeout=15))
     print(f"{'updated' if existed else 'saved'} context {name} in {path}")
     print(_wrap(_describe_context(config.get_context(name)), 2))

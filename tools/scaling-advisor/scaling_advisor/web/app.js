@@ -250,7 +250,24 @@
     Object.keys(ov).sort().forEach(function (k) { p.set('set.' + k, ov[k]); });
     history.replaceState(null, '', '#' + p.toString());
   }
-  function currentOverrides() { return (state.template && state.overrides[state.template]) || {}; }
+  // The parameter values set for a template: a saved context's own when the page shows one,
+  // else this browser's for the unsaved selection.
+  function overridesFor(tpl) {
+    var x = savedContext();
+    if (x) return (x.parameters && x.parameters[tpl]) || {};
+    return state.overrides[tpl] || {};
+  }
+  function currentOverrides() { return state.template ? overridesFor(state.template) : {}; }
+  function setOverrides(o) { if (state.template) setOverridesFor(state.template, o); }
+  function setOverridesFor(tpl, o) {
+    var x = savedContext();
+    if (!x) { state.overrides[tpl] = o; saveState(); return; }
+    x.parameters = Object.assign({}, x.parameters || {});
+    x.parameters[tpl] = o;
+    api('/api/contexts/parameters', { name: x.name, template: tpl, parameters: o })
+      .then(function (r) { contexts = r.contexts || contexts; renderSaved(); })
+      .catch(function (e) { showError('Cannot save the values with context ' + x.name + ': ' + e.message); });
+  }
 
   // Server-side lists and the latest data.
   var clusters = [], pools = [], templates = [], prom = null;
@@ -606,9 +623,12 @@
       prometheus = { url: url, token: $('ctx-token').checked, insecure: $('ctx-insecure').checked };
     }
     var previous = cm.editing, wasOpen = !!previous && previous === state.context;
+    // A new context of the stack the page shows takes the values set for it in this browser.
+    var own = !previous && !state.context && $('ctx-cluster').value === state.cluster && poolKey(p) === state.pool;
     ['ctx-save', 'ctx-open'].forEach(function (id) { $(id).disabled = true; });
     api('/api/contexts', { name: name, previous: previous, cluster: $('ctx-cluster').value, namespace: p.namespace, pool: p.name,
-      epp: p.epp, coordinator: p.coordinator || '', template: $('ctx-template').value || null, prometheus: prometheus }).then(function (r) {
+      epp: p.epp, coordinator: p.coordinator || '', template: $('ctx-template').value || null, prometheus: prometheus,
+      parameters: own ? state.overrides : undefined }).then(function (r) {
       contexts = r.contexts || [];
       if (wasOpen) state.context = r.saved;       // renamed while open
       editContext(r.saved);
@@ -659,6 +679,358 @@
       $('reset-error').textContent = e.message; $('reset-error').hidden = false;
     }).then(function () { $('reset-confirm').disabled = false; });
   }
+  // ---------- template details ----------
+  // The template filled in for the page's stack: its scalers with the stack's names and
+  // the selection's values, the metrics they read, its parameters, and on top whether KEDA
+  // runs ScaledObjects for the stack and whether they are in sync. Without a stack, the
+  // template as written. The list on top picks another template to read.
+  var tp = { pick: null, seq: 0 };
+  function openTemplates(name) {
+    var dlg = $('tpl-dialog');
+    if (!dlg.open) { if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', ''); }
+    showTemplate(name || state.template || (templates[0] && templates[0].name));
+  }
+  function showTemplate(name) {
+    tp.pick = name;
+    tplError(null);
+    fillSelect($('tpl-pick'), templates.map(function (t) {
+      return { value: t.name, label: t.name + (t.name === state.template ? ' (on the page)' : ''), title: t.description };
+    }), name, 'No templates');
+    // Alone, Close is the dialog's button; beside Use this template or Apply, it steps back.
+    tp.pick = name;
+    var p = currentPool(), x = savedContext();
+    $('tpl-for').textContent = p ? 'for ' + (x ? 'context ' + x.name + ', ' : '') + state.cluster + ' · ' + poolKey(p)
+      : 'as written: pick a stack on the page to fill it in';
+    var page = $('tpl-page'), my = ++tp.seq;
+    // The last answer for the same selection shows at once; the fresh one replaces it only
+    // when it differs.
+    var key = JSON.stringify([state.cluster, p ? poolKey(p) : '', name, p ? overridesFor(name) : null]);
+    var seen = tp.cache && tp.cache.key === key ? tp.cache.text : null;
+    tp.edits = {}; tp.resets = {};
+    renderEditFoot();
+    if (seen && page.getAttribute('data-key') !== key) showPage(JSON.parse(seen), key);
+    else if (!seen) { clear(page); page.removeAttribute('data-key'); page.appendChild(el('p', { class: 'hint', text: 'Filling in the template…' })); }
+    var req = p ? fetchFilled(name, overridesFor(name)) : api('/api/template?name=' + enc(name));
+    req.then(function (r) {
+      if (my !== tp.seq) return;
+      var text = JSON.stringify(r);
+      tp.cache = { key: key, text: text };
+      if (text !== seen || page.getAttribute('data-key') !== key) showPage(r, key);
+    }).catch(function (e) { if (my === tp.seq) { clear(page); page.removeAttribute('data-key'); renderIndex(); tplError(e); } });
+  }
+  function showPage(r, key) {
+    var page = $('tpl-page');
+    page.setAttribute('data-key', key);
+    clear(page); page.appendChild(templatePage(r));
+    tp.clicked = null;
+    renderIndex();
+  }
+  // The template filled in with these values; for the page's template, the SLO settings
+  // too, as the timeline sends them.
+  function fetchFilled(name, ov) {
+    var p = currentPool(), set = Object.assign({}, ov);
+    if (name === state.template) {
+      var sl = slo();
+      ['slo.queue', 'slo.itl', 'slo.attainment'].forEach(function (k, i) {
+        if (templateParam(k) !== undefined) set[k] = cleanFloat([sl.queue, sl.itlMs / 1000, sl.attPct / 100][i]);
+      });
+    }
+    return api('/api/template', { cluster: state.cluster, namespace: p.namespace, pool: p.name, template: name,
+      use: state.context || undefined, set: set });
+  }
+  // ---- editing: values typed in the page wait for Apply; each row may be reset ----
+  function pendingCount() { return Object.keys(tp.edits || {}).length + Object.keys(tp.resets || {}).length; }
+  function renderEditFoot() {
+    var n = pendingCount(), use = $('tpl-use');
+    $('tpl-apply').hidden = !n; $('tpl-discard').hidden = !n;
+    $('tpl-apply').textContent = n ? 'Apply ' + n + ' change' + (n === 1 ? '' : 's') : 'Apply';
+    use.hidden = !!n || !tp.pick || tp.pick === state.template;
+    $('tpl-close').classList.toggle('btn-ghost', !use.hidden || !!n);
+  }
+  // An input for one value: `key` is what --set names (a parameter, or keda.<scaler>.<field>).
+  function editor(key, value, kind, label) {
+    var opts = kind && kind.indexOf('enum:') === 0 ? kind.slice(5).split(',') : null;
+    var cur = key in tp.edits ? tp.edits[key] : value;
+    var input = opts ? el('select', { 'data-key': key, 'aria-label': label },
+      opts.map(function (o) { return el('option', { value: o, text: o, selected: o === cur }); }))
+      : el('input', { type: 'text', 'data-key': key, value: cur, 'aria-label': label, spellcheck: 'false', autocomplete: 'off',
+        inputmode: kind === 'int' || kind === 'number' ? 'decimal' : null, size: Math.min(28, Math.max(6, String(cur).length + 2)) });
+    if (key in tp.edits) input.classList.add('changed');
+    var onEdit = function () {
+      if (input.value === value) delete tp.edits[key]; else tp.edits[key] = input.value;
+      input.classList.toggle('changed', key in tp.edits);
+      renderEditFoot();
+    };
+    input.addEventListener(opts ? 'change' : 'input', onEdit);
+    return input;
+  }
+  function resetButton(key, label) {
+    var pending = tp.resets[key];
+    return el('button', { type: 'button', class: 'btn btn-ghost btn-small', text: pending ? 'Undo reset' : 'Reset',
+      title: pending ? 'Keep the value you set' : 'Go back to the value without yours: deployed, discovered or the template\'s',
+      'aria-label': (pending ? 'Undo the reset of ' : 'Reset ') + label,
+      onclick: function () {
+        if (tp.resets[key]) delete tp.resets[key]; else { tp.resets[key] = true; delete tp.edits[key]; }
+        this.textContent = tp.resets[key] ? 'Undo reset' : 'Reset';
+        var row = this.closest('tr'), inp = row && row.querySelector('[data-key]');
+        if (inp) { inp.disabled = !!tp.resets[key]; inp.classList.remove('changed'); }
+        renderEditFoot();
+      } });
+  }
+  function applyEdits() {
+    var name = tp.pick, ov = Object.assign({}, overridesFor(name));
+    Object.keys(tp.resets).forEach(function (k) { delete ov[k]; });
+    Object.keys(tp.edits).forEach(function (k) { ov[k] = tp.edits[k]; });
+    var my = ++tp.seq, btn = $('tpl-apply');
+    btn.disabled = true; tplError(null);
+    fetchFilled(name, ov).then(function (r) {
+      if (my !== tp.seq) return;
+      setOverridesFor(name, ov);
+      tp.edits = {}; tp.resets = {};
+      var v = $('tpl-view'), top = v.scrollTop, p = currentPool();
+      var key = JSON.stringify([state.cluster, p ? poolKey(p) : '', name, ov]);
+      tp.cache = { key: key, text: JSON.stringify(r) };
+      showPage(r, key);
+      v.scrollTop = top;
+      renderEditFoot();
+      if (name === state.template) loadTimeline();
+    }).catch(function (e) { if (my === tp.seq) tplError(e); }).then(function () { btn.disabled = false; });
+  }
+  function discardEdits() {
+    tp.edits = {}; tp.resets = {};
+    $('tpl-page').querySelectorAll('[data-key]').forEach(function (inp) {
+      inp.disabled = false; inp.classList.remove('changed');
+    });
+    showTemplate(tp.pick);
+  }
+  function tplError(e) {
+    var p = $('tpl-error');
+    p.textContent = e ? (e instanceof Error ? e.message : String(e)) : '';
+    p.hidden = !e;
+  }
+  function chips(items) {
+    return el('span', { class: 'tpl-chips' }, items.map(function (x) { return el('span', { class: 'tpl-chip', text: x }); }));
+  }
+  function tplTable(heads, rows) {
+    return el('table', { class: 'tpl-table' },
+      el('thead', null, el('tr', null, heads.map(function (h) { return el('th', { scope: 'col', text: h }); }))),
+      el('tbody', null, rows));
+  }
+  function metricsTable(ms) {
+    if (!ms.length) return el('p', { class: 'hint', text: 'No metric.' });
+    var t = tplTable(['Metric', 'Produced by', 'Since', 'Meaning', 'Read by'], ms.map(function (m) {
+      return el('tr', null,
+        el('td', null, el('code', { text: m.name })),
+        el('td', null, m.component || 'unknown', m.kind ? el('small', { text: m.kind }) : null),
+        el('td', { text: m.since || '–' }),
+        el('td', null, m.means || 'The advisor does not know this metric.',
+          m.needs ? el('small', { text: 'Needs ' + m.needs + '.' }) : null),
+        el('td', null, chips(m.used || [])));
+    }));
+    t.classList.add('tpl-metrics');
+    return t;
+  }
+  function facts(rows) {
+    return el('dl', { class: 'tpl-facts' }, rows.filter(Boolean).map(function (r) { return [el('dt', { text: r[0] }), el('dd', null, r[1])]; }));
+  }
+  function sourceBadge(src) { return el('span', { class: 'badge ' + src, title: SOURCES[src] || '', text: src }); }
+  var SYNC = {
+    'in-sync': ['in sync', 'The ScaledObject KEDA runs has this value.'],
+    differs: ['differs', 'The ScaledObject KEDA runs has another value: the page replays this one, KEDA the deployed one.'],
+    'not-deployed': ['–', 'No ScaledObject sets it as a value of its own: no ScaledObject scales its role, or the value sits inside a formula, which is compared as a whole.']
+  };
+  // On top: is there a ScaledObject for the stack, and does it match the template filled in?
+  function kedaStatus(k, r) {
+    if (!k) return null;
+    var names = function (rs) { return rs.map(function (x) { return x.scaledobject; }).join(', '); };
+    var on = k.roles.filter(function (x) { return x.scaledobject; }), off = k.roles.filter(function (x) { return !x.scaledobject; });
+    if (!k.listed) return el('div', { class: 'tpl-status warn' }, icon('warn'), el('div', null, el('b', { text: 'The ScaledObjects cannot be listed.' }),
+      'KEDA may not be installed, or you may not read ScaledObjects in ' + r.stack.namespace + '.'));
+    if (!k.deployed) return el('div', { class: 'tpl-status' }, icon('none'), el('div', null, el('b', { text: 'No KEDA ScaledObject is deployed for this stack.' }),
+      'Nothing scales ' + k.roles.map(function (x) { return x.workload; }).join(' or ') + ': the page shows what this template would do.'));
+    if (k.inSync) return el('div', { class: 'tpl-status good' }, icon('good'), el('div', null, el('b', { text: 'KEDA is deployed and in sync.' }),
+      'ScaledObject' + (on.length > 1 ? 's ' : ' ') + names(on) + ' match this template with these parameters: bounds, polling, triggers, formula, fallback and behavior.'));
+    var items = [];
+    k.roles.forEach(function (x) {
+      if (!x.scaledobject) items.push(el('li', { text: capital(x.role) + ': no ScaledObject scales ' + x.workload + '.' }));
+      else if (x.inSync) items.push(el('li', { text: capital(x.role) + ': ' + x.scaledobject + ' is in sync.' }));
+      else items.push(el('li', null, capital(x.role) + ': ' + x.scaledobject + ' differs:', el('ul', null, x.diffs.map(function (d) { return el('li', { text: d }); }))));
+    });
+    return el('div', { class: 'tpl-status warn' }, icon('warn'), el('div', null,
+      el('b', { text: 'KEDA is deployed but out of sync' + (off.length && !on.some(function (x) { return !x.inSync; }) ? ': a role has no ScaledObject.' : ' with this template and its parameters.') }),
+      el('ul', null, items),
+      k.instanceOf ? el('p', null, 'The ScaledObjects match the template ', el('button', { type: 'button', class: 'link-btn', text: k.instanceOf,
+        onclick: function () { showTemplate(k.instanceOf); } }), ' instead.') : null));
+  }
+  // A heading the index lists: `short` is its entry, `dot` a status mark, `count` a badge.
+  function section(tag, key, text, short, dot, count) {
+    return el(tag, { id: 'tpl-s-' + key, 'data-index': short || text, 'data-dot': dot || null, 'data-count': count || null, text: text });
+  }
+  // The index on the right: the page's sections, the scalers under Scalers, and each
+  // scaler's triggers under it.
+  function renderIndex() {
+    var ol = $('tpl-index'), parents = [];
+    clear(ol);
+    ol.removeAttribute('data-marked');
+    $('tpl-page').querySelectorAll('[data-index]').forEach(function (h) {
+      var a = el('a', { href: '#' + h.id, 'data-for': h.id, title: h.getAttribute('data-title') || null, onclick: function (e) {
+        e.preventDefault();
+        var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+        $('tpl-view').scrollTo({ top: Math.max(0, h.offsetTop - 14), behavior: calm ? 'auto' : 'smooth' });
+        tp.clicked = h.id;
+        markIndex(h.id);
+      } }, h.getAttribute('data-dot') ? el('span', { class: 'dot ' + h.getAttribute('data-dot'), 'aria-hidden': 'true' }) : null,
+        el(h.hasAttribute('data-mono') ? 'code' : 'span', { text: h.getAttribute('data-index') }),
+        h.getAttribute('data-count') ? el('span', { class: 'count', text: h.getAttribute('data-count') }) : null);
+      // Sections, then scalers (h5), then their triggers: each under the last entry a level up.
+      var level = +h.getAttribute('data-level') || (h.tagName === 'H5' ? 2 : 1), li = el('li', { 'data-level': level }, a);
+      while (parents.length && parents[parents.length - 1].level >= level) parents.pop();
+      var up = parents[parents.length - 1];
+      if (up) (up.li.querySelector(':scope > ol') || up.li.appendChild(el('ol'))).appendChild(li);
+      else ol.appendChild(li);
+      parents.push({ level: level, li: li });
+    });
+    spyIndex();
+  }
+  function markIndex(id) {
+    var ol = $('tpl-index');
+    if (ol.getAttribute('data-marked') === id) return;     // scrolling within one section
+    ol.setAttribute('data-marked', id);
+    ol.querySelectorAll('a').forEach(function (a) { a.setAttribute('aria-current', String(a.getAttribute('data-for') === id)); });
+  }
+  // The section in view: the last heading above the top fifth of the view, or the last one
+  // when the view is scrolled to its end. A section picked in the index stays marked while
+  // its heading is in view, since the page may end before it reaches the top.
+  function spyIndex() {
+    var v = $('tpl-view'), hs = $('tpl-page').querySelectorAll('[data-index]');
+    if (!hs.length) return;
+    var picked = tp.clicked && document.getElementById(tp.clicked);
+    if (picked && picked.offsetTop >= v.scrollTop - 20 && picked.offsetTop < v.scrollTop + v.clientHeight) { markIndex(picked.id); return; }
+    var line = v.scrollTop + v.clientHeight / 5, cur = hs[0];
+    hs.forEach(function (h) { if (h.offsetTop <= line) cur = h; });
+    if (v.scrollTop + v.clientHeight >= v.scrollHeight - 2) cur = hs[hs.length - 1];
+    markIndex(cur.id);
+  }
+  // One of a trigger's KEDA settings, beside its query: label, input, where it comes from.
+  function triggerField(sc, f) {
+    var key = f.parameter || f.key, label = sc.name + ' ' + f.trigger + ' ' + f.label;
+    return el('div', { class: 'tpl-field', title: f.parameter ? 'Parameter ' + f.parameter : f.source === 'set' ? f.key : f.source === 'template' ? 'Written in the template' : f.source },
+      el('span', { class: 'tpl-field-label', text: f.label }),
+      el('div', { class: 'tpl-edit tpl-edit-row' }, editor(key, f.value, f.kind, label),
+        sourceBadge(settingSource(f.source)), f.source === 'set' ? resetButton(key, label) : null));
+  }
+  function settingSource(src) { return src === 'KEDA default' || src === 'HPA default' || src === 'template' ? 'default' : src; }
+  // A scaler's KEDA and HPA settings, by group; its triggers' sit with their queries. A
+  // field the template writes as a parameter edits that parameter, which other fields may
+  // share; any other is set on its own.
+  function settingsTable(sc) {
+    var rows = [], group = null;
+    sc.settings.forEach(function (f) {
+      if (f.group !== group) { group = f.group; rows.push(el('tr', { class: 'tpl-group' }, el('th', { colspan: 3, scope: 'colgroup', text: group }))); }
+      var key = f.parameter || f.key;
+      rows.push(el('tr', null,
+        el('td', { text: f.label }),
+        el('td', { class: 'tpl-edit' }, el('div', { class: 'tpl-edit-row' }, editor(key, f.value, f.kind, sc.name + ' ' + f.label),
+          f.source === 'set' ? resetButton(key, sc.name + ' ' + f.label) : null)),
+        el('td', null, sourceBadge(settingSource(f.source)),
+          el('small', { text: f.parameter ? 'parameter ' + f.parameter : f.source === 'template' ? 'written in the template' : f.source === 'set' ? f.key : f.source }))));
+    });
+    var n = sc.settings.filter(function (f) { return f.source === 'set'; }).length;
+    return el('details', { class: 'tpl-settings', 'data-key': 'settings-' + sc.name, open: n > 0 },
+      el('summary', null, 'KEDA and HPA settings', n ? el('span', { class: 'tag', text: n + ' set' }) : null),
+      el('table', { class: 'tpl-table' }, el('tbody', null, rows)));
+  }
+  function templatePage(t) {
+    var cal = t.calibration || {}, filled = !!t.filled;
+    var out = el('div', null,
+      el('h3', null, t.name, cal.required ? el('span', { class: 'tag tag-warn', text: 'Calibration required' })
+        : el('span', { class: 'tag tag-good', text: 'No calibration required' })),
+      el('p', { text: t.description }));
+    if (filled) {
+      var ks = kedaStatus(t.keda, t), k = t.keda;
+      ks.id = 'tpl-s-keda';
+      ks.setAttribute('data-index', !k.listed ? 'KEDA: unknown' : !k.deployed ? 'KEDA: not deployed' : k.inSync ? 'KEDA: in sync' : 'KEDA: out of sync');
+      ks.setAttribute('data-dot', !k.listed || !k.deployed ? 'none' : k.inSync ? 'good' : 'warn');
+      out.insertBefore(ks, out.firstChild);
+    }
+    if (filled && t.modelMismatch) out.appendChild(el('div', { class: 'tpl-callout warn', text: 'This stack runs ' + t.stack.model + ', but the template was calibrated for ' + t.model + ': measure the constants below again before trusting the replica counts.' }));
+    out.appendChild(facts([t.source ? ['Source', el('code', { text: t.source })] : null,
+      filled ? ['Stack', t.stack.namespace + '/' + t.stack.pool + (t.stack.model ? ', ' + t.stack.model : '')] : ['Roles', t.roles.join(', ')],
+      t.model ? ['Calibrated for', t.model] : null,
+      !filled && t.discovered.length ? ['Filled in by discovery', chips(t.discovered)] : null]));
+    out.appendChild(section('h4', 'calibration', 'Calibration', null, cal.required ? 'warn' : 'good'));
+    if (cal.required) {
+      out.appendChild(el('div', { class: 'tpl-callout warn' },
+        el('p', { text: 'Its constants were measured' + (t.model ? ' on ' + t.model : '') + '. Measure them again for another model, GPU or parallelism before trusting the replica counts:' }),
+        tplTable(filled ? ['Parameter', 'Value', 'Default', 'How to measure it'] : ['Parameter', 'Default', 'How to measure it'], cal.parameters.map(function (c) {
+          return el('tr', null, el('td', null, el('code', { text: c.parameter })),
+            filled ? el('td', null, c.value, ' ', sourceBadge(c.source)) : null,
+            el('td', { text: c.default }), el('td', { text: c.how }));
+        }))));
+    } else {
+      out.appendChild(el('p', { text: 'No calibration required: its constants are targets for one replica, such as requests in flight, not measurements of a model on given hardware. The tuning recommendations on the page adjust them from what the stack does.' }));
+    }
+    out.appendChild(section('h4', 'scalers', 'Scalers'));
+    (t.scalers || []).forEach(function (sc) {
+      out.appendChild(section('h5', 'scaler-' + sc.name, capital(sc.name) + (filled ? ': ' + sc.workload + ', ' + sc.ready + ' of ' + sc.replicas + ' ready' : sc.role !== sc.name ? ' (role ' + sc.role + ')' : ''), capital(sc.name)));
+      out.appendChild(facts([['Replicas', el('code', { text: sc.min + ' to ' + sc.max })],
+        filled ? ['Polling', sc.polling + ' s'] : null,
+        sc.formula ? ['Formula', el('code', { text: sc.formula })] : null,
+        sc.terms.length ? ['It needs replicas for', el('ul', null, sc.terms.map(function (x) { return el('li', { text: x }); }))] : null,
+        filled ? ['Scaling up', sc.scaleUp] : null, filled ? ['Scaling down', sc.scaleDown] : null,
+        filled && sc.fallback ? ['Fallback', 'after ' + sc.fallback.failures + ' failed reads, ' + sc.fallback.replicas + ' replicas (' + sc.fallback.behavior + ')'] : null]));
+      if (filled && sc.settings) out.appendChild(settingsTable(sc));
+      sc.signals.forEach(function (g) {
+        var editable = filled && g.settings && g.settings.length;
+        var mine = editable ? g.settings.filter(function (f) { return f.source === 'set'; }).length : 0;
+        // A trigger is in the index, under its scaler; a signal KEDA does not read is not.
+        out.appendChild(el('div', g.kind === 'trigger' ? { class: 'tpl-signal', id: 'tpl-s-trigger-' + sc.name + '-' + g.name,
+          'data-index': g.name, 'data-level': 3, 'data-mono': true, 'data-title': g.says, 'data-count': mine ? mine + ' set' : null } : { class: 'tpl-signal' },
+          el('div', null, el('b', { text: g.name }), ' ', el('span', { class: 'meta', text: g.kind === 'trigger' ? 'KEDA trigger' + (g.threshold && !editable ? ', threshold ' + g.threshold : '') : 'read by the advisor only' }),
+            ': ', g.says),
+          g.explain ? el('p', { class: 'meta', text: g.explain }) : null,
+          el('details', null, el('summary', { text: 'Query' }), el('code', { text: g.query })),
+          editable ? el('div', { class: 'tpl-trigger-fields' }, g.settings.map(function (f) { return triggerField(sc, f); })) : null,
+          g.metrics.length ? el('div', { class: 'meta' }, 'Reads ', chips(g.metrics)) : null));
+      });
+    });
+    out.appendChild(section('h4', 'metrics', 'Metrics', 'Metrics (' + (t.metrics || []).length + ')'));
+    out.appendChild(el('p', { class: 'hint', text: 'Every metric its signals and SLOs read. Since is the first release of the component that has the metric under this name.' }));
+    out.appendChild(metricsTable(t.metrics || []));
+    if ((t.slos || []).length) {
+      out.appendChild(section('h4', 'slos', 'Service level'));
+      out.appendChild(el('ul', null, t.slos.map(function (m) {
+        return el('li', null, capital(m.says), m.role ? ' on ' + m.role : '', ': ', el('code', { text: m.histogram }),
+          m.kind === 'distribution' ? ', shown as its quantiles' : [', under ', el('code', { text: m.threshold + (filled && m.unit === 's' ? ' s' : '') })],
+          m.optional ? ' (left out when it has no series)' : '');
+      })));
+    }
+    var drift = filled ? t.parameters.filter(function (p) { return p.sync === 'differs'; }).length : 0;
+    out.appendChild(section('h4', 'parameters', 'Parameters', null, null, drift ? drift + ' differ' + (drift === 1 ? 's' : '') : null));
+    if (filled) {
+      var x = savedContext();
+      out.appendChild(el('p', { class: 'hint', text: 'The values the page uses. ' + (x ? 'Those you set are saved with context ' + x.name + '.' : 'Those you set are kept in this browser; save the selection as a context to keep them with it.') + ' Change them in SLO and settings.' }));
+      out.appendChild(tplTable(['Parameter', 'Value', 'Deployed', 'Meaning'], t.parameters.map(function (p) {
+        var sy = SYNC[p.sync], isSlo = SLO_KEYS[p.name] && t.name === state.template;
+        return el('tr', null, el('td', null, el('code', { text: p.name }), p.calibrate ? el('small', { text: 'calibrate' }) : null),
+          el('td', { class: 'tpl-edit' },
+            el('div', { class: 'tpl-edit-row' }, isSlo ? el('span', { text: p.value }) : editor(p.name, p.value, null, p.name),
+              sourceBadge(p.source), p.source === 'set' && !isSlo ? resetButton(p.name, p.name) : null),
+            isSlo ? el('small', { text: 'Set it in SLO and settings' })
+              : p.default != null && p.default !== p.value ? el('small', { text: 'default ' + p.default }) : null),
+          el('td', null, el('span', { class: 'sync ' + p.sync, title: sy[1], text: sy[0] }), p.sync === 'differs' ? el('small', { text: p.deployed }) : null),
+          el('td', { text: p.doc }));
+      })));
+    } else {
+      out.appendChild(tplTable(['Parameter', 'Default', 'Meaning'], t.parameters.map(function (p) {
+        return el('tr', null, el('td', null, el('code', { text: p.name }), p.calibrate ? el('small', { text: 'calibrate' }) : null),
+          el('td', { text: p.default }), el('td', { text: p.doc }));
+      })));
+    }
+    if (filled && t.notes.length) out.appendChild(el('ul', { class: 'hint' }, t.notes.map(function (n) { return el('li', { text: n }); })));
+    return out;
+  }
+
   function loadProm(cluster) {
     var use = state.context;
     return api('/api/prom?cluster=' + enc(cluster) + (use ? '&use=' + enc(use) : '')).then(function (r) {
@@ -868,6 +1240,35 @@
   function bindUI() {
     $('sel-context').addEventListener('change', function (e) { contextPicked(e.target.value); });
     $('btn-contexts').addEventListener('click', function () { openContexts(); });
+    $('btn-templates').addEventListener('click', function () { openTemplates(); });
+    $('tpl-pick').addEventListener('change', function (e) {
+      if (pendingCount() && !confirm('Discard the ' + pendingCount() + ' changes not applied?')) { e.target.value = tp.pick; return; }
+      showTemplate(e.target.value);
+    });
+    $('tpl-apply').addEventListener('click', applyEdits);
+    $('tpl-discard').addEventListener('click', discardEdits);
+    $('tpl-dialog').addEventListener('cancel', function (e) {
+      if (pendingCount() && !confirm('Discard the ' + pendingCount() + ' changes not applied?')) e.preventDefault();
+    });
+    $('tpl-view').addEventListener('scroll', function () {
+      if (tp.spying) return;
+      tp.spying = true;
+      requestAnimationFrame(function () { tp.spying = false; spyIndex(); });
+    }, { passive: true });
+    // Scrolling by hand lets the index follow the view again.
+    ['wheel', 'touchstart', 'keydown', 'mousedown'].forEach(function (t) {
+      $('tpl-view').addEventListener(t, function () { tp.clicked = null; }, { passive: true });
+    });
+    $('tpl-close').addEventListener('click', function () {
+      if (pendingCount() && !confirm('Discard the ' + pendingCount() + ' changes not applied?')) return;
+      $('tpl-dialog').close();
+    });
+    $('tpl-use').addEventListener('click', function () {
+      var name = tp.pick;
+      if (!name) return;
+      state.template = name; $('sel-template').value = name; saveState();
+      $('tpl-dialog').close(); loadTimeline();
+    });
     $('ctx-new').addEventListener('click', function () { editContext(null); $('ctx-name').select(); });
     $('ctx-form').addEventListener('submit', function (e) { e.preventDefault(); saveContext(false); });
     $('ctx-open').addEventListener('click', function () { saveContext(true); });
@@ -1031,7 +1432,7 @@
         if (SLO_KEYS[name] || pendingReset[name]) return;
         if (inp.value !== inp.dataset.server) ov[name] = inp.value;
       });
-      state.overrides[state.template] = ov;
+      setOverrides(ov);
     }
     pendingEdits = {};
     saveState(); closeDrawer(); loadTimeline();
@@ -1039,7 +1440,7 @@
   function resetSettings() {
     state.queue = state.itlMs = state.attPct = null;
     state.horizon = 30;
-    if (state.template) state.overrides[state.template] = {};
+    setOverrides({});
     saveState(); closeDrawer(); loadTimeline();
   }
 
@@ -1742,7 +2143,7 @@
           onclick: function () {
             var o = Object.assign({}, currentOverrides());
             keys.forEach(function (k) { if (applied) delete o[k]; else o[k] = a.set[k]; });
-            state.overrides[state.template] = o;
+            setOverrides(o);
             saveState(); loadTimeline();
           } });
         row.appendChild(el('div', { class: 'advice-actions' }, btn,
@@ -1779,13 +2180,26 @@
   // The model the stack's pods run (their llm-d.ai/model label), as a pill next to the
   // stack selector. It turns into a warning when the template's constants were calibrated
   // for another model, since its capacity parameters are model-specific.
+  // A little chip with a face: content when the template was calibrated for this model, or
+  // names none; puzzled, with a warning badge, when it was calibrated for another.
+  function modelFace(puzzled) {
+    return sv('svg', { class: 'model-face', viewBox: '0 0 16 16', 'aria-hidden': 'true' },
+      sv('path', { d: 'M5 1.5v2M8 1.5v2M11 1.5v2M5 12.5v2M8 12.5v2M11 12.5v2M1.5 5h2M1.5 8h2M1.5 11h2M12.5 5h2M12.5 8h2M12.5 11h2',
+        stroke: 'currentColor', 'stroke-width': 1.1, 'stroke-linecap': 'round', opacity: 0.55 }),
+      sv('rect', { x: 3.5, y: 3.5, width: 9, height: 9, rx: 2.6, fill: 'currentColor', 'fill-opacity': 0.16, stroke: 'currentColor', 'stroke-width': 1.2 }),
+      sv('circle', { cx: 6.4, cy: 7.3, r: 0.75, fill: 'currentColor' }),
+      sv('circle', { cx: 9.6, cy: 7.3, r: 0.75, fill: 'currentColor' }),
+      sv('path', { d: puzzled ? 'M6.6 10.2q1.4-.8 2.8 0' : 'M6.6 9.5q1.4 1.1 2.8 0', fill: 'none', stroke: 'currentColor', 'stroke-width': 0.9, 'stroke-linecap': 'round' }),
+      puzzled ? [sv('circle', { cx: 12.6, cy: 3.4, r: 3, fill: 'var(--warning)', stroke: 'var(--surface)', 'stroke-width': 1 }),
+        sv('path', { d: 'M12.6 2v1.7M12.6 4.8v.05', stroke: '#fff', 'stroke-width': 1.2, 'stroke-linecap': 'round' })] : null);
+  }
   function renderModel(d) {
     var pill = $('model-pill'), st = (d && d.stack) || {}, t = (d && d.template) || {};
     var m = st.model || '';
     pill.hidden = !m;
     if (!m) return;
     var other = t.model && t.model.toLowerCase() !== m.toLowerCase();
-    pill.textContent = other ? m + ' · template: ' + t.model : m;
+    patchChildren(pill, el('span', null, modelFace(other), el('span', { class: 'model-name', text: m })));
     pill.className = 'kpill model-pill' + (other ? ' mismatch' : '');
     pill.title = other
       ? 'This stack runs ' + m + ', but the template ' + t.name + ' was calibrated for '
@@ -1830,6 +2244,11 @@
       }
       fresh.appendChild(row);
     });
+    fresh.appendChild(el('p', { class: 'meta' }, el('button', { type: 'button', class: 'link-btn', text: 'Compare every parameter with the deployed values',
+      onclick: function () {
+        $('deployed-pop').hidden = true; $('deployed-pill').setAttribute('aria-expanded', 'false');
+        openTemplates();
+      } })));
     patchChildren(pop, fresh);
   }
   // The template's card and the cluster's, stacked, with a badge: a tick when they match,

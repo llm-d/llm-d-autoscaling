@@ -40,8 +40,12 @@ class Deployed(unittest.TestCase):
     def so(self, **spec):
         sc = self.decode()
         base = {"minReplicaCount": sc.min_replicas, "maxReplicaCount": sc.max_replicas,
+                "pollingInterval": sc.polling,
+                "fallback": {"failureThreshold": sc.fallback_failures,
+                             "replicas": sc.fallback_replicas, "behavior": sc.fallback_behavior},
                 "triggers": [{"type": "prometheus", "name": t.name,
-                              "metadata": {"query": t.query, "threshold": f"{t.threshold:g}"}}
+                              "metadata": {"query": t.query, "threshold": f"{t.threshold:g}",
+                                           "ignoreNullValues": str(t.ignore_null).lower()}}
                              for t in sc.triggers],
                 "advanced": {"scalingModifiers": {"formula": sc.formula.replace(
                                  "(8.4 * 2133)", "17917.2"), "target": "1"},
@@ -66,6 +70,22 @@ class Deployed(unittest.TestCase):
         d = deployed.compare(self.decode(), so)
         self.assertEqual(d[0], "maxReplicaCount 8 (the template says 6)")
         self.assertIn("scale-down window 600 s", d[1])
+
+    def test_polling_fallback_activation_and_tolerance_are_compared(self):
+        from scaling_advisor import deployed
+        so = self.so(pollingInterval=30, fallback={"failureThreshold": 5, "replicas": 2,
+                                                   "behavior": "static"})
+        so["spec"]["triggers"][0]["metadata"].update(activationThreshold="3",
+                                                     ignoreNullValues="true")
+        so["spec"]["advanced"]["horizontalPodAutoscalerConfig"]["behavior"]["scaleUp"][
+            "tolerance"] = 0.05
+        d = deployed.compare(self.decode(), so)
+        self.assertIn("pollingInterval 30 (the template says 15)", d)
+        self.assertIn("fallback 2 replicas after 5 failed reads, static (the template says 2 "
+                      "replicas after 3 failed reads, currentReplicasIfHigher)", d)
+        self.assertIn("conc activationThreshold 3 (the template says 0)", d)
+        self.assertIn("conc ignoreNullValues true (the template says false)", d)
+        self.assertTrue(any(x.startswith("scale-up") and "tolerance 0.05" in x for x in d))
 
     def test_a_deployed_scaledobject_replays_like_a_template(self):
         from scaling_advisor import deployed, engine

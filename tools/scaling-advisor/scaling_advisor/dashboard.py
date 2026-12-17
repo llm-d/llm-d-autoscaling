@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from . import check, config, discover, prom, template, timeline
+from . import check, config, deployed, discover, pages, prom, template, timeline
 from .cli import Setup
 from .kube import Kube, KubectlError
 
@@ -27,6 +27,9 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
          ".txt": "text/plain; charset=utf-8"}
 # Discovery is kept this long; the Deployments' sizes are re-read on every call.
 STACK_TTL = 600
+# A namespace's ScaledObjects are listed at most this often: the page and its template
+# details share one listing.
+SO_TTL = 10
 
 
 class ApiError(Exception):
@@ -54,6 +57,7 @@ class State:
         self.proms: Dict[Tuple, prom.Prom] = {}       # (cluster, endpoint key or None)
         self.candidates: Dict[str, List[prom.Endpoint]] = {}
         self.stacks: Dict[Tuple, Tuple[float, discover.Stack]] = {}
+        self.listed: Dict[Tuple[str, str], Tuple[float, List[dict]]] = {}
         self.locks: Dict[Tuple, threading.Lock] = {}
 
     def kube(self, cluster: Optional[str]) -> Kube:
@@ -162,6 +166,7 @@ class State:
                 config.set_prometheus(cluster, ep.to_dict())
                 self.proms[(cluster, None)] = prom.Prom(kube, ep)
             self.stacks = {k: v for k, v in self.stacks.items() if k[0] != cluster}
+            self.listed = {k: v for k, v in self.listed.items() if k[0] != cluster}
         return self.prom_info(cluster, name)
 
     def list_contexts(self) -> dict:
@@ -206,11 +211,30 @@ class State:
                                      "epp": str(body.get("epp") or ""),
                                      "coordinator": str(body.get("coordinator") or ""),
                                      "prometheus": ep,
-                                     "template": str(body.get("template") or "") or None})
+                                     "template": str(body.get("template") or "") or None,
+                                     # Edited by /api/contexts/parameters; a rename keeps
+                                     # them, and a new context may start from the page's.
+                                     "parameters": (old or {}).get("parameters") if old
+                                     else _parameters(body.get("parameters"))})
             if previous and previous != name:
                 config.remove_context(previous)
             self.stacks = {k: v for k, v in self.stacks.items() if k[0] != cluster}
+            self.listed = {k: v for k, v in self.listed.items() if k[0] != cluster}
         return {**self.list_contexts(), "saved": name}
+
+    def save_parameters(self, body: dict) -> dict:
+        """Set the parameter values a saved context uses with one template."""
+        name, tpl = str(body.get("name") or ""), str(body.get("template") or "")
+        values = body.get("parameters") or {}
+        if not tpl or not isinstance(values, dict):
+            raise ApiError(400, "Give a template and its parameters as an object.")
+        values = {str(k): str(v) for k, v in values.items() if v is not None and str(v) != ""}
+        with self.lock:
+            try:
+                config.set_context_parameters(name, tpl, values)
+            except KeyError:
+                raise ApiError(404, f"There is no saved context named {name}.") from None
+        return self.list_contexts()
 
     def remove_context(self, body: dict) -> dict:
         name = str(body.get("name") or "")
@@ -226,9 +250,28 @@ class State:
             self.proms.clear()
             self.candidates.clear()
             self.stacks.clear()
+            self.listed.clear()
         return {**self.list_contexts(), "removed": removed}
 
-    def setup(self, body: dict):
+    def scaledobjects(self, kube: Kube, cluster: str, ns: str) -> Optional[List[dict]]:
+        """The namespace's ScaledObjects, listed at most every SO_TTL seconds; None when
+        they cannot be listed."""
+        now = time.time()
+        with self.lock:
+            hit = self.listed.get((cluster, ns))
+        if hit and now - hit[0] < SO_TTL:
+            return hit[1]
+        try:
+            items = deployed.scaledobjects(kube, ns)
+        except KubectlError:
+            return None
+        with self.lock:
+            self.listed[(cluster, ns)] = (now, items)
+        return items
+
+    def setup(self, body: dict, refresh: bool = True):
+        """The template on the stack, and the lock that guards the stack's sizes. Without
+        `refresh`, a cached stack keeps the sizes last read, and nothing waits on the lock."""
         cluster = str(body.get("cluster") or self.context or self.kube(None).current_context())
         tpl = str(body.get("template") or "")
         if not tpl:
@@ -239,19 +282,24 @@ class State:
         kube = self.kube(cluster)
         p = self.prom_for(cluster, body.get("use") or None)
         deps = tuple(sorted((k, v) for k, v in given.items() if k.endswith(".deployment")))
-        key = (cluster, ns, pool, tpl, deps, p.ep.key)
+        # Templates that scale the same roles share one discovery of the stack.
+        key = (cluster, ns, pool, tuple(sorted(template.load(tpl).roles())), deps, p.ep.key)
         with self.lock:
             lock = self.locks.setdefault(key, threading.Lock())
             cached = self.stacks.get(key)
         if cached and time.time() - cached[0] > STACK_TTL:
             cached = None
-        s = Setup(kube, tpl, ns, pool, given, p, cached[1] if cached else None)
-        if cached:
+        objs = self.scaledobjects(kube, cluster, cached[1].namespace) if cached else None
+        s = Setup(kube, tpl, ns, pool, given, p, cached[1] if cached else None,
+                  scaledobjects=objs)
+        if cached and refresh:
             with lock:                  # the Stack is shared by every call on this pool
                 s.refresh(kube)
-        else:
+        elif not cached:
             with self.lock:
                 self.stacks[key] = (time.time(), s.stack)
+                if s.scaledobjects is not None:
+                    self.listed[(cluster, s.stack.namespace)] = (time.time(), s.scaledobjects)
         return s, lock
 
     def check(self, body: dict) -> dict:
@@ -275,6 +323,13 @@ class State:
                 "results": [{"area": r.area, "status": r.status, "text": r.text,
                              "fix": r.fix, "runtime": r.runtime} for r in rep.results]}
 
+    def filled(self, body: dict) -> dict:
+        """The template filled in for the selection, beside the ScaledObjects KEDA runs."""
+        # It reads the stack as the last refresh left it: waiting for the page's timeline,
+        # which holds the stack's lock while it queries Prometheus, would stall it.
+        s, _ = self.setup(body, refresh=False)
+        return pages.filled_page(s)
+
     def timeline(self, body: dict) -> dict:
         s, lock = self.setup(body)
         pred = body.get("predict") or {}
@@ -294,8 +349,25 @@ def _templates() -> dict:
     for name in template.builtin_names():
         t = template.load(name)
         out.append({"name": t.name, "description": t.description, "source": t.source,
-                    "parameters": t.parameters})
+                    "parameters": t.parameters, "model": t.model,
+                    "calibrate": bool(t.calibration)})
     return {"templates": out}
+
+
+def _parameters(by) -> Optional[Dict[str, Dict[str, str]]]:
+    """Parameter values by template, as a context stores them; None when there are none."""
+    if not isinstance(by, dict):
+        return None
+    out = {str(t): {str(k): str(v) for k, v in vs.items() if v is not None and str(v) != ""}
+           for t, vs in by.items() if isinstance(vs, dict)}
+    return {t: vs for t, vs in out.items() if vs} or None
+
+
+def _template(name: str) -> dict:
+    """One built-in template's page. Only built-in names: the page reads no file."""
+    if name not in template.builtin_names():
+        raise ApiError(404, f"No built-in template {name or 'given'}.")
+    return pages.template_page(template.load(name))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -361,6 +433,10 @@ class Handler(BaseHTTPRequestHandler):
                 out = {"namespaces": discover.namespaces(k), "current": k.current_namespace()}
             elif method == "GET" and path == "/api/templates":
                 out = _templates()
+            elif method == "GET" and path == "/api/template":
+                out = _template((query.get("name") or [""])[0])
+            elif method == "POST" and path == "/api/template":
+                out = st.filled(body)
             elif method == "GET" and path == "/api/prom":
                 out = st.prom_info(cluster or st.kube(None).current_context(),
                                    (query.get("use") or [None])[0] or None,
@@ -375,6 +451,8 @@ class Handler(BaseHTTPRequestHandler):
                 out = st.list_contexts()
             elif method == "POST" and path == "/api/contexts":
                 out = st.save_context(body)
+            elif method == "POST" and path == "/api/contexts/parameters":
+                out = st.save_parameters(body)
             elif method == "POST" and path == "/api/contexts/remove":
                 out = st.remove_context(body)
             elif method == "POST" and path == "/api/contexts/reset":
