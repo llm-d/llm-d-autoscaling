@@ -43,8 +43,63 @@ The kube contexts, which the page calls clusters.
 
 ```json
 {"templates": [{"name": "uncached-concurrency", "description": "...", "source": "...",
+                "model": "DeepSeek-V2-Lite", "calibrate": true,
                 "parameters": {"decode.maxReplicas": "6", "slo.itl": "0.05", "...": "..."}}]}
 ```
+
+### `GET /api/template?name=T`
+
+The Templates page of one built-in template, as written: placeholders stay `${name}`. 404 for
+a name that is no built-in template (the page reads no file).
+
+```json
+{"name": "uncached-concurrency", "description": "...", "source": "...", "model": "DeepSeek-V2-Lite",
+ "builtin": true, "roles": ["prefill", "decode"], "discovered": ["decode.selector", "..."],
+ "calibration": {"required": true,
+                 "parameters": [{"parameter": "prefill.knee", "default": "53628", "how": "..."}]},
+ "parameters": [{"name": "prefill.knee", "default": "53628", "doc": "...", "calibrate": true}],
+ "scalers": [{"name": "prefill", "role": "prefill", "min": "${prefill.minReplicas}", "max": "...",
+              "formula": "...", "terms": ["..."],
+              "signals": [{"name": "offered", "kind": "trigger", "says": "...", "explain": "...",
+                           "query": "...", "threshold": "1",
+                           "metrics": ["llm_d_epp_prefix_prompt_tokens"]}]}],
+ "slos": [{"name": "itl", "says": "...", "kind": "attainment", "role": "decode",
+           "histogram": "vllm:inter_token_latency_seconds", "threshold": "${slo.itl}", "optional": false}],
+ "metrics": [{"name": "llm_d_epp_prefix_prompt_tokens", "component": "llm-d-router EPP",
+              "kind": "histogram", "since": "v1.0.0", "means": "...", "needs": "...",
+              "used": ["prefill offered"]}]}
+```
+
+A signal's `kind` is `trigger` (KEDA reads it) or `observed` (the advisor only). A metric's
+`since` is the component's first release with it under that name, and `used` names each
+signal (`<scaler> <signal>`), calibration query (`<scaler> calibration`) and SLO (`SLO <name>`)
+that reads it.
+
+### `POST /api/instance`
+
+The Templates page of one stack: the ScaledObjects KEDA runs on it and the built-in template
+they are an instance of. Body `{"cluster", "namespace", "pool"}`; 400 without a pool.
+
+```json
+{"cluster": "kind", "namespace": "llm-d", "pool": "ds-lite", "model": "DeepSeek-V2-Lite", "error": "",
+ "roles": [{"role": "decode", "workload": "Deployment ds-lite-decode", "replicas": 2, "ready": 2,
+            "scaledobject": {"name": "ds-lite-decode", "target": "Deployment ds-lite-decode",
+                             "min": 2, "max": 8, "polling": 30, "formula": "",
+                             "triggers": [{"name": "conc", "type": "prometheus", "query": "...",
+                                           "threshold": "250", "metricType": "AverageValue",
+                                           "metrics": ["vllm:num_requests_running", "..."]}]}}],
+ "template": null,
+ "closest": {"template": "inflight", "matches": false, "diffs": ["decode: ..."],
+             "missing": [], "extra": []},
+ "metrics": [{"name": "vllm:num_requests_running", "...": "...", "used": ["decode conc"]}]}
+```
+
+`template` names the built-in template whose scalers, filled in with the stack's names and
+the values the ScaledObjects set, match them (as `check`'s keda area compares them) for every
+role that has a ScaledObject. Otherwise `closest` is the template with the fewest roles
+missing (`missing`: it scales them, no ScaledObject does) or extra (`extra`: a ScaledObject
+scales them, the template does not), then the fewest differences. Both are null when no
+ScaledObject scales the stack. `error` says why the ScaledObjects cannot be listed.
 
 ### Contexts
 

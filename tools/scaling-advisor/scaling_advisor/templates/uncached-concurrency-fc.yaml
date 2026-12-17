@@ -35,6 +35,17 @@ source: tools/scaling-advisor/scaling_advisor/templates/uncached-concurrency.yam
 # The model this template's calibrated constants (prefill.knee, decode.concurrency) were
 # measured on; the advisor warns when the stack it runs against serves another.
 model: GLM-5.3
+# The constants measured, or derived, for that model and hardware. Measure them on the plant
+# before trusting the replica counts (benchmark/protocol/).
+calibration:
+  - parameter: prefill.knee
+    how: The most computed prompt tokens per second one prefill group sustains. The default comes from the router's prefill cost model, not a measurement; the Calibration panel reports the most any group computed.
+  - parameter: decode.concurrency
+    how: The requests (running and waiting) one decode group holds while inter-token latency meets its SLO. The default is 0.8 of the router's cap of 20 per engine; the Calibration panel compares it with ITL attainment.
+  - parameter: decode.completions
+    how: The requests per second one decode group finishes at that operating point, read while decode is saturated.
+  - parameter: decode.outputLength
+    how: The mean output tokens per request of the workload, read while decode is saturated.
 
 parameters:
   # The EPP's prefix cache producer, as `name:` in its EndpointPickerConfig.

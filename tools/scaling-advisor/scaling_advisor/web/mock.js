@@ -13,11 +13,11 @@
   var realFetch = window.fetch.bind(window);
 
   var TEMPLATES = [
-    { name: 'uncached-concurrency', source: 'built-in', model: 'DeepSeek-V2-Lite',
+    { name: 'uncached-concurrency', source: 'built-in', model: 'DeepSeek-V2-Lite', calibrate: true,
       description: 'Prefill scales on the uncached prompt work the router sends it, decode on the requests in progress and its KV cache.',
       parameters: { 'prefill.minReplicas': '1', 'prefill.maxReplicas': '4', 'decode.minReplicas': '2', 'decode.maxReplicas': '6',
         'decode.concurrency': '510', 'prefill.tokensPerSecond': '3000', 'slo.queue': '0.5', 'slo.itl': '0.05', 'slo.attainment': '0.95' } },
-    { name: 'kv-cache', source: 'built-in', model: 'Qwen3-32B',
+    { name: 'kv-cache', source: 'built-in', model: 'Qwen3-32B', calibrate: false,
       description: 'Both roles scale on KV cache use.',
       parameters: { 'prefill.minReplicas': '1', 'prefill.maxReplicas': '4', 'decode.minReplicas': '2', 'decode.maxReplicas': '6',
         'decode.kvTarget': '0.7', 'slo.queue': '0.5', 'slo.itl': '0.05', 'slo.attainment': '0.95' } }
@@ -41,6 +41,51 @@
     { index: 1, describe: 'service openshift-monitoring/thanos-querier:9091', source: 'Thanos Service' },
     { index: 2, describe: 'service monitoring/prometheus-operated:9090', source: 'Prometheus CR' }
   ];
+
+  var METRICS = {
+    'vllm:num_requests_running': ['vLLM', 'gauge', 'v0.2.3', 'The requests the engine runs now, in its current batch.', ''],
+    'vllm:kv_cache_usage_perc': ['vLLM', 'gauge', 'v0.9.2', 'The share of the engine\'s KV cache blocks in use, from 0 to 1.', ''],
+    'llm_d_epp_prefix_prompt_tokens': ['llm-d-router EPP', 'histogram', 'v1.0.0', 'The prompt tokens of each request the EPP\'s prefix cache producer scored.',
+      'an approx- or precise-prefix-cache-producer']
+  };
+  function metric(name, used) {
+    var m = METRICS[name];
+    return { name: name, component: m[0], kind: m[1], since: m[2], means: m[3], needs: m[4], used: used };
+  }
+  // A template's page, built from the list's entry: one scaler per role in its bounds.
+  function templatePage(t) {
+    var p = t.parameters, kv = t.name === 'kv-cache';
+    var sig = kv ? { name: 'kv', kind: 'trigger', says: 'the mean KV cache use', explain: 'The mean share of KV cache in use.', threshold: '${decode.kvTarget}',
+      query: 'avg(vllm:kv_cache_usage_perc{${decode.selector}})', metrics: ['vllm:kv_cache_usage_perc'] }
+      : { name: 'conc', kind: 'trigger', says: 'the requests running on decode', explain: 'The requests on the decode pods.', threshold: '${decode.concurrency}',
+        query: 'sum(vllm:num_requests_running{${decode.selector}})', metrics: ['vllm:num_requests_running'] };
+    return {
+      name: t.name, description: t.description, source: t.source, model: t.model, builtin: true,
+      calibration: { required: t.calibrate, parameters: t.calibrate ? [{ parameter: 'decode.concurrency', default: p['decode.concurrency'],
+        how: 'The requests one decode pod holds while inter-token latency meets its SLO, from a knee staircase run.' }] : [] },
+      roles: ['prefill', 'decode'], discovered: ['decode.selector', 'prefill.selector'],
+      parameters: Object.keys(p).map(function (k) { return { name: k, default: p[k], doc: '', calibrate: t.calibrate && k === 'decode.concurrency' }; }),
+      scalers: ['prefill', 'decode'].map(function (r) {
+        return { name: r, role: r, min: '${' + r + '.minReplicas}', max: '${' + r + '.maxReplicas}', formula: '', terms: [], signals: [sig] };
+      }),
+      slos: [{ name: 'itl', says: 'inter-token latency', kind: 'attainment', role: 'decode', histogram: 'vllm:inter_token_latency_seconds', threshold: '${slo.itl}', optional: false }],
+      metrics: [metric(sig.metrics[0], ['prefill ' + sig.name, 'decode ' + sig.name])]
+    };
+  }
+  function instancePage(body) {
+    var tpl = (CONTEXTS.find(function (x) { return x.pool === body.pool; }) || {}).template || 'uncached-concurrency';
+    return { cluster: body.cluster, namespace: body.namespace, pool: body.pool, model: 'DeepSeek-V2-Lite', error: '',
+      template: body.pool === 'ds-lite' ? tpl : null,
+      closest: body.pool === 'ds-lite' ? null : { template: tpl, matches: false, missing: [], extra: [],
+        diffs: ['decode: maxReplicaCount 8 (the template says 6)'] },
+      roles: ['decode', 'prefill'].map(function (r) {
+        return { role: r, workload: 'Deployment ' + body.pool + '-' + r, replicas: 2, ready: 2, scaledobject: {
+          name: body.pool + '-' + r, target: 'Deployment ' + body.pool + '-' + r, min: 2, max: r === 'decode' ? 8 : 4, polling: 15, formula: '',
+          triggers: [{ name: 'conc', type: 'prometheus', metricType: 'AverageValue', threshold: '510',
+            query: 'sum(vllm:num_requests_running{namespace="' + body.namespace + '"})', metrics: ['vllm:num_requests_running'] }] } };
+      }),
+      metrics: [metric('vllm:num_requests_running', ['decode conc', 'prefill conc'])] };
+  }
 
   function reply(status, body, delay) {
     return new Promise(function (resolve) {
@@ -72,6 +117,12 @@
     switch (method + ' ' + u.pathname) {
       case 'GET /api/clusters': return reply(200, { clusters: Object.keys(POOLS), current: 'kind-llmd' });
       case 'GET /api/templates': return reply(200, { templates: TEMPLATES });
+      case 'GET /api/template':
+        var tp = TEMPLATES.find(function (x) { return x.name === u.searchParams.get('name'); });
+        return tp ? reply(200, templatePage(tp)) : reply(404, { error: 'No built-in template ' + u.searchParams.get('name') + '.' });
+      case 'POST /api/instance':
+        if (!body.pool) return reply(400, { error: 'No stack given.' });
+        return reply(200, instancePage(body), 600);
       case 'GET /api/pools':
         if (!POOLS[ctx]) return reply(400, { error: 'There is no cluster named ' + ctx + '.' });
         var ns = u.searchParams.get('namespace') || '';

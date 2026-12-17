@@ -656,6 +656,29 @@ class Server(unittest.TestCase):
         code, d = self.call("/api/check", {"cluster": "fake"})
         self.assertEqual(code, 400)
 
+    def test_template_page(self):
+        code, d = self.call("/api/template?name=token-aware")
+        self.assertEqual(code, 200, d)
+        self.assertEqual((d["name"], d["model"], d["calibration"]["required"]),
+                         ("token-aware", "Qwen3-32B", True))
+        self.assertIn("llm_d_epp_inflight_tokens", {m["name"] for m in d["metrics"]})
+        code, d = self.call("/api/templates")
+        self.assertEqual({t["name"]: t["calibrate"] for t in d["templates"]}["inflight"], False)
+        # Built-in names only: the page reads no file.
+        code, d = self.call("/api/template?name=" + str(HERE / "fake_kubectl.py"))
+        self.assertEqual(code, 404)
+
+    def test_instance_page(self):
+        code, d = self.call("/api/instance", {"cluster": "fake", "namespace": "llm-d",
+                                              "pool": "ds-lite"})
+        self.assertEqual(code, 200, d)
+        self.assertEqual((d["cluster"], d["namespace"], d["pool"]), ("fake", "llm-d", "ds-lite"))
+        self.assertEqual(sorted(r["role"] for r in d["roles"]), ["decode", "prefill"])
+        self.assertIsNone(d["template"])
+        self.assertTrue(d["closest"]["diffs"])
+        code, d = self.call("/api/instance", {"cluster": "fake"})
+        self.assertEqual(code, 400)
+
     def test_historical_range_has_no_prediction(self):
         import time
         end = time.time() - 600

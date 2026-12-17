@@ -98,6 +98,17 @@ prism.llm-d.ai) ship with it, under the SIL Open Font License
 ([`FONTS-LICENSE.txt`](scaling_advisor/web/FONTS-LICENSE.txt)). The page lets you:
 
 - pick a context, and create, edit or delete them (see [Contexts](#contexts));
+- read what each template is and what each stack runs, with the button next to the template
+  selector. Laid out like the contexts, it lists the built-in templates and the stacks the
+  page knows (the one it shows and each saved context's) on the left. A template's page gives
+  its scalers and signals, every metric they read (the component that produces it, vLLM or
+  the llm-d-router EPP, the first release with it under that name, what it measures and what
+  must be configured for it), its SLOs, its parameters, and whether it must be calibrated:
+  which constants were measured for which model, and how to measure them again. A stack's
+  page, its instance, gives the ScaledObjects KEDA runs on it, role by role, with the
+  metrics their triggers read, and links to the built-in template they are an instance of:
+  the one whose scalers, filled in with the stack's names and the ScaledObjects' own values,
+  match them. When none does, it names the closest and where it differs;
 - pick the cluster (a kube context), the namespace to search (all of them, one of the namespaces or
   OpenShift projects you may list, or any other by name), the InferencePool and the template, and
   the Prometheus when the cluster has none saved;
@@ -445,7 +456,9 @@ much of it one replica is sized to) or `wait` (the seconds a queue must clear wi
 scaler may also carry `tuning.capacity` (`parameter`, `load`, `slo`, and an optional
 `scale` and `unit`) for the capacity recommendation and the calibration panel. A ceiling
 names `peak` instead of `load` and `slo`: a query with one series per pod, whose highest
-value over `lookback` (a Prometheus duration, 24h by default) the panel reports. A top-level `slos` section
+value over `lookback` (a Prometheus duration, 24h by default) the panel reports. A top-level `calibration` list names the
+parameters measured for one model and hardware (`parameter`, and `how` to measure it again),
+for the Templates page; a template without one needs no calibration. A top-level `slos` section
 lists the histograms the dashboard reads, each with a `role`, `histogram` and `selector`,
 and the target share as `attainment`. A metric's `kind` is `attainment` (the default),
 which needs a `threshold`, or `distribution`, shown as quantiles; `unit` is `s` (the

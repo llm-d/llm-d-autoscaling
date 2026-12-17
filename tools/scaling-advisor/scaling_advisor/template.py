@@ -122,6 +122,13 @@ class Scaler:
 
 
 @dataclass
+class Calibration:
+    """A constant measured for one model and hardware, and how to measure it again."""
+    parameter: str
+    how: str
+
+
+@dataclass
 class Template:
     name: str
     description: str
@@ -130,6 +137,9 @@ class Template:
     text: str
     parameters: Dict[str, str]
     model: str = ""     # the model its constants were calibrated for, when one is named
+    # The parameters to measure again for another model or hardware; none when its
+    # constants are targets rather than measurements.
+    calibration: List[Calibration] = field(default_factory=list)
 
     @property
     def body(self) -> str:
@@ -146,6 +156,24 @@ class Template:
     def needs(self) -> List[str]:
         """Placeholders with no default: the values discovery or --set must give."""
         return [p for p in self.placeholders() if p not in self.parameters]
+
+    def parameter_docs(self) -> Dict[str, str]:
+        """Each parameter's comment, the comment lines right above it under `parameters`."""
+        out: Dict[str, str] = {}
+        inside, lines = False, []
+        for ln in self.text.splitlines():
+            if not ln.strip():
+                lines = []
+            elif not ln[0].isspace():
+                inside, lines = ln.startswith("parameters:"), []
+            elif inside and ln.lstrip().startswith("#"):
+                lines.append(ln.lstrip()[1:].strip())
+            elif inside:
+                key = ln.split(":", 1)[0].strip()
+                if lines and key in self.parameters:
+                    out[key] = " ".join(lines)
+                lines = []
+        return out
 
 
 BEHAVIOR = ("advanced", "horizontalPodAutoscalerConfig", "behavior")
@@ -199,9 +227,16 @@ def load(ref: str) -> Template:
     text = p.read_text()
     doc = yamlsub.load(text)
     params = {str(k): _text(v) for k, v in (doc.get("parameters") or {}).items()}
+    cal = []
+    for c in doc.get("calibration") or []:
+        name = str((c or {}).get("parameter") or "")
+        if name not in params:
+            raise TemplateError(f"{p}: calibration names {name or 'no parameter'}, which is not "
+                                f"one of its parameters")
+        cal.append(Calibration(parameter=name, how=" ".join(str(c.get("how") or "").split())))
     return Template(name=str(doc.get("name") or p.stem), description=str(doc.get("description") or ""),
                     source=str(doc.get("source") or ""), path=p, text=text, parameters=params,
-                    model=str(doc.get("model") or ""))
+                    model=str(doc.get("model") or ""), calibration=cal)
 
 
 def _text(v) -> str:

@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from . import check, config, discover, prom, template, timeline
+from . import check, config, discover, pages, prom, template, timeline
 from .cli import Setup
 from .kube import Kube, KubectlError
 
@@ -275,6 +275,14 @@ class State:
                 "results": [{"area": r.area, "status": r.status, "text": r.text,
                              "fix": r.fix, "runtime": r.runtime} for r in rep.results]}
 
+    def instance(self, body: dict) -> dict:
+        """The ScaledObjects one stack runs, and the template they are an instance of."""
+        cluster = str(body.get("cluster") or self.context or self.kube(None).current_context())
+        if not body.get("pool"):
+            raise ApiError(400, "No stack given.")
+        return {"cluster": cluster, **pages.instance_page(
+            self.kube(cluster), body.get("namespace") or None, str(body["pool"]))}
+
     def timeline(self, body: dict) -> dict:
         s, lock = self.setup(body)
         pred = body.get("predict") or {}
@@ -294,8 +302,16 @@ def _templates() -> dict:
     for name in template.builtin_names():
         t = template.load(name)
         out.append({"name": t.name, "description": t.description, "source": t.source,
-                    "parameters": t.parameters})
+                    "parameters": t.parameters, "model": t.model,
+                    "calibrate": bool(t.calibration)})
     return {"templates": out}
+
+
+def _template(name: str) -> dict:
+    """One built-in template's page. Only built-in names: the page reads no file."""
+    if name not in template.builtin_names():
+        raise ApiError(404, f"No built-in template {name or 'given'}.")
+    return pages.template_page(template.load(name))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -361,6 +377,10 @@ class Handler(BaseHTTPRequestHandler):
                 out = {"namespaces": discover.namespaces(k), "current": k.current_namespace()}
             elif method == "GET" and path == "/api/templates":
                 out = _templates()
+            elif method == "GET" and path == "/api/template":
+                out = _template((query.get("name") or [""])[0])
+            elif method == "POST" and path == "/api/instance":
+                out = st.instance(body)
             elif method == "GET" and path == "/api/prom":
                 out = st.prom_info(cluster or st.kube(None).current_context(),
                                    (query.get("use") or [None])[0] or None,

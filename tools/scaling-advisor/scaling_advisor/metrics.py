@@ -1,0 +1,151 @@
+"""The Prometheus metrics the templates read: which component produces each, since which
+release, and what it measures.
+
+Versions are the first release whose source has the metric under this name: vLLM's git
+history (vllm-project/vllm) and llm-d-router's (llm-d/llm-d-router). The EPP's metrics
+are named `llm_d_epp_*` since llm-d-router v0.9.0; earlier releases had some of them under
+other prefixes.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Dict, List, Optional
+
+from .check import selectors
+
+VLLM = "vLLM"
+EPP = "llm-d-router EPP"
+COORDINATOR = "llm-d-router Coordinator"
+KSM = "kube-state-metrics"
+
+
+@dataclass(frozen=True)
+class Metric:
+    component: str
+    kind: str               # counter | gauge | histogram
+    since: str              # the component's first release with the metric, "" when unknown
+    means: str
+    needs: str = ""         # what must be configured for the component to emit it
+
+
+CATALOG: Dict[str, Metric] = {
+    "vllm:num_requests_running": Metric(
+        VLLM, "gauge", "v0.2.3",
+        "The requests the engine runs now, in its current batch."),
+    "vllm:num_requests_waiting": Metric(
+        VLLM, "gauge", "v0.2.3",
+        "The requests waiting in the engine's queue for a place in the batch."),
+    "vllm:kv_cache_usage_perc": Metric(
+        VLLM, "gauge", "v0.9.2",
+        "The share of the engine's KV cache blocks in use, from 0 to 1. It replaces "
+        "vllm:gpu_cache_usage_perc."),
+    "vllm:prompt_tokens_total": Metric(
+        VLLM, "counter", "v0.3.1",
+        "The prompt tokens of the prefills the engine finished, cached or not."),
+    "vllm:prompt_tokens_by_source_total": Metric(
+        VLLM, "counter", "v0.16.0",
+        "The prompt tokens of the prefills the engine finished, by where each came from: "
+        "computed by the pod (source=\"local_compute\"), found in its prefix cache "
+        "(\"local_cache_hit\") or received from another pod (\"external_kv_transfer\")."),
+    "vllm:generation_tokens_total": Metric(
+        VLLM, "counter", "v0.3.1",
+        "The output tokens the engine generated."),
+    "vllm:request_success_total": Metric(
+        VLLM, "counter", "v0.4.2",
+        "The requests the engine finished, by finish reason."),
+    "vllm:time_to_first_token_seconds": Metric(
+        VLLM, "histogram", "v0.3.1",
+        "The time from a request's arrival at the engine to its first output token."),
+    "vllm:inter_token_latency_seconds": Metric(
+        VLLM, "histogram", "v0.10.2",
+        "The time between two output tokens of a request. It replaces "
+        "vllm:time_per_output_token_seconds."),
+    "vllm:request_queue_time_seconds": Metric(
+        VLLM, "histogram", "v0.6.4",
+        "The time a request waits in the engine's queue before it first runs."),
+    "vllm:request_prompt_tokens": Metric(
+        VLLM, "histogram", "v0.4.2",
+        "The prompt length of each finished request, in tokens."),
+    "llm_d_epp_request_total": Metric(
+        EPP, "counter", "v0.9.0",
+        "The requests the EPP processed. Behind a Coordinator, each phase it schedules "
+        "counts once."),
+    "llm_d_epp_request_error_total": Metric(
+        EPP, "counter", "v0.9.0",
+        "The requests the EPP failed, by error_code; ServiceUnavailable is a request no "
+        "endpoint could take."),
+    "llm_d_epp_request_running": Metric(
+        EPP, "gauge", "v0.9.0",
+        "The requests the EPP is handling now."),
+    "llm_d_epp_flow_control_queue_size": Metric(
+        EPP, "gauge", "v0.9.0",
+        "The requests Flow Control holds in its queue now, by priority and fairness_id.",
+        "the flowControl feature gate"),
+    "llm_d_epp_flow_control_request_queue_duration_seconds": Metric(
+        EPP, "histogram", "v0.9.0",
+        "The time a request spends in Flow Control, from enqueue to dispatch, rejection or "
+        "eviction.",
+        "the flowControl feature gate"),
+    "llm_d_epp_flow_control_pool_saturation": Metric(
+        EPP, "gauge", "v0.9.0",
+        "The pool's saturation, which gates Flow Control's dispatch: 1 is the set point, "
+        "above 1 is oversubscription. The stage label (prefill, decode, effective), since "
+        "v0.11.0, splits it by P/D stage.",
+        "the flowControl feature gate"),
+    "llm_d_epp_inflight_requests": Metric(
+        EPP, "gauge", "v0.10.0",
+        "The requests in flight on each endpoint, as the in-flight load producer tracks "
+        "them.",
+        "an inflight-load-producer, listed or created for token-load-scorer, "
+        "active-request-scorer or concurrency-detector"),
+    "llm_d_epp_inflight_tokens": Metric(
+        EPP, "gauge", "v0.10.0",
+        "The tokens in flight on each endpoint: uncached prompt tokens, optionally plus the "
+        "estimated output.",
+        "an inflight-load-producer, listed or created for token-load-scorer, "
+        "active-request-scorer or concurrency-detector"),
+    "llm_d_epp_prefix_prompt_tokens": Metric(
+        EPP, "histogram", "v1.0.0",
+        "The prompt tokens of each request the EPP's prefix cache producer scored, recorded "
+        "before the request is sent: the rate of its _sum is the prompt tokens per second "
+        "offered, by endpoint_role.",
+        "an approx- or precise-prefix-cache-producer; endpoint_role=\"prefill\" needs a "
+        "scheduling profile named prefill"),
+    "kube_deployment_spec_replicas": Metric(
+        KSM, "gauge", "",
+        "The replicas a Deployment's spec asks for."),
+}
+
+# Components by name prefix, for a metric the catalog does not list.
+PREFIXES = [("vllm:", VLLM), ("llm_d_epp_", EPP), ("llm_d_coordinator_", COORDINATOR),
+            ("kube_", KSM)]
+SUFFIXES = ("_bucket", "_sum", "_count")
+
+
+def base(name: str) -> str:
+    """A histogram's name without its _bucket, _sum or _count series suffix."""
+    for s in SUFFIXES:
+        if name.endswith(s) and name[:-len(s)] in CATALOG:
+            return name[:-len(s)]
+    return name
+
+
+def lookup(name: str) -> Optional[Metric]:
+    m = CATALOG.get(base(name))
+    if m:
+        return m
+    comp = next((c for p, c in PREFIXES if name.startswith(p)), "")
+    return Metric(comp, "", "", "") if comp else None
+
+
+def in_query(query: str) -> List[str]:
+    """The metrics a PromQL query selects, by base name, in order."""
+    return list(dict.fromkeys(base(m) for m, _ in selectors(query)))
+
+
+def entry(name: str) -> dict:
+    """One metric for the dashboard: its component, kind, release and meaning."""
+    m = lookup(name)
+    return {"name": name, "component": m.component if m else "",
+            "kind": m.kind if m else "", "since": m.since if m else "",
+            "means": m.means if m else "", "needs": m.needs if m else ""}

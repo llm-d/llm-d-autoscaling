@@ -659,6 +659,193 @@
       $('reset-error').textContent = e.message; $('reset-error').hidden = false;
     }).then(function () { $('reset-confirm').disabled = false; });
   }
+  // ---------- templates and instances ----------
+  // The built-in templates and the stacks the page knows (the one it shows, and each saved
+  // context's) on the left; on the right, a template as written, or the ScaledObjects a
+  // stack runs and the template they are an instance of.
+  var tp = { view: null, seq: 0, pages: {} };
+  function openTemplates(view) {
+    var dlg = $('tpl-dialog');
+    if (!dlg.open) { if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', ''); }
+    showTemplateView(view || { template: state.template || (templates[0] && templates[0].name) });
+  }
+  function knownStacks() {
+    var out = [], seen = {}, p = currentPool();
+    function add(cluster, ns, pool, label) {
+      var k = cluster + '|' + ns + '/' + pool;
+      if (!cluster || !pool || seen[k]) return;
+      seen[k] = true;
+      out.push({ cluster: cluster, namespace: ns, pool: pool, label: label, key: k });
+    }
+    if (p) add(state.cluster, p.namespace, p.name, 'shown');
+    contexts.forEach(function (x) { add(x.cluster, x.namespace, x.pool, x.name); });
+    return out;
+  }
+  function renderTemplateList() {
+    var v = tp.view || {};
+    patchChildren($('tpl-items'), el('ul', null, templates.map(function (t) {
+      return el('li', { 'data-key': t.name }, el('button', {
+        type: 'button', class: 'ctx-item', 'aria-current': String(v.template === t.name), title: t.description,
+        onclick: function () { showTemplateView({ template: t.name }); }
+      }, el('b', null, t.name, t.name === state.template ? el('span', { class: 'tag', text: 'shown' }) : null),
+        el('small', { text: t.calibrate ? 'Calibrate for ' + (t.model || 'your model') : 'No calibration' })));
+    })));
+    var stacks = knownStacks();
+    patchChildren($('inst-items'), el('ul', null, stacks.length ? stacks.map(function (s) {
+      return el('li', { 'data-key': s.key }, el('button', {
+        type: 'button', class: 'ctx-item', 'aria-current': String(v.stack === s.key),
+        title: 'The ScaledObjects KEDA runs on ' + s.namespace + '/' + s.pool + ', on cluster ' + s.cluster,
+        onclick: function () { showTemplateView({ stack: s.key, s: s }); }
+      }, el('b', null, s.pool, el('span', { class: 'tag', text: s.label })),
+        el('small', { text: s.cluster + ' · ' + s.namespace })));
+    }) : el('li', { class: 'ctx-empty', text: 'Pick a stack on the page, or save a context, to see what it runs.' })));
+  }
+  function tplError(e) {
+    var p = $('tpl-error');
+    p.textContent = e ? (e instanceof Error ? e.message : String(e)) : '';
+    p.hidden = !e;
+  }
+  function showTemplateView(view) {
+    tp.view = view;
+    tplError(null);
+    renderTemplateList();
+    var page = $('tpl-page'), my = ++tp.seq, use = $('tpl-use');
+    use.hidden = !view.template || view.template === state.template;
+    var key = view.template ? 't:' + view.template : 's:' + view.stack;
+    if (tp.pages[key]) { clear(page); page.appendChild(tp.pages[key]); }
+    else { clear(page); page.appendChild(el('p', { class: 'hint', text: view.template ? 'Reading the template…' : 'Reading the ScaledObjects…' })); }
+    var req = view.template ? api('/api/template?name=' + enc(view.template))
+      : api('/api/instance', { cluster: view.s.cluster, namespace: view.s.namespace, pool: view.s.pool });
+    req.then(function (r) {
+      var node = view.template ? templatePage(r) : instancePage(r, view.s);
+      tp.pages[key] = node;
+      if (my !== tp.seq) return;
+      clear(page); page.appendChild(node);
+    }).catch(function (e) { if (my === tp.seq) { clear(page); tplError(e); } });
+  }
+  function link(name) {
+    return el('button', { type: 'button', class: 'link-btn', text: name, title: 'Open the template ' + name,
+      onclick: function () { showTemplateView({ template: name }); } });
+  }
+  function chips(items) {
+    return el('span', { class: 'tpl-chips' }, items.map(function (x) { return el('span', { class: 'tpl-chip', text: x }); }));
+  }
+  function metricsTable(ms) {
+    if (!ms.length) return el('p', { class: 'hint', text: 'No metric.' });
+    return el('table', { class: 'tpl-table tpl-metrics' },
+      el('thead', null, el('tr', null, ['Metric', 'Produced by', 'Since', 'Meaning', 'Read by'].map(function (h) { return el('th', { scope: 'col', text: h }); }))),
+      el('tbody', null, ms.map(function (m) {
+        return el('tr', null,
+          el('td', null, el('code', { text: m.name })),
+          el('td', null, m.component || 'unknown', m.kind ? el('small', { text: m.kind }) : null),
+          el('td', { text: m.since || '–' }),
+          el('td', null, m.means || 'The advisor does not know this metric.',
+            m.needs ? el('small', { text: 'Needs ' + m.needs + '.' }) : null),
+          el('td', null, chips(m.used || [])));
+      })));
+  }
+  function facts(rows) {
+    return el('dl', { class: 'tpl-facts' }, rows.filter(Boolean).map(function (r) { return [el('dt', { text: r[0] }), el('dd', null, r[1])]; }));
+  }
+  function templatePage(t) {
+    var cal = t.calibration || {};
+    var out = el('div', null,
+      el('h3', null, t.name, cal.required ? el('span', { class: 'tag tag-warn', text: 'Calibration required' })
+        : el('span', { class: 'tag tag-good', text: 'No calibration required' })),
+      el('p', { text: t.description }),
+      facts([t.source ? ['Source', el('code', { text: t.source })] : null,
+        ['Roles', t.roles.join(', ')],
+        t.model ? ['Calibrated for', t.model] : null,
+        t.discovered.length ? ['Filled in by discovery', chips(t.discovered)] : null]));
+    out.appendChild(el('h4', { text: 'Calibration' }));
+    if (cal.required) {
+      out.appendChild(el('div', { class: 'tpl-callout warn' },
+        el('p', { text: 'Its constants were measured' + (t.model ? ' on ' + t.model : '') + '. Measure them again for another model, GPU or parallelism before trusting the replica counts:' }),
+        el('table', { class: 'tpl-table' },
+          el('thead', null, el('tr', null, ['Parameter', 'Default', 'How to measure it'].map(function (h) { return el('th', { scope: 'col', text: h }); }))),
+          el('tbody', null, cal.parameters.map(function (c) {
+            return el('tr', null, el('td', null, el('code', { text: c.parameter })), el('td', { text: c.default }), el('td', { text: c.how }));
+          })))));
+    } else {
+      out.appendChild(el('p', { text: 'No calibration required: its constants are targets for one replica, such as requests in flight, not measurements of a model on given hardware. The tuning recommendations on the page adjust them from what the stack does.' }));
+    }
+    out.appendChild(el('h4', { text: 'Metrics' }));
+    out.appendChild(el('p', { class: 'hint', text: 'Every metric its signals and SLOs read. Since is the first release of the component that has the metric under this name.' }));
+    out.appendChild(metricsTable(t.metrics || []));
+    out.appendChild(el('h4', { text: 'Scalers' }));
+    (t.scalers || []).forEach(function (sc) {
+      out.appendChild(el('h5', { text: capital(sc.name) + (sc.role !== sc.name ? ' (role ' + sc.role + ')' : '') }));
+      out.appendChild(facts([['Replicas', el('code', { text: sc.min + ' to ' + sc.max })],
+        sc.formula ? ['Formula', el('code', { text: sc.formula })] : null,
+        sc.terms.length ? ['It needs replicas for', el('ul', null, sc.terms.map(function (x) { return el('li', { text: x }); }))] : null]));
+      sc.signals.forEach(function (g) {
+        out.appendChild(el('div', { class: 'tpl-signal' },
+          el('div', null, el('b', { text: g.name }), ' ', el('span', { class: 'meta', text: g.kind === 'trigger' ? 'KEDA trigger' + (g.threshold ? ', threshold ' + g.threshold : '') : 'read by the advisor only' }),
+            ': ', g.says),
+          g.explain ? el('p', { class: 'meta', text: g.explain }) : null,
+          el('details', null, el('summary', { text: 'Query' }), el('code', { text: g.query })),
+          g.metrics.length ? el('div', { class: 'meta' }, 'Reads ', chips(g.metrics)) : null));
+      });
+    });
+    if ((t.slos || []).length) {
+      out.appendChild(el('h4', { text: 'Service level' }));
+      out.appendChild(el('ul', null, t.slos.map(function (m) {
+        return el('li', null, capital(m.says), m.role ? ' on ' + m.role : '', ': ', el('code', { text: m.histogram }),
+          m.kind === 'distribution' ? ', shown as its quantiles' : [', under ', el('code', { text: m.threshold })],
+          m.optional ? ' (left out when it has no series)' : '');
+      })));
+    }
+    out.appendChild(el('h4', { text: 'Parameters' }));
+    out.appendChild(el('table', { class: 'tpl-table' },
+      el('thead', null, el('tr', null, ['Parameter', 'Default', 'Meaning'].map(function (h) { return el('th', { scope: 'col', text: h }); }))),
+      el('tbody', null, t.parameters.map(function (p) {
+        return el('tr', null, el('td', null, el('code', { text: p.name }), p.calibrate ? el('small', { text: 'calibrate' }) : null),
+          el('td', { text: p.default }), el('td', { text: p.doc }));
+      }))));
+    return out;
+  }
+  function instancePage(r, s) {
+    var out = el('div', null,
+      el('h3', null, r.namespace + '/' + r.pool, r.template ? el('span', { class: 'tag tag-good', text: 'Instance of ' + r.template }) : null),
+      facts([['Cluster', s.cluster], r.model ? ['Model', r.model] : null,
+        ['Roles', r.roles.map(function (x) { return x.role; }).join(', ')]]));
+    var deployed = r.roles.filter(function (x) { return x.scaledobject; });
+    if (r.error) out.appendChild(el('div', { class: 'tpl-callout warn', text: r.error }));
+    else if (r.template) {
+      out.appendChild(el('div', { class: 'tpl-callout' }, 'An instance of the template ', link(r.template),
+        ': its ScaledObjects match the template filled in with this stack\'s names and their own values, in bounds, triggers, thresholds, formula and behavior.'));
+    } else if (r.closest) {
+      var c = r.closest;
+      out.appendChild(el('div', { class: 'tpl-callout warn' }, 'An instance of no built-in template. The closest is ', link(c.template), ':',
+        el('ul', null, c.missing.map(function (x) { return el('li', { text: x + ': no ScaledObject, though the template scales it' }); })
+          .concat(c.extra.map(function (x) { return el('li', { text: x + ': a ScaledObject, though the template does not scale it' }); }))
+          .concat(c.diffs.map(function (x) { return el('li', { text: x }); })))));
+    } else if (!deployed.length) {
+      out.appendChild(el('div', { class: 'tpl-callout', text: 'No ScaledObject scales this stack\'s roles: KEDA runs no template here.' }));
+    } else {
+      out.appendChild(el('div', { class: 'tpl-callout', text: 'No built-in template scales the roles these ScaledObjects scale.' }));
+    }
+    out.appendChild(el('h4', { text: 'ScaledObjects' }));
+    r.roles.forEach(function (x) {
+      var so = x.scaledobject;
+      out.appendChild(el('h5', { text: capital(x.role) + ': ' + x.workload + ', ' + x.ready + ' of ' + x.replicas + ' ready' }));
+      if (!so) { out.appendChild(el('p', { class: 'hint', text: 'No ScaledObject: KEDA does not scale it.' })); return; }
+      out.appendChild(facts([['ScaledObject', so.name], ['Scales', so.target], ['Replicas', so.min + ' to ' + so.max],
+        ['Polling', so.polling + ' s'], so.formula ? ['Formula', el('code', { text: so.formula })] : null]));
+      so.triggers.forEach(function (g) {
+        out.appendChild(el('div', { class: 'tpl-signal' },
+          el('div', null, el('b', { text: g.name }), ' ', el('span', { class: 'meta', text: g.type + ' trigger, ' + g.metricType + (g.threshold ? ', threshold ' + g.threshold : '') })),
+          g.query ? el('details', null, el('summary', { text: 'Query' }), el('code', { text: g.query })) : null,
+          g.metrics.length ? el('div', { class: 'meta' }, 'Reads ', chips(g.metrics)) : null));
+      });
+    });
+    if ((r.metrics || []).length) {
+      out.appendChild(el('h4', { text: 'Metrics' }));
+      out.appendChild(metricsTable(r.metrics));
+    }
+    return out;
+  }
+
   function loadProm(cluster) {
     var use = state.context;
     return api('/api/prom?cluster=' + enc(cluster) + (use ? '&use=' + enc(use) : '')).then(function (r) {
@@ -868,6 +1055,14 @@
   function bindUI() {
     $('sel-context').addEventListener('change', function (e) { contextPicked(e.target.value); });
     $('btn-contexts').addEventListener('click', function () { openContexts(); });
+    $('btn-templates').addEventListener('click', function () { openTemplates(); });
+    $('tpl-close').addEventListener('click', function () { $('tpl-dialog').close(); });
+    $('tpl-use').addEventListener('click', function () {
+      var name = tp.view && tp.view.template;
+      if (!name) return;
+      state.template = name; $('sel-template').value = name; saveState();
+      $('tpl-dialog').close(); loadTimeline();
+    });
     $('ctx-new').addEventListener('click', function () { editContext(null); $('ctx-name').select(); });
     $('ctx-form').addEventListener('submit', function (e) { e.preventDefault(); saveContext(false); });
     $('ctx-open').addEventListener('click', function () { saveContext(true); });
@@ -1830,6 +2025,13 @@
       }
       fresh.appendChild(row);
     });
+    var p = currentPool();
+    if (p) fresh.appendChild(el('p', { class: 'meta' }, el('button', { type: 'button', class: 'link-btn', text: 'Which template do they instantiate?',
+      onclick: function () {
+        $('deployed-pop').hidden = true; $('deployed-pill').setAttribute('aria-expanded', 'false');
+        var s = knownStacks()[0];
+        openTemplates({ stack: s.key, s: s });
+      } })));
     patchChildren(pop, fresh);
   }
   // The template's card and the cluster's, stacked, with a badge: a tick when they match,
