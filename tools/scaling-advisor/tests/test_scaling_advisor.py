@@ -933,7 +933,19 @@ class CLI(unittest.TestCase):
         self.assertIn("llm-d/ds-lite  template uncached-concurrency", out)
         with open(log) as f:
             self.assertIn("--context fake", f.read())
-        # Saving again keeps the template and the Prometheus it does not name.
+        # The values the dashboard saved with the context apply under --use; --set wins.
+        with open(self.env["SCALING_ADVISOR_CONFIG"]) as f:
+            cfg = json.load(f)
+        cfg["saved_contexts"]["dev"]["parameters"] = {"uncached-concurrency": {
+            "decode.concurrency": "274", "decode.maxReplicas": "9"}}
+        with open(self.env["SCALING_ADVISOR_CONFIG"], "w") as f:
+            json.dump(cfg, f)
+        code, out, err = self.cli("--use", "dev", "show", "--set", "decode.maxReplicas=7")
+        self.assertEqual(code, 0, err)
+        self.assertIn("conc / 274", out)
+        self.assertIn("decode.maxReplicas = 7", out)
+        saved = self.saved()["dev"]
+        # Saving again keeps the template, the Prometheus and the values it does not name.
         code, out, _ = self.cli("context", "save", "dev", "--pool", "ds-lite")
         self.assertIn("updated context dev", out)
         self.assertEqual(self.saved()["dev"], saved)

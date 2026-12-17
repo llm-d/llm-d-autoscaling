@@ -98,17 +98,19 @@ prism.llm-d.ai) ship with it, under the SIL Open Font License
 ([`FONTS-LICENSE.txt`](scaling_advisor/web/FONTS-LICENSE.txt)). The page lets you:
 
 - pick a context, and create, edit or delete them (see [Contexts](#contexts));
-- read what each template is and what each stack runs, with the button next to the template
-  selector. Laid out like the contexts, it lists the built-in templates and the stacks the
-  page knows (the one it shows and each saved context's) on the left. A template's page gives
-  its scalers and signals, every metric they read (the component that produces it, vLLM or
-  the llm-d-router EPP, the first release with it under that name, what it measures and what
-  must be configured for it), its SLOs, its parameters, and whether it must be calibrated:
-  which constants were measured for which model, and how to measure them again. A stack's
-  page, its instance, gives the ScaledObjects KEDA runs on it, role by role, with the
-  metrics their triggers read, and links to the built-in template they are an instance of:
-  the one whose scalers, filled in with the stack's names and the ScaledObjects' own values,
-  match them. When none does, it names the closest and where it differs;
+- read the template filled in for the stack the page shows, with the button next to the
+  template selector. A list on top picks the template (the page's by default). The top of
+  the page says whether KEDA runs a ScaledObject for the stack's roles and, if so, whether
+  it is in sync with the filled-in template, listing each difference by role, and naming the
+  built-in template the ScaledObjects match instead, when one does. Below come the scalers
+  with the stack's names and the selection's values filled in (bounds, formula, behavior,
+  fallback, each signal and its query), every metric they read (the component that produces
+  it, vLLM or the llm-d-router EPP, the first release with it under that name, what it
+  measures and what must be configured for it), the SLOs, whether the template must be
+  calibrated (which constants were measured for which model, their values now and how to
+  measure them again), and each parameter with its value, where the value comes from, and,
+  where a ScaledObject sets it, whether the deployed value is the same. Without a stack it
+  shows the template as written;
 - pick the cluster (a kube context), the namespace to search (all of them, one of the namespaces or
   OpenShift projects you may list, or any other by name), the InferencePool and the template, and
   the Prometheus when the cluster has none saved;
@@ -305,7 +307,8 @@ plain URL works too, with the kubeconfig bearer token behind an auth proxy.
 
 A **context** names one llm-d stack and how to watch it: the kube context (the dashboard calls
 it the cluster), the InferencePool's namespace and name, its EPP (or the Coordinator that
-fronts it), the Prometheus to read, and optionally a template. Contexts are saved in the same `config.json` as the Prometheus choice,
+fronts it), the Prometheus to read, optionally a template, and the parameter values set for
+it, per template. Contexts are saved in the same `config.json` as the Prometheus choice,
 so the CLI and the dashboard share them. A *stack* is always the llm-d stack itself; a
 context is the saved way to come back to one.
 
@@ -324,7 +327,11 @@ scaling-advisor context reset --yes                 # forget every context and P
 stack exists. It records the Prometheus in use: `--prom`, else the one the context already
 has, else the kube context's (found and saved as for any command). Saving under an existing
 name replaces that context, but keeps its template and Prometheus unless `-t` or `--prom`
-names new ones. A context's Prometheus applies to that context only: two contexts on one
+names new ones, and keeps its parameter values. The dashboard saves those: while the page
+shows a saved context, a value set in **SLO and settings** or by **Try it** is stored with
+the context, for that template; on an unsaved selection it stays in the browser, and saving
+the selection as a new context takes it along. `--use` applies a context's values for its
+template, and `--set` overrides them. A context's Prometheus applies to that context only: two contexts on one
 cluster may read different ones, such as the platform's and a user-workload Prometheus.
 
 In the dashboard, picking one in the **Context** list sets the cluster, namespace, stack,

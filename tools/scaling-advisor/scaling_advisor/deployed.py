@@ -81,7 +81,7 @@ def targeting(items: List[dict], targets) -> List[dict]:
     return out
 
 
-def _rules(r: template.Rules) -> str:
+def rules_text(r: template.Rules) -> str:
     pols = ", ".join(f"{p.type} {p.value} per {p.period} s" for p in r.policies)
     return f"window {r.window} s, {r.select} of {pols}"
 
@@ -126,8 +126,8 @@ def compare(sc: template.Scaler, obj: dict) -> List[str]:
     if mine:
         for word, have_r, want_r in (("scale-up", mine.scale_up, sc.scale_up),
                                      ("scale-down", mine.scale_down, sc.scale_down)):
-            if _rules(have_r) != _rules(want_r):
-                diffs.append(f"{word} {_rules(have_r)} (the template says {_rules(want_r)})")
+            if rules_text(have_r) != rules_text(want_r):
+                diffs.append(f"{word} {rules_text(have_r)} (the template says {rules_text(want_r)})")
     return diffs
 
 

@@ -206,11 +206,29 @@ class State:
                                      "epp": str(body.get("epp") or ""),
                                      "coordinator": str(body.get("coordinator") or ""),
                                      "prometheus": ep,
-                                     "template": str(body.get("template") or "") or None})
+                                     "template": str(body.get("template") or "") or None,
+                                     # Edited by /api/contexts/parameters; a rename keeps
+                                     # them, and a new context may start from the page's.
+                                     "parameters": (old or {}).get("parameters") if old
+                                     else _parameters(body.get("parameters"))})
             if previous and previous != name:
                 config.remove_context(previous)
             self.stacks = {k: v for k, v in self.stacks.items() if k[0] != cluster}
         return {**self.list_contexts(), "saved": name}
+
+    def save_parameters(self, body: dict) -> dict:
+        """Set the parameter values a saved context uses with one template."""
+        name, tpl = str(body.get("name") or ""), str(body.get("template") or "")
+        values = body.get("parameters") or {}
+        if not tpl or not isinstance(values, dict):
+            raise ApiError(400, "Give a template and its parameters as an object.")
+        values = {str(k): str(v) for k, v in values.items() if v is not None and str(v) != ""}
+        with self.lock:
+            try:
+                config.set_context_parameters(name, tpl, values)
+            except KeyError:
+                raise ApiError(404, f"There is no saved context named {name}.") from None
+        return self.list_contexts()
 
     def remove_context(self, body: dict) -> dict:
         name = str(body.get("name") or "")
@@ -275,13 +293,11 @@ class State:
                 "results": [{"area": r.area, "status": r.status, "text": r.text,
                              "fix": r.fix, "runtime": r.runtime} for r in rep.results]}
 
-    def instance(self, body: dict) -> dict:
-        """The ScaledObjects one stack runs, and the template they are an instance of."""
-        cluster = str(body.get("cluster") or self.context or self.kube(None).current_context())
-        if not body.get("pool"):
-            raise ApiError(400, "No stack given.")
-        return {"cluster": cluster, **pages.instance_page(
-            self.kube(cluster), body.get("namespace") or None, str(body["pool"]))}
+    def filled(self, body: dict) -> dict:
+        """The template filled in for the selection, beside the ScaledObjects KEDA runs."""
+        s, lock = self.setup(body)
+        with lock:
+            return pages.filled_page(s)
 
     def timeline(self, body: dict) -> dict:
         s, lock = self.setup(body)
@@ -305,6 +321,15 @@ def _templates() -> dict:
                     "parameters": t.parameters, "model": t.model,
                     "calibrate": bool(t.calibration)})
     return {"templates": out}
+
+
+def _parameters(by) -> Optional[Dict[str, Dict[str, str]]]:
+    """Parameter values by template, as a context stores them; None when there are none."""
+    if not isinstance(by, dict):
+        return None
+    out = {str(t): {str(k): str(v) for k, v in vs.items() if v is not None and str(v) != ""}
+           for t, vs in by.items() if isinstance(vs, dict)}
+    return {t: vs for t, vs in out.items() if vs} or None
 
 
 def _template(name: str) -> dict:
@@ -379,8 +404,8 @@ class Handler(BaseHTTPRequestHandler):
                 out = _templates()
             elif method == "GET" and path == "/api/template":
                 out = _template((query.get("name") or [""])[0])
-            elif method == "POST" and path == "/api/instance":
-                out = st.instance(body)
+            elif method == "POST" and path == "/api/template":
+                out = st.filled(body)
             elif method == "GET" and path == "/api/prom":
                 out = st.prom_info(cluster or st.kube(None).current_context(),
                                    (query.get("use") or [None])[0] or None,
@@ -395,6 +420,8 @@ class Handler(BaseHTTPRequestHandler):
                 out = st.list_contexts()
             elif method == "POST" and path == "/api/contexts":
                 out = st.save_context(body)
+            elif method == "POST" and path == "/api/contexts/parameters":
+                out = st.save_parameters(body)
             elif method == "POST" and path == "/api/contexts/remove":
                 out = st.remove_context(body)
             elif method == "POST" and path == "/api/contexts/reset":

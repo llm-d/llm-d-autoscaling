@@ -668,16 +668,37 @@ class Server(unittest.TestCase):
         code, d = self.call("/api/template?name=" + str(HERE / "fake_kubectl.py"))
         self.assertEqual(code, 404)
 
-    def test_instance_page(self):
-        code, d = self.call("/api/instance", {"cluster": "fake", "namespace": "llm-d",
-                                              "pool": "ds-lite"})
+    def test_filled_template_page(self):
+        code, d = self.call("/api/template", {"cluster": "fake", "namespace": "llm-d",
+                                              "pool": "ds-lite", "template": "uncached-concurrency",
+                                              "set": {"decode.maxReplicas": "7"}})
         self.assertEqual(code, 200, d)
-        self.assertEqual((d["cluster"], d["namespace"], d["pool"]), ("fake", "llm-d", "ds-lite"))
-        self.assertEqual(sorted(r["role"] for r in d["roles"]), ["decode", "prefill"])
-        self.assertIsNone(d["template"])
-        self.assertTrue(d["closest"]["diffs"])
-        code, d = self.call("/api/instance", {"cluster": "fake"})
-        self.assertEqual(code, 400)
+        self.assertEqual((d["filled"], d["stack"]["pool"], d["keda"]["deployed"],
+                          d["keda"]["inSync"]), (True, "ds-lite", True, False))
+        p = next(x for x in d["parameters"] if x["name"] == "decode.maxReplicas")
+        self.assertEqual((p["value"], p["deployed"], p["sync"]), ("7", "8", "differs"))
+
+    def test_context_parameters(self):
+        ctx = {"name": "with-values", "cluster": "fake", "namespace": "llm-d", "pool": "ds-lite",
+               "template": "uncached-concurrency"}
+        self.assertEqual(self.call("/api/contexts", ctx)[0], 200)
+        code, d = self.call("/api/contexts/parameters", {
+            "name": "with-values", "template": "uncached-concurrency",
+            "parameters": {"decode.concurrency": "274", "decode.kvLimit": ""}})
+        self.assertEqual(code, 200, d)
+        saved = next(c for c in d["contexts"] if c["name"] == "with-values")
+        self.assertEqual(saved["parameters"], {"uncached-concurrency": {"decode.concurrency": "274"}})
+        # Editing the context keeps them; clearing them forgets the template's entry.
+        self.call("/api/contexts", {**ctx, "previous": "with-values", "name": "renamed"})
+        d = self.call("/api/contexts")[1]
+        self.assertEqual(next(c for c in d["contexts"] if c["name"] == "renamed")["parameters"],
+                         {"uncached-concurrency": {"decode.concurrency": "274"}})
+        d = self.call("/api/contexts/parameters", {"name": "renamed", "template":
+                                                   "uncached-concurrency", "parameters": {}})[1]
+        self.assertIsNone(next(c for c in d["contexts"] if c["name"] == "renamed")["parameters"])
+        self.assertEqual(self.call("/api/contexts/parameters", {"name": "nope", "template": "x",
+                                                                "parameters": {}})[0], 404)
+        self.call("/api/contexts/remove", {"name": "renamed"})
 
     def test_historical_range_has_no_prediction(self):
         import time
@@ -798,7 +819,8 @@ class Server(unittest.TestCase):
         code, d = self.call("/api/contexts", {**pool, "name": "dev"})
         self.assertEqual(code, 200, d)
         self.assertEqual(d["saved"], "dev")
-        self.assertEqual(d["contexts"], [{"name": "dev", **pool, "prometheus": None}])
+        self.assertEqual(d["contexts"], [{"name": "dev", **pool, "prometheus": None,
+                                         "parameters": None}])
         ctx_prom = self.call("/api/prom?cluster=fake")[1]["selected"]["describe"]
         code, d = self.call("/api/contexts", {**pool, "name": "dev"})
         self.assertEqual((code, d["error"]), (409, "A context named dev already exists."))

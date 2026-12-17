@@ -52,10 +52,12 @@ def set_prometheus(context: str, endpoint: Optional[dict]) -> Path:
 
 # A context names what the advisor watches: the cluster (a kube context), the
 # InferencePool's namespace and name (the llm-d stack), its EPP, the Prometheus to read
-# (None: the cluster's choice above) and the template last used with it. Contexts are
-# saved under "saved_contexts"; "contexts" holds each kube context's Prometheus choice.
+# (None: the cluster's choice above), the template last used with it, and the parameter
+# values set for it, by template ({"uncached-concurrency": {"decode.concurrency": "274"}}).
+# Contexts are saved under "saved_contexts"; "contexts" holds each kube context's
+# Prometheus choice.
 CONTEXT_FIELDS = ("cluster", "namespace", "pool", "epp", "coordinator", "prometheus",
-                  "template")
+                  "template", "parameters")
 MAX_NAME = 64
 
 
@@ -102,6 +104,27 @@ def save_context(name: str, ctx: dict) -> Path:
         raise ValueError("a context needs a cluster and a stack")
     cfg = load()
     _saved(cfg)[name] = {k: ctx.get(k) for k in CONTEXT_FIELDS}
+    return save(cfg)
+
+
+def context_parameters(ctx: dict, tpl: str) -> Dict[str, str]:
+    """The parameter values a context sets for one template."""
+    by = ctx.get("parameters")
+    got = by.get(tpl) if isinstance(by, dict) else None
+    return {str(k): str(v) for k, v in got.items()} if isinstance(got, dict) else {}
+
+
+def set_context_parameters(name: str, tpl: str, values: Dict[str, str]) -> Path:
+    """Replace the values a saved context sets for one template; {} forgets them."""
+    cfg = load()
+    ctx = _saved(cfg).get(name)
+    if not isinstance(ctx, dict):
+        raise KeyError(name)
+    by = ctx.get("parameters") if isinstance(ctx.get("parameters"), dict) else {}
+    by = {k: v for k, v in by.items() if k != tpl}
+    if values:
+        by[tpl] = {str(k): str(v) for k, v in values.items()}
+    ctx["parameters"] = by or None
     return save(cfg)
 
 

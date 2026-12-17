@@ -10,6 +10,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
 from scaling_advisor import metrics, pages, template, yamlsub  # noqa: E402
+from scaling_advisor.cli import Setup  # noqa: E402
 from scaling_advisor.kube import Kube  # noqa: E402
 
 FAKE = HERE / "fake_kubectl.py"
@@ -67,7 +68,7 @@ class TemplatePage(unittest.TestCase):
             os.unlink(f.name)
 
 
-class InstancePage(unittest.TestCase):
+class FilledPage(unittest.TestCase):
     def setUp(self):
         FAKE.chmod(FAKE.stat().st_mode | stat.S_IEXEC)
         self.old = {k: os.environ.get(k) for k in ("SCALING_ADVISOR_KUBECTL", "FAKE_SCALEDOBJECTS")}
@@ -92,28 +93,50 @@ class InstancePage(unittest.TestCase):
                 for s in raw["scalers"]]
         os.environ["FAKE_SCALEDOBJECTS"] = json.dumps(objs)
 
-    def test_names_the_template_it_instantiates(self):
-        self.deploy("uncached-concurrency", {"decode.maxReplicas": "9"})
-        d = pages.instance_page(Kube(), "llm-d", "ds-lite")
-        self.assertEqual((d["template"], d["closest"]), ("uncached-concurrency", None))
-        decode = next(r for r in d["roles"] if r["role"] == "decode")
-        self.assertEqual((decode["scaledobject"]["name"], decode["scaledobject"]["max"]),
-                         ("ds-lite-decode", 9))
-        self.assertIn("vllm:kv_cache_usage_perc", {m["name"] for m in d["metrics"]})
+    def page(self, name="uncached-concurrency", given=None):
+        return pages.filled_page(Setup(Kube(), name, "llm-d", "ds-lite", given or {}, None))
 
-    def test_closest_template_and_where_it_differs(self):
-        d = pages.instance_page(Kube(), "llm-d", "ds-lite")    # the fake's own ScaledObject
-        self.assertIsNone(d["template"])
-        self.assertFalse(d["closest"]["matches"])
-        self.assertTrue(d["closest"]["diffs"])
-        prefill = next(r for r in d["roles"] if r["role"] == "prefill")
+    def param(self, d, name):
+        return next(p for p in d["parameters"] if p["name"] == name)
+
+    def test_in_sync(self):
+        self.deploy("uncached-concurrency", {"decode.maxReplicas": "9"})
+        d = self.page()
+        self.assertEqual((d["keda"]["deployed"], d["keda"]["inSync"]), (True, True))
+        p = self.param(d, "decode.maxReplicas")
+        self.assertEqual((p["value"], p["source"], p["deployed"], p["sync"]),
+                         ("9", "deployed", "9", "in-sync"))
+        # A constant inside a formula cannot be read back from the ScaledObject.
+        self.assertEqual(self.param(d, "decode.concurrency")["sync"], "not-deployed")
+        decode = d["scalers"][1]
+        self.assertEqual((decode["max"], decode["workload"]), (9, "Deployment ds-lite-decode"))
+        self.assertIn('pod=~"ds-lite-decode-', decode["signals"][0]["query"])
+
+    def test_a_set_value_is_out_of_sync(self):
+        self.deploy("uncached-concurrency")
+        d = self.page(given={"decode.maxReplicas": "10", "decode.concurrency": "274"})
+        self.assertFalse(d["keda"]["inSync"])
+        p = self.param(d, "decode.maxReplicas")
+        self.assertEqual((p["value"], p["source"], p["deployed"], p["sync"]),
+                         ("10", "set", "6", "differs"))
+        decode = next(r for r in d["keda"]["roles"] if r["role"] == "decode")
+        self.assertIn("maxReplicaCount 6 (the template says 10)", decode["diffs"])
+        cal = {c["parameter"]: c for c in d["calibration"]["parameters"]}
+        self.assertEqual((cal["decode.concurrency"]["value"], cal["decode.concurrency"]["source"]),
+                         ("274", "set"))
+
+    def test_another_template_is_deployed(self):
+        self.deploy("inflight")
+        k = self.page()["keda"]
+        self.assertEqual((k["deployed"], k["inSync"], k["instanceOf"]), (True, False, "inflight"))
+        prefill = next(r for r in k["roles"] if r["role"] == "prefill")
         self.assertIsNone(prefill["scaledobject"])
 
-    def test_no_scaledobject_no_template(self):
+    def test_nothing_deployed(self):
         os.environ["FAKE_SCALEDOBJECTS"] = json.dumps(
             [{"metadata": {"name": "other"}, "spec": {"scaleTargetRef": {"name": "other"}}}])
-        d = pages.instance_page(Kube(), "llm-d", "ds-lite")
-        self.assertEqual((d["template"], d["closest"], d["metrics"]), (None, None, []))
+        k = self.page()["keda"]
+        self.assertEqual((k["listed"], k["deployed"], k["inSync"]), (True, False, False))
 
 
 if __name__ == "__main__":

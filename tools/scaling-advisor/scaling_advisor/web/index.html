@@ -39,7 +39,7 @@
       <span class="field-label" id="tpl-label">Scaling template</span>
       <div class="field-row">
         <select id="sel-template" aria-labelledby="tpl-label"></select>
-        <button type="button" id="btn-templates" class="btn btn-ghost btn-square" title="Templates and instances: what each template measures, and what each stack runs" aria-label="Templates and instances">
+        <button type="button" id="btn-templates" class="btn btn-ghost btn-square" title="The template filled in for this stack: its signals, metrics and parameters, and whether KEDA runs it" aria-label="Scaling template details">
           <svg class="stack-icon" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M3 2.2h5.8l2.9 2.9v8.7H3z" fill="currentColor" fill-opacity=".14"/><path d="M8.8 2.2v2.9h2.9" stroke-linecap="round"/></g><circle cx="5.8" cy="8" r=".6" fill="currentColor"/><circle cx="8.6" cy="8" r=".6" fill="currentColor"/><path d="M6.4 9.4q.8.6 1.6 0" fill="none" stroke="currentColor" stroke-width=".7" stroke-linecap="round"/><circle class="badge-add" cx="12.2" cy="11.8" r="3.2"/><path class="badge-cog" d="M12.2 9.7l.55 1.55 1.55.55-1.55.55-.55 1.55-.55-1.55-1.55-.55 1.55-.55z"/></svg>
         </button>
         <div class="deployed-wrap">
@@ -207,25 +207,20 @@
 </dialog>
 
 <dialog id="tpl-dialog" class="ctx-dialog tpl-dialog" aria-labelledby="tpl-title">
-  <div class="ctx-head">
-    <h2 id="tpl-title">Templates and instances</h2>
-    <p class="hint">A template is a KEDA configuration written once for any stack: its signals, the metrics they read, and the constants it assumes. An instance is the ScaledObjects KEDA runs on one stack, and names the template it was made from when one matches.</p>
+  <div class="ctx-head tpl-head">
+    <h2 id="tpl-title">Scaling template</h2>
+    <div class="tpl-pick">
+      <select id="tpl-pick" aria-label="Template"></select>
+      <span id="tpl-for" class="hint"></span>
+    </div>
   </div>
-  <div class="ctx-body">
-    <nav class="ctx-side" aria-label="Templates and instances">
-      <h3 class="side-head" id="tpl-items-head">Templates</h3>
-      <ul id="tpl-items" class="ctx-items" aria-labelledby="tpl-items-head"></ul>
-      <h3 class="side-head" id="inst-items-head">Instances</h3>
-      <ul id="inst-items" class="ctx-items" aria-labelledby="inst-items-head"></ul>
-    </nav>
-    <div class="ctx-form tpl-view">
-      <article id="tpl-page" class="tpl-page" aria-live="polite"></article>
-      <div class="dialog-foot">
-        <p class="form-error" id="tpl-error" hidden></p>
-        <div class="spacer"></div>
-        <button type="button" class="btn btn-ghost" id="tpl-close">Close</button>
-        <button type="button" class="btn btn-primary" id="tpl-use" hidden>Use this template</button>
-      </div>
+  <div class="ctx-form tpl-view">
+    <article id="tpl-page" class="tpl-page" aria-live="polite"></article>
+    <div class="dialog-foot">
+      <p class="form-error" id="tpl-error" hidden></p>
+      <div class="spacer"></div>
+      <button type="button" class="btn btn-ghost" id="tpl-close">Close</button>
+      <button type="button" class="btn btn-primary" id="tpl-use" hidden>Use this template</button>
     </div>
   </div>
 </dialog>

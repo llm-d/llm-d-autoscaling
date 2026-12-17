@@ -157,7 +157,8 @@ def _prom(args, kube: Kube) -> prom.Prom:
 
 def use_context(args) -> None:
     """Fill the flags a saved context (--use) names: the kube context, namespace, pool,
-    template and Prometheus. A flag given with --use wins over the context's own field."""
+    template, Prometheus and the parameter values it sets for that template. A flag given
+    with --use wins over the context's own field."""
     st = config.get_context(args.use)
     if st is None:
         raise SystemExit(f"scaling-advisor: no saved context {args.use!r}; "
@@ -170,6 +171,10 @@ def use_context(args) -> None:
         if hasattr(args, k) and not getattr(args, k):
             setattr(args, k, st.get(k) or None)
     args.context_prom = st.get("prometheus")
+    # The values the context sets for its template come first: --set overrides them.
+    if hasattr(args, "set") and getattr(args, "template", None):
+        saved = config.context_parameters(st, args.template)
+        args.set = [f"{k}={v}" for k, v in saved.items()] + list(args.set or [])
 
 
 # ---------------------------------------------------------------- commands
@@ -429,7 +434,8 @@ def cmd_context(args, kube: Kube) -> int:
     path = config.save_context(name, {"cluster": kube.current_context(),
                                       "namespace": found["namespace"], "pool": found["name"],
                                       "epp": found.get("epp") or "",
-                                      "prometheus": p.ep.to_dict(), "template": tpl})
+                                      "prometheus": p.ep.to_dict(), "template": tpl,
+                                      "parameters": (old or {}).get("parameters")})
     ok, msg = prom.probe(prom.Prom(kube, p.ep, timeout=15))
     print(f"{'updated' if existed else 'saved'} context {name} in {path}")
     print(_wrap(_describe_context(config.get_context(name)), 2))

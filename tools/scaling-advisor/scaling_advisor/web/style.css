@@ -561,11 +561,26 @@ body.zoom-open { overflow: hidden; }
 .ctx-prom { margin-top: 6px; }
 .ctx-prom .prom-cand small { word-break: break-all; }
 .ctx-prom-url { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 0 28px; }
-/* Templates and instances: the list on the left, as for contexts; the page on the right. */
-.tpl-dialog { width: min(1040px, 96vw); height: min(760px, 92vh); }
-.side-head { margin: 4px 4px -4px; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
-.side-head + .ctx-items { flex: none; }
-.ctx-item .tag.tag-warn { color: var(--warning-ink); background: var(--warning-wash); }
+/* The template filled in for the page's stack: a template list on top, the page below. */
+.tpl-dialog { width: min(980px, 96vw); height: min(780px, 92vh); }
+.tpl-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.tpl-head h2 { margin: 0; }
+.tpl-pick { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+.tpl-pick select { height: 32px; font: inherit; width: auto; max-width: 60%; }
+.tpl-pick .hint { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tpl-view { flex: 1; min-height: 0; }
+.tpl-status { display: flex; gap: 10px; align-items: flex-start; border-radius: 10px; padding: 10px 14px; margin: 0 0 12px; background: var(--surface-2); }
+.tpl-status > svg { width: 18px; height: 18px; flex: none; margin-top: 2px; }
+.tpl-status.good { background: var(--surface-2); }
+.tpl-status.good > svg { color: var(--good-ink); }
+.tpl-status.warn { background: var(--warning-wash); }
+.tpl-status.warn > svg { color: var(--warning-ink); }
+.tpl-status b { display: block; }
+.tpl-status ul { margin: 4px 0 0; padding-left: 18px; }
+.sync { font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.sync.in-sync { color: var(--good-ink); }
+.sync.differs { color: var(--warning-ink); }
+.sync.not-deployed { color: var(--muted); font-weight: 400; }
 .tpl-page { font-size: 13.5px; line-height: 1.5; }
 .tpl-page h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 4px; font-size: 18px; }
 .tpl-page h4 { margin: 18px 0 6px; font-size: 14px; }

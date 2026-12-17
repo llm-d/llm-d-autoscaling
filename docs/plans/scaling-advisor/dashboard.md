@@ -49,8 +49,8 @@ The kube contexts, which the page calls clusters.
 
 ### `GET /api/template?name=T`
 
-The Templates page of one built-in template, as written: placeholders stay `${name}`. 404 for
-a name that is no built-in template (the page reads no file).
+One built-in template as written, for the Templates page without a stack: placeholders stay
+`${name}`. 404 for a name that is no built-in template (the page reads no file).
 
 ```json
 {"name": "uncached-concurrency", "description": "...", "source": "...", "model": "DeepSeek-V2-Lite",
@@ -75,31 +75,38 @@ A signal's `kind` is `trigger` (KEDA reads it) or `observed` (the advisor only).
 signal (`<scaler> <signal>`), calibration query (`<scaler> calibration`) and SLO (`SLO <name>`)
 that reads it.
 
-### `POST /api/instance`
+### `POST /api/template`
 
-The Templates page of one stack: the ScaledObjects KEDA runs on it and the built-in template
-they are an instance of. Body `{"cluster", "namespace", "pool"}`; 400 without a pool.
+The template filled in for a stack, as the Templates page shows it. Body `{"cluster",
+"namespace", "pool", "template", "set", "use"}`, as for `/api/timeline`. It returns the `GET`
+shape with the values filled in (`min`, `max`, thresholds and queries are the scalers'
+own), plus:
 
 ```json
-{"cluster": "kind", "namespace": "llm-d", "pool": "ds-lite", "model": "DeepSeek-V2-Lite", "error": "",
- "roles": [{"role": "decode", "workload": "Deployment ds-lite-decode", "replicas": 2, "ready": 2,
-            "scaledobject": {"name": "ds-lite-decode", "target": "Deployment ds-lite-decode",
-                             "min": 2, "max": 8, "polling": 30, "formula": "",
-                             "triggers": [{"name": "conc", "type": "prometheus", "query": "...",
-                                           "threshold": "250", "metricType": "AverageValue",
-                                           "metrics": ["vllm:num_requests_running", "..."]}]}}],
- "template": null,
- "closest": {"template": "inflight", "matches": false, "diffs": ["decode: ..."],
-             "missing": [], "extra": []},
- "metrics": [{"name": "vllm:num_requests_running", "...": "...", "used": ["decode conc"]}]}
+{"filled": true, "modelMismatch": false, "notes": ["..."],
+ "stack": {"cluster": "kind", "namespace": "llm-d", "pool": "ds-lite", "model": "DeepSeek-V2-Lite"},
+ "keda": {"listed": true, "deployed": true, "inSync": false, "instanceOf": null,
+          "roles": [{"scaler": "decode", "role": "decode", "workload": "Deployment ds-lite-decode",
+                     "scaledobject": "ds-lite-decode", "inSync": false,
+                     "diffs": ["maxReplicaCount 8 (the template says 6)"]}]},
+ "scalers": [{"name": "decode", "workload": "Deployment ds-lite-decode", "replicas": 2, "ready": 2,
+              "min": 2, "max": 6, "polling": 15, "cooldown": 300, "target": 1.0,
+              "scaleUp": "window 0 s, Max of Pods 4 per 15 s, Percent 100 per 15 s",
+              "scaleDown": "...", "fallback": {"failures": 3, "replicas": 2,
+                                               "behavior": "currentReplicasIfHigher"}, "...": "..."}],
+ "calibration": {"required": true, "parameters": [{"parameter": "decode.concurrency",
+                 "default": "510", "value": "274", "source": "set", "how": "..."}]},
+ "parameters": [{"name": "decode.maxReplicas", "value": "6", "source": "default", "default": "6",
+                 "deployed": "8", "sync": "differs", "doc": "...", "calibrate": false}]}
 ```
 
-`template` names the built-in template whose scalers, filled in with the stack's names and
-the values the ScaledObjects set, match them (as `check`'s keda area compares them) for every
-role that has a ScaledObject. Otherwise `closest` is the template with the fewest roles
-missing (`missing`: it scales them, no ScaledObject does) or extra (`extra`: a ScaledObject
-scales them, the template does not), then the fewest differences. Both are null when no
-ScaledObject scales the stack. `error` says why the ScaledObjects cannot be listed.
+`keda.listed` is false when the ScaledObjects cannot be listed. `deployed` says whether one
+scales any of the template's roles, and `inSync` whether every role has one and each matches
+its filled-in scaler, as `check`'s keda area compares them. Out of sync, `instanceOf` names
+another built-in template the ScaledObjects match, if one does. A parameter's `deployed` is
+the value the ScaledObjects set where it is a lone placeholder, and `sync` is `in-sync`,
+`differs` or `not-deployed` (no ScaledObject sets it on its own: no ScaledObject scales its
+role, or it sits inside a formula, which `keda` compares as a whole).
 
 ### Contexts
 
@@ -113,10 +120,17 @@ description, or null when the context reads its cluster's.
              "prometheus": "svc/monitoring/prometheus-k8s:9090"}]}
 ```
 
+A context also holds `parameters`, the values set for it by template (`{"uncached-concurrency":
+{"decode.concurrency": "274"}}`, or null). `POST /api/contexts/parameters` with `{"name",
+"template", "parameters"}` replaces one template's values (`{}` forgets them) and returns the
+list; 404 when there is no context by that name. While the page shows a saved context, it
+sends the context's values for the template as `set`.
+
 `POST /api/contexts` creates or edits one: body `{"name",
-"previous", "cluster", "namespace", "pool", "epp", "template", "prometheus"}`. `previous`
-names the one being edited, so a different `name` renames it; without it, a `name` that
-exists is a 409. `prometheus` is `"default"` (the cluster's, the default), `"keep"` (the one
+"previous", "cluster", "namespace", "pool", "epp", "template", "prometheus", "parameters"}`.
+`previous` names the one being edited, so a different `name` renames it, keeping its
+`parameters`; without it, a `name` that exists is a 409, and `parameters` gives a new
+context its values. `prometheus` is `"default"` (the cluster's, the default), `"keep"` (the one
 `previous` has, on the same cluster), a discovered candidate's `{"index"}`, or `{"url",
 "token", "insecure"}`; a candidate or a URL is probed first, 502 when it does not answer.
 Returns the list and `"saved": "<name>"`. `POST /api/contexts/remove` with `{"name"}` forgets one and
