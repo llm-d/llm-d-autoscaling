@@ -964,6 +964,10 @@
 
   // ---------- settings drawer ----------
   var pendingReset = {};
+  // The values typed into the table, kept while the drawer is open: a live refresh
+  // re-renders the table with it open (render() calls renderValuesTable), and without
+  // this the rebuild drops the edit, so Apply sends no override and nothing changes.
+  var pendingEdits = {};
   function openDrawer() {
     var s = slo();
     $('in-queue').value = s.queue;
@@ -971,6 +975,7 @@
     $('in-att').value = cleanFloat(s.attPct);
     $('in-horizon').value = state.horizon;
     pendingReset = {};
+    pendingEdits = {};
     renderValuesTable();
     $('drawer').hidden = false; $('scrim').hidden = false;
     $('in-queue').focus();
@@ -993,11 +998,13 @@
       var isSlo = !!SLO_KEYS[v.name];
       var overridden = Object.prototype.hasOwnProperty.call(ov, v.name) && !pendingReset[v.name];
       var source = pendingReset[v.name] ? 'reset' : v.source;
-      var input = el('input', { type: 'text', value: v.value, 'data-name': v.name, 'data-server': v.value,
+      var edited = Object.prototype.hasOwnProperty.call(pendingEdits, v.name) && !pendingReset[v.name];
+      var input = el('input', { type: 'text', value: edited ? pendingEdits[v.name] : v.value, 'data-name': v.name, 'data-server': v.value,
         'aria-label': v.name, disabled: isSlo, title: isSlo ? 'Set in the Service level objective section above.' : v.value,
-        oninput: function () { input.classList.toggle('changed', input.value !== v.value); } });
+        oninput: function () { pendingEdits[v.name] = input.value; input.classList.toggle('changed', input.value !== v.value); } });
+      if (edited) input.classList.add('changed');
       var reset = overridden && !isSlo ? el('button', { type: 'button', class: 'btn btn-ghost btn-small', title: 'Go back to the value without the override: deployed, discovered or the template default', 'aria-label': 'Reset ' + v.name, text: 'Reset',
-        onclick: function () { pendingReset[v.name] = true; renderValuesTable(); } }) : null;
+        onclick: function () { pendingReset[v.name] = true; delete pendingEdits[v.name]; renderValuesTable(); } }) : null;
       tb.appendChild(el('tr', null,
         el('td', { class: 'name', text: v.name }),
         el('td', null, input),
@@ -1026,6 +1033,7 @@
       });
       state.overrides[state.template] = ov;
     }
+    pendingEdits = {};
     saveState(); closeDrawer(); loadTimeline();
   }
   function resetSettings() {
