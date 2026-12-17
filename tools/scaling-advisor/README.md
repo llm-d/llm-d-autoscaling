@@ -117,7 +117,7 @@ prism.llm-d.ai) ship with it, under the SIL Open Font License
   set as `keda.<scaler>.<field>` (see [Templates](#templates)). **Apply** checks the values
   with the server and keeps them as overrides, with the context or in the browser; **Reset**
   drops one. Without a stack it shows the template as written. An index on the right lists the sections, each scaler
-  under Scalers, marks the one in view, and carries the KEDA status as a dot and the count
+  under Scalers and each of its triggers under it, marks the one in view, and carries the KEDA status as a dot and the count
   of parameters that differ from the deployed values;
 - pick the cluster (a kube context), the namespace to search (all of them, one of the namespaces or
   OpenShift projects you may list, or any other by name), the InferencePool and the template, and

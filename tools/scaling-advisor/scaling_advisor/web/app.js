@@ -866,26 +866,29 @@
   function section(tag, key, text, short, dot, count) {
     return el(tag, { id: 'tpl-s-' + key, 'data-index': short || text, 'data-dot': dot || null, 'data-count': count || null, text: text });
   }
-  // The index on the right: the page's sections, the scalers under Scalers.
+  // The index on the right: the page's sections, the scalers under Scalers, and each
+  // scaler's triggers under it.
   function renderIndex() {
-    var ol = $('tpl-index'), top = null;
+    var ol = $('tpl-index'), parents = [];
     clear(ol);
     ol.removeAttribute('data-marked');
     $('tpl-page').querySelectorAll('[data-index]').forEach(function (h) {
-      var a = el('a', { href: '#' + h.id, 'data-for': h.id, onclick: function (e) {
+      var a = el('a', { href: '#' + h.id, 'data-for': h.id, title: h.getAttribute('data-title') || null, onclick: function (e) {
         e.preventDefault();
         var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
         $('tpl-view').scrollTo({ top: Math.max(0, h.offsetTop - 14), behavior: calm ? 'auto' : 'smooth' });
         tp.clicked = h.id;
         markIndex(h.id);
       } }, h.getAttribute('data-dot') ? el('span', { class: 'dot ' + h.getAttribute('data-dot'), 'aria-hidden': 'true' }) : null,
-        el('span', { text: h.getAttribute('data-index') }),
+        el(h.hasAttribute('data-mono') ? 'code' : 'span', { text: h.getAttribute('data-index') }),
         h.getAttribute('data-count') ? el('span', { class: 'count', text: h.getAttribute('data-count') }) : null);
-      var li = el('li', null, a);
-      if (h.tagName === 'H5' && top) {
-        var sub = top.querySelector('ol') || top.appendChild(el('ol'));
-        sub.appendChild(li);
-      } else { ol.appendChild(li); top = li; }
+      // Sections, then scalers (h5), then their triggers: each under the last entry a level up.
+      var level = +h.getAttribute('data-level') || (h.tagName === 'H5' ? 2 : 1), li = el('li', { 'data-level': level }, a);
+      while (parents.length && parents[parents.length - 1].level >= level) parents.pop();
+      var up = parents[parents.length - 1];
+      if (up) (up.li.querySelector(':scope > ol') || up.li.appendChild(el('ol'))).appendChild(li);
+      else ol.appendChild(li);
+      parents.push({ level: level, li: li });
     });
     spyIndex();
   }
@@ -979,7 +982,10 @@
       if (filled && sc.settings) out.appendChild(settingsTable(sc));
       sc.signals.forEach(function (g) {
         var editable = filled && g.settings && g.settings.length;
-        out.appendChild(el('div', { class: 'tpl-signal' },
+        var mine = editable ? g.settings.filter(function (f) { return f.source === 'set'; }).length : 0;
+        // A trigger is in the index, under its scaler; a signal KEDA does not read is not.
+        out.appendChild(el('div', g.kind === 'trigger' ? { class: 'tpl-signal', id: 'tpl-s-trigger-' + sc.name + '-' + g.name,
+          'data-index': g.name, 'data-level': 3, 'data-mono': true, 'data-title': g.says, 'data-count': mine ? mine + ' set' : null } : { class: 'tpl-signal' },
           el('div', null, el('b', { text: g.name }), ' ', el('span', { class: 'meta', text: g.kind === 'trigger' ? 'KEDA trigger' + (g.threshold && !editable ? ', threshold ' + g.threshold : '') : 'read by the advisor only' }),
             ': ', g.says),
           g.explain ? el('p', { class: 'meta', text: g.explain }) : null,
