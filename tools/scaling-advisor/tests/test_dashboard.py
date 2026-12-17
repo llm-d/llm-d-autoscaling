@@ -105,9 +105,10 @@ class Rates(unittest.TestCase):
                          'sum(rate(vllm:prompt_tokens_total{pod=~"x-prefill.*"}[1m]))')
 
     def test_incoming_is_in_vllm_tokens(self):
-        # approx-prefix-cache-producer estimates prompt tokens from the text, which can
-        # differ from vLLM's count; incoming takes the prompt length from the pods outgoing
-        # reads, so the two rates are in the same tokens, Flow Control on or off.
+        # With the token producer's default `estimate` backend (about 4 bytes per token), the
+        # prefix producers' prompt tokens can differ from vLLM's count; incoming takes the
+        # prompt length from the pods outgoing reads, so the two rates are in the same
+        # tokens, Flow Control on or off.
         plen = ('(sum(rate(vllm:request_prompt_tokens_sum{pod=~"x-prefill.*"}[5m])) / '
                 'sum(rate(vllm:request_prompt_tokens_count{pod=~"x-prefill.*"}[5m])))')
         for fc in (True, False):

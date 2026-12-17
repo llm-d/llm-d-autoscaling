@@ -7,9 +7,10 @@ piles up. Both are read from the stack, not from the template's triggers.
 Outgoing reads vllm:prompt_tokens_total on the prefill pods in P/D, else on the decode
 ones. Incoming is the requests arriving per second times the mean prompt length vLLM
 counts on those same pods (vllm:request_prompt_tokens, over PLEN_WINDOW), so both are in
-vLLM's tokens. The EPP's prefix cache producers count prompt tokens their own way
-(approx-prefix-cache-producer estimates them from the text), which can differ from vLLM's
-by a factor that depends on the text. Which metrics give the arrivals depends on the EPP:
+vLLM's tokens. The EPP's prefix cache producers count the tokens of its token producer,
+whose default `estimate` backend packs about 4 bytes into a token without a tokenizer (the
+EPP creates it when no token-producer is declared); that count can differ from vLLM's by a
+factor that depends on the text. Which metrics give the arrivals depends on the EPP:
 
   Flow Control off  the EPP dispatches a request when it arrives, and its prefix cache
                     producer counts the request then (llm_d_epp_prefix_prompt_tokens, at
