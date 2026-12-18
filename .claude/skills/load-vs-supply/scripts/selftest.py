@@ -118,7 +118,30 @@ def main():
         run(mock, *base, "--role", "prefill", "--out", o("h.svg"))
         lab = " ".join(labels(o("h.svg")))
         assert "Offered input tokens/s" in lab and "Offered output tokens/s" not in lab
+    check_derived_latency()
     print("selftest ok")
+
+
+def check_derived_latency():
+    """Derived latency (no computed_metrics): output length from the server's usage, TPOT to the last token."""
+    sys.path.insert(0, HERE)
+    import lvs_adapters as la
+    # 256 tokens streamed over 25.5 s after a 1 s TTFT; the client undercounts (3) and end_time is 10 s late
+    times = [101.0 + 0.1 * i for i in range(256)]
+    sm = {"output_tokens": 3, "server_usage": {"completion_tokens": 256}, "output_token_times": times}
+    r = la.inference_perf_latency({"start_time": 100.0, "end_time": times[-1] + 10.0, "error": None}, sm)
+    assert abs(r["ttft"] - 1.0) < 1e-9 and abs(r["tpot"] - 0.1) < 1e-9, r
+    assert la.output_tokens(sm) == 256
+    # no server usage: the client count stands
+    assert la.output_tokens({"output_tokens": 7}) == 7 and la.output_tokens({}) == 0
+    # Anthropic-style usage key
+    assert la.output_tokens({"output_tokens": 7, "server_usage": {"output_tokens": 9}}) == 9
+    # fewer than two distinct token times: the span is unknown, TPOT is None (not 0, which would pass any SLO)
+    rec = {"start_time": 0.0, "end_time": 95.0, "error": None}
+    one = la.inference_perf_latency(rec, {"server_usage": {"completion_tokens": 4096}, "output_token_times": [0.5]})
+    same = la.inference_perf_latency(rec, {"server_usage": {"completion_tokens": 256},
+                                           "output_token_times": [0.5, 0.5]})
+    assert one["tpot"] is None and same["tpot"] is None and abs(one["ttft"] - 0.5) < 1e-9, (one, same)
 
 
 if __name__ == "__main__":

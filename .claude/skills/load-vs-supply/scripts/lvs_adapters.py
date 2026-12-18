@@ -65,21 +65,40 @@ def prom_series(result):
 # ---------------------------------------------------------------------------
 # llm-d-benchmark results directory.
 
+def output_tokens(sm):
+    """Output length of one inference-perf record: the server's usage.completion_tokens when the
+    response carried it, else inference-perf's client-side count. The client count is re-derived from
+    the streamed text and can undercount (3 against the server's 256 on random-token prompts)."""
+    su = sm.get("server_usage")
+    if isinstance(su, dict):
+        for k in ("completion_tokens", "output_tokens"):  # OpenAI, Anthropic usage keys
+            if su.get(k) is not None:
+                return su[k]
+    return sm.get("output_tokens") or 0
+
+
 def inference_perf_latency(e, sm):
     """ttft, tpot, e2e (seconds) of one inference-perf record. computed_metrics when present;
-    else from start_time, end_time and the first token time (perf_counter, so differences are exact)."""
+    else from start_time, end_time and the token times (perf_counter, so differences are exact).
+    TPOT spans the first to the last output token, as inference-perf computes it: a record's end_time
+    can fall well after the last token (conversation_replay sleeps for the configured tool-call latency
+    before the record closes), which would inflate TPOT for short outputs. With fewer than two distinct
+    token times the span is unknown and TPOT is None, not 0."""
     cm = e.get("computed_metrics") or {}
     if cm.get("time_to_first_token") is not None:
         return {"ttft": cm.get("time_to_first_token"), "tpot": cm.get("time_per_output_token"),
                 "e2e": cm.get("request_latency"), "derived": 0}
     start, end = e.get("start_time"), e.get("end_time")
-    first = (sm.get("output_token_times") or sm.get("chunk_times") or [None])[0]
+    times = sm.get("output_token_times") or sm.get("chunk_times") or []
+    first = times[0] if times else None
     if e.get("error") is not None or start is None or end is None or first is None:
         return {"ttft": None, "tpot": None, "e2e": (end - start) if start is not None and end is not None else None,
                 "derived": 0}
-    out = sm.get("output_tokens") or 0
+    out = output_tokens(sm)
     ttft, e2e = first - start, end - start
-    return {"ttft": ttft, "e2e": e2e, "tpot": (e2e - ttft) / (out - 1) if out > 1 else None, "derived": 1}
+    span = times[-1] - first if len(times) > 1 else 0.0
+    tpot = span / (out - 1) if out > 1 and span > 0 else None
+    return {"ttft": ttft, "e2e": e2e, "tpot": tpot, "derived": 1}
 
 
 def aiperf_requests(path, t0):
@@ -257,7 +276,7 @@ class LlmdBenchmark:
                 sm = info.get("response_metrics") or {}
                 err = e.get("error")
                 r = {"t": s - p0, "in": rm.get("input_tokens") or 0,
-                     "out": sm.get("output_tokens") or 0, "ok": err is None,
+                     "out": output_tokens(sm), "ok": err is None,
                      "err": None if err is None else
                      (err.get("type") if isinstance(err, dict) else None) or "error"}
                 r.update(inference_perf_latency(e, sm))
@@ -265,8 +284,8 @@ class LlmdBenchmark:
                 reqs.append(r)
             if derived:
                 notes.append(f"latency of {derived} request(s) derived from start/end and token times "
-                             "(no computed_metrics: set per_request_fields.computed_metrics: true for "
-                             "inference-perf's tokenizer-corrected values)")
+                             "(no computed_metrics: set per_request_fields.computed_metrics: true and "
+                             "use_server_output_tokens: true for inference-perf's server-counted values)")
             return reqs, e0
         ap = _find(self.root, "profile_export.jsonl")
         if ap:
