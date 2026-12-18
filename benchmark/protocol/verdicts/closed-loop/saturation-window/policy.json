@@ -1,0 +1,61 @@
+{
+  "autoscaler": {
+    "hpa": {
+      "sync_period_s": 15,
+      "tolerance": 0.1,
+      "min_replicas": 1,
+      "max_replicas": 8,
+      "metrics_delay_s": 0.0,
+      "polling_interval_s": 15,
+      "cooldown_period_s": 300,
+      "fallback": {
+        "failure_threshold": 3,
+        "replicas": 1,
+        "behavior": "currentReplicasIfHigher"
+      },
+      "behavior": {
+        "scale_up": {
+          "stabilization_window_s": 300,
+          "policies": [
+            {
+              "type": "Percent",
+              "value": 100,
+              "period_s": 15
+            }
+          ]
+        },
+        "scale_down": {
+          "stabilization_window_s": 300,
+          "policies": [
+            {
+              "type": "Percent",
+              "value": 100,
+              "period_s": 15
+            }
+          ]
+        }
+      },
+      "triggers": [
+        {
+          "name": "epp-running-requests",
+          "target_type": "AverageValue",
+          "target": 16.0,
+          "terms": [
+            {
+              "metric": "inflight_requests"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "instance_lifecycle": {
+    "loading_delay": {
+      "mean": 120.0,
+      "stddev": 0
+    }
+  },
+  "signals": {
+    "scrape_interval_s": 5.0
+  }
+}

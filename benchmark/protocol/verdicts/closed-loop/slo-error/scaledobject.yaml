@@ -1,0 +1,69 @@
+# Rendered shape of staging/closed-loop/slo-error.yaml's ScaledObject, for
+# so_to_policy.py. The harness substitutes ${model.idLabel} and ${namespace.name}
+# at standup; this file uses the scenario's short name so the translation can
+# be checked without llm-d-benchmark.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: closed-loop-slo
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: deepseek-v2-lite-decode
+  pollingInterval: 15
+  minReplicaCount: 1
+  maxReplicaCount: 8
+  fallback:
+    failureThreshold: 3
+    replicas: 1
+    behavior: currentReplicasIfHigher
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          selectPolicy: Max
+          policies:
+            - type: Pods
+              value: 1
+              periodSeconds: 60
+        scaleDown:
+          stabilizationWindowSeconds: 300
+          selectPolicy: Max
+          policies:
+            - type: Pods
+              value: 1
+              periodSeconds: 120
+    scalingModifiers:
+      target: "1"
+      metricType: AverageValue
+      formula: "ttft > 1 ? ready + 1 : (pending > 0 ? ready : max(1, ready - (ttft < 0.5 ? 1 : 0)))"
+  triggers:
+    - type: prometheus
+      name: ttft
+      metricType: AverageValue
+      metadata:
+        threshold: "1"
+        activationThreshold: "0"
+        serverAddress: http://prometheus-operated.monitoring.svc.cluster.local:9090
+        query: |
+          histogram_quantile(0.5, sum by (le) (rate(vllm:time_to_first_token_seconds_bucket[1m])))
+    - type: prometheus
+      name: ready
+      metricType: AverageValue
+      metadata:
+        threshold: "1"
+        activationThreshold: "0"
+        serverAddress: http://prometheus-operated.monitoring.svc.cluster.local:9090
+        query: |
+          sum(kube_deployment_status_replicas_ready{deployment="deepseek-v2-lite-decode"})
+    - type: prometheus
+      name: pending
+      metricType: AverageValue
+      metadata:
+        threshold: "1"
+        activationThreshold: "0"
+        serverAddress: http://prometheus-operated.monitoring.svc.cluster.local:9090
+        query: |
+          sum(kube_deployment_status_replicas{deployment="deepseek-v2-lite-decode"}) - sum(kube_deployment_status_replicas_ready{deployment="deepseek-v2-lite-decode"})

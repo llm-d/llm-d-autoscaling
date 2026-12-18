@@ -1,0 +1,7 @@
+{
+  "closed-loop-slo": {
+    "ttft": [{"metric": "ttft", "function": "quantile", "quantile": 0.5, "window_s": 60}],
+    "ready": [{"metric": "ready_pods"}],
+    "pending": [{"metric": "pending_pods"}]
+  }
+}

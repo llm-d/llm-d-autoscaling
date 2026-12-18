@@ -1,0 +1,13 @@
+[
+  {
+    "role": null,
+    "name": "closed-loop-saturation",
+    "target": "deepseek-v2-lite-decode",
+    "triggers": [
+      "epp-running-requests"
+    ],
+    "composite": false,
+    "min_replicas": 1,
+    "max_replicas": 8
+  }
+]

@@ -26,6 +26,11 @@ the numbers it came from. Both targets get the same schedules:
   itself, from the same piecewise-constant Poisson rates. Run 6 reruns
   mixshift.yaml with the autoscaler off.
 
+`closed-loop` is not a run of that set. It writes one BLIS concurrency client:
+a fixed number of sessions, each of which waits for the reply and then pauses
+before the next request. It does not start sessions on a Poisson rate, and it
+does not set multi_turn (BLIS refuses to mix the two). Run 5 is unchanged.
+
 Arrivals are Poisson, piecewise-constant in rate, with a fixed seed per run.
 Standard library only.
 """
@@ -396,6 +401,48 @@ def runs(a, out, limits):
     return index
 
 
+# A fixed session population. concurrency is how many requests stay in flight;
+# think_time_us is the pause after a reply before that session sends again.
+# BLIS refuses a concurrency client mixed with multi_turn, so context does not
+# accumulate. aggregate_rate 0 is legal because every client states a concurrency
+# (no rate_fraction, no lifecycle window).
+BLIS_CLOSED_LOOP = """# closed-loop sessions, written by gen_load.py; do not edit by hand.
+# {what}
+# The queue cannot grow past concurrency. This is not the run set's agentic load.
+version: "2"
+seed: {seed}
+aggregate_rate: 0
+clients:
+  - id: "closed-loop"
+    concurrency: {concurrency}
+    think_time_us: {think_time_us}
+    streaming: true
+    input_distribution: {{ type: constant, params: {{ value: {isl} }} }}
+    output_distribution: {{ type: constant, params: {{ value: {osl} }} }}
+    timeout: {timeout_us}
+"""
+
+
+def closed_loop(a):
+    name = a.name
+    think_us = int(round(a.think * 1e6))
+    timeout_us = int(round(a.timeout * 1e6))
+    what = (f"closed-loop: {a.concurrency} sessions, think {a.think:g} s, "
+            f"ISL {a.isl}, OSL {a.osl}, timeout {a.timeout:g} s, duration {a.duration} s")
+    text = BLIS_CLOSED_LOOP.format(
+        what=what, seed=a.seed, concurrency=a.concurrency, think_time_us=think_us,
+        isl=a.isl, osl=a.osl, timeout_us=timeout_us)
+    if "multi_turn" in text or "rate_fraction" in text:
+        raise SystemExit("closed-loop workload must not set multi_turn or rate_fraction")
+    (a.out / f"{name}.yaml").write_text(text)
+    entry = dict(what=what, seed=a.seed, duration_s=a.duration, timeout_s=a.timeout, drain_s=0,
+                 concurrency=a.concurrency, think_time_s=a.think, isl=a.isl, osl=a.osl,
+                 phases=[dict(seconds=a.duration, concurrency=a.concurrency)])
+    (a.out / f"{name}.json").write_text(json.dumps({name: entry}, indent=1) + "\n")
+    print(what)
+    return name, entry
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -424,12 +471,28 @@ def main():
         p.add_argument("--out", required=True, type=Path)
         p.add_argument("--target", choices=("inference-perf", "blis"), default="inference-perf",
                        help="inference-perf traces and profiles (step 5), or blis workloads (step 3)")
+    c = sub.add_parser("closed-loop",
+                       help="one BLIS concurrency client; not a run of the evaluation set")
+    c.add_argument("--concurrency", required=True, type=int)
+    c.add_argument("--think", type=float, default=15, help="pause after a reply, seconds (default 15)")
+    c.add_argument("--timeout", required=True, type=float, help="per-request timeout, seconds")
+    c.add_argument("--duration", required=True, type=int, help="simulated seconds the sessions run")
+    c.add_argument("--isl", type=int, default=256)
+    c.add_argument("--osl", type=int, default=128)
+    c.add_argument("--seed", type=int, default=1606)
+    c.add_argument("--name", default="closed-loop")
+    c.add_argument("--out", required=True, type=Path)
     a = ap.parse_args()
+    if a.cmd == "closed-loop" and (a.concurrency < 1 or a.think < 0 or a.timeout <= 0 or a.duration < 1):
+        ap.error("--concurrency, --timeout and --duration must be positive, --think must not be negative")
     if a.cmd == "runs" and a.stage < 300:
         ap.error("--stage must be at least 300 s (run-set.md §2)")
     if a.cmd == "runs" and (a.spike < 60 or a.quiet < 300 or a.gap < 60):
         ap.error("--spike and --gap must be at least 60 s, --quiet at least 300 s (run-set.md §2)")
     a.out.mkdir(parents=True, exist_ok=True)
+    if a.cmd == "closed-loop":
+        closed_loop(a)
+        return
     if a.cmd == "knee":
         name, index = knee(a, a.out, a.slo)
         path = a.out / f"{name}.json"

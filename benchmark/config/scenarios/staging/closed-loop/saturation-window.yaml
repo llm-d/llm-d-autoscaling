@@ -1,0 +1,182 @@
+# CLOSED-LOOP — KEDA experiment: saturation-window (BACKEND-AGNOSTIC)
+#
+# Same plant as slo-error.yaml. The only delta is `keda:`.
+#
+# This is the running-requests half of the shipped saturation guide
+# (llm-d guides/workload-autoscaling/keda-epp optimized-baseline saturation
+# ScaledObject): AverageValue target 16, scale-up stabilization 300 s.
+# The guide's other trigger, pool saturation, needs flow control. This plant
+# leaves flow control off, so that trigger is not copied. maxReplicaCount is 8,
+# the same cap as slo-error.yaml, rather than the guide's 10.
+#
+# On a closed-loop population the in-flight count cannot exceed the number of
+# sessions, so this signal tops out near that count / 16.
+
+scenario:
+  - name: "closed-loop"
+
+    kustomize:
+      enabled: false
+      guideName: "closed-loop"
+      repoPath: ""
+      repoRef: "main"
+      gaieVersion: ""
+      acceleratorBackend: "gpu/vllm"
+      monitoring: false
+      overlayPath: ""
+      extraHelmValues: []
+      extraHelmSets: {}
+      guideVariableOverrides: {}
+      patches: []
+
+    model:
+      name: deepseek-ai/DeepSeek-V2-Lite
+      shortName: deepseek-v2-lite
+      path: models/deepseek-ai/DeepSeek-V2-Lite
+      huggingfaceId: deepseek-ai/DeepSeek-V2-Lite
+      maxModelLen: 8192
+      size: 40Gi
+
+    modelservice:
+      enabled: true
+      uriProtocol: hf
+      gateway:
+        className: epponly
+      routing:
+        proxy:
+          enabled: false
+      router:
+        epp:
+          replicas: 1
+          resources:
+            requests:
+              cpu: "100m"
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 2Gi
+        proxy:
+          resources:
+            requests:
+              cpu: "50m"
+              memory: 128Mi
+            limits:
+              cpu: "500m"
+              memory: 512Mi
+        monitoring:
+          interval: "5s"
+          prometheus:
+            enabled: true
+
+    decode:
+      replicas: 1
+      accelerator:
+        count: 1
+      parallelism:
+        tensor: 1
+        data: 1
+        dataLocal: 1
+        workers: 1
+      terminationGracePeriodSeconds: 75
+      extraContainerConfig:
+        lifecycle:
+          preStop:
+            exec:
+              command: ["/bin/sleep", "15"]
+        ports:
+          - containerPort: 8000
+            name: metrics
+            protocol: TCP
+      monitoring:
+        podmonitor:
+          enabled: false
+
+    prefill:
+      enabled: false
+      replicas: 0
+
+    standalone:
+      enabled: false
+
+    monitoring:
+      podmonitor:
+        enabled: true
+      scrapeInterval: "5s"
+
+    keda:
+      enabled: true
+      namespace: ""
+      prometheus:
+        baseUrl: http://prometheus-operated.monitoring.svc.cluster.local
+        port: 9090
+      scaledObjects:
+      - name: closed-loop-saturation
+        scaleTargetRef:
+          kind: Deployment
+          name: ${model.idLabel}-decode
+        minReplicas: 1
+        maxReplicas: 8
+        pollingInterval: 15
+        cooldownPeriod: 300
+        fallback:
+          failureThreshold: 3
+          replicas: 1
+          behavior: currentReplicasIfHigher
+        behavior:
+          scaleUp:
+            stabilizationWindowSeconds: 300
+            policies:
+              - type: Percent
+                value: 100
+                periodSeconds: 15
+          scaleDown:
+            stabilizationWindowSeconds: 300
+            policies:
+              - type: Percent
+                value: 100
+                periodSeconds: 15
+        triggers:
+          - name: epp-running-requests
+            type: prometheus
+            metricType: AverageValue
+            query: |
+              sum(llm_d_epp_request_running{namespace="${namespace.name}"})
+            threshold: "16"
+            activationThreshold: "0"
+
+    vllmCommon:
+      shmMemory: 500Mi
+      volumes:
+        - name: dshm
+          type: emptyDir
+          emptyDir:
+            medium: Memory
+            sizeLimit: 500Mi
+      volumeMounts:
+        - name: dshm
+          mountPath: /dev/shm
+
+    storage:
+      workloadPvc:
+        accessModes:
+          - ReadWriteMany
+        storageClassName: auto
+      modelPvc:
+        size: 40Gi
+        accessModes:
+          - ReadWriteMany
+        storageClassName: auto
+
+    timeouts:
+      controlWait: 300
+      harnessWait: 900000
+
+    workDir: "~/data/closed-loop-saturation-window"
+
+    harness:
+      name: inference-perf
+      experimentProfile: sanity_random.yaml
+      pvcSize: 3Gi
+      resources:
+        cpu: "2"
+        memory: 4Gi
