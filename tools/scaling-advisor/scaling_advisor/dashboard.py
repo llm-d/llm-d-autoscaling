@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from . import check, config, deployed, discover, pages, prom, template, timeline
+from . import check, config, deployed, discover, pages, prom, template, throughput, timeline
 from .cli import Setup
 from .kube import Kube, KubectlError
 
@@ -341,7 +341,9 @@ class State:
         except (TypeError, ValueError):
             raise ApiError(400, "start, end and horizon must be numbers.") from None
         with lock:
-            return timeline.build(s, start, end, horizon, kube=self.kube(s.context))
+            d = timeline.build(s, start, end, horizon, kube=self.kube(s.context))
+        d["throughput"] = throughput.attach(d)
+        return d
 
 
 def _templates() -> dict:

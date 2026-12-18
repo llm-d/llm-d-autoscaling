@@ -126,6 +126,9 @@ prism.llm-d.ai) ship with it, under the SIL Open Font License
   historical one. A refresh updates the page in place: it changes only the text and
   attributes that differ, each chart redraws where it is, and focus, open sections, the
   zoomed chart and the hovered time stay;
+- with `uncached-concurrency` or `uncached-concurrency-fc`, see per role a Throughput chart: the
+  live demand, and what the Ready replicas can carry, now and with one replica more or fewer
+  (Ready replicas × `prefill.target` × `prefill.knee`, or × `decode.concurrency`);
 - see, per role, the requested, Ready and recommended replicas and GPUs, and in a GPUs
   tile, the GPUs of all the roles now and at the recommended size: how many the
   recommendation saves or needs, in total and per role; the replicas each
