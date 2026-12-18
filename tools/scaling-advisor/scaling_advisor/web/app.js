@@ -2360,6 +2360,28 @@
       series: needSeries
     });
     grid.appendChild(needBlock);
+    // Live demand against what the replicas carry now, and with one replica more or fewer.
+    var tp = d.throughput && d.throughput[r.name];
+    if (tp) {
+      var fmtU = function (v) { return fmtSI(v) + ' ' + (tp.unit.indexOf('tok') >= 0 ? 'tok/s' : 'requests'); };
+      var n = tp.readyNow, more = Math.min(tp.max, n + 1), fewer = Math.max(tp.min, n - 1);
+      var pct = function (k) { return isNum(tp.demandNow) && k ? ' (' + fmtPct(tp.demandNow / (k * tp.capacity)) + ' used)' : ''; };
+      var tBlock = chartBlock({
+        id: id + '-throughput', title: 'Throughput', sub: tp.unit + ': demand now, and what the replicas can carry', height: 220,
+        queries: [{ label: 'Demand', text: r.name === 'prefill' ? 'Not a query: offered × comp / done, the uncached prompt work the router sends to prefill (see the raw signals).' : 'The conc signal: the requests running and waiting on decode.' },
+          { label: 'Can carry', text: 'Not a query: Ready replicas × ' + fmtSI(tp.capacity) + ' per replica (' + tp.source + ').' }],
+        times: d.times, x: X, now: now, yMin: 0, fmt: fmtSI,
+        series: [{ label: 'Demand now', color: C_ACTUAL, values: tp.demand, width: 1.5, area: true },
+          { label: 'Can carry with the replicas Ready', color: C_REC, values: tp.atReady, step: true, width: 2 },
+          { label: 'With one more', color: C_REC, values: tp.plusOne, step: true, width: 1.25, dash: '6 4', opacity: 0.7 },
+          { label: 'With one fewer', color: C_ASK, values: tp.minusOne, step: true, width: 1.25, dash: '2 3', opacity: 0.7 }]
+      });
+      tBlock.appendChild(el('p', { class: 'signal-usage', text: isNum(n) ?
+        'Now ' + n + ' replicas can carry ' + fmtU(n * tp.capacity) + '; demand is ' + fmtU(tp.demandNow) + pct(n) + '. ' +
+        'With ' + more + ': ' + fmtU(more * tp.capacity) + pct(more) + '. With ' + fewer + ': ' + fmtU(fewer * tp.capacity) + pct(fewer) + '. ' +
+        'The fewest replicas that carry the peak of this range (' + fmtU(tp.peak) + '): ' + tp.fewestForPeak + '.' : 'No Ready replicas in the range.' }));
+      grid.appendChild(tBlock);
+    }
     card.appendChild(grid);
     arrange(grid, 'charts-' + r.name);
     if (r.calibration) card.appendChild(calibrationBlock(r));

@@ -17,7 +17,7 @@ sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 
 from scaling_advisor import (dashboard, diagnose, engine, flowrate, predict, slo,  # noqa: E402
-                             template, timeline, tune)
+                             template, throughput, timeline, tune)
 from test_scaling_advisor import DECODE, PREFILL, flat, history, scalers, UNCACHED  # noqa: E402
 
 
@@ -553,6 +553,40 @@ class Gpus(unittest.TestCase):
         self.assertIn("'saves ' + fmtGpus(-g.change)", js)
 
 
+class Throughput(unittest.TestCase):
+    """What the replicas can carry, now and with one more or one fewer, against live demand."""
+
+    def timeline(self, template_name="uncached-concurrency-fc"):
+        sig = lambda name, values: {"name": name, "values": values, "query": ""}  # noqa: E731
+        return {"template": {"name": template_name},
+                "values": [{"name": "prefill.target", "value": "0.7"}, {"name": "prefill.knee", "value": "63500"},
+                           {"name": "decode.concurrency", "value": "64"}],
+                "roles": [
+                    {"name": "prefill", "min": 2, "max": 6, "actual": [4, 4], "ready_series": [4, None],
+                     "signals": [sig("offered", [1000000.0, 2000000.0]), sig("comp", [30000.0, 40000.0]),
+                                 sig("done", [1000000.0, 1000000.0])]},
+                    {"name": "decode", "min": 6, "max": 14, "actual": [14, 6], "ready_series": [14, 6],
+                     "signals": [sig("conc", [100.0, 500.0])]}]}
+
+    def test_demand_and_what_the_replicas_carry(self):
+        t = throughput.attach(self.timeline())
+        p, d = t["prefill"], t["decode"]
+        # offered x comp / done: 1M x 3 %, then 2M x 4 %
+        self.assertEqual(p["demand"], [30000.0, 80000.0])
+        self.assertAlmostEqual(p["capacity"], 44450.0)
+        # Ready, else requested; one more and one fewer stay within the bounds
+        self.assertEqual(p["atReady"], [4 * 44450.0, 4 * 44450.0])
+        self.assertEqual(d["plusOne"], [14 * 64.0, 7 * 64.0])
+        self.assertEqual(d["minusOne"], [13 * 64.0, 6 * 64.0])
+        # the fewest replicas for the range's peak: 500 / 64 -> 8
+        self.assertEqual((d["peak"], d["fewestForPeak"], d["readyNow"]), (500.0, 8, 6))
+        self.assertEqual(p["fewestForPeak"], 2)        # 80,000 / 44,450 -> 2, the minimum
+
+    def test_only_for_uncached_concurrency_templates(self):
+        self.assertIsNone(throughput.attach(self.timeline("token-aware")))
+        self.assertIsNotNone(throughput.attach(self.timeline("uncached-concurrency")))
+
+
 class Server(unittest.TestCase):
     """The API end to end, against the fake cluster."""
 
@@ -817,6 +851,18 @@ class Server(unittest.TestCase):
         self.assertEqual(self.call("/api/contexts/parameters", {"name": "nope", "template": "x",
                                                                 "parameters": {}})[0], 404)
         self.call("/api/contexts/remove", {"name": "renamed"})
+
+    def test_timeline_has_the_throughput_chart(self):
+        code, d = self.call("/api/timeline", {"cluster": "fake", "template": "uncached-concurrency",
+                                               "start": -900})
+        self.assertEqual(code, 200, d)
+        n = len(d["times"])
+        for name in ("prefill", "decode"):
+            t = d["throughput"][name]
+            self.assertEqual([len(t[k]) for k in ("demand", "atReady", "plusOne", "minusOne")], [n] * 4)
+            self.assertGreater(t["capacity"], 0)
+        _, other = self.call("/api/timeline", {"cluster": "fake", "template": "token-aware-pd", "start": -900})
+        self.assertIsNone(other.get("throughput"))
 
     def test_historical_range_has_no_prediction(self):
         import time
