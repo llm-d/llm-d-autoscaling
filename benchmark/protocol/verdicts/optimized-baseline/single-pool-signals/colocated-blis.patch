@@ -1,0 +1,205 @@
+diff --git a/cmd/root.go b/cmd/root.go
+index 1892a8f..1f0c2bb 100644
+--- a/cmd/root.go
++++ b/cmd/root.go
+@@ -880 +880 @@ var runCmd = &cobra.Command{
+-					Signal: bundle.Autoscaler.Analyzer.Signal, Target: bundle.Autoscaler.Analyzer.Target}
++					Signal: bundle.Autoscaler.Analyzer.Signal, Target: bundle.Autoscaler.Analyzer.Target, SecondaryTarget: bundle.Autoscaler.Analyzer.SecondaryTarget}
+diff --git a/sim/bundle.go b/sim/bundle.go
+index a206977..6c2c28d 100644
+--- a/sim/bundle.go
++++ b/sim/bundle.go
+@@ -71,3 +71,4 @@ type AnalyzerBundleConfig struct {
+-	Kind   string  `yaml:"kind"`
+-	Signal string  `yaml:"signal"`
+-	Target float64 `yaml:"target"`
++	Kind            string  `yaml:"kind"`
++	Signal          string  `yaml:"signal"`
++	Target          float64 `yaml:"target"`
++	SecondaryTarget float64 `yaml:"secondary_target"`
+diff --git a/sim/cluster/autoscaler.go b/sim/cluster/autoscaler.go
+index fbebf17..b6b5231 100644
+--- a/sim/cluster/autoscaler.go
++++ b/sim/cluster/autoscaler.go
+@@ -44,0 +45 @@ type ReplicaMetrics struct {
++	RunningCount  int
+@@ -252 +253,13 @@ func (p *autoscalerPipeline) tick(cs *ClusterSimulator, nowUs int64) {
+-		results = append(results, p.analyzer.Analyze(ms))
++		result := p.analyzer.Analyze(ms)
++		results = append(results, result)
++		if logrus.IsLevelEnabled(logrus.InfoLevel) {
++			var running, inflight, waiting int
++			var kv float64
++			for _, replica := range ms.Replicas {
++				running += replica.RunningCount
++				inflight += replica.InFlightCount
++				waiting += replica.QueueDepth
++				kv += replica.KVUtilization
++			}
++			logrus.Infof("decode-research t=%d ready=%d loading=%d running=%d inflight=%d waiting=%d kv=%.9f demand=%.9f supply=%.9f", nowUs, len(ms.Replicas), ms.PendingReplicaCount, running, inflight, waiting, kv, result.TotalDemand, result.TotalSupply)
++		}
+diff --git a/sim/cluster/default_collector.go b/sim/cluster/default_collector.go
+index 89a4c61..8c97376 100644
+--- a/sim/cluster/default_collector.go
++++ b/sim/cluster/default_collector.go
+@@ -42,0 +43 @@ func (c *DefaultCollector) Collect(state *sim.ClusterState) []ModelSignals {
++			RunningCount:          snap.BatchSize,
+diff --git a/sim/cluster/threshold_analyzer.go b/sim/cluster/threshold_analyzer.go
+index 2d5f402..f8bfdd3 100644
+--- a/sim/cluster/threshold_analyzer.go
++++ b/sim/cluster/threshold_analyzer.go
+@@ -29,0 +30,3 @@ const (
++	SignalRunning       = "running"
++	SignalHybrid        = "hybrid"
++	SignalKVWait        = "kv_wait"
+@@ -37,3 +40,4 @@ type AnalyzerSelection struct {
+-	Kind   string  `yaml:"kind"`
+-	Signal string  `yaml:"signal"`
+-	Target float64 `yaml:"target"`
++	Kind            string  `yaml:"kind"`
++	Signal          string  `yaml:"signal"`
++	Target          float64 `yaml:"target"`
++	SecondaryTarget float64 `yaml:"secondary_target"`
+@@ -46 +50 @@ func (s AnalyzerSelection) Validate() error {
+-		if s.Signal != "" || s.Target != 0 {
++		if s.Signal != "" || s.Target != 0 || s.SecondaryTarget != 0 {
+@@ -55 +59,8 @@ func (s AnalyzerSelection) Validate() error {
+-	case SignalInFlight, SignalQueueDepth, SignalKVUtilization:
++	case SignalInFlight, SignalQueueDepth, SignalKVUtilization, SignalRunning:
++		if s.SecondaryTarget != 0 {
++			return fmt.Errorf("autoscaler analyzer: secondary target requires a composite signal")
++		}
++	case SignalHybrid, SignalKVWait:
++		if math.IsNaN(s.SecondaryTarget) || math.IsInf(s.SecondaryTarget, 0) || s.SecondaryTarget <= 0 {
++			return fmt.Errorf("autoscaler analyzer: secondary target must be finite and positive")
++		}
+@@ -57,2 +68 @@ func (s AnalyzerSelection) Validate() error {
+-		return fmt.Errorf("autoscaler analyzer signal %q is not a signal; they are %s, %s and %s",
+-			s.Signal, SignalInFlight, SignalQueueDepth, SignalKVUtilization)
++		return fmt.Errorf("autoscaler analyzer signal %q is not a signal", s.Signal)
+@@ -75,3 +85,4 @@ type ThresholdAnalyzer struct {
+-	signal      string
+-	target      float64
+-	minReplicas int
++	signal          string
++	target          float64
++	secondaryTarget float64
++	minReplicas     int
+@@ -88 +99 @@ func NewThresholdAnalyzer(sel AnalyzerSelection, minReplicas int) *ThresholdAnal
+-	return &ThresholdAnalyzer{signal: sel.Signal, target: sel.Target, minReplicas: max(minReplicas, 1)}
++	return &ThresholdAnalyzer{signal: sel.Signal, target: sel.Target, secondaryTarget: sel.SecondaryTarget, minReplicas: max(minReplicas, 1)}
+@@ -94,2 +105,4 @@ func (a *ThresholdAnalyzer) Name() string { return AnalyzerKindThreshold }
+-func (a *ThresholdAnalyzer) value(r ReplicaMetrics) float64 {
+-	switch a.signal {
++func thresholdValue(signal string, r ReplicaMetrics) float64 {
++	switch signal {
++	case SignalRunning:
++		return float64(r.RunningCount)
+@@ -104,0 +118,22 @@ func (a *ThresholdAnalyzer) value(r ReplicaMetrics) float64 {
++func (a *ThresholdAnalyzer) selectSignal(replicas []ReplicaMetrics) (string, float64) {
++	var primary, secondary string
++	switch a.signal {
++	case SignalHybrid:
++		primary, secondary = SignalInFlight, SignalKVUtilization
++	case SignalKVWait:
++		primary, secondary = SignalKVUtilization, SignalQueueDepth
++	default:
++		return a.signal, 1
++	}
++	var primarySum, secondarySum float64
++	for _, replica := range replicas {
++		primarySum += thresholdValue(primary, replica)
++		secondarySum += thresholdValue(secondary, replica)
++	}
++	factor := a.target / a.secondaryTarget
++	if secondarySum*factor > primarySum {
++		return secondary, factor
++	}
++	return primary, 1
++}
++
+@@ -116,0 +152 @@ func (a *ThresholdAnalyzer) Analyze(ms ModelSignals) AnalyzerResult {
++	signal, factor := a.selectSignal(ms.Replicas)
+@@ -123 +159 @@ func (a *ThresholdAnalyzer) Analyze(ms ModelSignals) AnalyzerResult {
+-		v.demand += a.value(r)
++		v.demand += thresholdValue(signal, r) * factor
+diff --git a/sim/cluster/threshold_analyzer_test.go b/sim/cluster/threshold_analyzer_test.go
+index b6322b5..54b9ff2 100644
+--- a/sim/cluster/threshold_analyzer_test.go
++++ b/sim/cluster/threshold_analyzer_test.go
+@@ -126,0 +127,22 @@ func TestAnalyzerSelection_ChoosesThePipelinesAnalyzer(t *testing.T) {
++
++func TestDecodeResearchSignals(t *testing.T) {
++	replicas := []ReplicaMetrics{
++		{Variant: NewVariantSpec("h100", 2), RunningCount: 3, InFlightCount: 12, KVUtilization: 0.1},
++		{Variant: NewVariantSpec("h100", 2), RunningCount: 5, InFlightCount: 6, KVUtilization: 0.9, QueueDepth: 15},
++	}
++	for _, tc := range []struct {
++		signal                  string
++		target, secondary, want float64
++	}{
++		{"running", 6, 0, 8},
++		{"hybrid", 6, 0.5, 18},
++		{"hybrid", 12, 0.25, 48},
++		{"kv_wait", 0.5, 5, 1.5},
++	} {
++		a := NewThresholdAnalyzer(AnalyzerSelection{Kind: AnalyzerKindThreshold, Signal: tc.signal, Target: tc.target, SecondaryTarget: tc.secondary}, 1)
++		got := a.Analyze(ModelSignals{Replicas: replicas}).TotalDemand
++		if got != tc.want {
++			t.Errorf("%s (%g, %g): demand got %g want %g", tc.signal, tc.target, tc.secondary, got, tc.want)
++		}
++	}
++}
+diff --git a/sim/workload/generator.go b/sim/workload/generator.go
+index 20b4413..de6f296 100644
+--- a/sim/workload/generator.go
++++ b/sim/workload/generator.go
+@@ -590,0 +591,3 @@ func generateRequestsForWindow(
++		if len(prefix) > 0 {
++			inputTokens = append(append([]sim.TokenID{}, prefix...), inputTokens...)
++		}
+@@ -604,0 +608,2 @@ func generateRequestsForWindow(
++			PrefixGroup:  client.PrefixGroup,
++			PrefixLength: len(prefix),
+@@ -606 +611 @@ func generateRequestsForWindow(
+-			Deadline:     0, // Set by caller if needed.
++			Deadline:     computeDeadline(currentTime, client.Timeout, false),
+diff --git a/sim/workload/generator_perwindow_test.go b/sim/workload/generator_perwindow_test.go
+index bc5bdff..2d1f0cf 100644
+--- a/sim/workload/generator_perwindow_test.go
++++ b/sim/workload/generator_perwindow_test.go
+@@ -1345,0 +1346,34 @@ func TestGenerateRequestsForWindow_ArrivalsOrderedAndInterior(t *testing.T) {
++
++func TestWindowedSingleShotIncludesSharedPrefix(t *testing.T) {
++	timeout := int64(311000000)
++	spec := &WorkloadSpec{
++		Version: "2",
++		Seed:    101,
++		Clients: []ClientSpec{{
++			ID:           "requests",
++			RateFraction: 1,
++			Timeout:      &timeout,
++			PrefixGroup:  "shared",
++			PrefixLength: 16,
++			Arrival:      ArrivalSpec{Process: "poisson"},
++			InputDist:    DistSpec{Type: "constant", Params: map[string]float64{"value": 8}},
++			OutputDist:   DistSpec{Type: "constant", Params: map[string]float64{"value": 4}},
++			Lifecycle: &LifecycleSpec{Windows: []ActiveWindow{{
++				StartUs: 0, EndUs: 1000000, TraceRate: ptrFloat64(2),
++			}}},
++		}},
++	}
++	source, _, _, err := GenerateWorkloadLazy(spec, 1000000, 100)
++	require.NoError(t, err)
++	first, ok := source.Next()
++	require.True(t, ok)
++	second, ok := source.Next()
++	require.True(t, ok)
++	require.Len(t, first.InputTokens, 24)
++	require.Len(t, second.InputTokens, 24)
++	require.Equal(t, first.InputTokens[:16], second.InputTokens[:16])
++	require.Equal(t, 16, first.PrefixLength)
++	require.Equal(t, "shared", first.PrefixGroup)
++	require.Equal(t, first.ArrivalTime+timeout, first.Deadline)
++	require.Equal(t, second.ArrivalTime+timeout, second.Deadline)
++}
