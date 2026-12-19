@@ -1,0 +1,367 @@
+# OPTIMIZED BASELINE (single Deployment, no P/D) -- KEDA experiment: keda-slo-aware
+# (BACKEND-AGNOSTIC)
+#
+# Reactive SLO-aware latency-ratio autoscaler baseline for co-located vLLM
+# serving behind llm-d-router EPP. Computes the clamped (C=2.0), 45 s smoothed
+# max(p90_TTFT / targetTTFT, p90_TPOT / targetTPOT) saturation ratio with
+# in-flight startup credit (readyReplicas / replicas) and 1 pod / 120 s drain.
+#
+# Use alongside hybrid-pred-keda.yaml to evaluate gate G1 (overshoot and drain
+# efficiency on A1 staged ramp).
+#
+# This scenario contains NO backend-specific settings (image, accelerator,
+# resources, vLLM command). Select a backend at run time with --cluster-config.
+
+scenario:
+  - name: "optimized-baseline"
+
+    sloAware:
+      minReplicas: 1
+      maxReplicas: 8
+      targetTTFTSeconds: 2.0
+      targetTPOTSeconds: 0.08
+      saturationCap: 2.0
+      thetaUp: 0.55
+      thetaDown: 0.40
+      scaleDownStabilizationSeconds: 180
+      scaleDownPeriodSeconds: 120
+
+    kustomize:
+      enabled: false
+      guideName: "optimized-baseline"
+      repoPath: ""
+      repoRef: "main"
+      gaieVersion: ""
+      acceleratorBackend: "gpu/vllm"
+      monitoring: false
+      overlayPath: ""
+      extraHelmValues: []
+      extraHelmSets: {}
+      guideVariableOverrides: {}
+      patches: []
+
+    model:
+      name: Qwen/Qwen3-8B
+      shortName: qwen3-8b
+      path: models/Qwen/Qwen3-8B
+      huggingfaceId: Qwen/Qwen3-8B
+      maxModelLen: 32768
+      size: 20Gi
+
+    modelservice:
+      enabled: true
+      uriProtocol: hf
+      gateway:
+        className: epponly
+      routing:
+        proxy:
+          enabled: false
+      router:
+        epp:
+          replicas: 1
+          pluginsConfigFile: "slo-aware-config.yaml"
+          pluginsCustomConfig:
+            slo-aware-config.yaml: |
+              apiVersion: llm-d.ai/v1alpha1
+              kind: EndpointPickerConfig
+              featureGates:
+              - flowControl
+              plugins:
+              - type: approx-prefix-cache-producer
+              - type: inflight-load-producer
+              - type: prefix-cache-scorer
+              - type: queue-scorer
+              - type: kv-cache-utilization-scorer
+              schedulingProfiles:
+              - name: default
+                plugins:
+                - pluginRef: prefix-cache-scorer
+                  weight: 3
+                - pluginRef: queue-scorer
+                  weight: 2
+                - pluginRef: kv-cache-utilization-scorer
+                  weight: 2
+          resources:
+            requests:
+              cpu: "100m"
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 2Gi
+        proxy:
+          resources:
+            requests:
+              cpu: "50m"
+              memory: 128Mi
+            limits:
+              cpu: "500m"
+              memory: 512Mi
+        monitoring:
+          interval: "5s"
+          prometheus:
+            enabled: true
+
+    decode:
+      replicas: 1
+      accelerator:
+        count: 1
+      parallelism:
+        tensor: 1
+        data: 1
+        dataLocal: 1
+        workers: 1
+      extraContainerConfig:
+        ports:
+          - containerPort: 8000
+            name: metrics
+            protocol: TCP
+      monitoring:
+        podmonitor:
+          enabled: false
+
+    prefill:
+      enabled: false
+      replicas: 0
+
+    standalone:
+      enabled: false
+
+    monitoring:
+      podmonitor:
+        enabled: true
+      scrapeInterval: "5s"
+
+    # =========================================================================
+    # SCALING STRATEGY (KEDA) -- Reactive SLO-Aware Latency Ratio.
+    # Self-contained PromQL (metricType: Value, threshold: "1") returning the
+    # desired replica count directly without requiring a separate PrometheusRule.
+    # =========================================================================
+    keda:
+      enabled: true
+      namespace: ""
+      prometheus:
+        baseUrl: http://prometheus-operated.monitoring.svc.cluster.local
+        port: 9090
+      scaledObjects:
+      - name: keda-slo-aware
+        scaleTargetRef:
+          kind: Deployment
+          name: ${model.idLabel}-decode
+        minReplicas: ${sloAware.minReplicas}
+        maxReplicas: ${sloAware.maxReplicas}
+        pollingInterval: 15
+        triggers:
+          - name: slo-aware-saturation
+            type: prometheus
+            metricType: Value
+            query: |
+              clamp_min(
+                (
+                  (
+                    (max(kube_deployment_status_replicas{namespace="${namespace.name}",deployment="${model.idLabel}-decode"}) or vector(${sloAware.minReplicas}))
+                    +
+                    ceil(
+                      (max(kube_deployment_status_replicas{namespace="${namespace.name}",deployment="${model.idLabel}-decode"}) or vector(${sloAware.minReplicas}))
+                      *
+                      (
+                        avg_over_time(
+                          clamp_max(
+                            (
+                              (
+                                (
+                                  ((histogram_quantile(0.9, sum(rate(llm_d_epp_request_predicted_ttft_seconds_bucket{namespace="${namespace.name}"}[1m])) by (le)) >= 0)
+                                    or (histogram_quantile(0.9, sum(rate(llm_d_epp_request_ttft_seconds_bucket{namespace="${namespace.name}"}[1m])) by (le)) >= 0)
+                                    or vector(0)) / ${sloAware.targetTTFTSeconds}
+                                )
+                                >=
+                                (
+                                  ((histogram_quantile(0.9, sum(rate(llm_d_epp_request_predicted_tpot_seconds_bucket{namespace="${namespace.name}"}[1m])) by (le)) >= 0)
+                                    or (histogram_quantile(0.9, sum(rate(llm_d_epp_request_streaming_tpot_seconds_bucket{namespace="${namespace.name}"}[1m])) by (le)) >= 0)
+                                    or vector(0)) / ${sloAware.targetTPOTSeconds}
+                                )
+                              )
+                              or
+                              (
+                                ((histogram_quantile(0.9, sum(rate(llm_d_epp_request_predicted_tpot_seconds_bucket{namespace="${namespace.name}"}[1m])) by (le)) >= 0)
+                                  or (histogram_quantile(0.9, sum(rate(llm_d_epp_request_streaming_tpot_seconds_bucket{namespace="${namespace.name}"}[1m])) by (le)) >= 0)
+                                  or vector(0)) / ${sloAware.targetTPOTSeconds}
+                              )
+                            ),
+                            ${sloAware.saturationCap}
+                          )[45s:15s]
+                        )
+                        *
+                        clamp_max(
+                          clamp_min(
+                            (max(kube_deployment_status_replicas_ready{namespace="${namespace.name}",deployment="${model.idLabel}-decode"}) or vector(1))
+                            / clamp_min(max(kube_deployment_status_replicas{namespace="${namespace.name}",deployment="${model.idLabel}-decode"}) or vector(1), 1),
+                            0.1
+                          ),
+                          1.0
+                        )
+                        / ${sloAware.thetaUp}
+                        - 1
+                      )
+                    )
+                  )
+                  and
+                  (
+                    avg_over_time(
+                      clamp_max(
+                        (
+                          (
+                            (
+                              ((histogram_quantile(0.9, sum(rate(llm_d_epp_request_predicted_ttft_seconds_bucket{namespace="${namespace.name}"}[1m])) by (le)) >= 0)
+                                or (histogram_quantile(0.9, sum(rate(llm_d_epp_request_ttft_seconds_bucket{namespace="${namespace.name}"}[1m])) by (le)) >= 0)
+                                or vector(0)) / ${sloAware.targetTTFTSeconds}
+                            )
+                            >=
+                            (
+                              ((histogram_quantile(0.9, sum(rate(llm_d_epp_request_predicted_tpot_seconds_bucket{namespace="${namespace.name}"}[1m])) by (le)) >= 0)
+                                or (histogram_quantile(0.9, sum(rate(llm_d_epp_request_streaming_tpot_seconds_bucket{namespace="${namespace.name}"}[1m])) by (le)) >= 0)
+                                or vector(0)) / ${sloAware.targetTPOTSeconds}
+                            )
+                          )
+                          or
+                          (
+                            ((histogram_quantile(0.9, sum(rate(llm_d_epp_request_predicted_tpot_seconds_bucket{namespace="${namespace.name}"}[1m])) by (le)) >= 0)
+                              or (histogram_quantile(0.9, sum(rate(llm_d_epp_request_streaming_tpot_seconds_bucket{namespace="${namespace.name}"}[1m])) by (le)) >= 0)
+                              or vector(0)) / ${sloAware.targetTPOTSeconds}
+                          )
+                        ),
+                        ${sloAware.saturationCap}
+                      )[45s:15s]
+                    ) > ${sloAware.thetaUp}
+                  )
+                )
+                or
+                (
+                  (
+                    (max(kube_deployment_status_replicas{namespace="${namespace.name}",deployment="${model.idLabel}-decode"}) or vector(${sloAware.minReplicas}))
+                    -
+                    floor(
+                      (max(kube_deployment_status_replicas{namespace="${namespace.name}",deployment="${model.idLabel}-decode"}) or vector(${sloAware.minReplicas}))
+                      *
+                      (
+                        1
+                        -
+                        avg_over_time(
+                          clamp_max(
+                            (
+                              (
+                                (
+                                  ((histogram_quantile(0.9, sum(rate(llm_d_epp_request_predicted_ttft_seconds_bucket{namespace="${namespace.name}"}[1m])) by (le)) >= 0)
+                                    or (histogram_quantile(0.9, sum(rate(llm_d_epp_request_ttft_seconds_bucket{namespace="${namespace.name}"}[1m])) by (le)) >= 0)
+                                    or vector(0)) / ${sloAware.targetTTFTSeconds}
+                                )
+                                >=
+                                (
+                                  ((histogram_quantile(0.9, sum(rate(llm_d_epp_request_predicted_tpot_seconds_bucket{namespace="${namespace.name}"}[1m])) by (le)) >= 0)
+                                    or (histogram_quantile(0.9, sum(rate(llm_d_epp_request_streaming_tpot_seconds_bucket{namespace="${namespace.name}"}[1m])) by (le)) >= 0)
+                                    or vector(0)) / ${sloAware.targetTPOTSeconds}
+                                )
+                              )
+                              or
+                              (
+                                ((histogram_quantile(0.9, sum(rate(llm_d_epp_request_predicted_tpot_seconds_bucket{namespace="${namespace.name}"}[1m])) by (le)) >= 0)
+                                  or (histogram_quantile(0.9, sum(rate(llm_d_epp_request_streaming_tpot_seconds_bucket{namespace="${namespace.name}"}[1m])) by (le)) >= 0)
+                                  or vector(0)) / ${sloAware.targetTPOTSeconds}
+                              )
+                            ),
+                            ${sloAware.saturationCap}
+                          )[45s:15s]
+                        )
+                        / ${sloAware.thetaDown}
+                      )
+                    )
+                  )
+                  and
+                  (
+                    avg_over_time(
+                      clamp_max(
+                        (
+                          (
+                            (
+                              ((histogram_quantile(0.9, sum(rate(llm_d_epp_request_predicted_ttft_seconds_bucket{namespace="${namespace.name}"}[1m])) by (le)) >= 0)
+                                or (histogram_quantile(0.9, sum(rate(llm_d_epp_request_ttft_seconds_bucket{namespace="${namespace.name}"}[1m])) by (le)) >= 0)
+                                or vector(0)) / ${sloAware.targetTTFTSeconds}
+                            )
+                            >=
+                            (
+                              ((histogram_quantile(0.9, sum(rate(llm_d_epp_request_predicted_tpot_seconds_bucket{namespace="${namespace.name}"}[1m])) by (le)) >= 0)
+                                or (histogram_quantile(0.9, sum(rate(llm_d_epp_request_streaming_tpot_seconds_bucket{namespace="${namespace.name}"}[1m])) by (le)) >= 0)
+                                or vector(0)) / ${sloAware.targetTPOTSeconds}
+                            )
+                          )
+                          or
+                          (
+                            ((histogram_quantile(0.9, sum(rate(llm_d_epp_request_predicted_tpot_seconds_bucket{namespace="${namespace.name}"}[1m])) by (le)) >= 0)
+                              or (histogram_quantile(0.9, sum(rate(llm_d_epp_request_streaming_tpot_seconds_bucket{namespace="${namespace.name}"}[1m])) by (le)) >= 0)
+                              or vector(0)) / ${sloAware.targetTPOTSeconds}
+                          )
+                        ),
+                        ${sloAware.saturationCap}
+                      )[45s:15s]
+                    ) < ${sloAware.thetaDown}
+                  )
+                )
+                or
+                (max(kube_deployment_status_replicas{namespace="${namespace.name}",deployment="${model.idLabel}-decode"}) or vector(${sloAware.minReplicas})),
+                ${sloAware.minReplicas}
+              )
+            threshold: "1"
+            activationThreshold: "0"
+        behavior:
+          scaleUp:
+            stabilizationWindowSeconds: 30
+            selectPolicy: Max
+            policies:
+              - type: Percent
+                value: 100
+                periodSeconds: 60
+              - type: Pods
+                value: 4
+                periodSeconds: 60
+          scaleDown:
+            stabilizationWindowSeconds: ${sloAware.scaleDownStabilizationSeconds}
+            policies:
+              - type: Pods
+                value: 1
+                periodSeconds: ${sloAware.scaleDownPeriodSeconds}
+
+    vllmCommon:
+      shmMemory: 500Mi
+      volumes:
+        - name: dshm
+          type: emptyDir
+          emptyDir:
+            medium: Memory
+            sizeLimit: 500Mi
+      volumeMounts:
+        - name: dshm
+          mountPath: /dev/shm
+
+    storage:
+      workloadPvc:
+        accessModes:
+          - ReadWriteMany
+        storageClassName: auto
+      modelPvc:
+        size: 20Gi
+        accessModes:
+          - ReadWriteMany
+        storageClassName: auto
+
+    timeouts:
+      controlWait: 300
+      harnessWait: 900000
+
+    workDir: "~/data/optimized-baseline-keda-slo-aware"
+
+    harness:
+      name: inference-perf
+      experimentProfile: sanity_random.yaml
+      pvcSize: 3Gi
+      resources:
+        cpu: "2"
+        memory: 4Gi
