@@ -1,0 +1,319 @@
+# OPTIMIZED BASELINE (single Deployment, no P/D) -- KEDA experiment: hybrid-pred-keda
+# (BACKEND-AGNOSTIC)
+#
+# Hybrid Predictive Little's Law + Persistence-Gated Reactive Backstop + Staleness
+# Fallback for co-located vLLM serving behind llm-d-router EPP.
+#
+# WHAT IT CHANGES vs baseline.yaml (this dir)
+#   router: adds the passive `predictive-autoscaler-producer` plugin (plus
+#           `approx-prefix-cache-producer` and `inflight-load-producer`) to the
+#           EPP plugin chain. Routing profiles remain unchanged.
+#   keda:   replaces reactive-only triggers with a single PromQL expression that
+#           composes:
+#             1) Predictive Little's Law required replicas (after trailing
+#                min_over_time persistence filtering in EPP) when the EPP
+#                heartbeat gauge is fresh (< 120 s old),
+#             2) Persistence-gated reactive backstop (KV cache utilization and
+#                waiting + flow-control queue depth) to catch gray hangs,
+#                stragglers, and calibration drift, and
+#             3) Automatic fallback to in-flight request count if EPP metrics
+#                become stale or unavailable.
+#
+# PREREQUISITES
+#   1. EPP image must include the `predictive-autoscaler-producer` plugin.
+#   2. Calibrate `hybridPred.peakPrefillThroughput`, `hybridPred.kvCacheTokenBudget`,
+#      and TPOT slope priors for the target accelerator/model (see
+#      benchmark/config/workloads/predictive-autoscale/README.md).
+#   3. EPP and vLLM metrics must reach Prometheus with the target `namespace`
+#      label intact.
+#
+# This scenario contains NO backend-specific settings (image, accelerator,
+# resources, vLLM command). Select a backend at run time with --cluster-config.
+
+scenario:
+  - name: "optimized-baseline"
+
+    # =========================================================================
+    # HYBRID PREDICTIVE CONSTANTS -- referenced by EPP and KEDA below via
+    # ${hybridPred.*}. Override any parameter with --set hybridPred.<key>=<val>.
+    # =========================================================================
+    hybridPred:
+      minReplicas: 1
+      maxReplicas: 8
+      demandScope: "all"
+      demandWindow: "20s"
+      workloadWindow: "120s"
+      persistenceDuration: "65s"
+      targetTTFTSeconds: 2.0
+      targetTPOTSeconds: 0.08
+      initialEta: 0.80
+      peakPrefillThroughput: 12000
+      prefillBaseSeconds: 0.015
+      maxNumSeqs: 64
+      kvCacheTokenBudget: 65536
+      kvReserveFraction: 0.10
+      tpotBaseSeconds: 0.015
+      tpotStepSlope: 0.001
+      tpotMemSlope: 0.000001
+      defaultPromptTokens: 512
+      defaultOutputTokens: 128
+      kvThreshold: "0.75"
+      reactiveQueueThreshold: "8"
+      runningFallbackThreshold: "16"
+      reactivePersistenceWindow: "65s"
+      scaleDownStabilizationSeconds: 300
+
+    kustomize:
+      enabled: false
+      guideName: "optimized-baseline"
+      repoPath: ""
+      repoRef: "main"
+      gaieVersion: ""
+      acceleratorBackend: "gpu/vllm"
+      monitoring: false
+      overlayPath: ""
+      extraHelmValues: []
+      extraHelmSets: {}
+      guideVariableOverrides: {}
+      patches: []
+
+    model:
+      name: Qwen/Qwen3-8B
+      shortName: qwen3-8b
+      path: models/Qwen/Qwen3-8B
+      huggingfaceId: Qwen/Qwen3-8B
+      maxModelLen: 32768
+      size: 20Gi
+
+    modelservice:
+      enabled: true
+      uriProtocol: hf
+      gateway:
+        className: epponly
+      routing:
+        proxy:
+          enabled: false
+      router:
+        epp:
+          replicas: 1
+          pluginsConfigFile: "hybrid-pred-config.yaml"
+          pluginsCustomConfig:
+            hybrid-pred-config.yaml: |
+              apiVersion: llm-d.ai/v1alpha1
+              kind: EndpointPickerConfig
+              featureGates:
+              - flowControl
+              plugins:
+              - type: approx-prefix-cache-producer
+              - type: inflight-load-producer
+              - type: predictive-autoscaler-producer
+                parameters:
+                  poolName: "${namespace.name}"
+                  mode: colocated
+                  evaluationInterval: "5s"
+                  demandWindow: "${hybridPred.demandWindow}"
+                  workloadWindow: "${hybridPred.workloadWindow}"
+                  persistenceDuration: "${hybridPred.persistenceDuration}"
+                  minReplicas: ${hybridPred.minReplicas}
+                  maxReplicas: ${hybridPred.maxReplicas}
+                  targetTTFTSeconds: ${hybridPred.targetTTFTSeconds}
+                  targetTPOTSeconds: ${hybridPred.targetTPOTSeconds}
+                  initialEta: ${hybridPred.initialEta}
+                  peakPrefillThroughput: ${hybridPred.peakPrefillThroughput}
+                  prefillBaseSeconds: ${hybridPred.prefillBaseSeconds}
+                  maxNumSeqs: ${hybridPred.maxNumSeqs}
+                  kvCacheTokenBudget: ${hybridPred.kvCacheTokenBudget}
+                  kvReserveFraction: ${hybridPred.kvReserveFraction}
+                  tpotBaseSeconds: ${hybridPred.tpotBaseSeconds}
+                  tpotStepSlope: ${hybridPred.tpotStepSlope}
+                  tpotMemSlope: ${hybridPred.tpotMemSlope}
+                  defaultPromptTokens: ${hybridPred.defaultPromptTokens}
+                  defaultOutputTokens: ${hybridPred.defaultOutputTokens}
+                  uncensoredResidency: true
+              - type: prefix-cache-scorer
+              - type: queue-scorer
+              - type: kv-cache-utilization-scorer
+              schedulingProfiles:
+              - name: default
+                plugins:
+                - pluginRef: prefix-cache-scorer
+                  weight: 3
+                - pluginRef: queue-scorer
+                  weight: 2
+                - pluginRef: kv-cache-utilization-scorer
+                  weight: 2
+          resources:
+            requests:
+              cpu: "100m"
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 2Gi
+        proxy:
+          resources:
+            requests:
+              cpu: "50m"
+              memory: 128Mi
+            limits:
+              cpu: "500m"
+              memory: 512Mi
+        monitoring:
+          interval: "5s"
+          prometheus:
+            enabled: true
+
+    decode:
+      replicas: 1
+      accelerator:
+        count: 1
+      parallelism:
+        tensor: 1
+        data: 1
+        dataLocal: 1
+        workers: 1
+      extraContainerConfig:
+        ports:
+          - containerPort: 8000
+            name: metrics
+            protocol: TCP
+      monitoring:
+        podmonitor:
+          enabled: false
+
+    prefill:
+      enabled: false
+      replicas: 0
+
+    standalone:
+      enabled: false
+
+    monitoring:
+      podmonitor:
+        enabled: true
+      scrapeInterval: "5s"
+
+    # =========================================================================
+    # SCALING STRATEGY (KEDA) -- Hybrid Predictive + Reactive Backstop.
+    # Uses a single self-contained PromQL expression (metricType: Value,
+    # threshold: "1") returning desired replica count directly:
+    #   - When EPP heartbeat age < 120 s: max(pred_required_replicas,
+    #     persistence-gated reactive KV/queue need)
+    #   - When EPP heartbeat is stale or absent: fallback to in-flight request
+    #     count / runningFallbackThreshold (clamped to >= minReplicas).
+    # =========================================================================
+    keda:
+      enabled: true
+      namespace: ""
+      prometheus:
+        baseUrl: http://prometheus-operated.monitoring.svc.cluster.local
+        port: 9090
+      scaledObjects:
+      - name: hybrid-pred-keda
+        scaleTargetRef:
+          kind: Deployment
+          name: ${model.idLabel}-decode
+        minReplicas: ${hybridPred.minReplicas}
+        maxReplicas: ${hybridPred.maxReplicas}
+        pollingInterval: 15
+        triggers:
+          - name: hybrid-predictive-reactive
+            type: prometheus
+            metricType: Value
+            query: |
+              (
+                (
+                  clamp_max(
+                    clamp_min(
+                      120 - (time() - max(llm_d_epp_autoscaling_updated_timestamp_seconds{namespace="${namespace.name}",role="colocated"})),
+                      0
+                    ),
+                    1
+                  )
+                  *
+                  max(
+                    label_replace(
+                      max(llm_d_epp_autoscaling_required_replicas{namespace="${namespace.name}",role="colocated",scope="${hybridPred.demandScope}"}),
+                      "src", "pred", "", ""
+                    )
+                    or
+                    label_replace(
+                      min_over_time(
+                        (
+                          ceil((sum(vllm:kv_cache_usage_perc{namespace="${namespace.name}"}) or vector(0)) / ${hybridPred.kvThreshold})
+                        )[${hybridPred.reactivePersistenceWindow}:15s]
+                      ) or vector(0),
+                      "src", "kv", "", ""
+                    )
+                    or
+                    label_replace(
+                      min_over_time(
+                        (
+                          ceil(((sum(vllm:num_requests_waiting{namespace="${namespace.name}"}) or vector(0)) + (sum(llm_d_epp_flow_control_queue_size{namespace="${namespace.name}"}) or vector(0))) / ${hybridPred.reactiveQueueThreshold})
+                        )[${hybridPred.reactivePersistenceWindow}:15s]
+                      ) or vector(0),
+                      "src", "queue", "", ""
+                    )
+                  )
+                ) > 0
+              )
+              or
+              clamp_min(
+                ceil((sum(llm_d_epp_inflight_requests{namespace="${namespace.name}"}) or vector(0)) / ${hybridPred.runningFallbackThreshold}),
+                ${hybridPred.minReplicas}
+              )
+            threshold: "1"
+            activationThreshold: "0"
+        behavior:
+          scaleUp:
+            stabilizationWindowSeconds: 0
+            selectPolicy: Max
+            policies:
+              - type: Percent
+                value: 200
+                periodSeconds: 30
+              - type: Pods
+                value: 8
+                periodSeconds: 30
+          scaleDown:
+            stabilizationWindowSeconds: ${hybridPred.scaleDownStabilizationSeconds}
+            policies:
+              - type: Percent
+                value: 50
+                periodSeconds: 60
+
+    vllmCommon:
+      shmMemory: 500Mi
+      volumes:
+        - name: dshm
+          type: emptyDir
+          emptyDir:
+            medium: Memory
+            sizeLimit: 500Mi
+      volumeMounts:
+        - name: dshm
+          mountPath: /dev/shm
+
+    storage:
+      workloadPvc:
+        accessModes:
+          - ReadWriteMany
+        storageClassName: auto
+      modelPvc:
+        size: 20Gi
+        accessModes:
+          - ReadWriteMany
+        storageClassName: auto
+
+    timeouts:
+      controlWait: 300
+      harnessWait: 900000
+
+    workDir: "~/data/optimized-baseline-hybrid-pred-keda"
+
+    harness:
+      name: inference-perf
+      experimentProfile: sanity_random.yaml
+      pvcSize: 3Gi
+      resources:
+        cpu: "2"
+        memory: 4Gi
