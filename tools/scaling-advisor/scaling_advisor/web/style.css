@@ -497,7 +497,7 @@ body.zoom-open { overflow: hidden; }
 .deployed-wrap { position: relative; flex: none; display: flex; }
 /* The model: a soft chip with a little face; amber when the template was calibrated for another. */
 /* It shrinks before the stack list does, so a long name ends in an ellipsis inside its column. */
-#sel-pool { min-width: 72px; }
+#sel-model { min-width: 72px; }
 .kpill.model-pill { cursor: help; flex: 0 1 auto; min-width: 34px; max-width: 200px; overflow: hidden; padding: 0 12px 0 6px; border-color: transparent; background: var(--accent-wash); color: var(--accent-ink); }
 .kpill .model-face { width: 20px; height: 20px; flex: none; }
 .model-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.01em; }

@@ -1,4 +1,4 @@
-"""The dashboard's view of a stack over a time range: signals, replicas, recommendations,
+"""The dashboard's view of a model over a time range: signals, replicas, recommendations,
 SLO attainment and predictions, on one display grid.
 
 Each recommendation on the grid is the decision KEDA and the HPA would make at that point,
@@ -12,8 +12,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, List, Optional
 
-from . import (calibrate, check, collect, deployed, describe, diagnose, engine, eppconfig,
-               explain, flowrate, predict, slo, template, tune)
+from . import (calibrate, check, collect, coordinator, deployed, describe, diagnose, engine,
+               eppconfig, explain, flowrate, predict, slo, template, tune)
 from .engine import HPA_SYNC
 from .prom import PromError
 
@@ -40,8 +40,8 @@ def gpus(per_replica: int, current: Optional[int], recommended: Optional[int]) -
 
 
 def gpu_total(roles: List[Optional[dict]]) -> Optional[dict]:
-    """The stack's GPUs over all its roles, from each role's `gpus`. None when a role has
-    none, since a total without it would read as the whole stack."""
+    """The model's GPUs over all its roles, from each role's `gpus`. None when a role has
+    none, since a total without it would read as the whole model."""
     if not roles or any(r is None for r in roles):
         return None
     return {k: sum(r[k] for r in roles) for k in ("current", "recommended", "change")}
@@ -146,21 +146,24 @@ def _advice(setup, sc, h, decisions, asked, slo_out, gpus, live):
 
 
 def _rates(setup, kube, times, step, end_t, span) -> Optional[dict]:
-    """The stack's incoming and outgoing prompt-token rates over the range, independent of
+    """The model's incoming and outgoing prompt-token rates over the range, independent of
     the template: see flowrate."""
     if not setup.prom:
         return None
-    st = setup.stack
+    st = setup.model
     role = "prefill" if "prefill" in st.roles else "decode"
-    service = (getattr(st, "epps", None) or {}).get(role) or st.epp_service
     fc, producers, source = None, set(), ""
-    if kube is not None and service:
-        cfg = eppconfig.read(kube, st.namespace, service)
+    # The EPPs that place the role's requests: Flow Control is on when any of them runs it.
+    for e in st.role_epps(role) if kube is not None else []:
+        cfg = eppconfig.read(kube, st.namespace, e.service)
         if not cfg.error:
-            fc, producers, source = cfg.flow_control, cfg.producers("prefix"), cfg.source
+            fc = bool(fc) or cfg.flow_control
+            producers |= cfg.producers("prefix")
+            source = source or cfg.source
     # Behind a Coordinator, the EPP read may see each request once per phase.
-    c = getattr(st, "coordinator", None)
-    calls = (c.calls_through(role, getattr(st, "epp_jobs", None) or {}, getattr(st, "epp_job", ""))
+    c = st.coordinator
+    calls = (c.calls_through(role, {r: {e.job for e in st.role_epps(r)}
+                                    for r in set(coordinator.PHASES.values())})
              if c is not None and not c.error else 1)
     p = flowrate.plan(setup.prom, setup.values, list(st.roles), end_t, span, fc, producers,
                       source, epp_calls=calls, coordinator=c.deployment if c else "")
@@ -195,7 +198,7 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
     step = max(HPA_SYNC, int(math.ceil((end_t - start_t) / (MAX_DISPLAY - 1) / HPA_SYNC))
                * HPA_SYNC)
     k = step // HPA_SYNC
-    st = setup.stack
+    st = setup.model
     notes: List[str] = list(st.notes) + list(setup.notes)
 
     # One end for every role, so their grids line up.
@@ -342,9 +345,9 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
                                                 loadQuery=sc.signal(sc.capacity.load).query,
                                                 sloQuery=m["query"], threshold=m["threshold"])
         if entry["calibration"]:
-            # Which model the stack runs and which the template was calibrated for: the
+            # Which model this is and which the template was calibrated for: the
             # panel warns when they differ, since the constants are model-specific.
-            entry["calibration"].update(stackModel=st.model, templateModel=setup.tpl.model)
+            entry["calibration"].update(modelLabel=st.model, templateModel=setup.tpl.model)
 
     for m in (slo_out or {}).get("metrics") or []:
         m["diagnosis"] = None
@@ -363,9 +366,7 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
     return {
         "now": now, "start": start_t, "end": end_t, "step": step, "live": live,
         "times": times,
-        "stack": {"cluster": setup.context, "namespace": st.namespace, "pool": st.pool, "epp": st.epp_service,
-                  "coordinator": st.coordinator.deployment if st.coordinator else "",
-                  "model": st.model,
+        "model": {"cluster": setup.context, **st.summary(),
                   "prometheus": setup.prom.ep.describe() if setup.prom else ""},
         "template": {"name": t.name, "description": t.description, "model": t.model},
         "values": [{"name": n, "value": setup.values.get(n, t.parameters.get(n, "")),

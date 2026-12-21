@@ -1,21 +1,23 @@
-"""What a stack is, read from the cluster: is it disaggregated, does its EPP run Flow
+"""What a model is, read from the cluster: is it disaggregated, do its EPPs run Flow
 Control, and what sends the prefill phase. Then the built-in template that fits it.
 
-  disaggregated  a prefill and a decode role among the pool's workloads; each role runs as
+  disaggregated  a prefill and a decode role among the model's workloads; each role runs as
                  Deployments or LeaderWorkerSets, which a DisaggregatedSet may own
-  flow control   the flowControl feature gate of each EPP's configuration (eppconfig)
-  routing        coordinator  an llm-d-router Coordinator fronts the stack and sends each
+  flow control   the flowControl feature gate of each EPP's configuration (eppconfig); on
+                 when it is on in any EPP that places prefill's requests (decode's without
+                 a prefill role)
+  routing        coordinator  an llm-d-router Coordinator fronts the model and sends each
                               phase through the Gateway (coordinator.py)
                  proxy        the decode pods run the routing sidecar (routing-proxy), which
                               sends the prefill to the pod the EPP picked
-                 direct       neither, and the stack is not disaggregated: the EPP sends each
-                              request to one model server
-                 unknown      neither, on a disaggregated stack
+                 direct       neither, and the model is not disaggregated: the EPP sends
+                              each request to one model server
+                 unknown      neither, on a disaggregated model
 
-Each built-in template is checked against the stack: its roles must be the stack's (a P/D
-template for a P/D stack, a single-role one otherwise), and each EPP metric its signals
-read must be one the EPP's configuration emits (eppconfig.requirement, as `check` judges
-it): Flow Control for flow_control_*, an in-flight producer of the name the template
+Each built-in template is checked against the model: its roles must be the model's (a P/D
+template for a P/D model, a single-role one otherwise), and each EPP metric its signals
+read must be one the configuration of each EPP its role reads emits
+(eppconfig.requirement, as `check` judges it): Flow Control for flow_control_*, an in-flight producer of the name the template
 selects, a prefix cache producer and a prefill scheduling profile. A template with an
 epp.prefixProducer parameter is checked with it set to the EPP's one prefix producer, and
 the setting is reported.
@@ -46,43 +48,52 @@ PREFER = {(True, True): ("uncached-concurrency-fc", "token-aware-pd"),
 PREFIX_PARAMETER = "epp.prefixProducer"
 
 
-def read(kube: Kube, pool: dict, parameters: Optional[Dict[str, Dict[str, str]]] = None) -> dict:
-    """The stack `pool` (as discover.search_pools lists it) as the contexts dialog shows it.
-    `parameters` holds values set per template, as a context saves them: the requirements
-    are checked with them."""
-    ns = pool["namespace"]
+def read(kube: Kube, m: dict, parameters: Optional[Dict[str, Dict[str, str]]] = None) -> dict:
+    """Model `m` (as discover.models lists it) as the contexts dialog shows it. `parameters`
+    holds values set per template, as a context saves them: the requirements are checked
+    with them."""
+    ns = m["namespace"]
     try:
-        members = discover._members(kube, pool, list(discover.PHASE_ROLES))
+        everything = discover.workloads(kube, ns)
     except KubectlError as e:
         raise discover.DiscoveryError(f"cannot list Deployments in {ns}: {e.stderr or e}") \
             from None
+    members = {r: [w for w in everything if w.name in names]
+               for r, names in (m.get("roles") or {}).items()}
     roles = {r: [{"kind": w.kind, "name": w.name, "owner": w.owner, "size": w.size,
                   "proxy": w.proxy} for w in ws] for r, ws in members.items()}
     pd = "prefill" in roles and "decode" in roles
-    epps = dict(pool.get("epps") or {}) or {"": pool.get("epp", "")}
-    cfgs = {svc: eppconfig.read(kube, ns, svc) for svc in dict.fromkeys(epps.values()) if svc}
-    out = {"roles": roles, "disaggregated": pd, "workloads": _workloads(members),
-           **_flow_control(epps, cfgs), **_routing(pool, members, pd)}
-    out["templates"] = {n: requirements(template.load(n), set(roles), pd, epps, cfgs,
+    seen = set()
+    fronts = discover.Model(namespace=ns, name=m["name"])
+    for p in m.get("pools") or []:
+        if p.get("epp") and p["epp"] not in seen:
+            seen.add(p["epp"])
+            fronts.epps.append(discover.EPP(service=p["epp"], pool=p["name"],
+                                            role=p.get("role", "")))
+    cfgs = {e.service: eppconfig.read(kube, ns, e.service) for e in fronts.epps}
+    out = {"roles": roles, "disaggregated": pd, "workloads": m.get("workloads", ""),
+           "pools": m.get("pools") or [],
+           **_flow_control(fronts, cfgs, "prefill" if pd else "decode"),
+           **_routing(m, fronts, members, pd)}
+    out["templates"] = {n: requirements(template.load(n), set(roles), pd, fronts, cfgs,
                                         (parameters or {}).get(n) or {})
                         for n in template.builtin_names()}
     out.update(_recommend(out))
     return out
 
 
-def requirements(t: template.Template, roles: set, pd: bool, epps: Dict[str, str],
+def requirements(t: template.Template, roles: set, pd: bool, fronts: discover.Model,
                  cfgs: Dict[str, eppconfig.EPPConfig], values: Dict[str, str]) -> dict:
-    """Does the stack meet `t`'s requirements? `met` is True, False, or None when an EPP's
-    configuration cannot be read; `problems` says what is missing, `set` the parameters the
-    check assumed."""
+    """Does the model meet `t`'s requirements? `fronts` holds its EPPs. `met` is True, False,
+    or None when an EPP's configuration cannot be read; `problems` says what is missing,
+    `set` the parameters the check assumed."""
     problems: List[str] = []
     mine = t.roles()
     if ("prefill" in mine) != pd:
-        problems.append("it is for a P/D stack" if "prefill" in mine
-                        else "it scales one role, and the stack runs prefill and decode apart")
+        problems.append("it is for a P/D model" if "prefill" in mine
+                        else "it scales one role, and the model runs prefill and decode apart")
     elif not set(mine) <= roles:
-        problems.append(f"the stack has no {', '.join(r for r in mine if r not in roles)} role")
-    main = epps.get("prefill") or next(iter(epps.values()), "")
+        problems.append(f"the model has no {', '.join(r for r in mine if r not in roles)} role")
     assume: Dict[str, str] = {}
     if PREFIX_PARAMETER in t.parameters and PREFIX_PARAMETER not in values:
         have = sorted({n for c in cfgs.values() if not c.error for n in c.producers("prefix")})
@@ -92,80 +103,77 @@ def requirements(t: template.Template, roles: set, pd: bool, epps: Dict[str, str
         scalers = template.instantiate(t, {**{p: "1" for p in t.needs()}, **values, **assume})
     except template.TemplateError as e:
         return {"met": False, "problems": [str(e)], "set": assume}
-    unread = False
-    unmet: Dict[str, List[str]] = {}     # what the EPP lacks: the triggers that need it
+    unread = not fronts.epps
+    unmet: Dict[str, List[str]] = {}     # what an EPP lacks: the triggers that need it
     for sc in scalers:
-        svc = epps.get(sc.role) or main
-        cfg = cfgs.get(svc)
-        if cfg is None or cfg.error:
-            unread = True
-            continue
-        for tr in sc.triggers:          # what KEDA reads; observed signals are the advisor's
-            for metric, matchers in check.selectors(tr.query):
-                if not metric.startswith("llm_d_epp_"):
-                    continue
-                req = eppconfig.requirement(cfg, metric, matchers)
-                if req and not req[0]:
-                    base = re.sub(r"_(sum|count|bucket)$", "", metric.removeprefix("llm_d_epp_"))
-                    names = unmet.setdefault(f"{base} {req[1]}", [])
-                    if tr.name not in names:
-                        names.append(tr.name)
+        for e in fronts.role_epps(sc.role):
+            cfg = cfgs.get(e.service)
+            if cfg is None or cfg.error:
+                unread = True
+                continue
+            for tr in sc.triggers:      # what KEDA reads; observed signals are the advisor's
+                for metric, matchers in check.selectors(tr.query):
+                    if not metric.startswith("llm_d_epp_"):
+                        continue
+                    req = eppconfig.requirement(cfg, metric, matchers)
+                    if req and not req[0]:
+                        base = re.sub(r"_(sum|count|bucket)$", "",
+                                      metric.removeprefix("llm_d_epp_"))
+                        who = f" in EPP {e.service}" if len(fronts.epps) > 1 else ""
+                        names = unmet.setdefault(f"{base} {req[1]}{who}", [])
+                        if tr.name not in names:
+                            names.append(tr.name)
     problems += [f"{why} (read by {', '.join(names)})" for why, names in unmet.items()]
     met = False if problems else None if unread else True
     return {"met": met, "problems": problems, "set": assume}
 
 
-def _workloads(members: Dict[str, List[discover.Workload]]) -> str:
-    """How the roles run, in words: Deployments, LeaderWorkerSets, or a DisaggregatedSet's."""
-    ws = [w for v in members.values() for w in v]
-    owners = sorted({w.owner for w in ws if w.owner})
-    if owners:
-        return "DisaggregatedSet " + ", ".join(owners)
-    kinds = sorted({w.kind for w in ws})
-    return " and ".join(k + "s" for k in kinds) if kinds else "none found"
-
-
-def _flow_control(epps: Dict[str, str], cfgs: Dict[str, eppconfig.EPPConfig]) -> dict:
-    """Flow Control as each EPP's configuration sets it. Behind one EPP per role the prefill
-    EPP decides, since the templates read it; null when its configuration cannot be read."""
+def _flow_control(fronts: discover.Model, cfgs: Dict[str, eppconfig.EPPConfig],
+                  role: str) -> dict:
+    """Flow Control as each EPP's configuration sets it, and whether it is on for the model:
+    on when any EPP that places `role`'s requests runs it; null when none of their
+    configurations can be read."""
     by_epp: Dict[str, Optional[bool]] = {}
     notes = []
-    for role, svc in epps.items():
-        if not svc:
-            notes.append("the InferencePool names no EPP")
-            continue
-        cfg = cfgs[svc]
+    for e in fronts.epps:
+        cfg = cfgs[e.service]
         if cfg.error:
-            by_epp[svc] = None
-            notes.append(f"cannot read the configuration of EPP {svc}: {cfg.error}")
+            by_epp[e.service] = None
+            notes.append(f"cannot read the configuration of EPP {e.service}: {cfg.error}")
         else:
-            by_epp[svc] = cfg.flow_control
-            notes.append(f"{'on' if cfg.flow_control else 'off'} in EPP {svc}"
-                         + (f" ({role})" if role else "") + f", configured by {cfg.source}")
-    main = epps.get("prefill") or next(iter(epps.values()), "")
-    return {"flowControl": by_epp.get(main), "flowControlByEpp": by_epp,
+            by_epp[e.service] = cfg.flow_control
+            notes.append(f"{'on' if cfg.flow_control else 'off'} in EPP {e.service}"
+                         + (f" ({e.role})" if e.role else "") + f", configured by {cfg.source}")
+    if not fronts.epps:
+        notes.append("no EPP fronts the model")
+    known = [by_epp[e.service] for e in fronts.role_epps(role)
+             if by_epp.get(e.service) is not None]
+    return {"flowControl": any(known) if known else None, "flowControlByEpp": by_epp,
             "flowControlNote": "; ".join(notes)}
 
 
-def _routing(pool: dict, members: Dict[str, List[discover.Workload]], pd: bool) -> dict:
-    if pool.get("coordinator"):
-        per_role = bool(pool.get("epps"))
-        return {"routing": "coordinator", "coordinator": pool["coordinator"],
+def _routing(m: dict, fronts: discover.Model, members: Dict[str, List[discover.Workload]],
+             pd: bool) -> dict:
+    cos = m.get("coordinators") or []
+    if cos:
+        per_role = any(e.role for e in fronts.epps)
+        return {"routing": "coordinator", "coordinator": cos[0], "coordinators": cos,
                 "eppPerRole": per_role,
-                "routingNote": f"Coordinator {pool['coordinator']} sends each phase through "
-                               f"the Gateway, to "
-                               + ("one EPP per role" if per_role else "one EPP for every role")}
+                "routingNote": (f"Coordinator {cos[0]} sends" if len(cos) == 1 else
+                                f"Coordinators {', '.join(cos)} send")
+                               + " each phase through the Gateway, to "
+                               + ("an EPP per role" if per_role else "one EPP for every role")}
     proxied = [w for w in members.get("decode", []) if w.proxy]
     if proxied:
-        return {"routing": "proxy", "coordinator": "",
+        return {"routing": "proxy", "coordinator": "", "coordinators": [],
                 "routingNote": f"the decode pods of {proxied[0].name} run the routing sidecar "
                                f"({proxied[0].proxy}), which sends each prefill to the pod "
                                f"the EPP picked"}
     if pd:
-        return {"routing": "unknown", "coordinator": "",
-                "routingNote": "no Coordinator fronts the stack and the decode pods run no "
+        return {"routing": "unknown", "coordinator": "", "coordinators": [],
+                "routingNote": "no Coordinator fronts the model and the decode pods run no "
                                "routing sidecar, so what sends prefill its work is not known"}
-    return {"routing": "direct", "coordinator": "",
+    return {"routing": "direct", "coordinator": "", "coordinators": [],
             "routingNote": "the EPP sends each request to one model server"}
 
 
@@ -211,6 +219,6 @@ def _recommend(t: dict) -> dict:
         caveats.append("check how prefill gets its work: the templates assume a Coordinator "
                        "or the routing sidecar")
     if not t["disaggregated"]:
-        why.append("the stack has no separate prefill and decode roles")
+        why.append("the model has no separate prefill and decode roles")
     return {"recommended": name, "why": "; ".join(why) + ".",
             "caveat": " ".join(c[0].upper() + c[1:] + "." for c in caveats)}

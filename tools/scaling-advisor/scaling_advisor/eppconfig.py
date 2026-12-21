@@ -1,4 +1,4 @@
-"""Which EPP metrics a stack's EPP emits, read from its configuration.
+"""Which EPP metrics an EPP emits, read from its configuration.
 
 At idle, Prometheus cannot tell: most EPP series appear only after the first request, and
 the Flow Control ones are deleted again after 5 idle minutes. The EPP's configuration

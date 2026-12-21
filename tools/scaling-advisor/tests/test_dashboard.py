@@ -694,14 +694,17 @@ class Server(unittest.TestCase):
     def test_lists(self):
         self.assertEqual(self.call("/api/clusters")[1], {"clusters": ["fake", "other"],
                                                          "current": "fake"})
-        self.assertEqual(self.call("/api/pools?cluster=fake")[1]["pools"][0]["name"], "ds-lite")
-        self.assertEqual(self.call("/api/pools?cluster=fake&namespace=llm-d")[1],
-                         {"pools": [{"namespace": "llm-d", "name": "ds-lite",
-                                     "epp": "ds-lite-router-epp", "note": "",
-                                     "coordinator": "", "pools": {}}],
-                          "namespace": "llm-d"})
-        self.assertEqual(self.call("/api/pools?cluster=fake&namespace=other")[1],
-                         {"pools": [], "namespace": "other"})
+        self.assertEqual(self.call("/api/models?cluster=fake")[1]["models"][0]["name"],
+                         "DeepSeek-V2-Lite")
+        self.assertEqual(self.call("/api/models?cluster=fake&namespace=llm-d")[1],
+                         {"models": [{"namespace": "llm-d", "name": "DeepSeek-V2-Lite",
+                                      "label": True, "workloads": "Deployments",
+                                      "roles": {"decode": ["ds-lite-decode"],
+                                                "prefill": ["ds-lite-prefill"]},
+                                      "pools": [{"name": "ds-lite", "epp": "ds-lite-router-epp",
+                                                 "epp_deployment": "", "role": ""}],
+                                      "coordinators": [], "notes": []}],
+                          "namespace": "llm-d", "migrated": []})
         self.assertEqual(self.call("/api/namespaces?cluster=fake")[1],
                          {"namespaces": ["default", "llm-d"], "current": "default"})
         names = [t["name"] for t in self.call("/api/templates")[1]["templates"]]
@@ -709,7 +712,7 @@ class Server(unittest.TestCase):
 
     def test_timeline(self):
         code, d = self.call("/api/timeline", {
-            "cluster": "fake", "namespace": "llm-d", "pool": "ds-lite",
+            "cluster": "fake", "namespace": "llm-d", "model": "DeepSeek-V2-Lite",
             "template": "uncached-concurrency", "start": -3600, "end": None,
             "set": {"slo.itl": "0.1"}})
         self.assertEqual(code, 200, d)
@@ -748,7 +751,7 @@ class Server(unittest.TestCase):
         self.assertIn("[24h:1m])", cal["query"])
         self.assertNotIn("capacity", [a["kind"] for a in pre["advice"]])
         _, low = self.call("/api/timeline", {
-            "cluster": "fake", "namespace": "llm-d", "pool": "ds-lite",
+            "cluster": "fake", "namespace": "llm-d", "model": "DeepSeek-V2-Lite",
             "template": "uncached-concurrency", "start": -3600, "end": None,
             "set": {"prefill.knee": "15000", "prefill.peakLookback": "6h"}})
         cal = low["roles"][0]["calibration"]
@@ -825,17 +828,17 @@ class Server(unittest.TestCase):
 
     def test_check(self):
         code, d = self.call("/api/check", {"cluster": "fake", "namespace": "llm-d",
-                                           "pool": "ds-lite", "template": "queue"})
+                                           "model": "DeepSeek-V2-Lite", "template": "queue"})
         self.assertEqual(code, 200, d)
         # The fake EPP runs without Flow Control, which the queue template needs.
         self.assertEqual((d["template"], d["failed"], d["verdict"]),
                          ("queue", True, "not compatible"))
         areas = {r["area"] for r in d["results"]}
-        self.assertTrue({"template", "stack", "epp", "prometheus", "signals: pool",
+        self.assertTrue({"template", "model", "epp", "prometheus", "signals: pool",
                          "keda"} <= areas)
         self.assertTrue(any(r["area"] == "epp" and r["status"] == "fail"
                             and "needs Flow Control" in r["text"] for r in d["results"]))
-        self.assertIn({"area": "stack", "status": "warn", "text": "The pool also has prefill "
+        self.assertIn({"area": "model", "status": "warn", "text": "The model also has prefill "
                        "workloads, which the template does not scale.",
                        "fix": "Check that the template is meant for this topology.",
                        "runtime": False},
@@ -857,17 +860,17 @@ class Server(unittest.TestCase):
 
     def test_filled_template_page(self):
         code, d = self.call("/api/template", {"cluster": "fake", "namespace": "llm-d",
-                                              "pool": "ds-lite", "template": "uncached-concurrency",
-                                              "set": {"decode.maxReplicas": "7"}})
+                                              "model": "DeepSeek-V2-Lite",
+                                              "template": "uncached-concurrency", "set": {"decode.maxReplicas": "7"}})
         self.assertEqual(code, 200, d)
-        self.assertEqual((d["filled"], d["stack"]["pool"], d["keda"]["deployed"],
-                          d["keda"]["inSync"]), (True, "ds-lite", True, False))
+        self.assertEqual((d["filled"], d["selection"]["pools"], d["keda"]["deployed"],
+                          d["keda"]["inSync"]), (True, ["ds-lite"], True, False))
         p = next(x for x in d["parameters"] if x["name"] == "decode.maxReplicas")
         self.assertEqual((p["value"], p["deployed"], p["sync"]), ("7", "8", "differs"))
 
     def test_context_parameters(self):
-        ctx = {"name": "with-values", "cluster": "fake", "namespace": "llm-d", "pool": "ds-lite",
-               "template": "uncached-concurrency"}
+        ctx = {"name": "with-values", "cluster": "fake", "namespace": "llm-d",
+               "model": "DeepSeek-V2-Lite", "template": "uncached-concurrency"}
         self.assertEqual(self.call("/api/contexts", ctx)[0], 200)
         code, d = self.call("/api/contexts/parameters", {
             "name": "with-values", "template": "uncached-concurrency",
@@ -960,8 +963,8 @@ class Server(unittest.TestCase):
         os.environ["FAKE_AUTH"] = "expired"
         try:
             d = self.call("/api/auth?cluster=fake")[1]
-            # Expired credentials are not an empty cluster: the stack list says why it fails.
-            code, pools = self.call("/api/pools?cluster=fake&namespace=llm-d")
+            # Expired credentials are not an empty cluster: the model list says why it fails.
+            code, pools = self.call("/api/models?cluster=fake&namespace=llm-d")
         finally:
             os.environ.pop("FAKE_AUTH")
         self.assertEqual((d["ok"], d["expired"]), (False, True))
@@ -969,22 +972,52 @@ class Server(unittest.TestCase):
         self.assertEqual(code, 400, pools)
         self.assertIn("they have expired or been revoked", pools["error"])
 
-    def test_pools_behind_a_coordinator(self):
-        # One pool per role behind a Coordinator: the list has one stack, the Coordinator's.
+    def test_models_behind_a_coordinator(self):
+        # One pool per role behind a Coordinator: one model, with both pools.
         os.environ["FAKE_COORDINATOR"] = "3epp"
         try:
-            pools = self.call("/api/pools?cluster=fake&namespace=llm-d")[1]["pools"]
+            models = self.call("/api/models?cluster=fake&namespace=llm-d")[1]["models"]
         finally:
             os.environ.pop("FAKE_COORDINATOR")
-        self.assertEqual([(p["name"], p["coordinator"], p["pools"]) for p in pools],
-                         [("llm-d-coordinator", "llm-d-coordinator",
-                           {"prefill": "ds-lite-prefill", "decode": "ds-lite-decode"})])
-        self.assertNotIn("EPP", pools[0]["note"])
+        self.assertEqual([(m["name"], m["coordinators"], [(p["name"], p["role"])
+                                                          for p in m["pools"]])
+                          for m in models],
+                         [("DeepSeek-V2-Lite", ["llm-d-coordinator"],
+                           [("ds-lite-prefill", "prefill"), ("ds-lite-decode", "decode")])])
 
-    def topology(self, pool="ds-lite", **env):
+    def test_models_migrate_contexts_saved_with_a_pool(self):
+        # A context saved before models names an InferencePool, or the Coordinator a stack
+        # was named after: listing the models rewrites it with the model.
+        cfg = dashboard.config.load()
+        cfg["saved_contexts"] = {
+            "old": {"cluster": "fake", "namespace": "llm-d", "pool": "ds-lite",
+                    "epp": "ds-lite-router-epp", "template": "inflight"},
+            "coord": {"cluster": "fake", "namespace": "llm-d", "pool": "llm-d-coordinator"}}
+        dashboard.config.save(cfg)
+        try:
+            listed = {x["name"]: x for x in self.call("/api/contexts")[1]["contexts"]}
+            self.assertEqual((listed["old"]["model"], listed["old"]["pool"]), (None, "ds-lite"))
+            self.assertEqual(self.call("/api/models?cluster=fake&namespace=llm-d")[1]
+                             ["migrated"], ["old"])
+            os.environ["FAKE_COORDINATOR"] = "3epp"
+            try:
+                d = self.call("/api/models?cluster=fake&namespace=llm-d")[1]
+            finally:
+                os.environ.pop("FAKE_COORDINATOR")
+            self.assertEqual(d["migrated"], ["coord"])
+            saved = dashboard.config.saved_contexts()
+            self.assertEqual((saved["old"]["model"], saved["coord"]["model"]),
+                             ("DeepSeek-V2-Lite", "DeepSeek-V2-Lite"))
+            self.assertNotIn("pool", saved["old"])
+            self.assertEqual(saved["old"]["template"], "inflight")
+        finally:
+            for name in ("old", "coord"):
+                self.call("/api/contexts/remove", {"name": name})
+
+    def topology(self, model="DeepSeek-V2-Lite", **env):
         os.environ.update(env)
         try:
-            return self.call(f"/api/topology?cluster=fake&namespace=llm-d&pool={pool}")
+            return self.call(f"/api/topology?cluster=fake&namespace=llm-d&model={model}")
         finally:
             for k in env:
                 os.environ.pop(k)
@@ -1033,12 +1066,13 @@ class Server(unittest.TestCase):
 
     def test_topology_takes_the_contexts_parameters(self):
         self.call("/api/contexts", {"name": "topo", "cluster": "fake", "namespace": "llm-d",
-                                    "pool": "ds-lite", "prometheus": "default"})
+                                    "model": "DeepSeek-V2-Lite", "prometheus": "default"})
         self.call("/api/contexts/parameters", {
             "name": "topo", "template": "uncached-concurrency",
             "parameters": {"epp.prefixProducer": "nope"}})
         try:
-            t = self.call("/api/topology?cluster=fake&namespace=llm-d&pool=ds-lite&use=topo")[1]
+            t = self.call("/api/topology?cluster=fake&namespace=llm-d&model=DeepSeek-V2-Lite"
+                          "&use=topo")[1]
         finally:
             self.call("/api/contexts/remove", {"name": "topo"})
         req = t["templates"]["uncached-concurrency"]
@@ -1052,47 +1086,47 @@ class Server(unittest.TestCase):
                          ("coordinator", "llm-d-coordinator", False))
         self.assertIn("phases, not client requests", t["caveat"])
         # One EPP per role: Flow Control is read from each, and the prefill EPP decides.
-        t = self.topology("llm-d-coordinator", FAKE_COORDINATOR="3epp")[1]
+        t = self.topology(FAKE_COORDINATOR="3epp")[1]
         self.assertEqual(t["flowControlByEpp"], {"ds-lite-prefill-epp": False,
                                                  "ds-lite-decode-epp": False})
         self.assertEqual((t["eppPerRole"], t["recommended"], t["caveat"]),
                          (True, "uncached-concurrency", ""))
 
-    def test_topology_of_an_unknown_stack(self):
+    def test_topology_of_an_unknown_model(self):
         self.assertEqual(self.topology("nope")[0], 404)
         self.assertEqual(self.call("/api/topology?cluster=fake&namespace=llm-d")[0], 400)
 
-    def test_the_model_the_stack_runs(self):
-        # The stack's model (its pods' llm-d.ai/model label) and the template's, matched
+    def test_the_model_and_the_templates(self):
+        # The model (its pods' llm-d.ai/model label) and the template's, matched
         # in the answer and on each calibration panel, with a note when they differ.
         code, d = self.call("/api/timeline", {
-            "cluster": "fake", "namespace": "llm-d", "pool": "ds-lite",
+            "cluster": "fake", "namespace": "llm-d", "model": "DeepSeek-V2-Lite",
             "template": "uncached-concurrency", "start": -3600, "end": None})
         self.assertEqual(code, 200, d)
-        self.assertEqual(d["stack"]["model"], "DeepSeek-V2-Lite")
+        self.assertEqual(d["model"]["label"], "DeepSeek-V2-Lite")
         self.assertEqual(d["template"]["model"], "DeepSeek-V2-Lite")
         cal = d["roles"][0]["calibration"]
-        self.assertEqual((cal["stackModel"], cal["templateModel"]),
+        self.assertEqual((cal["modelLabel"], cal["templateModel"]),
                          ("DeepSeek-V2-Lite", "DeepSeek-V2-Lite"))
         self.assertFalse(any("calibrated for" in n for n in d["notes"]))
         # token-aware-pd was calibrated for gpt-oss-120b: the answer says so, and each
         # calibration panel carries both models for the page to warn about.
         code, d = self.call("/api/timeline", {
-            "cluster": "fake", "namespace": "llm-d", "pool": "ds-lite",
+            "cluster": "fake", "namespace": "llm-d", "model": "DeepSeek-V2-Lite",
             "template": "token-aware-pd", "start": -3600, "end": None})
         self.assertEqual(code, 200, d)
-        self.assertEqual(d["stack"]["model"], "DeepSeek-V2-Lite")
+        self.assertEqual(d["model"]["label"], "DeepSeek-V2-Lite")
         self.assertEqual(d["template"]["model"], "gpt-oss-120b")
         cal = d["roles"][0]["calibration"]
-        self.assertEqual((cal["stackModel"], cal["templateModel"]),
+        self.assertEqual((cal["modelLabel"], cal["templateModel"]),
                          ("DeepSeek-V2-Lite", "gpt-oss-120b"))
         self.assertIn("the template's constants were calibrated for gpt-oss-120b; "
-                      "this stack runs DeepSeek-V2-Lite", d["notes"])
+                      "this is DeepSeek-V2-Lite", d["notes"])
 
     def test_saved_contexts(self):
         self.assertEqual(self.call("/api/contexts")[1], {"contexts": []})
-        pool = {"cluster": "fake", "namespace": "llm-d", "pool": "ds-lite",
-                "epp": "ds-lite-router-epp", "coordinator": "", "template": "inflight"}
+        pool = {"cluster": "fake", "namespace": "llm-d", "model": "DeepSeek-V2-Lite",
+                "template": "inflight"}
         code, d = self.call("/api/contexts", {**pool, "name": " "})
         self.assertEqual((code, d["error"]), (400, "A context needs a name."))
         # By default a context reads its cluster's Prometheus.
@@ -1121,9 +1155,9 @@ class Server(unittest.TestCase):
             self.assertFalse(self.call("/api/prom?cluster=fake")[1]["selected"]["own"])
             code, t = self.call("/api/timeline", {**pool, "use": "dev", "start": -900})
             self.assertEqual(code, 200, t)
-            self.assertEqual(t["stack"]["prometheus"], "svc/metrics/thanos:9091")
+            self.assertEqual(t["model"]["prometheus"], "svc/metrics/thanos:9091")
             code, t = self.call("/api/timeline", {**pool, "start": -900})
-            self.assertEqual(t["stack"]["prometheus"], ctx_prom)
+            self.assertEqual(t["model"]["prometheus"], ctx_prom)
             code, c = self.call("/api/check", {**pool, "use": "dev"})
             self.assertEqual(code, 200, c)
             self.assertIn("svc/metrics/thanos:9091",
@@ -1144,7 +1178,7 @@ class Server(unittest.TestCase):
         self.assertEqual(self.call("/api/contexts/remove", {"name": "dev"})[0], 404)
 
     def test_reset_to_factory(self):
-        pool = {"cluster": "fake", "namespace": "llm-d", "pool": "ds-lite"}
+        pool = {"cluster": "fake", "namespace": "llm-d", "model": "DeepSeek-V2-Lite"}
         self.assertEqual(self.call("/api/prom?cluster=fake")[0], 200)   # saves the choice
         self.assertEqual(self.call("/api/contexts", {**pool, "name": "a"})[0], 200)
         self.assertEqual(self.call("/api/contexts", {**pool, "name": "b"})[0], 200)

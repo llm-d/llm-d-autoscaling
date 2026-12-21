@@ -2,15 +2,15 @@
 #
 # The two ScaledObjects of
 # benchmark/config/scenarios/staging/pd-disaggregation/uncached-concurrency.yaml, with every
-# stack name and constant turned into a parameter. The defaults are the scenario's values:
+# workload name and constant turned into a parameter. The defaults are the scenario's values:
 # DeepSeek-V2-Lite, one H100 per pod, calibrated in
 # benchmark/protocol/verdicts/pd-disaggregation/uncached-concurrency-step3.md.
 #
-# `${name}` is replaced before anything is parsed. Discovery fills the stack's names
-# (namespace, pool, epp.job, epp.selector, <role>.deployment, <role>.selector,
+# `${name}` is replaced before anything is parsed. Discovery fills the model's names
+# (namespace, model, pools, epp.selector, <role>.deployment, <role>.selector,
 # <role>.epp.selector, <role>.size); `parameters` below holds the rest. `--set name=value`
-# overrides either. The EPP signals read prefill.epp.selector: the stack's one EPP, or behind
-# a Coordinator with an EPP per role, the prefill EPP, which places each request once.
+# overrides either. The EPP signals read prefill.epp.selector: the model's EPPs, or behind
+# a Coordinator with an EPP per role, the prefill EPPs, which place each request once.
 #
 # The keys under `scalers` follow a KEDA ScaledObject: minReplicaCount, maxReplicaCount,
 # fallback, advanced.horizontalPodAutoscalerConfig.behavior, advanced.scalingModifiers and
@@ -27,7 +27,7 @@ name: uncached-concurrency
 description: Prefill scales on the uncached prompt work the router sends it. Decode scales on requests in progress, guarded by the offered output, KV cache use and inter-token latency.
 source: benchmark/config/scenarios/staging/pd-disaggregation/uncached-concurrency.yaml
 # The model this template's calibrated constants (prefill.knee, decode.concurrency) were
-# measured on; the advisor warns when the stack it runs against serves another.
+# measured on; the advisor warns when the model it runs against is another.
 model: DeepSeek-V2-Lite
 # The constants measured on that model and hardware. Measure them again for another model,
 # GPU or parallelism before trusting the replica counts.

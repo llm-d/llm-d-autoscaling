@@ -170,14 +170,14 @@ class Check(unittest.TestCase):
                     os.environ[k] = v
         return code, " ".join(out.getvalue().split())
 
-    def test_stack_from_epp_pods(self):
+    def test_pools_from_epp_pods(self):
         # json.dumps(1) is "1": the fake's switch.
         code, out = self.run_("uncached-concurrency", no_pool_access=1)
         self.assertEqual(code, 0, out)
-        self.assertIn("! No InferencePool can be read, so the stack llm-d/ds-lite comes from "
-                      "its EPP Deployment ds-lite-router-epp: its model servers are taken to be the "
-                      "workloads with a role label in llm-d, which share "
-                      "llm-d.ai/inference-serving=true, llm-d.ai/model=DeepSeek-V2-Lite.", out)
+        self.assertIn("✓ Model llm-d/DeepSeek-V2-Lite: Deployments, behind InferencePools "
+                      "ds-lite (EPP ds-lite-router-epp).", out)
+        self.assertIn("! InferencePool ds-lite cannot be read, so it comes from EPP pod "
+                      "ds-lite-router-epp-7d9f8c6b5-x7k2p.", out)
         self.assertIn("✓ conc: the requests running and waiting on decode reads 600.", out)
 
     def test_compatible(self):
@@ -296,7 +296,7 @@ class Check(unittest.TestCase):
 
     def test_roles_the_template_does_not_scale(self):
         code, out = self.run_("inflight")
-        self.assertIn("! The pool also has prefill workloads, which the template does not "
+        self.assertIn("! The model also has prefill workloads, which the template does not "
                       "scale.", out)
 
     def test_flow_control_off_in_the_epp_config_fails(self):
@@ -372,7 +372,7 @@ class Check(unittest.TestCase):
     def test_no_pool_fails_early(self):
         code, out = self.run_("inflight", "-n", "elsewhere", "--pool", "nope")
         self.assertEqual(code, 1)
-        self.assertIn("✗ no InferencePool nope", out)
+        self.assertIn("✗ no model behind pool nope in namespace elsewhere", out)
 
 
 if __name__ == "__main__":

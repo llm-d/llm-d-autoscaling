@@ -15,7 +15,7 @@
 # minReplicaCount 1 the HPA's 15 s sync governs.
 #
 # The guide scales DisaggregatedSetRoleScaler targets. The advisor reads Deployments and
-# kube_deployment_spec_replicas, so it replays this configuration against a stack whose
+# kube_deployment_spec_replicas, so it replays this configuration against a model whose
 # roles are Deployments (as in this repo's benchmark); against a DisaggregatedSet, pass
 # --set prefill.deployment=... and --set decode.deployment=... only if Deployments exist.
 #
@@ -25,7 +25,7 @@ name: token-aware-pd
 description: Prefill scales on seconds of prefill backlog, decode on pods' worth of KV cache, each role on its own.
 source: llm-d/llm-d guides/workload-autoscaling/keda-epp-token-aware (pd-disaggregation overlay)
 # The model this template's calibrated constants (prefill.peakThroughput) were measured on;
-# the advisor warns when the stack it runs against serves another.
+# the advisor warns when the model it runs against is another.
 model: gpt-oss-120b
 # The constants measured on that model and hardware. Measure them again for another model,
 # GPU or parallelism before trusting the replica counts.

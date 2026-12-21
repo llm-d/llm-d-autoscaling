@@ -10,7 +10,7 @@
 #
 # The guide's constants are the defaults: 1 to 8 replicas, 300 s stabilization both
 # ways, up to doubling per 15 s. The guide selects the EPP by its `service` and
-# `model_name` labels; here both triggers are pinned to this stack's EPP
+# `model_name` labels; here both triggers are pinned to this model's EPPs
 # (`epp.selector`: namespace and the EPP's scrape job).
 #
 # See inflight.yaml for how placeholders, `observe`, `flow`, `tuning` and `slos` work.

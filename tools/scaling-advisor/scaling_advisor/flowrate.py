@@ -1,8 +1,8 @@
-"""The stack's incoming and outgoing prompt-token rates, whatever the template.
+"""The model's incoming and outgoing prompt-token rates, whatever the template.
 
-Incoming is the prompt tokens per second that reach the stack; outgoing is the prompt
+Incoming is the prompt tokens per second that reach the model; outgoing is the prompt
 tokens per second its model servers finish. Their difference is the rate at which work
-piles up. Both are read from the stack, not from the template's triggers.
+piles up. Both are read from the model, not from the template's triggers.
 
 Outgoing reads vllm:prompt_tokens_total on the prefill pods in P/D, else on the decode
 ones. Incoming is the requests arriving per second times the mean prompt length vLLM
@@ -23,9 +23,10 @@ factor that depends on the text. Which metrics give the arrivals depends on the 
                     over the window, delta(): with two or three samples a minute, deriv()'s
                     least-squares slope strays further from it.
 
-The EPP is the one that sees each request once: the prefill EPP behind a Coordinator with
-an EPP per role (prefill.epp.selector), else the stack's EPP. Its requests are those of the
-prefill profile in P/D (endpoint_role="prefill"), else of the decode one.
+The EPPs are those that see each request once: the prefill EPPs behind a Coordinator with
+an EPP per role (prefill.epp.selector), else every EPP in front of the model. Their
+requests are those of the prefill profile in P/D (endpoint_role="prefill"), else of the
+decode one.
 """
 from __future__ import annotations
 

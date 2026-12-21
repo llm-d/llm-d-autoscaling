@@ -3,7 +3,7 @@
 The dashboard shows these next to each raw signal: the template's `explain`, how KEDA uses
 the signal (the formula terms it feeds, what a missing value does, whether predictions
 extend it), and the trigger and scalingModifiers as they read in a ScaledObject, with the
-stack's values filled in.
+model's values filled in.
 """
 from __future__ import annotations
 

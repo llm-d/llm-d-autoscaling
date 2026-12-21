@@ -605,36 +605,38 @@ class CLI(unittest.TestCase):
         code, out, _ = self.cli("discover", no_cluster_scope="1", namespace="llm-d")
         self.assertEqual(code, 0, out)
         self.assertIn("searched llm-d", out)
-        self.assertIn("InferencePool llm-d/ds-lite", out)
+        self.assertIn("Model llm-d/DeepSeek-V2-Lite", out)
         code, out, _ = self.cli("discover", "-n", "llm-d", no_cluster_scope="1")
         self.assertEqual(code, 0, out)
         self.assertNotIn("searched", out)
         code, _, err = self.cli("show", "uncached-concurrency", "--no-prom",
                                 no_cluster_scope="1", namespace="team-a")
         self.assertNotEqual(code, 0)
-        self.assertIn("no InferencePool in namespace team-a", err)
-        self.assertIn("pass -n", err)
+        # The fake runs the same workloads in every namespace, with no pool in team-a.
+        self.assertIn("no InferencePool or EPP picks the pods of model team-a/DeepSeek-V2-Lite",
+                      err)
 
     def test_discover_from_epp_pods(self):
-        # No read access to InferencePools: the EPP pod names the pool, and the role
-        # Deployments' shared labels stand in for its selector.
+        # No read access to InferencePools: the EPP pod names the pool, which fronts the
+        # namespace's one model.
         code, out, err = self.cli("discover", no_pool_access="1")
         self.assertEqual(code, 0, out)
-        self.assertIn("Stack llm-d/ds-lite  EPP ds-lite-router-epp", out)
+        self.assertIn("Model llm-d/DeepSeek-V2-Lite  Deployments\n"
+                      "  pool     ds-lite: EPP ds-lite-router-epp\n", out)
         self.assertIn("decode   Deployment ds-lite-decode: 2 replicas", out)
-        self.assertIn("comes from EPP pod ds-lite-router-epp-7d9f8c6b5-x7k2p", err)
-        self.assertIn("share llm-d.ai/inference-serving=true", err)
+        self.assertIn("InferencePool ds-lite cannot be read, so it comes from EPP pod "
+                      "ds-lite-router-epp-7d9f8c6b5-x7k2p", err)
         code, out, err = self.cli("discover", no_pool_access="1", no_cluster_scope="1",
                                 namespace="llm-d")
         self.assertEqual(code, 0, out)
-        self.assertIn("Stack llm-d/ds-lite", out)
-        # An EPP without a pool picks its model servers with --endpoint-selector.
+        self.assertIn("Model llm-d/DeepSeek-V2-Lite", out)
+        # An EPP without a pool picks its model servers with --endpoint-selector, and is
+        # named after its Deployment.
         code, out, err = self.cli("discover", no_pool_access="1", epp_args=[
             "--endpoint-selector", "llm-d.ai/inference-serving=true,tier!=canary",
             "--config-file", "/config/epp.yaml"])
         self.assertEqual(code, 0, out)
-        self.assertIn("Stack llm-d/ds-lite-router-epp", out)
-        self.assertIn("--endpoint-selector llm-d.ai/inference-serving=true,tier!=canary", err)
+        self.assertIn("pool     ds-lite-router-epp: EPP ds-lite-router-epp", out)
         self.assertIn("prefill  Deployment ds-lite-prefill", out)
 
     def test_leaderworkersets(self):
@@ -687,32 +689,33 @@ class CLI(unittest.TestCase):
     def test_the_routed_epp_wins(self):
         code, out, err = self.cli("discover", "--no-prom", no_pool_access="1", epps="1")
         self.assertEqual(code, 0, out)
-        self.assertIn("Stack llm-d/ds-lite  EPP ds-lite-router-epp\n", out)
+        self.assertIn("pool     ds-lite: EPP ds-lite-router-epp\n", out)
         self.assertIn("EPP Deployments ds-lite-router-epp and ds-lite-epp-old name the same "
                       "pool; the advisor uses ds-lite-router-epp, because a proxy that a "
                       "Service routes to names its Service ds-lite-router-epp-headless", err)
 
     def test_the_model_the_pods_run(self):
-        # The llm-d.ai/model label of the role workloads: a line of its own, and a value.
+        # The llm-d.ai/model label of the role workloads names the model, and its value.
         code, out, _ = self.cli("discover", "--no-prom")
         self.assertEqual(code, 0, out)
-        self.assertIn("  model    DeepSeek-V2-Lite\n", out)
+        self.assertIn("Model llm-d/DeepSeek-V2-Lite  Deployments\n", out)
         self.assertIn("model = DeepSeek-V2-Lite\n", out)
-        # LeaderWorkerSets carry it too.
+        # LeaderWorkerSets carry it too: the model is the DisaggregatedSet's.
         code, out, _ = self.cli("discover", "--no-prom", lws="1")
         self.assertEqual(code, 0, out)
-        self.assertIn("  model    DeepSeek-V2-Lite\n", out)
-        # Roles that run different models: a note says so.
-        code, _, err = self.cli("discover", "--no-prom",
-                                models={"prefill": "DeepSeek-V2-Lite", "decode": "Qwen3-32B"})
+        self.assertIn("Model llm-d/DeepSeek-V2-Lite  DisaggregatedSet ds-lite\n", out)
+        # Roles that run different models are two models, each behind the pool.
+        code, out, err = self.cli("discover", "--no-prom",
+                                  models={"prefill": "DeepSeek-V2-Lite", "decode": "Qwen3-32B"})
         self.assertEqual(code, 0, err)
-        self.assertIn("the roles run different models (DeepSeek-V2-Lite, Qwen3-32B); "
-                      "the advisor reads DeepSeek-V2-Lite", err)
-        # Workloads with no model label: no model value.
-        code, out, _ = self.cli("discover", "--no-prom", model="")
+        self.assertIn("Model llm-d/DeepSeek-V2-Lite", out)
+        self.assertIn("Model llm-d/Qwen3-32B", out)
+        # Workloads with no model label: the model is named after the pool that picks them.
+        code, out, err = self.cli("discover", "--no-prom", model="")
         self.assertEqual(code, 0, out)
-        self.assertNotIn("model     ", out)
-        self.assertNotIn("model =", out)
+        self.assertIn("Model llm-d/ds-lite  Deployments\n", out)
+        self.assertIn("its pods carry no llm-d.ai/model label, so the model is named after "
+                      "InferencePool ds-lite", err)
 
     def test_the_model_of_the_template(self):
         # Templates name the model their constants were calibrated for.
@@ -731,7 +734,7 @@ class CLI(unittest.TestCase):
         code, _, err = self.cli("run", "token-aware-pd", "--once")
         self.assertEqual(code, 0, err)
         self.assertIn("the template's constants were calibrated for gpt-oss-120b; "
-                      "this stack runs DeepSeek-V2-Lite", err)
+                      "this is DeepSeek-V2-Lite", err)
 
     def test_epp_order_without_a_routed_proxy(self):
         class K:
@@ -750,10 +753,10 @@ class CLI(unittest.TestCase):
         self.assertIn("because it is the newest", why)
 
     def test_coordinator_in_front_of_one_pool(self):
-        # One EPP for every phase: the stack is the pool's, with its Coordinator named.
+        # One EPP for every phase, with the Coordinator in front of the model.
         code, out, err = self.cli("discover", coordinator="1")
         self.assertEqual(code, 0, out + err)
-        self.assertIn("InferencePool llm-d/ds-lite  EPP ds-lite-router-epp\n", out)
+        self.assertIn("pool     ds-lite: EPP ds-lite-router-epp\n", out)
         self.assertIn("coordinator Deployment llm-d-coordinator: conditional-decode → prefill "
                       "→ decode, 1 ready", out)
         self.assertIn('coordinator.selector = namespace="llm-d",pod=~"llm-d-coordinator-'
@@ -770,29 +773,30 @@ class CLI(unittest.TestCase):
         self.assertEqual(code, 0, err)
 
     def test_coordinator_with_an_epp_per_role(self):
-        # One InferencePool and EPP per role: discover follows them as one stack.
+        # One InferencePool and EPP per role: both front the one model.
         for fake in ({}, {"no_pool_access": "1"}):
             code, out, err = self.cli("discover", coordinator="3epp", **fake)
             self.assertEqual(code, 0, out + err)
-            self.assertIn("Stack llm-d/llm-d-coordinator  EPPs decode ds-lite-decode-epp, prefill "
-                          "ds-lite-prefill-epp\n", out)
+            self.assertIn("Model llm-d/DeepSeek-V2-Lite  Deployments\n"
+                          "  pool     ds-lite-prefill (prefill): EPP ds-lite-prefill-epp\n"
+                          "  pool     ds-lite-decode (decode): EPP ds-lite-decode-epp\n", out)
             self.assertIn("prefill  Deployment ds-lite-prefill: 2 replicas", out)
             self.assertIn("decode   Deployment ds-lite-decode: 2 replicas", out)
             self.assertIn('epp.selector = namespace="llm-d",job=~"ds-lite-decode-epp|'
                           'ds-lite-prefill-epp"', out)
             self.assertIn('prefill.epp.selector = namespace="llm-d",job="ds-lite-prefill-epp"',
                           out)
-            self.assertIn("Coordinator llm-d-coordinator sends each phase to its own pool: "
-                          "prefill to ds-lite-prefill, decode to ds-lite-decode", err)
-        self.assertIn("InferencePools cannot be read, so the stack comes from the EPP pods of "
-                      "ds-lite-decode-epp, ds-lite-prefill-epp", err)
+            self.assertIn("coordinator Deployment llm-d-coordinator", out)
+        self.assertIn("InferencePool ds-lite-prefill cannot be read, so it comes from EPP pod",
+                      err)
 
     def test_check_behind_a_coordinator(self):
         code, out, err = self.cli("check", "token-aware-pd", coordinator="3epp")
         out = " ".join(out.split())
-        self.assertIn("✓ Stack llm-d/llm-d-coordinator: InferencePool ds-lite-decode for decode (EPP "
-                      "ds-lite-decode-epp), InferencePool ds-lite-prefill for prefill (EPP "
-                      "ds-lite-prefill-epp), behind Coordinator llm-d-coordinator.", out)
+        self.assertIn("✓ Model llm-d/DeepSeek-V2-Lite: Deployments, behind InferencePools "
+                      "ds-lite-prefill (prefill, EPP ds-lite-prefill-epp), ds-lite-decode "
+                      "(decode, EPP ds-lite-decode-epp), and Coordinators llm-d-coordinator.",
+                      out)
         self.assertNotIn("! Coordinator llm-d-coordinator sends", out)
         # Each role's triggers are checked against its own EPP's configuration.
         self.assertIn("✓ Deployment ds-lite-prefill-epp runs", out)
@@ -825,38 +829,17 @@ class CLI(unittest.TestCase):
                       "sends through the prefill EPP, which the pipeline does not call exactly "
                       "once per request", " ".join(out.split()))
 
-    def test_coordinated_pools(self):
+    def test_coordinator_found_by_its_image(self):
         class K:
-            def __init__(self, deps):
-                self.deps = deps
-
             def json(self, args, timeout=0):
                 if args[1] == "deployments":
-                    return {"items": self.deps}
+                    return {"items": [co]}
                 return {"data": {"coordinator.yaml": "pipeline:\n  steps:\n  - type: decode\n"}}
         co = {"metadata": {"name": "co"}, "spec": {"template": {"spec": {"containers": [
             {"name": "main", "image": "ghcr.io/llm-d/llm-d-router-coordinator:v1.0.0",
              "volumeMounts": [{"name": "c", "mountPath": "/config/coordinator"}]}],
             "volumes": [{"name": "c", "configMap": {"name": "cfg"}}]}}}}
-
-        def pool(name, role):
-            return {"namespace": "ns", "name": name, "epp": name + "-epp",
-                    "selector": {"app": "x", "llm-d.ai/role": role}}
-        pools = [pool("x-prefill", "prefill"), pool("x-decode", "decode")]
-        self.assertEqual(discover.coordinated(K([]), pools), pools)    # no Coordinator
-        [st] = discover.coordinated(K([co]), pools)
-        self.assertEqual((st["name"], st["epp"], st["selector"], st["coordinator"]),
-                         ("co", "x-decode-epp", {"app": "x"}, "co"))
-        # Another stack's pool, by its name: the x pools are joined, y-decode left alone.
-        two = pools + [pool("y-decode", "decode")]
-        self.assertEqual([p["name"] for p in discover.coordinated(K([co]), two)],
-                         ["co", "y-decode"])
-        # Two pools for one role, named without it: which belongs to the stack is unknown,
-        # so none is joined.
-        unnamed = [pool("x1", "prefill"), pool("x2", "decode"), pool("y2", "decode")]
-        self.assertEqual([p["name"] for p in discover.coordinated(K([co]), unnamed)],
-                         ["x1", "x2", "y2"])
-        [c] = coordinator.find(K([co]), "ns")       # found by its image, default --config
+        [c] = coordinator.find(K(), "ns")       # found by its image, default --config
         self.assertEqual((c.steps, c.roles(), c.calls(), c.error), (["decode"], ["decode"], 1, ""))
 
     def test_coordinator_pipeline(self):
@@ -868,10 +851,11 @@ class CLI(unittest.TestCase):
         self.assertFalse(c.once("prefill"))     # conditional-decode decides whether it runs
         # One EPP places every role: each phase step goes through it. One EPP per role:
         # only that role's steps (conditional-decode goes to decode).
-        self.assertEqual(c.calls_through("prefill", {}, "router-epp"), 4)
-        per_role = {"prefill": "p-epp", "decode": "d-epp", "encode": "e-epp"}
-        self.assertEqual((c.calls_through("prefill", per_role, ""),
-                          c.calls_through("decode", per_role, "")), (1, 2))
+        one = {r: {"router-epp"} for r in ("prefill", "decode", "encode")}
+        self.assertEqual(c.calls_through("prefill", one), 4)
+        per_role = {"prefill": {"p-epp"}, "decode": {"d-epp"}, "encode": {"e-epp"}}
+        self.assertEqual((c.calls_through("prefill", per_role),
+                          c.calls_through("decode", per_role)), (1, 2))
         coordinator.parse("pipeline:\n  steps:\n  - type: render\n  - type: prefill\n"
                           "  - type: decode\n", c)
         self.assertEqual((c.once("prefill"), c.once("decode"), c.once("encode")),
@@ -967,18 +951,19 @@ class CLI(unittest.TestCase):
                                   "-t", "uncached-concurrency")
         self.assertEqual(code, 0, err)
         self.assertIn("saved context dev in", out)
-        self.assertIn("kube context fake, stack llm-d/ds-lite, EPP ds-lite-router-epp; "
+        self.assertIn("kube context fake, model llm-d/DeepSeek-V2-Lite; "
                       "Prometheus svc/", " ".join(out.split()))
         saved = self.saved()["dev"]
-        self.assertEqual({k: saved[k] for k in ("cluster", "namespace", "pool", "template")},
-                         {"cluster": "fake", "namespace": "llm-d", "pool": "ds-lite",
+        self.assertEqual({k: saved[k] for k in ("cluster", "namespace", "model", "template")},
+                         {"cluster": "fake", "namespace": "llm-d", "model": "DeepSeek-V2-Lite",
                           "template": "uncached-concurrency"})
+        self.assertNotIn("pool", saved)
         self.assertEqual(saved["prometheus"]["kind"], "service")
-        # --use fills the kube context, the stack, the Prometheus and the template.
+        # --use fills the kube context, the model, the Prometheus and the template.
         log = os.path.join(self.tmp.name, "kubectl.log")
         code, out, err = self.cli("--use", "dev", "run", "--once", kubectl_log=log)
         self.assertEqual(code, 0, err)
-        self.assertIn("llm-d/ds-lite  template uncached-concurrency", out)
+        self.assertIn("llm-d/DeepSeek-V2-Lite  template uncached-concurrency", out)
         with open(log) as f:
             self.assertIn("--context fake", f.read())
         # The values the dashboard saved with the context apply under --use; --set wins.
@@ -994,13 +979,14 @@ class CLI(unittest.TestCase):
         self.assertIn("decode.maxReplicas = 7", out)
         saved = self.saved()["dev"]
         # Saving again keeps the template, the Prometheus and the values it does not name.
+        # --pool names the model by a pool in front of it.
         code, out, _ = self.cli("context", "save", "dev", "--pool", "ds-lite")
         self.assertIn("updated context dev", out)
         self.assertEqual(self.saved()["dev"], saved)
-        code, out, _ = self.cli("context", "save", "bare", "--pool", "ds-lite")
+        code, out, _ = self.cli("context", "save", "bare", "--model", "DeepSeek-V2-Lite")
         code, out, _ = self.cli("context", "list")
-        self.assertIn("bare\n  kube context fake, stack llm-d/ds-lite", out)
-        self.assertIn("dev\n  kube context fake, stack llm-d/ds-lite", out)
+        self.assertIn("bare\n  kube context fake, model llm-d/DeepSeek-V2-Lite", out)
+        self.assertIn("dev\n  kube context fake, model llm-d/DeepSeek-V2-Lite", out)
         with self.assertRaises(SystemExit) as e:     # bare has no template: a usage error
             self.cli("--use", "bare", "run", "--once")
         self.assertEqual(e.exception.code, 2)
@@ -1031,13 +1017,21 @@ class CLI(unittest.TestCase):
                                           "template": "inflight"}}}, f)
         code, out, _ = self.cli("context", "show", "old")
         self.assertEqual(code, 0, out)
-        self.assertIn("kube context fake, stack llm-d/ds-lite", out)
+        self.assertIn("kube context fake, InferencePool llm-d/ds-lite (until it is used", out)
         self.cli("context", "save", "new", "--pool", "ds-lite")
         with open(self.env["SCALING_ADVISOR_CONFIG"]) as f:
             cfg = json.load(f)
         self.assertNotIn("stacks", cfg)
         self.assertEqual(sorted(cfg["saved_contexts"]), ["new", "old"])
         self.assertEqual(cfg["saved_contexts"]["old"]["cluster"], "fake")
+        # A context that names an InferencePool names the model that pool serves once used.
+        code, out, err = self.cli("--use", "old", "discover", "--no-prom")
+        self.assertEqual(code, 0, err)
+        self.assertIn("context old named InferencePool ds-lite; it now names model "
+                      "DeepSeek-V2-Lite", err)
+        old = self.saved()["old"]
+        self.assertEqual(old["model"], "DeepSeek-V2-Lite")
+        self.assertNotIn("pool", old)
 
 
 class Counted(unittest.TestCase):
@@ -1050,45 +1044,78 @@ class Counted(unittest.TestCase):
         dep = discover.Role(name="decode", deployment="d", replicas=1, ready=1)
         self.assertEqual(dep.counted(1), "1 replica")
 
-class TwoCoordinatorStacks(unittest.TestCase):
-    """Two Coordinator stacks in one namespace, each with a pool and EPP per role: each
-    pair of pools is joined into its own stack, named after its own Coordinator."""
+class Models(unittest.TestCase):
+    """What a model is: the role workloads of a namespace that carry one llm-d.ai/model label,
+    with every pool whose selector picks them and the Coordinators in front of them."""
 
-    def pools(self, *stems):
-        return [{"namespace": "ns", "name": f"{s}-{r}", "epp": f"{s}-{r}-epp",
-                 "selector": {"app": s}} for s in stems for r in ("prefill", "decode")]
+    def workload(self, name, role, model="GLM-5.3", owner="", app="glm"):
+        labels = {"app": app, "llm-d.ai/role": role}
+        if model:
+            labels["llm-d.ai/model"] = model
+        return discover.Workload(kind="LeaderWorkerSet", name=name, labels=labels, replicas=1,
+                                 ready=1, gpus=8, size=4, owner=owner)
 
-    def coordinated(self, found, names):
-        cos = [coordinator.Coordinator(deployment=n, namespace="ns") for n in names]
+    def pool(self, name, app="glm", role=None):
+        sel = {"app": app, **({"llm-d.ai/role": role} if role else {})}
+        return {"namespace": "ns", "name": name, "epp": name + "-epp", "selector": sel}
+
+    def models(self, ws, pools, coordinators=()):
+        cos = [coordinator.Coordinator(deployment=n, namespace="ns", labels=lbl)
+               for n, lbl in coordinators]
         old = coordinator.find
         coordinator.find = lambda kube, ns, deployments=None: cos
         try:
-            return discover.coordinated(None, found)
+            return discover._models_in(None, "ns", ws, pools)
         finally:
             coordinator.find = old
 
-    def test_each_stack_joined_under_its_coordinator(self):
-        out = self.coordinated(self.pools("glm53-g1", "glm53-production"),
-                               ["glm53-g1-coordinator", "glm53-production-coordinator"])
-        self.assertEqual(sorted((p["name"], p["coordinator"], p["pools"]["decode"]) for p in out),
-                         [("glm53-g1-coordinator", "glm53-g1-coordinator", "glm53-g1-decode"),
-                          ("glm53-production-coordinator", "glm53-production-coordinator",
-                           "glm53-production-decode")])
+    def test_one_model_behind_several_pools(self):
+        # glm53-serving: one DisaggregatedSet and two pairs of per-role pools, each pair
+        # behind its own Coordinator.
+        ws = [self.workload("glm-0-abc-prefill", "prefill", owner="glm"),
+              self.workload("glm-0-abc-decode", "decode", owner="glm")]
+        pools = [self.pool(f"glm53-{g}-{r}") for g in ("g1", "g2") for r in ("prefill", "decode")]
+        [m] = self.models(ws, pools, [("glm53-g1-coordinator", {}), ("glm53-g2-coordinator", {})])
+        self.assertEqual((m["name"], m["workloads"], m["roles"]),
+                         ("GLM-5.3", "DisaggregatedSet glm",
+                          {"decode": ["glm-0-abc-decode"], "prefill": ["glm-0-abc-prefill"]}))
+        self.assertEqual([(p["name"], p["role"]) for p in m["pools"]],
+                         [("glm53-g1-prefill", "prefill"), ("glm53-g1-decode", "decode"),
+                          ("glm53-g2-prefill", "prefill"), ("glm53-g2-decode", "decode")])
+        self.assertEqual(m["coordinators"], ["glm53-g1-coordinator", "glm53-g2-coordinator"])
+        # Its EPP signals read every EPP; a role's, the EPPs whose pool serves that role.
+        st = discover.Model(namespace="ns", name="GLM-5.3", epps=[
+            discover.EPP(service=p["epp"], pool=p["name"], role=p["role"], job=p["epp"])
+            for p in m["pools"]])
+        st.roles = {"prefill": discover.Role(name="prefill", deployment="x", replicas=1, ready=1)}
+        v = st.values()
+        self.assertEqual(v["prefill.epp.selector"],
+                         'namespace="ns",job=~"glm53-g1-prefill-epp|glm53-g2-prefill-epp"')
+        self.assertIn("glm53-g1-decode-epp", v["epp.selector"])
+        self.assertEqual(v["pools"], "glm53-g1-decode|glm53-g1-prefill|glm53-g2-decode|"
+                                     "glm53-g2-prefill")
+        self.assertNotIn("pool", v)
 
-    def test_one_stack_without_a_coordinator_of_its_name(self):
-        # The second stack's pools still join; with two Coordinators and neither named after
-        # it, it takes the pools' common name.
-        out = self.coordinated(self.pools("glm53-g1", "other"),
-                               ["glm53-g1-coordinator", "router"])
-        self.assertEqual(sorted(p["name"] for p in out), ["glm53-g1-coordinator", "other"])
+    def test_two_models_in_a_namespace(self):
+        ws = [self.workload("a-decode", "decode", "A", app="a"),
+              self.workload("b-decode", "decode", "B", app="b")]
+        out = self.models(ws, [self.pool("a", "a"), self.pool("b", "b")],
+                          [("a-coordinator", {"llm-d.ai/model": "A"}), ("b-router", {})])
+        self.assertEqual([(m["name"], [p["name"] for p in m["pools"]], m["coordinators"])
+                          for m in out], [("A", ["a"], ["a-coordinator"]), ("B", ["b"], [])])
 
-    def test_a_role_with_two_pools_is_not_joined(self):
-        found = self.pools("a") + [{"namespace": "ns", "name": "a-decode", "epp": "x",
-                                    "selector": {"app": "a"}}]
-        out = self.coordinated(found, ["a-coordinator"])
-        self.assertEqual(len(out), 3)
-        self.assertTrue(all(p["coordinator"] == "a-coordinator" for p in out))
+    def test_unlabelled_workloads_are_named_after_their_pool(self):
+        ws = [self.workload("x-decode", "decode", model="", app="x"),
+              self.workload("x-prefill", "prefill", model="", app="x")]
+        [m] = self.models(ws, [self.pool("x-pool", "x")])
+        self.assertEqual((m["name"], m["label"]), ("x-pool", False))
+        self.assertIn("its pods carry no llm-d.ai/model label", m["notes"][0])
 
+    def test_a_workload_without_the_label_joins_its_disaggregatedset(self):
+        ws = [self.workload("glm-prefill", "prefill", owner="glm"),
+              self.workload("glm-decode", "decode", model="", owner="glm")]
+        [m] = self.models(ws, [self.pool("p")])
+        self.assertEqual(sorted(m["roles"]), ["decode", "prefill"])
 
 if __name__ == "__main__":
     unittest.main()

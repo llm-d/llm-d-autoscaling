@@ -188,7 +188,7 @@
   var STORE_KEY = 'llm-d-scaling-advisor.dashboard';
   var RANGES = [[900, '15m'], [3600, '1h'], [10800, '3h'], [21600, '6h'], [43200, '12h'], [86400, '24h']];
   var state = {
-    cluster: null, pool: null, template: null,   // cluster: a kube context
+    cluster: null, model: null, template: null,   // cluster: a kube context; model: namespace/name
     context: null, // the saved context shown, or null when the selection is not one
     ns: {},       // cluster -> the namespace to search, '' for all
     mode: 'live', range: 3600, from: null, to: null, refresh: 30, paused: false,
@@ -196,6 +196,9 @@
     overrides: {} // template name -> {param: value}
   };
   var SLO_KEYS = { 'slo.queue': 1, 'slo.itl': 1, 'slo.attainment': 1 };
+  // An InferencePool (namespace/name) the page or a context named before models: the model
+  // it serves is picked once the models load.
+  var wantPool = null;
 
   function loadState() {
     try {
@@ -203,6 +206,11 @@
       // Before contexts had that name, "context" held the cluster and "stack" the context.
       if (kept && typeof kept === 'object' && 'stack' in kept) {
         kept.cluster = kept.context; kept.context = kept.stack; delete kept.stack;
+      }
+      // Before models, the page watched an InferencePool: find the model it serves.
+      if (kept && typeof kept === 'object' && 'pool' in kept) {
+        if (kept.pool && !kept.model) wantPool = kept.pool;
+        delete kept.pool;
       }
       if (kept && typeof kept === 'object') Object.assign(state, kept);
     } catch (e) { /* ignore */ }
@@ -215,7 +223,8 @@
     var num = function (k) { var v = p.get(k); return v != null && v !== '' && isFinite(+v) ? +v : null; };
     if (p.has('context')) state.context = p.get('context') || null;
     if (p.get('cluster')) state.cluster = p.get('cluster');
-    if (p.get('pool')) state.pool = p.get('pool');
+    if (p.get('model')) state.model = p.get('model');
+    else if (p.get('pool')) { wantPool = p.get('pool'); state.model = null; }   // a link from before models
     if (p.has('ns') && state.cluster) { if (typeof state.ns !== 'object' || !state.ns) state.ns = {}; state.ns[state.cluster] = p.get('ns'); }
     if (p.get('tpl')) state.template = p.get('tpl');
     if (p.get('mode') === 'hist' || p.get('mode') === 'live') state.mode = p.get('mode');
@@ -236,7 +245,7 @@
     var p = new URLSearchParams();
     if (state.context) p.set('context', state.context);
     if (state.cluster) p.set('cluster', state.cluster);
-    if (state.pool) p.set('pool', state.pool);
+    if (state.model) p.set('model', state.model);
     if (state.cluster && state.ns[state.cluster]) p.set('ns', state.ns[state.cluster]);
     if (state.template) p.set('tpl', state.template);
     p.set('mode', state.mode);
@@ -270,12 +279,12 @@
   }
 
   // Server-side lists and the latest data.
-  var clusters = [], pools = [], templates = [], prom = null;
+  var clusters = [], models = [], templates = [], prom = null;
   var contexts = [];              // the saved contexts, from /api/contexts
-  var poolScope = '';          // where the last pool search looked: a namespace, or '' for all
-  var poolSeq = 0;             // the latest pool search: an older answer is dropped
+  var modelScope = '';          // where the last pool search looked: a namespace, or '' for all
+  var modelSeq = 0;             // the latest pool search: an older answer is dropped
   var data = null;             // the last good /api/timeline answer
-  var dataKey = null;          // the stack it belongs to
+  var dataKey = null;          // the model it belongs to
   var inflight = null, seq = 0, refreshTimer = null, promReady = false;
 
   function templateParam(name) {
@@ -356,7 +365,7 @@
   // Other namespace…: the name typed, or null when cancelled (the list goes back).
   function otherNamespace(sel, current) {
     if (sel.value !== OTHER_NS) return sel.value;
-    var v = window.prompt('The namespace to search for stacks:', current || '');
+    var v = window.prompt('The namespace to search for models:', current || '');
     v = v == null ? null : v.trim();
     if (v == null || v === current) { sel.value = current || ''; return null; }
     if (v && ![].some.call(sel.options, function (o) { return o.value === v; })) sel.insertBefore(el('option', { value: v, text: v }), sel.lastChild);
@@ -366,8 +375,8 @@
   // What is still to pick before there is anything to show, as a title and a sentence.
   function missingChoice() {
     if (!state.cluster) return ['Pick a cluster', 'Choose a cluster in the context bar, or open a saved context.'];
-    if (!state.pool) return ['Pick a stack', 'Choose the llm-d stack to watch on ' + state.cluster + '.'];
-    if (!state.template) return ['Pick a scaling template', 'Choose the KEDA template to replay against ' + state.pool + '.'];
+    if (!state.model) return ['Pick a model', 'Choose the model to watch on ' + state.cluster + '.'];
+    if (!state.template) return ['Pick a scaling template', 'Choose the KEDA template to replay against ' + state.model + '.'];
     return null;
   }
   // A LeaderWorkerSet's replica is a group of pods, and its GPUs are the group's.
@@ -376,7 +385,7 @@
     return r.groupSize > 1 ? g + ' per group of ' + r.groupSize + ' pods' : g + ' per pod';
   }
   function fmtGpus(n, more) { return fmtInt(n) + (more ? ' more' : '') + ' GPU' + (n === 1 ? '' : 's'); }
-  // What the recommendation does to the GPUs: g is a role's or the stack's `gpus`.
+  // What the recommendation does to the GPUs: g is a role's or the model's `gpus`.
   function gpuChange(g) {
     return g.change < 0 ? 'saves ' + fmtGpus(-g.change) : g.change > 0 ? 'needs ' + fmtGpus(g.change, true) : 'no GPU change';
   }
@@ -386,43 +395,53 @@
   function workloadName(r) {
     return (r.kind && r.kind !== 'Deployment' ? r.kind + ' ' : '') + r.deployment + (r.owner ? ' of DisaggregatedSet ' + r.owner : '');
   }
-  function poolKey(p) { return p.namespace + '/' + p.name; }
-  // What fronts a stack, in words: its Coordinator and the pool of each role it sends work
-  // to, or its EPP.
-  function frontOf(p) {
-    if (p.coordinator) {
-      var roles = Object.keys(p.pools || {}).sort();
-      return 'Coordinator ' + p.coordinator + (roles.length ? ': ' + roles.map(function (r) { return r + ' pool ' + p.pools[r]; }).join(', ') : '');
-    }
-    return p.epp ? 'EPP ' + p.epp : 'No EPP found';
+  function modelKey(m) { return m.namespace + '/' + m.name; }
+  // What fronts a model, in words: its Coordinators, and each InferencePool with the role
+  // it serves and its EPP.
+  function frontOf(m) {
+    var pools = (m.pools || []).map(function (p) { return p.name + (p.role ? ' (' + p.role + ')' : '') + ', EPP ' + (p.epp || 'not named'); });
+    var cos = m.coordinators || [];
+    var out = (cos.length ? (cos.length === 1 ? 'Coordinator ' : 'Coordinators ') + cos.join(', ') + '; ' : '')
+      + (pools.length ? (pools.length === 1 ? 'InferencePool ' : 'InferencePools ') + pools.join('; ') : 'No InferencePool or EPP in front of it');
+    return (m.workloads ? m.workloads + '; ' : '') + out;
   }
-  function currentPool() { return pools.find(function (p) { return poolKey(p) === state.pool; }) || null; }
+  function currentModel() { return models.find(function (m) { return modelKey(m) === state.model; }) || null; }
+  // The model an InferencePool (namespace/name, from before models) serves: the one whose
+  // pools, Coordinators or name carry that name.
+  function modelOfPool(list, key) {
+    var i = key.indexOf('/'), ns = key.slice(0, i), name = key.slice(i + 1);
+    var mine = list.filter(function (m) {
+      return m.namespace === ns && (m.name === name || (m.coordinators || []).indexOf(name) >= 0
+        || (m.pools || []).some(function (p) { return p.name === name; }));
+    });
+    return mine.length === 1 ? mine[0] : null;
+  }
   function enc(v) { return encodeURIComponent(v); }
 
   // ---------- contexts ----------
-  // A context names a cluster (a kube context), an llm-d stack (its InferencePool), the
-  // Prometheus to read (the cluster's when it has none of its own) and a template. Picking
-  // one fills the selectors; changing the cluster, namespace or pool by hand leaves it.
+  // A context names a cluster (a kube context), a model, the Prometheus to read (the
+  // cluster's when it has none of its own) and a template. Picking one fills the selectors;
+  // changing the cluster, namespace or model by hand leaves it. One saved before models
+  // names an InferencePool (`pool`) until the server rewrites it with the model.
   function savedContext(name) {
     name = name === undefined ? state.context : name;
     return contexts.find(function (x) { return x.name === name; }) || null;
   }
   // A context as a tip: its name, then one setting per row (label TAB value).
   function describeContext(x) {
-    return [x.name].concat([['Cluster', x.cluster], ['Namespace', x.namespace], ['Stack', x.pool],
-      x.coordinator ? ['Coordinator', x.coordinator] : ['EPP', x.epp || 'none found'], ['Prometheus', x.prometheus || 'the cluster\'s'],
+    return [x.name].concat([['Cluster', x.cluster], ['Namespace', x.namespace],
+      x.model ? ['Model', x.model] : ['InferencePool', x.pool + ' (the model it serves, once opened)'],
+      ['Prometheus', x.prometheus || 'the cluster\'s'],
       ['Template', x.template || 'the one the page shows']].map(function (r) { return r[0] + '\t' + r[1]; })).join('\n');
   }
   // The page's selection as the same tip, when it is no saved context: what the bar shows,
-  // with the EPP and the Prometheus the last answer used.
+  // with what fronts the model and the Prometheus the last answer used.
   function describeSelection() {
-    var p = currentPool(), st = (data && data.stack) || {};
+    var m = currentModel(), st = (data && data.model) || {};
     if (!state.cluster) return 'Pick a context, or create one with the button next to this list.';
-    return ['Unsaved selection'].concat([['Cluster', state.cluster], ['Namespace', p ? p.namespace : state.ns[state.cluster] || 'all'],
-      ['Stack', p ? p.name : 'none picked'],
-      st.model ? ['Model', st.model] : null,
-      (p && p.coordinator) || st.coordinator ? ['Coordinator', (p && p.coordinator) || st.coordinator]
-        : ['EPP', (p && p.epp) || st.epp || 'none found'],
+    return ['Unsaved selection'].concat([['Cluster', state.cluster], ['Namespace', m ? m.namespace : state.ns[state.cluster] || 'all'],
+      ['Model', m ? m.name : 'none picked'],
+      m ? ['In front', frontOf(m)] : null,
       ['Prometheus', st.prometheus || (prom && prom.selected ? prom.selected.describe : 'none chosen yet')],
       ['Template', state.template || 'none picked']].filter(Boolean).map(function (r) { return r[0] + '\t' + r[1]; }))
       .concat(['The button next to this list saves it as a context.']).join('\n');
@@ -446,7 +465,8 @@
     }
     state.cluster = x.cluster;
     state.ns[x.cluster] = x.namespace;
-    state.pool = x.namespace + '/' + x.pool;
+    state.model = x.model ? x.namespace + '/' + x.model : null;
+    wantPool = x.model ? null : x.namespace + '/' + x.pool;
     if (x.template && templates.some(function (t) { return t.name === x.template; })) state.template = x.template;
     $('sel-cluster').value = state.cluster;
     $('sel-template').value = state.template;
@@ -478,7 +498,7 @@
   // The saved contexts on the left; on the right, the one being edited, or a new one filled
   // in from the page. Each list below the form loads for the cluster picked in it.
   var CM_NO_NS = 'Pick a namespace';
-  var cm = { editing: null, pools: [], prom: null, promChoice: null, poolSeq: 0, promSeq: 0, nsSeq: 0, topoSeq: 0, authError: null, recommended: '', reqs: {} };
+  var cm = { editing: null, models: [], prom: null, promChoice: null, modelSeq: 0, promSeq: 0, nsSeq: 0, topoSeq: 0, authError: null, recommended: '', reqs: {} };
   function openContexts(name) {
     var dlg = $('ctx-dialog');
     if (!dlg.open) { if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', ''); }
@@ -488,14 +508,14 @@
   function renderContextList() {
     var ul = $('ctx-items');
     clear(ul);
-    if (!contexts.length) ul.appendChild(el('li', { class: 'ctx-empty', text: 'No context yet. The form starts from the stack the page shows.' }));
+    if (!contexts.length) ul.appendChild(el('li', { class: 'ctx-empty', text: 'No context yet. The form starts from the model the page shows.' }));
     contexts.forEach(function (x) {
       ul.appendChild(el('li', null, el('button', {
         type: 'button', class: 'ctx-item', 'aria-current': String(cm.editing === x.name), title: describeContext(x) + '\nDouble-click to open it.',
         onclick: function () { editContext(x.name); },
         ondblclick: function () { $('ctx-dialog').close(); contextPicked(x.name); }
       }, el('b', null, x.name, x.name === state.context ? el('span', { class: 'tag', text: 'open' }) : null),
-        el('small', { text: x.cluster + ' · ' + x.namespace + '/' + x.pool }))));
+        el('small', { text: x.cluster + ' · ' + x.namespace + '/' + (x.model || x.pool) }))));
     });
   }
   function cmError(e) {
@@ -511,13 +531,13 @@
     p.hidden = false;
   }
   function editContext(name) {
-    var x = savedContext(name), p = currentPool();
+    var x = savedContext(name), p = currentModel();
     cm.editing = x ? x.name : null;
     cm.promChoice = null;
     $('ctx-error').hidden = true;
     renderContextList();
     var f = x || { name: p ? p.name : '', cluster: state.cluster, namespace: p ? p.namespace : (state.ns[state.cluster] || ''),
-      pool: p ? p.name : '', template: state.template };
+      model: p ? p.name : '', template: state.template };
     $('ctx-name').value = f.name;
     fillSelect($('ctx-cluster'), clusters.map(function (c) { return { value: c, label: c }; }), f.cluster, 'No cluster');
     cm.recommended = '';
@@ -528,7 +548,7 @@
     $('ctx-delete').hidden = !x;
     $('ctx-open').textContent = x && x.name === state.context ? 'Save and reopen' : 'Save and open';
     cm.ns = f.namespace || '';
-    cmCluster({ namespace: f.namespace, name: f.pool });
+    cmCluster({ namespace: f.namespace, name: f.model, pool: f.model ? null : f.pool });
   }
   function cmCluster(want) {
     var cluster = $('ctx-cluster').value, my = ++cm.nsSeq;
@@ -545,43 +565,48 @@
       cm.namespaces = r.namespaces || [];
       fillNamespaces($('ctx-ns'), cm.namespaces, $('ctx-ns').value, '', CM_NO_NS);
     }).catch(function () { /* the list then holds what is asked for, and Other */ });
-    cmPools(want);
+    cmModels(want);
     cmProm();
   }
-  function cmPools(want) {
-    var cluster = $('ctx-cluster').value, ns = $('ctx-ns').value, my = ++cm.poolSeq;
+  function cmModels(want) {
+    var cluster = $('ctx-cluster').value, ns = $('ctx-ns').value, my = ++cm.modelSeq;
     // Search one namespace of one cluster only: across all of them is slow, and rarely meant.
     if (!cluster || !ns) {
-      cm.pools = [];
-      fillSelect($('ctx-pool'), [], '', cluster ? 'Pick a namespace first' : 'Pick a cluster first');
-      $('ctx-epp').textContent = '';
+      cm.models = [];
+      fillSelect($('ctx-model'), [], '', cluster ? 'Pick a namespace first' : 'Pick a cluster first');
+      $('ctx-front').textContent = '';
       cmTopology(null);
       return;
     }
-    fillSelect($('ctx-pool'), [], '', 'Looking for stacks…');
-    $('ctx-epp').textContent = '';
-    api('/api/pools?cluster=' + enc(cluster) + '&namespace=' + enc(ns)).then(function (r) {
-      if (my !== cm.poolSeq) return;
-      cm.pools = r.pools || [];
-      var key = want && want.name ? want.namespace + '/' + want.name : null;
-      var found = key && cm.pools.some(function (p) { return poolKey(p) === key; });
-      fillSelect($('ctx-pool'), cm.pools.map(function (p) { return { value: poolKey(p), label: poolKey(p) }; }),
-        found ? key : cm.pools.length ? poolKey(cm.pools[0]) : '', ns ? 'No stack in ' + ns : 'No stack found');
-      cmEpp(key && !found ? 'Stack ' + key + ' is not on ' + cluster + ' any more.' : null);
+    fillSelect($('ctx-model'), [], '', 'Looking for models…');
+    $('ctx-front').textContent = '';
+    api('/api/models?cluster=' + enc(cluster) + '&namespace=' + enc(ns)).then(function (r) {
+      if (my !== cm.modelSeq) return;
+      cm.models = r.models || [];
+      // A context saved before models names the pool: the model it serves.
+      var was = want && !want.name && want.pool ? modelOfPool(cm.models, want.namespace + '/' + want.pool) : null;
+      var key = was ? modelKey(was) : want && want.name ? want.namespace + '/' + want.name : null;
+      var found = key && cm.models.some(function (m) { return modelKey(m) === key; });
+      fillSelect($('ctx-model'), cm.models.map(function (m) { return { value: modelKey(m), label: modelKey(m) }; }),
+        found ? key : cm.models.length ? modelKey(cm.models[0]) : '', ns ? 'No model in ' + ns : 'No model found');
+      var lost = want && want.pool && !was ? 'No model on ' + cluster + ' is behind InferencePool ' + want.namespace + '/' + want.pool + ' any more.'
+        : key && !found ? 'Model ' + key + ' is not on ' + cluster + ' any more.' : null;
+      cmFront(lost);
     }).catch(function (e) {
-      if (my !== cm.poolSeq) return;
-      cm.pools = [];
-      fillSelect($('ctx-pool'), [], '', 'Cannot list the stacks');
+      if (my !== cm.modelSeq) return;
+      cm.models = [];
+      fillSelect($('ctx-model'), [], '', 'Cannot list the models');
       cmTopology(null);
       cmError(cm.authError || e);
     });
   }
-  function cmEpp(warning) {
-    var p = cm.pools.find(function (x) { return poolKey(x) === $('ctx-pool').value; });
-    $('ctx-epp').textContent = warning || (p ? frontOf(p) + (p.note ? '. ' + p.note : '') : '');
-    cmTopology(p || null);
+  function cmFront(warning) {
+    var m = cm.models.find(function (x) { return modelKey(x) === $('ctx-model').value; });
+    // What fronts it is in the facts below; the hint keeps what discovery says about it.
+    $('ctx-front').textContent = warning || (m ? (m.notes || []).map(function (n) { return n.charAt(0).toUpperCase() + n.slice(1) + '.'; }).join(' ') : '');
+    cmTopology(m || null);
   }
-  // The template list: the one the stack fits marked, and those whose requirements it
+  // The template list: the one the model fits marked, and those whose requirements it
   // does not meet.
   function cmTemplates(value) {
     fillSelect($('ctx-template'), [{ value: '', label: 'None: keep the one the page shows' }].concat(
@@ -595,13 +620,14 @@
   }
   function cmTemplateHint() {
     var r = cm.recommended, v = $('ctx-template').value, q = cm.reqs[v], out = [];
-    if (q && q.met === false) out.push('This stack does not meet its requirements: ' + q.problems.join('; ') + '.');
+    if (q && q.met === false) out.push('This model does not meet its requirements: ' + q.problems.join('; ') + '.');
     else if (q && Object.keys(q.set || {}).length) out.push('Set ' + Object.keys(q.set).map(function (k) { return k + '=' + q.set[k]; }).join(', ') + ' to match the EPP.');
-    if (r) out.push(v === r ? 'Recommended for this stack.' : 'Recommended for this stack: ' + r + '.');
+    if (r) out.push(v === r ? 'Recommended for this model.' : 'Recommended for this model: ' + r + '.');
     $('ctx-tpl-hint').textContent = out.join(' ');
   }
-  // What the picked stack is: prefill/decode or not, and run as what; Flow Control; what
-  // sends prefill its work. The template that fits it is marked in the list.
+  // What the picked model is: prefill/decode or not, and run as what; the InferencePools in
+  // front of it; Flow Control; what sends prefill its work. The template that fits it is
+  // marked in the list.
   function cmTopology(p) {
     var box = $('ctx-topology'), my = ++cm.topoSeq;
     clear(box);
@@ -610,9 +636,9 @@
     if (!p) return;
     // A saved context's parameter values count in the requirements, on its own cluster.
     var x = savedContext(cm.editing), use = x && x.cluster === $('ctx-cluster').value ? '&use=' + enc(x.name) : '';
-    box.appendChild(el('dt', { text: 'Stack' }));
-    box.appendChild(el('dd', { text: 'Reading its workloads and EPP…' }));
-    api('/api/topology?cluster=' + enc($('ctx-cluster').value) + '&namespace=' + enc(p.namespace) + '&pool=' + enc(p.name) + use).then(function (t) {
+    box.appendChild(el('dt', { text: 'Model' }));
+    box.appendChild(el('dd', { text: 'Reading its workloads and EPPs…' }));
+    api('/api/topology?cluster=' + enc($('ctx-cluster').value) + '&namespace=' + enc(p.namespace) + '&model=' + enc(p.name) + use).then(function (t) {
       if (my !== cm.topoSeq) return;
       renderTopology(t);
       cm.recommended = t.recommended || '';
@@ -621,7 +647,7 @@
     }).catch(function (e) {
       if (my !== cm.topoSeq) return;
       clear(box);
-      box.appendChild(el('dt', { text: 'Stack' }));
+      box.appendChild(el('dt', { text: 'Model' }));
       box.appendChild(el('dd', { text: 'Cannot read it: ' + (e instanceof Error ? e.message : String(e)) }));
     });
   }
@@ -629,10 +655,13 @@
     var box = $('ctx-topology');
     var roles = Object.keys(t.roles || {});
     var fc = t.flowControl === true ? 'On' : t.flowControl === false ? 'Off' : 'Unknown';
-    var routing = { coordinator: 'Coordinator ' + t.coordinator, proxy: 'Routing proxy on the decode pods',
+    var cos = t.coordinators || [];
+    var routing = { coordinator: (cos.length > 1 ? 'Coordinators ' : 'Coordinator ') + cos.join(', '), proxy: 'Routing proxy on the decode pods',
       direct: 'Direct: the EPP picks one model server', unknown: 'Unknown' }[t.routing] || t.routing;
     var rows = [
       ['P/D', t.disaggregated ? 'Yes, as ' + t.workloads : 'No' + (roles.length ? ': ' + roles.join(', ') + ' as ' + t.workloads : ': no role workload found')],
+      ['InferencePools', (t.pools || []).length ? t.pools.map(function (p) { return p.name + (p.role ? ' (' + p.role + ')' : ''); }).join(', ') : 'None',
+        (t.pools || []).length ? 'EPPs ' + t.pools.map(function (p) { return p.epp || 'not named'; }).join(', ') : 'No InferencePool or EPP picks its pods: the EPP signals read nothing'],
       ['Flow Control', fc, t.flowControlNote],
       ['Routing', routing, t.routingNote],
       ['Recommended', t.recommended || 'None', t.why, t.caveat]
@@ -688,9 +717,9 @@
   }
   function saveContext(open) {
     var name = $('ctx-name').value.trim();
-    var p = cm.pools.find(function (x) { return poolKey(x) === $('ctx-pool').value; });
+    var p = cm.models.find(function (x) { return modelKey(x) === $('ctx-model').value; });
     if (!name) { cmError('Give the context a name.'); $('ctx-name').focus(); return; }
-    if (!p) { cmError('Pick a stack.'); return; }
+    if (!p) { cmError('Pick a model.'); return; }
     var choice = (document.querySelector('input[name="ctx-prom"]:checked') || {}).value || 'default';
     var prometheus = choice;
     if (choice.indexOf('cand:') === 0) prometheus = { index: +choice.slice(5) };
@@ -700,11 +729,11 @@
       prometheus = { url: url, token: $('ctx-token').checked, insecure: $('ctx-insecure').checked };
     }
     var previous = cm.editing, wasOpen = !!previous && previous === state.context;
-    // A new context of the stack the page shows takes the values set for it in this browser.
-    var own = !previous && !state.context && $('ctx-cluster').value === state.cluster && poolKey(p) === state.pool;
+    // A new context of the model the page shows takes the values set for it in this browser.
+    var own = !previous && !state.context && $('ctx-cluster').value === state.cluster && modelKey(p) === state.model;
     ['ctx-save', 'ctx-open'].forEach(function (id) { $(id).disabled = true; });
-    api('/api/contexts', { name: name, previous: previous, cluster: $('ctx-cluster').value, namespace: p.namespace, pool: p.name,
-      epp: p.epp, coordinator: p.coordinator || '', template: $('ctx-template').value || null, prometheus: prometheus,
+    api('/api/contexts', { name: name, previous: previous, cluster: $('ctx-cluster').value, namespace: p.namespace, model: p.name,
+      template: $('ctx-template').value || null, prometheus: prometheus,
       parameters: own ? state.overrides : undefined }).then(function (r) {
       contexts = r.contexts || [];
       if (wasOpen) state.context = r.saved;       // renamed while open
@@ -718,7 +747,7 @@
     var x = savedContext(cm.editing);
     if (!x) return;
     var open = x.name === state.context;
-    if (!window.confirm('Delete the context ' + x.name + '?' + (open ? ' The page keeps showing ' + x.namespace + '/' + x.pool + '.' : ''))) return;
+    if (!window.confirm('Delete the context ' + x.name + '?' + (open ? ' The page keeps showing ' + x.namespace + '/' + (x.model || x.pool) + '.' : ''))) return;
     api('/api/contexts/remove', { name: x.name }).then(function (r) {
       contexts = r.contexts || [];
       if (open) contextPicked('');
@@ -744,7 +773,7 @@
       contexts = r.contexts || [];
       // Factory settings: every selector blank, nothing remembered.
       state.context = null; state.ns = {};
-      state.cluster = ''; state.pool = ''; state.template = '';
+      state.cluster = ''; state.model = ''; state.template = '';
       data = null;
       $('sel-cluster').value = ''; $('sel-template').value = '';
       saveState(); renderSaved();
@@ -757,7 +786,7 @@
     }).then(function () { $('reset-confirm').disabled = false; });
   }
   // ---------- template details ----------
-  // The template filled in for the page's stack: its scalers with the stack's names and
+  // The template filled in for the page's model: its scalers with the model's names and
   // the selection's values, the metrics they read, its parameters, and on top whether KEDA
   // runs ScaledObjects for the stack and whether they are in sync. Without a stack, the
   // template as written. The list on top picks another template to read.
@@ -775,13 +804,13 @@
     }), name, 'No templates');
     // Alone, Close is the dialog's button; beside Use this template or Apply, it steps back.
     tp.pick = name;
-    var p = currentPool(), x = savedContext();
-    $('tpl-for').textContent = p ? 'for ' + (x ? 'context ' + x.name + ', ' : '') + state.cluster + ' · ' + poolKey(p)
-      : 'as written: pick a stack on the page to fill it in';
+    var p = currentModel(), x = savedContext();
+    $('tpl-for').textContent = p ? 'for ' + (x ? 'context ' + x.name + ', ' : '') + state.cluster + ' · ' + modelKey(p)
+      : 'as written: pick a model on the page to fill it in';
     var page = $('tpl-page'), my = ++tp.seq;
     // The last answer for the same selection shows at once; the fresh one replaces it only
     // when it differs.
-    var key = JSON.stringify([state.cluster, p ? poolKey(p) : '', name, p ? overridesFor(name) : null]);
+    var key = JSON.stringify([state.cluster, p ? modelKey(p) : '', name, p ? overridesFor(name) : null]);
     var seen = tp.cache && tp.cache.key === key ? tp.cache.text : null;
     tp.edits = {}; tp.resets = {};
     renderEditFoot();
@@ -805,14 +834,14 @@
   // The template filled in with these values; for the page's template, the SLO settings
   // too, as the timeline sends them.
   function fetchFilled(name, ov) {
-    var p = currentPool(), set = Object.assign({}, ov);
+    var p = currentModel(), set = Object.assign({}, ov);
     if (name === state.template) {
       var sl = slo();
       ['slo.queue', 'slo.itl', 'slo.attainment'].forEach(function (k, i) {
         if (templateParam(k) !== undefined) set[k] = cleanFloat([sl.queue, sl.itlMs / 1000, sl.attPct / 100][i]);
       });
     }
-    return api('/api/template', { cluster: state.cluster, namespace: p.namespace, pool: p.name, template: name,
+    return api('/api/template', { cluster: state.cluster, namespace: p.namespace, model: p.name, template: name,
       use: state.context || undefined, set: set });
   }
   // ---- editing: values typed in the page wait for Apply; each row may be reset ----
@@ -864,8 +893,8 @@
       if (my !== tp.seq) return;
       setOverridesFor(name, ov);
       tp.edits = {}; tp.resets = {};
-      var v = $('tpl-view'), top = v.scrollTop, p = currentPool();
-      var key = JSON.stringify([state.cluster, p ? poolKey(p) : '', name, ov]);
+      var v = $('tpl-view'), top = v.scrollTop, p = currentModel();
+      var key = JSON.stringify([state.cluster, p ? modelKey(p) : '', name, ov]);
       tp.cache = { key: key, text: JSON.stringify(r) };
       showPage(r, key);
       v.scrollTop = top;
@@ -916,14 +945,14 @@
     differs: ['differs', 'The ScaledObject KEDA runs has another value: the page replays this one, KEDA the deployed one.'],
     'not-deployed': ['–', 'No ScaledObject sets it as a value of its own: no ScaledObject scales its role, or the value sits inside a formula, which is compared as a whole.']
   };
-  // On top: is there a ScaledObject for the stack, and does it match the template filled in?
+  // On top: is there a ScaledObject for the model, and does it match the template filled in?
   function kedaStatus(k, r) {
     if (!k) return null;
     var names = function (rs) { return rs.map(function (x) { return x.scaledobject; }).join(', '); };
     var on = k.roles.filter(function (x) { return x.scaledobject; }), off = k.roles.filter(function (x) { return !x.scaledobject; });
     if (!k.listed) return el('div', { class: 'tpl-status warn' }, icon('warn'), el('div', null, el('b', { text: 'The ScaledObjects cannot be listed.' }),
-      'KEDA may not be installed, or you may not read ScaledObjects in ' + r.stack.namespace + '.'));
-    if (!k.deployed) return el('div', { class: 'tpl-status' }, icon('none'), el('div', null, el('b', { text: 'No KEDA ScaledObject is deployed for this stack.' }),
+      'KEDA may not be installed, or you may not read ScaledObjects in ' + r.selection.namespace + '.'));
+    if (!k.deployed) return el('div', { class: 'tpl-status' }, icon('none'), el('div', null, el('b', { text: 'No KEDA ScaledObject is deployed for this model.' }),
       'Nothing scales ' + k.roles.map(function (x) { return x.workload; }).join(' or ') + ': the page shows what this template would do.'));
     if (k.inSync) return el('div', { class: 'tpl-status good' }, icon('good'), el('div', null, el('b', { text: 'KEDA is deployed and in sync.' }),
       'ScaledObject' + (on.length > 1 ? 's ' : ' ') + names(on) + ' match this template with these parameters: bounds, polling, triggers, formula, fallback and behavior.'));
@@ -1030,9 +1059,9 @@
       ks.setAttribute('data-dot', !k.listed || !k.deployed ? 'none' : k.inSync ? 'good' : 'warn');
       out.insertBefore(ks, out.firstChild);
     }
-    if (filled && t.modelMismatch) out.appendChild(el('div', { class: 'tpl-callout warn', text: 'This stack runs ' + t.stack.model + ', but the template was calibrated for ' + t.model + ': measure the constants below again before trusting the replica counts.' }));
+    if (filled && t.modelMismatch) out.appendChild(el('div', { class: 'tpl-callout warn', text: 'This is ' + t.selection.label + ', but the template was calibrated for ' + t.model + ': measure the constants below again before trusting the replica counts.' }));
     out.appendChild(facts([t.source ? ['Source', el('code', { text: t.source })] : null,
-      filled ? ['Stack', t.stack.namespace + '/' + t.stack.pool + (t.stack.model ? ', ' + t.stack.model : '')] : ['Roles', t.roles.join(', ')],
+      filled ? ['Model', t.selection.namespace + '/' + t.selection.name + (t.selection.pools.length ? ', behind ' + t.selection.pools.join(', ') : '')] : ['Roles', t.roles.join(', ')],
       t.model ? ['Calibrated for', t.model] : null,
       !filled && t.discovered.length ? ['Filled in by discovery', chips(t.discovered)] : null]));
     out.appendChild(section('h4', 'calibration', 'Calibration', null, cal.required ? 'warn' : 'good'));
@@ -1141,27 +1170,27 @@
 
   function clusterChanged() {
     var cluster = state.cluster, use = state.context;
-    pools = []; prom = null; promReady = false;
+    models = []; prom = null; promReady = false;
     if (!cluster) {
-      fillSelect($('sel-pool'), [], '', 'Pick a cluster first');
+      fillSelect($('sel-model'), [], '', 'Pick a cluster first');
       fillSelect($('sel-ns'), [], '', 'Pick a cluster first');
       renderSaved(); saveState();
       loadTimeline();
       return Promise.resolve();
     }
-    fillSelect($('sel-pool'), [], '', 'Loading stacks');
+    fillSelect($('sel-model'), [], '', 'Loading models');
     setLoading(true);
     loadNamespaces(cluster);
-    var poolsP = loadPools(cluster);
+    var modelsP = loadModels(cluster);
     var promP = loadProm(cluster);
-    return Promise.all([poolsP, promP]).then(function (r) {
+    return Promise.all([modelsP, promP]).then(function (r) {
       if (r[0] === false || cluster !== state.cluster) return false;
-      // The context's stack is gone: the cluster's Prometheus, not the context's.
+      // The context's model is gone: the cluster's Prometheus, not the context's.
       if (use && !state.context) return loadProm(cluster);
     }).then(function (r) {
       if (r === false || cluster !== state.cluster) return;
       saveState();
-      if (!pools.length) { setLoading(false); showNoPools(cluster); return; }
+      if (!models.length) { setLoading(false); showNoModels(cluster); return; }
       if (missingChoice()) { setLoading(false); loadTimeline(); return; }
       if (!promReady) { setLoading(false); showEmpty('Choose a Prometheus', 'The advisor needs a Prometheus to read the signals from.'); openProm(); return; }
       loadTimeline();
@@ -1172,10 +1201,10 @@
   var namespaces = [];
   function renderNamespaces() {
     var asked = state.ns[state.cluster] || '';
-    fillNamespaces($('sel-ns'), namespaces, asked, asked ? '' : poolScope);
-    $('sel-ns').title = !asked && poolScope
-      ? 'You may not list stacks in every namespace, so the advisor searched ' + poolScope + ', your namespace on this cluster. Pick another to search it.'
-      : 'The namespace to search for stacks, or all of them.';
+    fillNamespaces($('sel-ns'), namespaces, asked, asked ? '' : modelScope);
+    $('sel-ns').title = !asked && modelScope
+      ? 'You may not list models in every namespace, so the advisor searched ' + modelScope + ', your namespace on this cluster. Pick another to search it.'
+      : 'The namespace to search for models, or all of them.';
   }
   function loadNamespaces(cluster) {
     namespaces = [];
@@ -1185,55 +1214,63 @@
       renderNamespaces();
     }).catch(function () { /* the list then holds what is asked for, and Other */ });
   }
-  // The stacks in the namespace asked for. Resolves false when a later search replaced this
+  // The models in the namespace asked for. Resolves false when a later search replaced this
   // one: picking a context changes the namespace on the same cluster, and a slow search of
   // the one before would otherwise land on it and drop the context.
-  function loadPools(cluster) {
-    var asked = state.ns[cluster] || '', my = ++poolSeq;
-    poolScope = '';
+  function loadModels(cluster) {
+    var asked = state.ns[cluster] || '', my = ++modelSeq;
+    modelScope = '';
     renderNamespaces();
-    return api('/api/pools?cluster=' + encodeURIComponent(cluster) + '&namespace=' + encodeURIComponent(asked)).then(function (r) {
-      if (my !== poolSeq || cluster !== state.cluster) return false;
-      pools = r.pools || [];
-      poolScope = r.namespace || '';
+    return api('/api/models?cluster=' + encodeURIComponent(cluster) + '&namespace=' + encodeURIComponent(asked)).then(function (r) {
+      if (my !== modelSeq || cluster !== state.cluster) return false;
+      models = r.models || [];
+      modelScope = r.namespace || '';
       // Not allowed to search every namespace: the server looked in the user's own.
       renderNamespaces();
-      if (!currentPool() && state.pool !== '') {      // '' is a blank picked on purpose
-        if (state.context) { showError('Context ' + state.context + ': ' + cluster + ' has no InferencePool ' + state.pool + ' any more.'); leaveContext(); }
-        state.pool = pools.length ? poolKey(pools[0]) : '';
+      if (wantPool) {                                   // named before models: its model
+        var was = modelOfPool(models, wantPool);
+        if (was) state.model = modelKey(was);
+        wantPool = null;
       }
-      fillChoice($('sel-pool'), pools.map(function (p) { return { value: poolKey(p), label: poolKey(p), title: frontOf(p) + (p.note ? '. ' + p.note : '') }; }), state.pool, 'No stack', 'No InferencePool');
+      // The server rewrote saved contexts that named a pool: read them again.
+      if ((r.migrated || []).length) api('/api/contexts').then(function (c) { contexts = c.contexts || []; renderSaved(); }).catch(function () { /* the list stays */ });
+      if (!currentModel() && state.model !== '') {      // '' is a blank picked on purpose
+        if (state.context) { showError('Context ' + state.context + ': ' + cluster + ' has no model ' + (state.model || 'its InferencePool serves') + ' any more.'); leaveContext(); }
+        state.model = models.length ? modelKey(models[0]) : '';
+      }
+      fillChoice($('sel-model'), models.map(function (m) { return { value: modelKey(m), label: modelKey(m), title: frontOf(m) + ((m.notes || []).length ? '. ' + m.notes.join('. ') : '') }; }), state.model, 'No model', 'No model');
       renderSaved();
     }, function (e) {
-      if (my !== poolSeq) return false;     // a search already replaced: its failure is moot
+      if (my !== modelSeq) return false;     // a search already replaced: its failure is moot
       throw e;
     });
   }
-  function showNoPools(cluster) {
+  function showNoModels(cluster) {
     var asked = state.ns[cluster] || '';
-    compat = null; compatKey = null; renderCompat();      // the last stack's check is moot
-    if (asked) showEmpty('No llm-d stack in ' + asked, 'No InferencePool or EPP pod is visible in namespace ' + asked + '. Check the name, or pick another namespace.');
-    else if (poolScope) showEmpty('No llm-d stack in ' + poolScope, 'You may not list stacks in every namespace, so the advisor searched ' + poolScope + ', your namespace on cluster ' + cluster + '. Pick the namespace of your stack above, or Other namespace to name it.');
-    else showEmpty('No llm-d stack in ' + cluster, 'No InferencePool or EPP pod is visible on this cluster. Pick a namespace above to search only that one.');
+    compat = null; compatKey = null; renderCompat();      // the last model's check is moot
+    var what = 'No workload with a role carries the llm-d.ai/model label, and no InferencePool or EPP pod picks one';
+    if (asked) showEmpty('No model in ' + asked, what + ' in namespace ' + asked + '. Check the name, or pick another namespace.');
+    else if (modelScope) showEmpty('No model in ' + modelScope, 'You may not list models in every namespace, so the advisor searched ' + modelScope + ', your namespace on cluster ' + cluster + '. Pick the namespace of your model above, or Other namespace to name it.');
+    else showEmpty('No model in ' + cluster, what + ' on this cluster. Pick a namespace above to search only that one.');
   }
   function namespaceChanged() {
     var cluster = state.cluster, asked = state.ns[cluster] || '';
     if (!cluster) return;
     var v = otherNamespace($('sel-ns'), asked);
     if (v === null || v === asked) return;                    // cancelled, or unchanged
-    state.ns[cluster] = v; state.pool = null; data = null;
+    state.ns[cluster] = v; state.model = null; data = null;
     var left = leaveContext();
     if (left) promReady = false;
-    fillSelect($('sel-pool'), [], '', 'Loading stacks');
+    fillSelect($('sel-model'), [], '', 'Loading models');
     setLoading(true);
-    Promise.all([loadPools(cluster), left ? loadProm(cluster) : null]).then(function (r) {
+    Promise.all([loadModels(cluster), left ? loadProm(cluster) : null]).then(function (r) {
       if (r[0] === false || cluster !== state.cluster) return;
       saveState();
-      if (!pools.length) { setLoading(false); showNoPools(cluster); return; }
+      if (!models.length) { setLoading(false); showNoModels(cluster); return; }
       if (!promReady) { setLoading(false); showEmpty('Choose a Prometheus', 'The advisor needs a Prometheus to read the signals from.'); openProm(); return; }
       hideError();
       loadTimeline();
-    }).catch(function (e) { setLoading(false); showError(e); showEmpty('Cannot list the stacks', 'See the message above.'); });
+    }).catch(function (e) { setLoading(false); showError(e); showEmpty('Cannot list the models', 'See the message above.'); });
   }
 
   // ---------- Prometheus dialog ----------
@@ -1283,7 +1320,7 @@
       prom = res; promReady = !!res.selected;
       $('prom-dialog').close();
       if (state.context) api('/api/contexts').then(function (r) { contexts = r.contexts || []; renderSaved(); }).catch(function () { /* the list only */ });
-      if (promReady && state.pool) loadTimeline();
+      if (promReady && state.model) loadTimeline();
     }).catch(function (e) {
       $('prom-error').textContent = e.message; $('prom-error').hidden = false;
     }).then(function () { $('prom-save').disabled = false; });
@@ -1362,17 +1399,17 @@
     $('ctx-close').addEventListener('click', function () { $('ctx-dialog').close(); });
     $('ctx-cluster').addEventListener('change', function () { cm.promChoice = null; fillNamespaces($('ctx-ns'), [], '', '', CM_NO_NS); cmCluster(null); });
     $('ctx-ns').addEventListener('change', function (e) {
-      if (otherNamespace(e.target, cm.ns) !== null) { cm.ns = e.target.value; cmPools(null); }
+      if (otherNamespace(e.target, cm.ns) !== null) { cm.ns = e.target.value; cmModels(null); }
     });
-    $('ctx-pool').addEventListener('change', function () { cmEpp(); });
+    $('ctx-model').addEventListener('change', function () { cmFront(); });
     $('ctx-template').addEventListener('change', cmTemplateHint);
-    $('sel-cluster').addEventListener('change', function (e) { state.cluster = e.target.value; state.pool = null; data = null; leaveContext(); saveState(); clusterChanged(); });
+    $('sel-cluster').addEventListener('change', function (e) { state.cluster = e.target.value; state.model = null; data = null; leaveContext(); saveState(); clusterChanged(); });
     $('sel-ns').addEventListener('change', namespaceChanged);
-    $('sel-pool').addEventListener('change', function (e) {
-      state.pool = e.target.value;
+    $('sel-model').addEventListener('change', function (e) {
+      state.model = e.target.value;
       var left = leaveContext();
       saveState();
-      if (!left || !state.pool) { loadTimeline(); return; }
+      if (!left || !state.model) { loadTimeline(); return; }
       promReady = false;
       loadProm(state.cluster).then(function () { if (promReady) loadTimeline(); else openProm(); }).catch(showError);
     });
@@ -1435,7 +1472,7 @@
       renderToolbar();
       if (state.context !== beforeStack) { var x = state.context; state.context = beforeStack; contextPicked(x); }
       else if (state.cluster !== before) { $('sel-cluster').value = state.cluster; clusterChanged(); }
-      else { $('sel-pool').value = state.pool; $('sel-template').value = state.template; loadTimeline(); }
+      else { $('sel-model').value = state.model; $('sel-template').value = state.template; loadTimeline(); }
     });
     var lastW = 0, rt = null;
     window.addEventListener('resize', function () {
@@ -1468,7 +1505,7 @@
   function closeDrawer() { $('drawer').hidden = true; $('scrim').hidden = true; }
   var SOURCES = {
     deployed: 'Read from the ScaledObject KEDA runs on the cluster.',
-    discovered: 'Found on the stack: names and label selectors.',
+    discovered: 'Found on the model: names and label selectors.',
     set: 'Your override, from this panel or Try it. It lives in this dashboard only: the cluster and the ScaledObject KEDA runs are unchanged.',
     'default': 'The template\'s default: nothing on the cluster sets it.'
   };
@@ -1476,7 +1513,7 @@
     var box = $('values-table');
     clear(box);
     var vals = (data && data.values) || [];
-    if (!vals.length) { box.appendChild(el('p', { class: 'hint', text: 'The values show once a stack has loaded.' })); return; }
+    if (!vals.length) { box.appendChild(el('p', { class: 'hint', text: 'The values show once a model has loaded.' })); return; }
     var ov = currentOverrides();
     var tb = el('tbody');
     vals.forEach(function (v) {
@@ -1535,7 +1572,7 @@
     refreshTimer = setTimeout(function () { loadTimeline({ background: true }); }, state.refresh * 1000);
   }
   function requestBody() {
-    var p = currentPool();
+    var p = currentModel();
     var s = slo();
     var set = Object.assign({}, currentOverrides());
     // Only the SLO parameters the template has: the server refuses a value it does not use.
@@ -1544,26 +1581,26 @@
     if (templateParam('slo.attainment') !== undefined) set['slo.attainment'] = cleanFloat(s.attPct / 100);
     var live = state.mode === 'live';
     return {
-      cluster: state.cluster, namespace: p.namespace, pool: p.name, template: state.template, set: set,
+      cluster: state.cluster, namespace: p.namespace, model: p.name, template: state.template, set: set,
       use: state.context,
       start: live ? -state.range : state.from, end: live ? null : state.to,
       predict: { horizon: state.horizon * 60 }
     };
   }
-  // ---------- compatibility: `scaling-advisor check`, once per stack and template ----------
+  // ---------- compatibility: `scaling-advisor check`, once per model and template ----------
   var compat = null, compatKey = null, compatSeq = 0, compatOpen = false, compatPassed = false;
   function runCheck(force) {
-    var p = currentPool();
+    var p = currentModel();
     if (!p || !state.template || !state.cluster) return;
-    var key = [state.cluster, poolKey(p), state.template, state.context].join('|');
+    var key = [state.cluster, modelKey(p), state.template, state.context].join('|');
     if (!force && key === compatKey) return;
     compatKey = key;
     var my = ++compatSeq;
-    compat = { pending: true, template: state.template, pool: poolKey(p) };
+    compat = { pending: true, template: state.template, model: modelKey(p) };
     renderCompat();
-    api('/api/check', { cluster: state.cluster, namespace: p.namespace, pool: p.name, template: state.template, set: requestBody().set, use: state.context })
-      .then(function (r) { if (my !== compatSeq) return; compat = r; compat.pool = poolKey(p); compatOpen = !!(r.failed || r.broken); renderCompat(); })
-      .catch(function (e) { if (my !== compatSeq) return; compat = { error: e.message, template: state.template, pool: poolKey(p) }; renderCompat(); });
+    api('/api/check', { cluster: state.cluster, namespace: p.namespace, model: p.name, template: state.template, set: requestBody().set, use: state.context })
+      .then(function (r) { if (my !== compatSeq) return; compat = r; compat.model = modelKey(p); compatOpen = !!(r.failed || r.broken); renderCompat(); })
+      .catch(function (e) { if (my !== compatSeq) return; compat = { error: e.message, template: state.template, model: modelKey(p) }; renderCompat(); });
   }
   function renderCompat() {
     var box = $('compat');
@@ -1574,7 +1611,7 @@
     if (compat.pending) {
       box.classList.add('pending');
       box.appendChild(el('div', { class: 'compat-head' }, el('span', { class: 'compat-spin', 'aria-hidden': 'true' }),
-        el('span', { text: 'Checking that ' + compat.pool + ' is compatible with ' + compat.template + '…' })));
+        el('span', { text: 'Checking that ' + compat.model + ' is compatible with ' + compat.template + '…' })));
       return;
     }
     var recheck = el('button', { type: 'button', class: 'btn btn-ghost btn-small', text: 'Re-check', title: 'Run the compatibility check again' });
@@ -1594,7 +1631,7 @@
     toggle.addEventListener('click', function () { compatOpen = !compatOpen; renderCompat(); });
     box.appendChild(el('div', { class: 'compat-head' },
       icon(kind === 'fail' ? 'bad' : kind === 'warn' ? 'warn' : 'good'),
-      el('span', { class: 'grow' }, compat.pool + ' and ' + compat.template + ': ', el('b', { text: compat.verdict + '.' }), ' ', el('span', { class: 'meta', text: counts })),
+      el('span', { class: 'grow' }, compat.model + ' and ' + compat.template + ': ', el('b', { text: compat.verdict + '.' }), ' ', el('span', { class: 'meta', text: counts })),
       toggle, recheck));
     if (!compatOpen) return;
     var list = el('div', { class: 'compat-list' });
@@ -1625,17 +1662,17 @@
       renderUpdated();
       return;
     }
-    runCheck();                     // a no-op unless the stack or the template changed
+    runCheck();                     // a no-op unless the model or the template changed
     clearTimeout(refreshTimer);
     if (background && inflight) return;   // a load the user asked for is on its way
-    if (!currentPool() || !state.template || !promReady) return;
+    if (!currentModel() || !state.template || !promReady) return;
     if (state.mode === 'hist' && !(state.from && state.to)) { showEmpty('Pick a time range', 'Choose a start and an end time, then Show.'); return; }
     if (inflight) inflight.abort();
     var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
     inflight = ctrl;
     var my = ++seq;
     var body = requestBody();
-    var key = [body.cluster, body.namespace, body.pool, body.template, body.use].join('|');
+    var key = [body.cluster, body.namespace, body.model, body.template, body.use].join('|');
     background = background && !!data && dataKey === key;
     if (dataKey !== key) { $('deployed-pill').hidden = true; $('deployed-pop').hidden = true; $('model-pill').hidden = true; }
     setLoading(true, background);
@@ -1950,7 +1987,7 @@
   function rateSub(r, rates) {
     var other = (rates.metrics || []).filter(function (x) { return x !== r; })[0];
     var role = rates.role;
-    var what = r.name === 'incoming' ? 'prompt tokens reaching the stack' : 'prompt tokens the ' + role + ' pods finish';
+    var what = r.name === 'incoming' ? 'prompt tokens reaching the model' : 'prompt tokens the ' + role + ' pods finish';
     if (r.name === 'incoming' && other && isNum(r.latest) && isNum(other.latest)) {
       var d = r.latest - other.latest;
       what += ' · ' + (Math.abs(d) <= 0.02 * Math.max(r.latest, other.latest) ? 'matches outgoing' : (d > 0 ? fmtSI(d) + ' more than outgoing: work piles up' : fmtSI(-d) + ' less than outgoing: the backlog drains'));
@@ -2026,13 +2063,13 @@
     (s.distributions || []).forEach(function (m) { blocks.push(chartBlock(distSpec(d, m))); });
     sloCharts(d, box, blocks);
   }
-  // The service level's charts, then the stack's incoming and outgoing prompt-token rates,
+  // The service level's charts, then the model's incoming and outgoing prompt-token rates,
   // which every template gets: panels of one grid.
   function sloCharts(d, box, blocks) {
     var rates = (d.rates && d.rates.metrics) || [];
     rates.forEach(function (r, i) {
       blocks.push(chartBlock({
-        id: 'rate-' + r.name, title: capital(r.says), sub: r.unit + (r.name === 'incoming' ? ', prompt tokens reaching the stack' : ', prompt tokens the ' + d.rates.role + ' pods finish'), height: 200,
+        id: 'rate-' + r.name, title: capital(r.says), sub: r.unit + (r.name === 'incoming' ? ', prompt tokens reaching the model' : ', prompt tokens the ' + d.rates.role + ' pods finish'), height: 200,
         queries: [{ label: capital(r.says) + ', ' + r.unit, query: r.query || null, text: r.text }]
           .concat((d.rates.notes || []).map(function (n) { return { label: 'Note', text: n }; })),
         times: d.times, x: xDomain(d), now: d.live ? d.now : null, yMin: 0, fmt: fmtSI,
@@ -2068,15 +2105,15 @@
   function calibrationBlock(r) {
     var c = r.calibration;
     var box = el('div', { class: 'calibration' });
-    if (c.stackModel && c.templateModel && c.stackModel.toLowerCase() !== c.templateModel.toLowerCase()) {
+    if (c.modelLabel && c.templateModel && c.modelLabel.toLowerCase() !== c.templateModel.toLowerCase()) {
       // The template's constants were measured on another model: the parameter and the
-      // load axis are in its units, so the panel cannot judge this stack until they are
+      // load axis are in its units, so the panel cannot judge this model until they are
       // calibrated for the model it runs.
       box.appendChild(el('div', { class: 'callout advice-box calibration-box' }, icon('warn'),
         el('div', null, el('div', { class: 'callout-title', text: 'Calibrated for another model' }),
-          el('div', { class: 'advice' }, el('p', null, el('b', { text: 'This stack runs ' + c.stackModel + '. ' }),
+          el('div', { class: 'advice' }, el('p', null, el('b', { text: 'This is ' + c.modelLabel + '. ' }),
             'The template\'s constants were calibrated for ' + c.templateModel + ', so ' + c.parameter
-            + ' and this panel\'s load axis are in its units. Calibrate them for ' + c.stackModel
+            + ' and this panel\'s load axis are in its units. Calibrate them for ' + c.modelLabel
             + ' before trusting the bounds.')))));
     }
     box.appendChild(adviceBox([{ title: c.title, text: c.text, set: c.set }],
@@ -2270,9 +2307,9 @@
       none: known.filter(function (r) { return !r.deployed.name; })
     };
   }
-  // The model the stack's pods run (their llm-d.ai/model label), as a pill next to the
-  // stack selector. It turns into a warning when the template's constants were calibrated
-  // for another model, since its capacity parameters are model-specific.
+  // A warning pill next to the model selector when the template's constants were calibrated
+  // for another model than this one (its pods' llm-d.ai/model label), since its capacity
+  // parameters are model-specific.
   // A little chip with a face: content when the template was calibrated for this model, or
   // names none; puzzled, with a warning badge, when it was calibrated for another.
   function modelFace(puzzled) {
@@ -2287,19 +2324,18 @@
         sv('path', { d: 'M12.6 2v1.7M12.6 4.8v.05', stroke: '#fff', 'stroke-width': 1.2, 'stroke-linecap': 'round' })] : null);
   }
   function renderModel(d) {
-    var pill = $('model-pill'), st = (d && d.stack) || {}, t = (d && d.template) || {};
-    var m = st.model || '';
-    pill.hidden = !m;
-    if (!m) return;
-    var other = t.model && t.model.toLowerCase() !== m.toLowerCase();
+    var pill = $('model-pill'), st = (d && d.model) || {}, t = (d && d.template) || {};
+    var m = st.label || '';
+    var other = !!(m && t.model && t.model.toLowerCase() !== m.toLowerCase());
+    pill.hidden = !other;
+    if (!other) return;
     patchChildren(pill, el('span', null, modelFace(other), el('span', { class: 'model-name', text: m })));
     pill.className = 'kpill model-pill' + (other ? ' mismatch' : '');
     pill.title = other
-      ? 'This stack runs ' + m + ', but the template ' + t.name + ' was calibrated for '
+      ? 'This is ' + m + ', but the template ' + t.name + ' was calibrated for '
         + t.model + '. Its capacity constants, and the calibration panel\'s load axis, are in '
         + t.model + '\'s units: calibrate them for ' + m + ' before trusting the bounds.'
-      : 'The model this stack\'s pods run, their llm-d.ai/model label.'
-        + (t.model ? ' The template ' + t.name + ' was calibrated for it.' : '');
+      : '';
   }
 
   function renderDeployed(d) {
@@ -2316,7 +2352,7 @@
     patchChildren(pill, el('span', null, matchIcon(st.differ.length ? 'warn' : st.match.length ? 'good' : null)));
     pill.title = (st.differ.length ? 'The ScaledObjects KEDA runs on the cluster differ from the template: ' + names(st.differ)
       : st.match.length ? 'Deployed KEDA matches the template' + (st.none.length ? '; ' + names(st.none) + ' has no ScaledObject' : '')
-      : 'No ScaledObject scales this stack') + '. Click for the details.';
+      : 'No ScaledObject scales this model') + '. Click for the details.';
     pill.setAttribute('aria-label', pill.title);
     var fresh = el('div');
     var heading = 'Deployed KEDA against ' + (d.template && d.template.name);

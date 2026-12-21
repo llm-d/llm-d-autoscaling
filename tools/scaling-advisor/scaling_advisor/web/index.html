@@ -27,11 +27,11 @@
       </div>
     </div>
     <label class="field"><span class="field-label">Cluster</span><select id="sel-cluster" aria-label="Cluster: a kube context"></select></label>
-    <label class="field"><span class="field-label">Namespace</span><select id="sel-ns" aria-label="Namespace to search for stacks"></select></label>
+    <label class="field"><span class="field-label">Namespace</span><select id="sel-ns" aria-label="Namespace to search for models"></select></label>
     <div class="field">
-      <span class="field-label">Stack</span>
+      <span class="field-label">Model</span>
       <div class="field-row">
-        <select id="sel-pool" aria-label="InferencePool"></select>
+        <select id="sel-model" aria-label="Model"></select>
         <span class="kpill model-pill" id="model-pill" hidden></span>
       </div>
     </div>
@@ -39,7 +39,7 @@
       <span class="field-label" id="tpl-label">Scaling template</span>
       <div class="field-row">
         <select id="sel-template" aria-labelledby="tpl-label"></select>
-        <button type="button" id="btn-templates" class="btn btn-ghost btn-square" title="The template filled in for this stack: its signals, metrics and parameters, and whether KEDA runs it" aria-label="Scaling template details">
+        <button type="button" id="btn-templates" class="btn btn-ghost btn-square" title="The template filled in for this model: its signals, metrics and parameters, and whether KEDA runs it" aria-label="Scaling template details">
           <svg class="stack-icon" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M3 2.2h5.8l2.9 2.9v8.7H3z" fill="currentColor" fill-opacity=".14"/><path d="M8.8 2.2v2.9h2.9" stroke-linecap="round"/></g><circle cx="5.8" cy="8" r=".6" fill="currentColor"/><circle cx="8.6" cy="8" r=".6" fill="currentColor"/><path d="M6.4 9.4q.8.6 1.6 0" fill="none" stroke="currentColor" stroke-width=".7" stroke-linecap="round"/><circle class="badge-add" cx="12.2" cy="11.8" r="3.2"/><path class="badge-cog" d="M12.2 9.7l.55 1.55 1.55.55-1.55.55-.55 1.55-.55-1.55-1.55-.55 1.55-.55z"/></svg>
         </button>
         <div class="deployed-wrap">
@@ -124,7 +124,7 @@
       </fieldset>
       <details id="advanced" class="advanced">
         <summary>Advanced: template values</summary>
-        <p class="hint">Every value the template uses. Change one to override it. <em>Deployed</em> is read from the ScaledObject KEDA runs, <em>discovered</em> from the stack's names and labels, <em>set</em> is your override, and <em>default</em> is the template's own value. When a value is not the template's default, the default shows under it.</p>
+        <p class="hint">Every value the template uses. Change one to override it. <em>Deployed</em> is read from the ScaledObject KEDA runs, <em>discovered</em> from the model's names and labels, <em>set</em> is your override, and <em>default</em> is the template's own value. When a value is not the template's default, the default shows under it.</p>
         <div id="values-table"></div>
       </details>
     </div>
@@ -169,7 +169,7 @@
 <dialog id="ctx-dialog" class="ctx-dialog" aria-labelledby="ctx-title">
   <div class="ctx-head">
     <h2 id="ctx-title">Contexts</h2>
-    <p class="hint">A context names one llm-d stack and how to watch it: its cluster, namespace and InferencePool, the Prometheus to read and the template. The command line reads them too: <code>scaling-advisor --use NAME</code>.</p>
+    <p class="hint">A context names one model and how to watch it: its cluster and namespace, the model (the workloads its pods' <code>llm-d.ai/model</code> label names, and the InferencePools in front of them), the Prometheus to read and the template. The command line reads them too: <code>scaling-advisor --use NAME</code>.</p>
   </div>
   <div class="ctx-body">
     <nav class="ctx-side" aria-label="Saved contexts">
@@ -181,11 +181,11 @@
       <label class="form-col"><span>Name</span><input type="text" id="ctx-name" maxlength="64" required autofocus autocomplete="off" spellcheck="false"></label>
       <div class="ctx-grid">
         <label class="form-col"><span>Cluster</span><select id="ctx-cluster"></select></label>
-        <label class="form-col"><span>Namespace</span><select id="ctx-ns" aria-label="Namespace to search for stacks"></select></label>
-        <label class="form-col"><span>Stack</span><select id="ctx-pool"></select><small class="hint" id="ctx-epp"></small></label>
+        <label class="form-col"><span>Namespace</span><select id="ctx-ns" aria-label="Namespace to search for models"></select></label>
+        <label class="form-col"><span>Model</span><select id="ctx-model"></select><small class="hint" id="ctx-front"></small></label>
         <label class="form-col"><span>Scaling template</span><select id="ctx-template"></select><small class="hint" id="ctx-tpl-hint"></small></label>
       </div>
-      <dl id="ctx-topology" class="tpl-facts ctx-topology" aria-label="What the stack is" aria-live="polite" hidden></dl>
+      <dl id="ctx-topology" class="tpl-facts ctx-topology" aria-label="What the model is" aria-live="polite" hidden></dl>
       <fieldset class="ctx-prom">
         <legend>Prometheus</legend>
         <div id="ctx-prom-options" class="prom-cands" role="radiogroup" aria-label="Prometheus"></div>
