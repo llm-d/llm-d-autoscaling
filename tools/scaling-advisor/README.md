@@ -1,13 +1,14 @@
 # scaling-advisor
 
-`scaling-advisor` watches one llm-d stack and says how many replicas each role needs, and why.
-The stack is an InferencePool, its EPP and its model-server Deployments. The tool reads a
+`scaling-advisor` watches one llm-d model and says how many replicas each role needs, and why.
+The model is the workloads that serve it, by role, and the InferencePools, EPPs and
+Coordinators in front of them (see [Discovery](#discovery)). The tool reads a
 KEDA scaling template and replays what KEDA and the HPA would do with it over Prometheus
 history. It prints a short explanation in plain English for each role. It changes nothing
 on the cluster.
 
 ```text
-2026-12-04 11:22:22  llm-d/ds-lite  template uncached-concurrency
+2026-12-04 11:22:22  llm-d/DeepSeek-V2-Lite  template uncached-concurrency
 
   prefill   keep 2 replicas  (ds-lite-prefill, 2 ready)
     Prefill needs 4 replicas for the uncached prompt work the router sends it, more than the
@@ -38,41 +39,42 @@ uv tool install ./tools/scaling-advisor             # or put `scaling-advisor` o
 
 ```bash
 scaling-advisor templates                           # the built-in templates
-scaling-advisor discover -n llm-d                   # pools, Deployments by role, the values found
+scaling-advisor discover -n llm-d                   # models, their pools, workloads by role, the values found
 scaling-advisor show uncached-concurrency -n llm-d  # the template filled in: bounds, formulas, queries
-scaling-advisor check inflight -n llm-d             # is the stack compatible with the template?
+scaling-advisor check inflight -n llm-d             # is the model compatible with the template?
 scaling-advisor run uncached-concurrency -n llm-d   # a recommendation every pollingInterval
 scaling-advisor run uncached-concurrency -n llm-d --interval 1m --set decode.concurrency=274
 scaling-advisor run uncached-concurrency -n llm-d --once --show-signals
 scaling-advisor context save dev -n llm-d -t uncached-concurrency   # save a context "dev"
-scaling-advisor --use dev run --once                # its kube context, stack, Prometheus and template
+scaling-advisor --use dev run --once                # its kube context, model, Prometheus and template
 ```
 
 | Flag | Meaning |
 |---|---|
 | `TEMPLATE` | A built-in template name or a template file |
-| `-n`, `--namespace` / `--pool` | The InferencePool. You can omit them when only one pool is visible |
+| `-n`, `--namespace` / `--model` | The model's namespace and name (its pods' `llm-d.ai/model` label). You can omit them when only one model is visible |
+| `--pool NAME` | Name the model by an InferencePool or a Coordinator in front of it, instead of `--model` |
 | `--set NAME=VALUE` | Override a template parameter, a discovered or a deployed value. Repeatable |
 | `--no-deployed` | Use the template's defaults, not the values the deployed ScaledObjects set |
 | `-i`, `--interval` | Time between recommendations. Defaults to the template's `pollingInterval` |
 | `--once`, `--count N` | Stop after one, or after N, recommendations |
 | `--show-signals` | Also print each trigger's latest value |
-| `--use CONTEXT` | A saved [context](#contexts): its kube context, namespace, stack, Prometheus and template. A flag given with it wins, except a different `--context` |
+| `--use CONTEXT` | A saved [context](#contexts): its kube context, namespace, model, Prometheus and template. A flag given with it wins, except a different `--context` |
 | `--context`, `--kubeconfig` | Passed to kubectl |
 | `--prom URL`, `--prom-token`, `--insecure` | Use this Prometheus instead of the saved or discovered one |
 
 ### Check
 
-`scaling-advisor check TEMPLATE` tells, without replaying anything, whether a stack is
+`scaling-advisor check TEMPLATE` tells, without replaying anything, whether a model is
 compatible with a template. It reads the cluster and Prometheus as they are now and marks
 each result ✓ (passes), ! (warns) or ✗ (fails), with a fix:
 
 | Area | Checks |
 |---|---|
 | template | It loads, and every placeholder gets a value |
-| stack | The InferencePool (or the role pools joined behind a Coordinator), its EPP Service, one Deployment per role, and `*/gpu` limits on the pods. Warns when the pool has Deployments for roles the template does not scale |
-| epp | The EPP's configuration emits each EPP metric the template's signals use, read for each role from that role's own EPP when the roles have one each (see Discovery). It follows the InferencePool's EPP Service to the Deployment, its `epp` container's `--config-file` (or `--config-text`) and `--feature-gates`, and the ConfigMap key mounted at that path; without either flag, the EPP's built-in default. `flow_control_*` needs the `flowControl` feature gate; `inflight_*` an `inflight-load-producer`, listed or created for `token-load-scorer`, `active-request-scorer` or `concurrency-detector`, named as `producer_name` selects; `prefix_prompt_tokens` a prefix cache producer, named as `plugin_name` selects, and a scheduling profile named `prefill` for `endpoint_role="prefill"`. It checks the image version where a metric needs one (in-flight v0.10.0, prefix v1.0.0) and warns about in-flight series that go below zero on v1.0.0 and earlier. A missing metric fails for a KEDA trigger and warns for an observed signal |
-| coordinator | When an llm-d-router Coordinator fronts the stack: its Deployment, image and pipeline, read from the ConfigMap mounted at its `--config`. Warns when the pipeline has no step for a role the template scales, and for each signal that reads `llm_d_epp_request_total`, `_running` or `_error_total`, which count each phase the Coordinator sends through the EPP (up to one per `conditional-decode`, `encode`, `prefill` and `decode` step), not client requests. A signal that reads one role's EPP (`${<role>.epp.selector}`) counts client requests when that role's step runs once for every request: a `prefill` or `decode` step, with no `conditional-decode`. `llm_d_coordinator_request_total` is no substitute: the Coordinator counts a request when it finishes, so its rate is the departure rate |
+| model | The model's workloads, one per role, its InferencePools and their EPP Services, its Coordinators, and `*/gpu` limits on the pods. Warns when no InferencePool or EPP picks its pods, and when the model has workloads for roles the template does not scale |
+| epp | The configuration of each EPP a scaler reads emits each EPP metric the template's signals use. A role reads the EPPs that place its requests (see Discovery). It follows each InferencePool's EPP Service to the Deployment, its `epp` container's `--config-file` (or `--config-text`) and `--feature-gates`, and the ConfigMap key mounted at that path; without either flag, the EPP's built-in default. `flow_control_*` needs the `flowControl` feature gate; `inflight_*` an `inflight-load-producer`, listed or created for `token-load-scorer`, `active-request-scorer` or `concurrency-detector`, named as `producer_name` selects; `prefix_prompt_tokens` a prefix cache producer, named as `plugin_name` selects, and a scheduling profile named `prefill` for `endpoint_role="prefill"`. It checks the image version where a metric needs one (in-flight v0.10.0, prefix v1.0.0) and warns about in-flight series that go below zero on v1.0.0 and earlier. A missing metric fails for a KEDA trigger and warns for an observed signal |
+| coordinator | When an llm-d-router Coordinator fronts the model: the Deployment whose pipeline discovery reads (see The Coordinator), its image and pipeline, read from the ConfigMap mounted at its `--config`. Warns when the pipeline has no step for a role the template scales, and for each signal that reads `llm_d_epp_request_total`, `_running` or `_error_total`, which count each phase the Coordinator sends through the EPP (up to one per `conditional-decode`, `encode`, `prefill` and `decode` step), not client requests. A signal that reads one role's EPP (`${<role>.epp.selector}`) counts client requests when that role's step runs once for every request: a `prefill` or `decode` step, with no `conditional-decode`. `llm_d_coordinator_request_total` is no substitute: the Coordinator counts a request when it finishes, so its rate is the departure rate |
 | prometheus | Reachable |
 | signals | Each trigger's query returns the one series KEDA needs. No series fails when `ignoreNullValues` is false (KEDA errors, then falls back) and warns otherwise (it reads zero); several series, or a value below zero, fails. For each metric a query uses, it says whether the metric is missing or only lacks the query's labels. Most EPP series appear only after the first request (and Flow Control's go again after 5 idle minutes), so an EPP metric the configuration emits but Prometheus does not have yet passes; one it does not emit is explained in `epp`. For other metrics it gives a hint: a ServiceMonitor, a PodMonitor or kube-state-metrics. Observed signals warn instead of failing |
 | slos | The latency histograms have buckets |
@@ -81,7 +83,7 @@ each result ✓ (passes), ! (warns) or ✗ (fails), with a fix:
 | keda status | KEDA reports each ScaledObject Ready and out of fallback. A failure here is KEDA's, not the template's, for example a TriggerAuthentication that cannot reach Prometheus: the verdict reads "compatible, but KEDA is not working" |
 
 It exits 1 when a check fails, 0 otherwise, so a script can gate on it. The dashboard
-runs the same check each time a template, stack or cluster is selected, and shows it at
+runs the same check each time a template, model or cluster is selected, and shows it at
 the top of the page: folded when compatible, open on the failures when not.
 
 ### Dashboard
@@ -98,12 +100,13 @@ prism.llm-d.ai) ship with it, under the SIL Open Font License
 ([`FONTS-LICENSE.txt`](scaling_advisor/web/FONTS-LICENSE.txt)). The page lets you:
 
 - pick a context, and create, edit or delete them (see [Contexts](#contexts));
-- read the template filled in for the stack the page shows, with the button next to the
+- read the template filled in for the model the page shows, with the button next to the
   template selector. A list on top picks the template (the page's by default). The top of
-  the page says whether KEDA runs a ScaledObject for the stack's roles and, if so, whether
+  the page names the model and the InferencePools it is behind, and says whether KEDA runs a
+  ScaledObject for the model's roles and, if so, whether
   it is in sync with the filled-in template, listing each difference by role, and naming the
   built-in template the ScaledObjects match instead, when one does. Below come the scalers
-  with the stack's names and the selection's values filled in (bounds, formula, behavior,
+  with the model's names and the selection's values filled in (bounds, formula, behavior,
   fallback, each signal and its query), every metric they read (the component that produces
   it, vLLM or the llm-d-router EPP, the first release with it under that name, what it
   measures and what must be configured for it), the SLOs, whether the template must be
@@ -116,12 +119,14 @@ prism.llm-d.ai) ship with it, under the SIL Open Font License
   activation threshold and what a missing value reads. A setting the template writes as a parameter edits that parameter; any other is
   set as `keda.<scaler>.<field>` (see [Templates](#templates)). **Apply** checks the values
   with the server and keeps them as overrides, with the context or in the browser; **Reset**
-  drops one. Without a stack it shows the template as written. An index on the right lists the sections, each scaler
+  drops one. Without a model it shows the template as written. An index on the right lists the sections, each scaler
   under Scalers and each of its triggers under it, marks the one in view, and carries the KEDA status as a dot and the count
   of parameters that differ from the deployed values;
 - pick the cluster (a kube context), the namespace to search (all of them, one of the namespaces or
-  OpenShift projects you may list, or any other by name), the InferencePool and the template, and
-  the Prometheus when the cluster has none saved;
+  OpenShift projects you may list, or any other by name), the **Model** (listed as
+  `namespace/name`, with what fronts it in the tooltip) and the template, and
+  the Prometheus when the cluster has none saved. A warning pill shows next to the model when
+  the template's constants were calibrated for another model;
 - view a live range (the last 15 minutes to 24 hours, refreshed every few seconds) or a
   historical one. A refresh updates the page in place: it changes only the text and
   attributes that differ, each chart redraws where it is, and focus, open sections, the
@@ -146,9 +151,9 @@ prism.llm-d.ai) ship with it, under the SIL Open Font License
 - read how each attainment tile is computed, by the ⓘ next to its label: the share of
   requests at or under the threshold over the rate window, from the histogram's buckets,
   interpolated inside the bucket that holds the threshold;
-- compare the stack's **incoming** and **outgoing** prompt-token rates, whatever the
+- compare the model's **incoming** and **outgoing** prompt-token rates, whatever the
   template, as two tiles and two charts in the service level. Incoming is the prompt
-  tokens per second reaching the stack, read at the EPP that sees each request once (the
+  tokens per second reaching the model, read at the EPP that sees each request once (the
   prefill EPP behind a Coordinator with an EPP per role). With Flow Control off it is the
   prompt tokens the EPP's prefix cache producer records, since the EPP dispatches a request
   when it arrives. With Flow Control on the EPP records them only at dispatch, so it is the
@@ -320,15 +325,20 @@ plain URL works too, with the kubeconfig bearer token behind an auth proxy.
 
 ### Contexts
 
-A **context** names one llm-d stack and how to watch it: the kube context (the dashboard calls
-it the cluster), the InferencePool's namespace and name, its EPP (or the Coordinator that
-fronts it), the Prometheus to read, optionally a template, and the parameter values set for
-it, per template. Contexts are saved in the same `config.json` as the Prometheus choice,
-so the CLI and the dashboard share them. A *stack* is always the llm-d stack itself; a
-context is the saved way to come back to one.
+A **model** is the workloads in one namespace that serve one model, as their pods'
+`llm-d.ai/model` label names it: its roles (prefill, decode, ...), run as Deployments or
+LeaderWorkerSets that a DisaggregatedSet may own, and everything in front of them: every
+InferencePool whose selector picks its pods, those pools' EPPs, and the Coordinators.
+[Discovery](#discovery) says how each part is found.
+
+A **context** names one model and how to watch it: the kube context (the dashboard calls
+it the cluster), the model's namespace and name, the Prometheus to read, optionally a
+template, and the parameter values set for it, per template. Contexts are saved in the
+same `config.json` as the Prometheus choice, so the CLI and the dashboard share them. A
+model is what runs on the cluster; a context is the saved way to come back to one.
 
 ```bash
-scaling-advisor context save dev -n llm-d --pool ds-lite -t uncached-concurrency
+scaling-advisor context save dev -n llm-d --model DeepSeek-V2-Lite -t uncached-concurrency
 scaling-advisor context save prod --context prod-us-east --prom https://thanos.example.com --prom-token
 scaling-advisor context list                        # the saved contexts
 scaling-advisor context show dev
@@ -339,9 +349,9 @@ scaling-advisor context reset --yes                 # forget every context and P
 ```
 
 `--use` picks a saved context; `--context` stays kubectl's. `context save` checks that the
-stack exists. It records the Prometheus in use: `--prom`, else the one the context already
-has, else the kube context's (found and saved as for any command). Saving under an existing
-name replaces that context, but keeps its template and Prometheus unless `-t` or `--prom`
+model exists (`--pool` names it by a pool in front of it) and saves its name. It records
+the Prometheus in use: `--prom`, else the one the context already has, else the kube
+context's (found and saved as for any command). Saving under an existing name replaces that context, but keeps its template and Prometheus unless `-t` or `--prom`
 names new ones, and keeps its parameter values. The dashboard saves those: while the page
 shows a saved context, a value set in **SLO and settings** or by **Try it** is stored with
 the context, for that template; on an unsaved selection it stays in the browser, and saving
@@ -349,62 +359,89 @@ the selection as a new context takes it along. `--use` applies a context's value
 template, and `--set` overrides them. A context's Prometheus applies to that context only: two contexts on one
 cluster may read different ones, such as the platform's and a user-workload Prometheus.
 
-In the dashboard, picking one in the **Context** list sets the cluster, namespace, stack,
+A context saved before models (when the advisor's unit was an InferencePool, or a
+Coordinator's pools joined into a "stack") names a `pool`. The first time it is used, by
+`--use` or by the dashboard listing the models of its cluster and namespace, it is
+rewritten with the model that pool serves, and the CLI says so. Until then `context list`
+shows the pool. When no single model is behind the pool, the context stays as it is and
+the command goes on with the pool.
+
+In the dashboard, picking one in the **Context** list sets the cluster, namespace, model,
 template and Prometheus. The button next to the list opens the context manager, which you can
 resize from its corner: the saved contexts on one side, and a form to create, edit, rename or
 delete one on the other. A new context starts from what the page shows. The form looks for
-stacks only once both a cluster and a namespace are picked, one namespace at a time. Picking its cluster
+models only once both a cluster and a namespace are picked, one namespace at a time. Picking its cluster
 checks that the cluster accepts the kube context's credentials, and the form shows an error
 when they have expired: a static token that is a JWT by its `exp` claim, any other (an
 OpenShift token, an exec plugin, a client certificate) by a 401 from the API server's `/api`,
 which only an authenticated user may read. Its Prometheus is the
 cluster's default, one that discovery finds or a URL, probed before it is saved.
 
-When a stack is picked, the form says what it is, read from the cluster: whether it is
+When a model is picked, the form says what it is, read from the cluster: whether it is
 prefill/decode disaggregated, and if so whether its roles run as Deployments,
-LeaderWorkerSets or a DisaggregatedSet's; whether its EPP enables Flow Control (the
-`flowControl` feature gate of its configuration; behind one EPP per role, the prefill EPP's);
-and what sends prefill its work: a Coordinator, or the routing sidecar (`routing-proxy`) on the
-decode pods. Each built-in template is checked against the stack, as `check` judges the EPP:
-its roles must be the stack's, and the EPP's configuration must emit every EPP metric its
-triggers read (Flow Control for the queue and saturation series, an in-flight producer of the
-name it selects, a prefix cache producer and a prefill scheduling profile). The context's
+LeaderWorkerSets or a DisaggregatedSet's; its InferencePools, with the role each serves, and
+their EPPs; whether Flow Control is on (the `flowControl` feature gate of each EPP's
+configuration: on when any EPP that places prefill's requests runs it, decode's without a
+prefill role); what sends prefill its work: a Coordinator, or the routing sidecar
+(`routing-proxy`) on the decode pods; and the recommended template. Each built-in template
+is checked against the model, as `check` judges the EPPs: its roles must be the model's, and
+the configuration of each EPP a role reads must emit every EPP metric its triggers read
+(Flow Control for the queue and saturation series, an in-flight producer of the name it
+selects, a prefix cache producer and a prefill scheduling profile). The context's
 parameter values count, and a template with `epp.prefixProducer` is checked with the EPP's one
 prefix producer, which the form then says to set. The template list marks those whose
 requirements fail, with what is missing in the tooltip and under the list, and recommends the
 first that meets them, in this order: with Flow Control on, `uncached-concurrency-fc` then
 `token-aware-pd` for P/D, `queue`, `saturation`, `inflight` then `token-aware` otherwise; with
 it off, `uncached-concurrency` then `token-aware-pd`, and `inflight` then `token-aware`. A
-caveat follows when the EPP's configuration cannot be read, or its request counts are not
+caveat follows when an EPP's configuration cannot be read, or its request counts are not
 client requests, as behind a Coordinator that sends every phase through one EPP. Changing the
-cluster, namespace or stack by hand leaves the context, and the page reads the cluster's
-cluster, namespace or stack by hand leaves the context, and the page reads the cluster's
+cluster, namespace or model by hand leaves the context, and the page reads the cluster's
 Prometheus again. The Context list's tooltip shows the context, or the unsaved selection, one
-setting a row: cluster, namespace, stack, EPP, Prometheus and template. `#context=NAME` in
-the page URL opens a context.
+setting a row: cluster, namespace, model (for the selection, what is in front of it too),
+Prometheus and template. `#context=NAME` in the page URL opens a context. The URL names the
+model as `model=NAMESPACE/NAME`; a link from before models, with `pool=`, opens the model
+that pool serves.
 
 **Reset to factory**, after a warning, deletes every saved context, the Prometheus chosen for
 each cluster, and the namespaces the page remembers; the command line shares the first two,
 as `context reset --yes` does. Templates, SLO settings and overrides stay. It also leaves
 every selector in the context bar blank. Each selector has a blank choice (No context, No
-cluster, No stack, No template); while one is blank the page asks for it instead of picking
-one. On a first visit, the page picks the current cluster, its first stack and the first
+cluster, No model, No template); while one is blank the page asks for it instead of picking
+one. On a first visit, the page picks the current cluster, its first model and the first
 template.
 
 ### Discovery
 
-Discovery lists the InferencePools in every namespace, or in the one `-n` names. If you may
-not list them across namespaces, it searches the kube context's namespace and says so;
-pass `-n` to search another.
+Discovery finds the models in every namespace, or in the one `-n` names. If you may not
+list InferencePools across namespaces, it searches the kube context's namespace and says
+so; pass `-n` to search another.
+
+In each namespace it takes the role workloads, the Deployments and LeaderWorkerSets with a
+role: a role label (`llm-d.ai/role`, `llm-d.ai/llm-d-role` or
+`disaggregatedset.x-k8s.io/role`), or else an `-encode`, `-prefill` or `-decode` name
+suffix. It groups them by their pods' `llm-d.ai/model` label, and the label names the
+model. A workload without the label joins its DisaggregatedSet's model when a sibling
+carries it. The other unlabelled role workloads that a pool picks form a model named after
+that pool, and a note says so. Then each InferencePool goes to every model whose pods its
+selector picks, so a model may sit behind several pools: one per role behind a
+Coordinator, or several pool and EPP pairs. A model no pool picks is listed too, with a
+note: its EPP signals read nothing.
+
+`scaling-advisor discover` prints one block per model: `Model <namespace>/<name>` and its
+workloads (`Deployments`, `LeaderWorkerSets` or `DisaggregatedSet <name>`), a `pool` line
+per InferencePool with the role it serves and its EPP, then its Coordinators, its roles,
+the values a template can use, and the notes. `--model` and `--pool` narrow the list.
 
 If you may not read InferencePools, or there are none, discovery lists the pods instead
 and finds the EPPs among them (a container named `epp`, or one with `--pool-name` or
-`--endpoint-selector`). The EPP's `--pool-name` names the stack and its Deployment the EPP;
-the EPP Service is the one that selects the EPP pod, if Services can be listed. The pool's
-selector is then `--endpoint-selector`'s `key=value` terms when the EPP has one. Otherwise
-it is the pod-template labels that the namespace's role-labelled Deployments share, which
-is only sure with one EPP in the namespace; with more, pass `--set <role>.deployment=NAME`.
-`discover` and `check` say when a stack was found this way. When several EPP Deployments
+`--endpoint-selector`). The pool is the EPP's `--pool-name`, else the EPP Deployment's
+name, and the EPP Service is the one that selects the EPP pod, if Services can be listed.
+The pool's selector is `--endpoint-selector`'s `key=value` terms when the EPP has one.
+Otherwise it is the pod labels the namespace's role workloads share, but the role. Such a
+pool goes to the namespace's only model, or to each model it matches, with a note when it
+matches several, since which one it serves is a guess. `discover` and `check` say when a
+pool was found this way. When several EPP Deployments
 name one pool (an older generation left running, say), discovery uses the one traffic
 reaches: first the one whose Service a proxy's ConfigMap names, when a Service routes to
 that proxy; then one a Service selects; then the one with the most Ready pods; then the
@@ -418,9 +455,8 @@ leader StatefulSet's (`kube_statefulset_replicas`). A LeaderWorkerSet with
 Deployment of its own name instead: the advisor counts it once, its pods are that Deployment's
 (`<name>-<pod-template-hash>-<5 characters>`) and their workers (`<leader pod>-<worker>`),
 and its replica history is `kube_deployment_spec_replicas`. A DisaggregatedSet that is rolling out
-runs one LeaderWorkerSet per revision; the advisor follows the largest and says so. The
-EPP's Prometheus `job` is taken from the series its own pods emit when the job names
-match no Service, as with a PodMonitor.
+runs one LeaderWorkerSet per revision; the advisor follows the largest and says so. Any
+other role with several workloads needs `--set <role>.deployment=NAME`.
 
 #### The Coordinator
 
@@ -431,33 +467,36 @@ through the Gateway with an `x-llm-d-epp-profile` header, and the EPP places it.
 configuration names the Gateway's address but no pod, pool or selector, so discovery finds
 it by its container image (`llm-d-router-coordinator`, or any image named `*coordinator*`).
 It reads the pipeline from the ConfigMap mounted at the container's `--config` (default
-`/config/coordinator/coordinator.yaml`). When the namespace has several Coordinators,
-discovery picks the one whose pods share a label with the pool's selector, or none; pass
-`--set coordinator.deployment=NAME`.
+`/config/coordinator/coordinator.yaml`).
+
+The Coordinators in front of a model are all of the namespace's when it runs one model.
+Otherwise they are those whose pods carry the model's `llm-d.ai/model` label, else those
+named `<stem>-...` after one of its pools `<stem>-<role>`. The advisor reads one pipeline:
+the only Coordinator's, the one `--set coordinator.deployment=NAME` names, or else the
+first's, with a note.
 
 A Coordinator may front one EPP and InferencePool with a scheduling profile per phase, or
 one EPP and InferencePool per role (the "3 EPPs" variant of llm-d's coord-disaggregation
-guide). In the second case, discovery joins the role pools into one stack when a
-Coordinator is in the namespace. A pool's role is its selector's role label, or a
-`-prefill`, `-decode` or `-encode` name suffix. Pools named `<stack>-<role>` are joined by
-`<stack>`, one pool per role, so a namespace may run several such stacks; pools whose role
-comes from their selector alone are joined when the namespace has one of each role. The
-joined stack is named for the Coordinator: the only one named `<stack>-...`, else the one
-whose pods share a label with the pools' selector (or, when several are in the namespace
-and none matches, the pools' common name prefix), and the dashboard lists it with the
-Coordinator and its role pools rather than the EPPs. Its selector is the labels the pools'
-selectors share, minus the role, and its EPP is decode's. This works from InferencePools,
-and from EPP pods when InferencePools cannot be read: each role's EPP then names its pool
-with `--pool-name` or picks its pods with `--endpoint-selector`.
+guide). Either way the pools are in front of one model: every pool whose selector picks the
+model's pods is one of its pools. A pool's role is its selector's role label, or a
+`-prefill`, `-decode` or `-encode` name suffix; a pool with neither serves every role. This
+works from InferencePools, and from EPP pods when InferencePools cannot be read: each
+role's EPP then names its pool with `--pool-name` or picks its pods with
+`--endpoint-selector`.
 
-From the InferencePool, discovery finds:
+From the model, discovery finds:
 
-- `namespace`, `pool` and `epp.service`, the pool's `endpointPickerRef`.
-- One Deployment per role: a Deployment whose pod template carries the pool's selector
-  labels, by its `llm-d.ai/role` template label, or by a `-<role>` name suffix when it has
-  none. A role scaled to zero is found too.
-- `epp.job`, the Prometheus `job` of the EPP's metrics. It is the Service name when
-  Prometheus has that job, otherwise the only EPP job in the namespace.
+- `namespace`, and `model`, the model's name.
+- `pools`, a regular expression of the names of the pools in front of the model (`a|b`),
+  for a query that selects by `inference_pool`.
+- `pool` when the model has exactly one pool, and `epp.service` (the pool's
+  `endpointPickerRef`) and `epp.job` when it has exactly one EPP.
+- One workload per role, `<role>.deployment`: the model's workload with that role. A role
+  scaled to zero is found too.
+- The Prometheus `job` of each EPP's metrics. It is the Service name when Prometheus has
+  that job, otherwise the job its own pods' series carry (as with a PodMonitor), otherwise,
+  with one EPP, the only EPP job in the namespace, or else the job named like the Service.
+  With one EPP, `--set epp.job=NAME` pins it.
 - `<role>.selector`, the matchers for one role's vLLM series:
   `namespace`, `pod=~"<deployment>-[0-9a-z]+-[0-9a-z]{5}"` (anchored on the ReplicaSet hash,
   so `x-decode` does not match `x-decode-canary`; a Deployment name of 47 characters or more
@@ -465,19 +504,20 @@ From the InferencePool, discovery finds:
   tells a sibling apart, so `<deployment>-canary` can match too) and, when the series carry one,
   the role label (`role`, as the benchmark PodMonitors stamp it, or `llm_d_ai_role`).
 - `<role>.size`, the pods per replica: a LeaderWorkerSet's group size, otherwise 1.
-- `epp.selector`, which is `namespace` and `job`. When each role has its own EPP behind a
-  Coordinator, it matches every role's EPP job (`job=~"a|b"`).
-- `<role>.epp.selector`, the EPP series of the one EPP that places that role's work:
-  `epp.selector`, or the role's own EPP job when it has one.
+- `epp.selector`, which is `namespace` and `job`: every EPP's job, so a query sums them all
+  (`job=~"a|b"` with several).
+- `<role>.epp.selector`, the EPPs that place that role's requests: those whose pool serves
+  only that role, else those whose pool serves every role, else all of them.
 - `coordinator.deployment` and `coordinator.selector` (`namespace` and the Coordinator's
-  pods), when a Coordinator fronts the stack, for its `llm_d_coordinator_*` metrics.
+  pods), when a Coordinator fronts the model, for its `llm_d_coordinator_*` metrics. They
+  name the Coordinator whose pipeline is read.
 
 `scaling-advisor discover` prints these values. `--set` replaces any of them, for example
 `--set decode.deployment=my-decode`.
 
 ## Templates
 
-A template is a KEDA ScaledObject written once for any stack. Each entry under `scalers`
+A template is a KEDA ScaledObject written once for any model. Each entry under `scalers`
 uses ScaledObject field names: `minReplicaCount`, `maxReplicaCount`, `pollingInterval`,
 `cooldownPeriod`, `fallback`, `advanced.horizontalPodAutoscalerConfig.behavior`,
 `advanced.scalingModifiers` and `triggers` with `metadata.query`, `threshold`,
@@ -519,7 +559,7 @@ formula, such as `(${prefill.target} * ${prefill.knee})`, cannot be read back fr
 deployed number and keeps its default; the formulas are compared by value instead.
 
 `${name}` placeholders can appear anywhere, such as a query, a formula or a replica bound.
-The `parameters` section gives defaults. Discovery fills the stack's names, and `--set`
+The `parameters` section gives defaults. Discovery fills the model's names, and `--set`
 overrides both. A placeholder with no value is an error that names it.
 
 **KEDA and HPA settings.** A field the template writes as a literal, or leaves to KEDA's
@@ -540,7 +580,7 @@ first. For example `--set keda.decode.fallback.failureThreshold=5`.
 |---|---|---|
 | [`inflight`](scaling_advisor/templates/inflight.yaml) | llm-d's [workload-autoscaling](https://github.com/llm-d/llm-d/tree/main/guides/workload-autoscaling) guide, In-flight, Queue, and Saturation Autoscaling, default overlay | The model servers on EPP in-flight requests, 16 per replica. No Flow Control |
 | [`queue`](scaling_advisor/templates/queue.yaml) | The same guide, queue overlay | The model servers on the EPP's Flow Control queue (1 per replica) and running requests (16 per replica). Needs Flow Control |
-| [`saturation`](scaling_advisor/templates/saturation.yaml) | The same guide, saturation overlay | The model servers to keep the pool's saturation level at 0.7 (a `Value` target), and on running requests (16 per replica). Needs Flow Control |
+| [`saturation`](scaling_advisor/templates/saturation.yaml) | The same guide, saturation overlay | The model servers to keep the pool's saturation level at 0.7 (a `Value` target; with several pools in front of the model, `pools` selects them all and the most saturated decides), and on running requests (16 per replica). Needs Flow Control |
 | [`token-aware`](scaling_advisor/templates/token-aware.yaml) | llm-d's Token-Aware Autoscaling guide, P+D co-located overlay | The model servers on seconds of prefill backlog (in-flight tokens over a calibrated 15,928 tokens/s, 1.5 s per replica) and pods' worth of KV cache (0.8 per replica) |
 | [`token-aware-pd`](scaling_advisor/templates/token-aware-pd.yaml) | The same guide, P/D overlay | Prefill on seconds of prefill backlog (33,821 tokens/s, 1.5 s per replica); decode on pods' worth of KV cache (0.8 per replica) |
 | [`uncached-concurrency`](scaling_advisor/templates/uncached-concurrency.yaml) | This repo's `pd-disaggregation/uncached-concurrency` scenario | Prefill on uncached prompt work; decode on requests in progress, guarded by output demand, KV cache and ITL. Flow Control off |
@@ -548,10 +588,10 @@ first. For example `--set keda.decode.fallback.failureThreshold=5`.
 
 Each guide template keeps the guide's constants, bounds and behavior as parameter
 defaults. Where a guide pins a query to `namespace` (or to the EPP's `service` and
-`model_name`), the template pins it to the stack's EPP and pods as discovery finds them,
-so a second stack in the namespace is not summed in. The optimized-baseline model servers
-are the pool's `decode` role. The token-aware P/D guide scales `DisaggregatedSetRoleScaler`
-targets; the advisor reads Deployments, so it replays that template against a stack whose
+`model_name`), the template pins it to the model's EPPs and pods as discovery finds them,
+so a second model in the namespace is not summed in. The optimized-baseline model servers
+are the model's `decode` role. The token-aware P/D guide scales `DisaggregatedSetRoleScaler`
+targets; the advisor reads Deployments, so it replays that template against a model whose
 roles are Deployments. The guide templates' SLOs are ITL 50 ms and queueing 0.5 s at 90
 percent; they drive only the dashboard's attainment. Their predictions compare the requests
 reaching the router with those the model servers finish, both over 1 minute, from two
@@ -586,7 +626,7 @@ Its defaults are the scenario's DeepSeek-V2-Lite H100 constants. Its parameters 
 | `pollingInterval` | 15 | KEDA polling interval, seconds |
 
 It assumes Flow Control is off, so that the EPP dispatches each request when it arrives.
-Its EPP signals read `prefill.epp.selector`. That is the stack's one EPP, or, behind a
+Its EPP signals read `prefill.epp.selector`. That is the model's one EPP, or, behind a
 Coordinator with an EPP per role, the prefill EPP, which places each request once.
 `epp.selector` would match every role's EPP there and count each request once per phase.
 
@@ -648,5 +688,5 @@ The replay differs from the controllers in three places:
 make test-scaling-advisor     # or: cd tools/scaling-advisor && python3 -m unittest discover -s tests
 ```
 
-`tests/fake_kubectl.py` stands in for kubectl. It serves one prefill/decode stack and a
+`tests/fake_kubectl.py` stands in for kubectl. It serves one prefill/decode model and a
 Prometheus behind the service proxy, which lets the CLI run end to end without a cluster.
