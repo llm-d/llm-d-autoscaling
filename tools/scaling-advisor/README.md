@@ -126,8 +126,9 @@ prism.llm-d.ai) ship with it, under the SIL Open Font License
   OpenShift projects you may list, or any other by name), the **Model** (listed by its
   `llm-d.ai/model` value, with its namespace only when two models share a name, and what
   fronts it in the tooltip) and the template, and
-  the Prometheus when the cluster has none saved. A warning pill shows next to the model when
-  the template's constants were calibrated for another model;
+  the Prometheus when the cluster has none saved. An icon next to the model says whether the
+  template fits it: green when its constants were calibrated for this model, a warning when
+  for another, plain when the template names no model (its tooltip says which);
 - view a live range (the last 15 minutes to 24 hours, refreshed every few seconds) or a
   historical one. A refresh updates the page in place: it changes only the text and
   attributes that differ, each chart redraws where it is, and focus, open sections, the

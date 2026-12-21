@@ -343,9 +343,9 @@ Response:
 ```
 
 - `model` is the model as `Model.summary()` describes it (see `POST /api/template`), with
-  the cluster and the Prometheus read. The page shows a pill next to the Model selector
-  only when `model.label` differs from `template.model`, the model the template was
-  calibrated for.
+  the cluster and the Prometheus read. An icon next to the Model selector compares
+  `model.label` with `template.model`, the model the template was calibrated for: green
+  when they match, a warning when they differ, plain when either is empty.
 - `values` lists every template value: `source` is `set`, `deployed` (read from the
   ScaledObject KEDA runs, where the template field is a lone parameter), `discovered` or
   `default`, and `default` is the template's own value, or null for a discovered one.

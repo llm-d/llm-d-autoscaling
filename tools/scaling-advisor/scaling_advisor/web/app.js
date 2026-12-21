@@ -2313,11 +2313,11 @@
       none: known.filter(function (r) { return !r.deployed.name; })
     };
   }
-  // A warning pill next to the model selector when the template's constants were calibrated
-  // for another model than this one (its pods' llm-d.ai/model label), since its capacity
-  // parameters are model-specific.
-  // A little chip with a face: content when the template was calibrated for this model, or
-  // names none; puzzled, with a warning badge, when it was calibrated for another.
+  // An icon next to the model selector: does the template fit this model? Its capacity
+  // constants are measured on one model, so they hold only for that one. Green when the
+  // template was calibrated for this model (its pods' llm-d.ai/model label); puzzled, with a
+  // warning badge, when it was calibrated for another; plain when it names no model, or the
+  // pods carry no label, so there is nothing to compare.
   function modelFace(puzzled) {
     return sv('svg', { class: 'model-face', viewBox: '0 0 16 16', 'aria-hidden': 'true' },
       sv('path', { d: 'M5 1.5v2M8 1.5v2M11 1.5v2M5 12.5v2M8 12.5v2M11 12.5v2M1.5 5h2M1.5 8h2M1.5 11h2M12.5 5h2M12.5 8h2M12.5 11h2',
@@ -2331,17 +2331,21 @@
   }
   function renderModel(d) {
     var pill = $('model-pill'), st = (d && d.model) || {}, t = (d && d.template) || {};
+    pill.hidden = !d || !t.name;
+    if (pill.hidden) return;
     var m = st.label || '';
-    var other = !!(m && t.model && t.model.toLowerCase() !== m.toLowerCase());
-    pill.hidden = !other;
-    if (!other) return;
-    patchChildren(pill, el('span', null, modelFace(other), el('span', { class: 'model-name', text: m })));
-    pill.className = 'kpill model-pill' + (other ? ' mismatch' : '');
-    pill.title = other
-      ? 'This is ' + m + ', but the template ' + t.name + ' was calibrated for '
-        + t.model + '. Its capacity constants, and the calibration panel\'s load axis, are in '
-        + t.model + '\'s units: calibrate them for ' + m + ' before trusting the bounds.'
-      : '';
+    var fit = !m || !t.model ? 'none' : t.model.toLowerCase() === m.toLowerCase() ? 'fits' : 'mismatch';
+    patchChildren(pill, el('span', null, modelFace(fit === 'mismatch')));
+    pill.className = 'kpill model-pill' + (fit === 'none' ? '' : ' ' + fit);
+    pill.title = fit === 'fits'
+      ? 'The template ' + t.name + ' was calibrated for ' + t.model + ', the model this is.'
+      : fit === 'mismatch'
+        ? 'The template ' + t.name + ' was calibrated for ' + t.model + ', not ' + m + '. Its capacity constants, and the '
+          + 'calibration panel\'s load axis, are in ' + t.model + '\'s units: calibrate them for ' + m + ' before trusting the bounds.'
+        : t.model
+          ? 'The template ' + t.name + ' was calibrated for ' + t.model + ', and the model\'s pods carry no llm-d.ai/model label to compare it with.'
+          : 'The template ' + t.name + ' names no model: its constants are targets, such as requests in flight per replica, not measurements of one model.';
+    pill.setAttribute('aria-label', pill.title);
   }
 
   function renderDeployed(d) {

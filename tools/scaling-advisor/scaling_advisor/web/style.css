@@ -28,6 +28,7 @@
 
   --good: #0ca30c;
   --good-ink: #006300;
+  --good-wash: rgba(12, 163, 12, 0.10);
   --warning: #fab219;
   --critical: #d03b3b;
   --critical-ink: #b22b2b;
@@ -71,6 +72,7 @@
     --s8: #e66767;
 
     --good-ink: #0ca30c;
+    --good-wash: rgba(12, 163, 12, 0.16);
     --critical-ink: #e66767;
     --warning-ink: #f4c25a;
     --warning-wash: rgba(250, 178, 25, 0.12);
@@ -498,9 +500,9 @@ body.zoom-open { overflow: hidden; }
 /* The model: a soft chip with a little face; amber when the template was calibrated for another. */
 /* It shrinks before the stack list does, so a long name ends in an ellipsis inside its column. */
 #sel-model { min-width: 72px; }
-.kpill.model-pill { cursor: help; flex: 0 1 auto; min-width: 34px; max-width: 200px; overflow: hidden; padding: 0 12px 0 6px; border-color: transparent; background: var(--accent-wash); color: var(--accent-ink); }
+.kpill.model-pill { cursor: help; flex: none; padding: 0 6px; border-color: transparent; background: var(--accent-wash); color: var(--accent-ink); }
 .kpill .model-face { width: 20px; height: 20px; flex: none; }
-.model-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.01em; }
+.kpill.model-pill.fits { color: var(--good-ink); border-color: transparent; background: var(--good-wash); }
 .kpill.model-pill.mismatch { color: var(--warning-ink); border-color: transparent; background: var(--warning-wash); }
 .kpill { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--ink-2); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .kpill svg { width: 14px; height: 14px; flex: none; }
