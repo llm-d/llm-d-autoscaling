@@ -187,8 +187,11 @@ def _error(d: Decision) -> List[str]:
                 "an error and the HPA keeps the current size."]
     out = [_failed(d, now.missing) + "."]
     if s.formula:
-        out.append("KEDA cannot compute the formula while a signal is missing, so the HPA "
-                   "keeps the current size.")
+        hold = "the HPA keeps the current size" if now.current else "KEDA keeps this role at zero"
+        out.append(f"KEDA cannot compute the formula while a signal is missing, so {hold}.")
+    elif s.min_replicas == 0 and not now.active:
+        out.append("KEDA keeps the current size because it cannot confirm that every signal is inactive."
+                   if now.current else "KEDA keeps this role at zero while the signal is missing.")
     else:
         out.append("The HPA does not remove replicas while a signal is missing, and the other "
                    "signals ask for no more.")

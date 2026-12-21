@@ -327,7 +327,7 @@ def _decide(s: Scaler, h: History, points: List[Point]) -> Decision:
         last_active = next((p.t for p in reversed(points) if p.active), None)
         dec.idle_for = t - last_active if last_active is not None else t - points[0].t
         if not now.active:
-            if current == 0 or dec.idle_for >= s.cooldown:
+            if now.ok and (current == 0 or dec.idle_for >= s.cooldown):
                 dec.final, dec.limited_by = 0, "zero"
                 return dec
         elif current == 0:
@@ -339,7 +339,9 @@ def _decide(s: Scaler, h: History, points: List[Point]) -> Decision:
     if 0 < current < floor_ or (current == 0 and s.min_replicas > 0):
         dec.final, dec.limited_by = floor_, "current-below-min"
         return dec
-    if now.recommendation is None:
+    # A healthy metric below its activation threshold can still grow a running role.
+    inactive_error = s.min_replicas == 0 and not now.active and not now.ok
+    if now.recommendation is None or (inactive_error and (current == 0 or now.recommendation <= current)):
         dec.final, dec.limited_by = current, "error"
         return dec
 

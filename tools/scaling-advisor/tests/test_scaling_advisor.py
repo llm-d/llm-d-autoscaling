@@ -467,6 +467,72 @@ def two_triggers(min_="1", threshold="3", behavior="static"):
         os.unlink(f.name)
 
 
+class ZeroCooldown(unittest.TestCase):
+    def setUp(self):
+        self.sc = two_triggers(min_="0")
+        self.sc.fallback = False
+        self.sc.cooldown = 300
+        self.sc.triggers = self.sc.triggers[:1]
+
+    def test_failed_reads_hold_even_at_zero(self):
+        for value, reason in [(engine.Missing("HTTP 503"), "HTTP 503"), (None, "no value")]:
+            for current in (6, 0):
+                with self.subTest(reason=reason, current=current):
+                    d, e = run(self.sc, flat({"queue": value}), lambda i, n: current)
+                    self.assertEqual((d.final, d.limited_by), (current, "error"))
+                    self.assertIn("the queued requests", e.reasons[0])
+                    self.assertIn(reason, e.reasons[0])
+                    self.assertNotIn("idle", " ".join(e.reasons))
+
+    def test_inactive_error_still_enforces_maximum(self):
+        sc = two_triggers(min_="0")
+        sc.fallback = False
+        d, _ = run(sc, flat({"queue": engine.Missing("HTTP 503"), "kv": 0.0}),
+                   lambda i, n: 12)
+        self.assertEqual((d.final, d.limited_by), (10, "current-above-max"))
+
+    def test_missing_formula_input_with_zero_minimum(self):
+        sc = scalers()["decode"]
+        sc.min_replicas = 0
+        sc.fallback = False
+        for current in (4, 0):
+            with self.subTest(current=current):
+                d, e = run(sc, flat(dict(DECODE, conc=engine.Missing("HTTP 503"))),
+                           lambda i, n: current)
+                self.assertEqual((d.final, d.limited_by), (current, "error"))
+                reasons = " ".join(e.reasons)
+                self.assertIn("KEDA cannot compute the formula while a signal is missing", reasons)
+                self.assertIn("keeps the current size" if current else "keeps this role at zero", reasons)
+
+    def test_recovery_scales_to_zero_when_cooldown_elapsed_during_outage(self):
+        def reads(name, i, n):
+            if i == 1:
+                return 10.0
+            return engine.Missing("HTTP 503") if 1 < i < n - 1 else 0.0
+
+        h = history(self.sc, reads, lambda i, n: 6, span=330)
+        at = [t // engine.HPA_SYNC for t in (315, 330)]
+        outage, recovered = engine.replay(self.sc, h, at)
+        self.assertEqual((outage.idle_for, outage.final, outage.limited_by), (300, 6, "error"))
+        self.assertEqual((recovered.final, recovered.limited_by), (0, "zero"))
+
+    def test_other_trigger_can_grow(self):
+        sc = two_triggers(min_="0")
+        sc.fallback = False
+        for activation in (0, 5):
+            with self.subTest(activation=activation):
+                sc.triggers[1].activation = activation
+                d, _ = run(sc, flat({"queue": engine.Missing("HTTP 503"), "kv": 4.5}),
+                           lambda i, n: 4)
+                self.assertEqual(d.final, 5)
+
+    def test_fallback_can_grow(self):
+        self.sc.fallback = True
+        d, _ = run(self.sc, flat({"queue": engine.Missing("HTTP 503")}), lambda i, n: 1)
+        self.assertTrue(d.now.fallback)
+        self.assertEqual(d.final, 2)
+
+
 class Review(unittest.TestCase):
     """KEDA and HPA details checked against their sources."""
 
