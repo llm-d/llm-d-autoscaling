@@ -273,6 +273,7 @@
   var clusters = [], pools = [], templates = [], prom = null;
   var contexts = [];              // the saved contexts, from /api/contexts
   var poolScope = '';          // where the last pool search looked: a namespace, or '' for all
+  var poolSeq = 0;             // the latest pool search: an older answer is dropped
   var data = null;             // the last good /api/timeline answer
   var dataKey = null;          // the stack it belongs to
   var inflight = null, seq = 0, refreshTimer = null, promReady = false;
@@ -1153,12 +1154,12 @@
     loadNamespaces(cluster);
     var poolsP = loadPools(cluster);
     var promP = loadProm(cluster);
-    return Promise.all([poolsP, promP]).then(function () {
-      if (cluster !== state.cluster) return;
+    return Promise.all([poolsP, promP]).then(function (r) {
+      if (r[0] === false || cluster !== state.cluster) return false;
       // The context's stack is gone: the cluster's Prometheus, not the context's.
       if (use && !state.context) return loadProm(cluster);
-    }).then(function () {
-      if (cluster !== state.cluster) return;
+    }).then(function (r) {
+      if (r === false || cluster !== state.cluster) return;
       saveState();
       if (!pools.length) { setLoading(false); showNoPools(cluster); return; }
       if (missingChoice()) { setLoading(false); loadTimeline(); return; }
@@ -1184,12 +1185,15 @@
       renderNamespaces();
     }).catch(function () { /* the list then holds what is asked for, and Other */ });
   }
+  // The stacks in the namespace asked for. Resolves false when a later search replaced this
+  // one: picking a context changes the namespace on the same cluster, and a slow search of
+  // the one before would otherwise land on it and drop the context.
   function loadPools(cluster) {
-    var asked = state.ns[cluster] || '';
+    var asked = state.ns[cluster] || '', my = ++poolSeq;
     poolScope = '';
     renderNamespaces();
     return api('/api/pools?cluster=' + encodeURIComponent(cluster) + '&namespace=' + encodeURIComponent(asked)).then(function (r) {
-      if (cluster !== state.cluster) return;
+      if (my !== poolSeq || cluster !== state.cluster) return false;
       pools = r.pools || [];
       poolScope = r.namespace || '';
       // Not allowed to search every namespace: the server looked in the user's own.
@@ -1200,6 +1204,9 @@
       }
       fillChoice($('sel-pool'), pools.map(function (p) { return { value: poolKey(p), label: poolKey(p), title: frontOf(p) + (p.note ? '. ' + p.note : '') }; }), state.pool, 'No stack', 'No InferencePool');
       renderSaved();
+    }, function (e) {
+      if (my !== poolSeq) return false;     // a search already replaced: its failure is moot
+      throw e;
     });
   }
   function showNoPools(cluster) {
@@ -1219,8 +1226,8 @@
     if (left) promReady = false;
     fillSelect($('sel-pool'), [], '', 'Loading stacks');
     setLoading(true);
-    Promise.all([loadPools(cluster), left ? loadProm(cluster) : null]).then(function () {
-      if (cluster !== state.cluster) return;
+    Promise.all([loadPools(cluster), left ? loadProm(cluster) : null]).then(function (r) {
+      if (r[0] === false || cluster !== state.cluster) return;
       saveState();
       if (!pools.length) { setLoading(false); showNoPools(cluster); return; }
       if (!promReady) { setLoading(false); showEmpty('Choose a Prometheus', 'The advisor needs a Prometheus to read the signals from.'); openProm(); return; }
