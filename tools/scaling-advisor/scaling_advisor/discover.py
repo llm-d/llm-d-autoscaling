@@ -539,9 +539,26 @@ def _pool_role(pool: dict) -> str:
     return next((r for r in PHASE_ROLES if pool["name"].endswith("-" + r)), "")
 
 
+def _stem(pool: dict, role: str) -> str:
+    """The stack a per-role pool belongs to: its name without the -<role> suffix, or "" when
+    its name has none (its role comes from its selector)."""
+    n = pool["name"]
+    return n[:-len(role) - 1] if n.endswith("-" + role) else ""
+
+
+def _near(cos: List[coordinator.Coordinator], stem: str,
+          selector: Dict[str, str]) -> Optional[coordinator.Coordinator]:
+    """The Coordinator in front of the stack `stem`: the only one whose Deployment is named
+    after it (<stem>-coordinator), else as coordinator.pick finds it."""
+    named = [c for c in cos if stem and c.deployment.startswith(stem + "-")]
+    return named[0] if len(named) == 1 else coordinator.pick(cos, selector)
+
+
 def coordinated(kube: Kube, found: List[dict]) -> List[dict]:
     """Name each pool's Coordinator, and join the pools a Coordinator sends one phase each
-    (one InferencePool and EPP per role) into one stack."""
+    (one InferencePool and EPP per role) into one stack. A namespace may run several such
+    stacks: pools named <stack>-<role> are joined by <stack>; pools whose role comes from
+    their selector are joined when the namespace has one of each role."""
     by_ns: Dict[str, List[dict]] = {}
     for p in found:
         by_ns.setdefault(p["namespace"], []).append(p)
@@ -551,18 +568,24 @@ def coordinated(kube: Kube, found: List[dict]) -> List[dict]:
         if not cos:
             out += ps
             continue
-        roles: Dict[str, List[dict]] = {}
+        groups: Dict[str, Dict[str, List[dict]]] = {}
         for p in ps:
-            if _pool_role(p):
-                roles.setdefault(_pool_role(p), []).append(p)
-        if len(roles) < 2 or any(len(v) > 1 for v in roles.values()):
-            for p in ps:
-                c = coordinator.pick(cos, p.get("selector") or {})
-                out.append({**p, "coordinator": c.deployment} if c else p)
-            continue
-        parts = {r: v[0] for r, v in roles.items()}
-        out += [p for p in ps if p not in parts.values()]
-        out.append(_joined(kube, ns, parts, cos))
+            r = _pool_role(p)
+            if r:
+                groups.setdefault(_stem(p, r), {}).setdefault(r, []).append(p)
+        joined: List[dict] = []
+        for stem, roles in groups.items():
+            if len(roles) < 2 or any(len(v) > 1 for v in roles.values()):
+                continue
+            parts = {r: v[0] for r, v in roles.items()}
+            joined += parts.values()
+            out.append(_joined(kube, ns, parts, cos))
+        for p in ps:
+            if any(p is q for q in joined):
+                continue
+            r = _pool_role(p)
+            c = _near(cos, _stem(p, r) if r else "", p.get("selector") or {})
+            out.append({**p, "coordinator": c.deployment} if c else p)
     return out
 
 
@@ -580,7 +603,7 @@ def _joined(kube: Kube, ns: str, parts: Dict[str, dict],
         mine = {k: v for k, v in (p.get("selector") or {}).items() if k not in ROLE_LABELS}
         sel = mine if sel is None else {k: v for k, v in sel.items() if mine.get(k) == v}
     sel = sel or _shared_role_labels(kube, ns)
-    c = coordinator.pick(cos, sel)
+    c = _near(cos, prefix.rstrip("-."), sel)
     main = parts.get("decode") or parts[sorted(parts)[0]]
     by_role = ", ".join(f"{r} to {p['name']}"
                         for r, p in sorted(parts.items(), key=lambda x: PHASE_ROLES.index(x[0])

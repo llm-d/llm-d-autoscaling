@@ -438,10 +438,13 @@ discovery picks the one whose pods share a label with the pool's selector, or no
 A Coordinator may front one EPP and InferencePool with a scheduling profile per phase, or
 one EPP and InferencePool per role (the "3 EPPs" variant of llm-d's coord-disaggregation
 guide). In the second case, discovery joins the role pools into one stack when a
-Coordinator is in the namespace and each role has one pool. A pool's role is its
-selector's role label, or a `-prefill`, `-decode` or `-encode` name suffix. The joined
-stack is named for the Coordinator (or, when several are in the namespace and none
-matches, for the pools' common name prefix), and the dashboard lists it with the
+Coordinator is in the namespace. A pool's role is its selector's role label, or a
+`-prefill`, `-decode` or `-encode` name suffix. Pools named `<stack>-<role>` are joined by
+`<stack>`, one pool per role, so a namespace may run several such stacks; pools whose role
+comes from their selector alone are joined when the namespace has one of each role. The
+joined stack is named for the Coordinator: the only one named `<stack>-...`, else the one
+whose pods share a label with the pools' selector (or, when several are in the namespace
+and none matches, the pools' common name prefix), and the dashboard lists it with the
 Coordinator and its role pools rather than the EPPs. Its selector is the labels the pools'
 selectors share, minus the role, and its EPP is decode's. This works from InferencePools,
 and from EPP pods when InferencePools cannot be read: each role's EPP then names its pool

@@ -847,10 +847,15 @@ class CLI(unittest.TestCase):
         [st] = discover.coordinated(K([co]), pools)
         self.assertEqual((st["name"], st["epp"], st["selector"], st["coordinator"]),
                          ("co", "x-decode-epp", {"app": "x"}, "co"))
-        # Two pools for one role: which belongs to the stack is unknown, so none is joined.
+        # Another stack's pool, by its name: the x pools are joined, y-decode left alone.
         two = pools + [pool("y-decode", "decode")]
         self.assertEqual([p["name"] for p in discover.coordinated(K([co]), two)],
-                         ["x-prefill", "x-decode", "y-decode"])
+                         ["co", "y-decode"])
+        # Two pools for one role, named without it: which belongs to the stack is unknown,
+        # so none is joined.
+        unnamed = [pool("x1", "prefill"), pool("x2", "decode"), pool("y2", "decode")]
+        self.assertEqual([p["name"] for p in discover.coordinated(K([co]), unnamed)],
+                         ["x1", "x2", "y2"])
         [c] = coordinator.find(K([co]), "ns")       # found by its image, default --config
         self.assertEqual((c.steps, c.roles(), c.calls(), c.error), (["decode"], ["decode"], 1, ""))
 
@@ -1044,6 +1049,46 @@ class Counted(unittest.TestCase):
         self.assertEqual(lws.counted(2), "2 groups of 4 pods")
         dep = discover.Role(name="decode", deployment="d", replicas=1, ready=1)
         self.assertEqual(dep.counted(1), "1 replica")
+
+class TwoCoordinatorStacks(unittest.TestCase):
+    """Two Coordinator stacks in one namespace, each with a pool and EPP per role: each
+    pair of pools is joined into its own stack, named after its own Coordinator."""
+
+    def pools(self, *stems):
+        return [{"namespace": "ns", "name": f"{s}-{r}", "epp": f"{s}-{r}-epp",
+                 "selector": {"app": s}} for s in stems for r in ("prefill", "decode")]
+
+    def coordinated(self, found, names):
+        cos = [coordinator.Coordinator(deployment=n, namespace="ns") for n in names]
+        old = coordinator.find
+        coordinator.find = lambda kube, ns, deployments=None: cos
+        try:
+            return discover.coordinated(None, found)
+        finally:
+            coordinator.find = old
+
+    def test_each_stack_joined_under_its_coordinator(self):
+        out = self.coordinated(self.pools("glm53-g1", "glm53-production"),
+                               ["glm53-g1-coordinator", "glm53-production-coordinator"])
+        self.assertEqual(sorted((p["name"], p["coordinator"], p["pools"]["decode"]) for p in out),
+                         [("glm53-g1-coordinator", "glm53-g1-coordinator", "glm53-g1-decode"),
+                          ("glm53-production-coordinator", "glm53-production-coordinator",
+                           "glm53-production-decode")])
+
+    def test_one_stack_without_a_coordinator_of_its_name(self):
+        # The second stack's pools still join; with two Coordinators and neither named after
+        # it, it takes the pools' common name.
+        out = self.coordinated(self.pools("glm53-g1", "other"),
+                               ["glm53-g1-coordinator", "router"])
+        self.assertEqual(sorted(p["name"] for p in out), ["glm53-g1-coordinator", "other"])
+
+    def test_a_role_with_two_pools_is_not_joined(self):
+        found = self.pools("a") + [{"namespace": "ns", "name": "a-decode", "epp": "x",
+                                    "selector": {"app": "a"}}]
+        out = self.coordinated(found, ["a-coordinator"])
+        self.assertEqual(len(out), 3)
+        self.assertTrue(all(p["coordinator"] == "a-coordinator" for p in out))
+
 
 if __name__ == "__main__":
     unittest.main()
