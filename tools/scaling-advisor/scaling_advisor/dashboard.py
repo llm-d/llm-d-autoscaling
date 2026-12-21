@@ -366,15 +366,16 @@ def _parameters(by) -> Optional[Dict[str, Dict[str, str]]]:
     return {t: vs for t, vs in out.items() if vs} or None
 
 
-def _topology(kube: Kube, namespace: str, name: str) -> dict:
+def _topology(kube: Kube, namespace: str, name: str, saved: Optional[dict] = None) -> dict:
     """The stack `name` in `namespace`, as the contexts dialog describes it, and the template
-    that fits it."""
+    that fits it. A saved context's parameter values apply to the requirements checked."""
     if not namespace or not name:
         raise ApiError(400, "Name the namespace and the stack.")
     found = [p for p in discover.search_pools(kube, namespace)[0] if p["name"] == name]
     if not found:
         raise ApiError(404, f"There is no stack {namespace}/{name}.")
-    return topology.read(kube, found[0])
+    return topology.read(kube, found[0], {n: config.context_parameters(saved, n)
+                                          for n in template.builtin_names()} if saved else None)
 
 
 def _template(name: str) -> dict:
@@ -442,7 +443,8 @@ class Handler(BaseHTTPRequestHandler):
                        "namespace": scope}
             elif method == "GET" and path == "/api/topology":
                 out = _topology(st.kube(cluster), (query.get("namespace") or [""])[0],
-                                (query.get("pool") or [""])[0])
+                                (query.get("pool") or [""])[0],
+                                st.saved(cluster, (query.get("use") or [None])[0] or None))
             elif method == "GET" and path == "/api/auth":
                 out = st.kube(cluster).credentials()
             elif method == "GET" and path == "/api/namespaces":

@@ -365,10 +365,18 @@ prefill/decode disaggregated, and if so whether its roles run as Deployments,
 LeaderWorkerSets or a DisaggregatedSet's; whether its EPP enables Flow Control (the
 `flowControl` feature gate of its configuration; behind one EPP per role, the prefill EPP's);
 and what sends prefill its work: a Coordinator, or the routing sidecar (`routing-proxy`) on the
-decode pods. The template list marks the one that fits: with Flow Control on,
-`uncached-concurrency-fc` for P/D and `queue` otherwise; with it off, `uncached-concurrency`
-and `inflight`. A caveat follows when the EPP's request counts are not client requests, as
-behind a Coordinator that sends every phase through one EPP. Changing the
+decode pods. Each built-in template is checked against the stack, as `check` judges the EPP:
+its roles must be the stack's, and the EPP's configuration must emit every EPP metric its
+triggers read (Flow Control for the queue and saturation series, an in-flight producer of the
+name it selects, a prefix cache producer and a prefill scheduling profile). The context's
+parameter values count, and a template with `epp.prefixProducer` is checked with the EPP's one
+prefix producer, which the form then says to set. The template list marks those whose
+requirements fail, with what is missing in the tooltip and under the list, and recommends the
+first that meets them, in this order: with Flow Control on, `uncached-concurrency-fc` then
+`token-aware-pd` for P/D, `queue`, `saturation`, `inflight` then `token-aware` otherwise; with
+it off, `uncached-concurrency` then `token-aware-pd`, and `inflight` then `token-aware`. A
+caveat follows when the EPP's configuration cannot be read, or its request counts are not
+client requests, as behind a Coordinator that sends every phase through one EPP. Changing the
 cluster, namespace or stack by hand leaves the context, and the page reads the cluster's
 cluster, namespace or stack by hand leaves the context, and the page reads the cluster's
 Prometheus again. The Context list's tooltip shows the context, or the unsaved selection, one

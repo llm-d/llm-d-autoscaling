@@ -590,18 +590,36 @@ class Throughput(unittest.TestCase):
 class Recommend(unittest.TestCase):
     """The template topology recommends for each kind of stack."""
 
-    def rec(self, pd, fc, routing="direct", per_role=False):
+    def rec(self, pd, fc, met=None, routing="direct"):
+        met = met or {}
+        reqs = {n: {"met": met.get(n, True), "problems": [] if met.get(n, True) else ["x"],
+                    "set": {}} for n in template.builtin_names()}
         return topology._recommend({"disaggregated": pd, "flowControl": fc, "routing": routing,
-                                    "eppPerRole": per_role})
+                                    "eppPerRole": False, "templates": reqs})
 
     def test_aggregated_follows_flow_control(self):
         self.assertEqual(self.rec(False, True)["recommended"], "queue")
         self.assertEqual(self.rec(False, False)["recommended"], "inflight")
 
     def test_unread_flow_control_counts_as_off(self):
-        r = self.rec(True, None, "proxy")
+        r = self.rec(True, None, routing="proxy")
         self.assertEqual(r["recommended"], "uncached-concurrency")
         self.assertIn("cannot be read", r["why"])
+
+    def test_unmet_requirements_pass_to_the_next(self):
+        r = self.rec(True, True, {"uncached-concurrency-fc": False})
+        self.assertEqual(r["recommended"], "token-aware-pd")
+        self.assertIn("uncached-concurrency-fc would fit better, but x", r["why"])
+        r = self.rec(True, True, {"uncached-concurrency-fc": False, "token-aware-pd": False})
+        self.assertEqual(r["recommended"], "")
+        self.assertIn("No built-in template fits", r["caveat"])
+
+    def test_unchecked_comes_after_met(self):
+        r = self.rec(False, True, {"queue": None})
+        self.assertEqual(r["recommended"], "saturation")
+        r = self.rec(False, False, {"inflight": None, "token-aware": False})
+        self.assertEqual(r["recommended"], "inflight")
+        self.assertIn("not checked", r["caveat"])
 
 
 class Server(unittest.TestCase):
@@ -989,6 +1007,43 @@ class Server(unittest.TestCase):
              "--feature-gates=flowControl"]))[1]
         self.assertEqual((t["workloads"], t["flowControl"], t["recommended"]),
                          ("DisaggregatedSet ds-lite", True, "uncached-concurrency-fc"))
+        # Its default prefix producer is not the EPP's: checked with the EPP's, and said.
+        self.assertEqual(t["templates"]["uncached-concurrency-fc"]["set"],
+                         {"epp.prefixProducer": "approx-prefix-cache-producer"})
+        self.assertIn("epp.prefixProducer=approx-prefix-cache-producer", t["caveat"])
+
+    def test_topology_checks_template_requirements(self):
+        t = self.topology()[1]
+        req = t["templates"]
+        self.assertEqual((req["uncached-concurrency"]["met"], req["token-aware-pd"]["met"]),
+                         (True, True))
+        self.assertFalse(req["uncached-concurrency-fc"]["met"])
+        self.assertTrue(any("needs Flow Control" in p
+                            for p in req["uncached-concurrency-fc"]["problems"]))
+        self.assertIn("it scales one role", req["inflight"]["problems"][0])
+        # Flow Control on, and no prefix cache producer: the uncached templates do not fit.
+        t = self.topology(FAKE_EPP_CONFIG=json.dumps(
+            "apiVersion: llm-d.ai/v1\nkind: EndpointPickerConfig\nfeatureGates:\n"
+            "- flowControl\nplugins:\n- type: active-request-scorer\n"
+            "schedulingProfiles:\n- name: default\n"))[1]
+        self.assertEqual(t["recommended"], "token-aware-pd")
+        self.assertIn("needs a prefix cache producer",
+                      t["templates"]["uncached-concurrency-fc"]["problems"][0])
+        self.assertIn("uncached-concurrency-fc would fit better", t["why"])
+
+    def test_topology_takes_the_contexts_parameters(self):
+        self.call("/api/contexts", {"name": "topo", "cluster": "fake", "namespace": "llm-d",
+                                    "pool": "ds-lite", "prometheus": "default"})
+        self.call("/api/contexts/parameters", {
+            "name": "topo", "template": "uncached-concurrency",
+            "parameters": {"epp.prefixProducer": "nope"}})
+        try:
+            t = self.call("/api/topology?cluster=fake&namespace=llm-d&pool=ds-lite&use=topo")[1]
+        finally:
+            self.call("/api/contexts/remove", {"name": "topo"})
+        req = t["templates"]["uncached-concurrency"]
+        self.assertFalse(req["met"])
+        self.assertIn('plugin_name="nope"', req["problems"][0])
 
     def test_topology_behind_a_coordinator(self):
         # One EPP for every role: its request counts are phases, which the caveat says.

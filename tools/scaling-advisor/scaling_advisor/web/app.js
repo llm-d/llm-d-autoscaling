@@ -477,7 +477,7 @@
   // The saved contexts on the left; on the right, the one being edited, or a new one filled
   // in from the page. Each list below the form loads for the cluster picked in it.
   var CM_NO_NS = 'Pick a namespace';
-  var cm = { editing: null, pools: [], prom: null, promChoice: null, poolSeq: 0, promSeq: 0, nsSeq: 0, topoSeq: 0, authError: null, recommended: '' };
+  var cm = { editing: null, pools: [], prom: null, promChoice: null, poolSeq: 0, promSeq: 0, nsSeq: 0, topoSeq: 0, authError: null, recommended: '', reqs: {} };
   function openContexts(name) {
     var dlg = $('ctx-dialog');
     if (!dlg.open) { if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', ''); }
@@ -520,6 +520,7 @@
     $('ctx-name').value = f.name;
     fillSelect($('ctx-cluster'), clusters.map(function (c) { return { value: c, label: c }; }), f.cluster, 'No cluster');
     cm.recommended = '';
+    cm.reqs = {};
     cmTemplates(f.template || '');
     cm.namespaces = [];
     fillNamespaces($('ctx-ns'), [], f.namespace || '', '', CM_NO_NS);
@@ -579,17 +580,24 @@
     $('ctx-epp').textContent = warning || (p ? frontOf(p) + (p.note ? '. ' + p.note : '') : '');
     cmTopology(p || null);
   }
-  // The template list, the one the stack fits marked.
+  // The template list: the one the stack fits marked, and those whose requirements it
+  // does not meet.
   function cmTemplates(value) {
     fillSelect($('ctx-template'), [{ value: '', label: 'None: keep the one the page shows' }].concat(
       templates.map(function (t) {
-        return { value: t.name, label: t.name + (t.name === cm.recommended ? ' (recommended)' : ''), title: t.description };
+        var q = cm.reqs[t.name];
+        var tag = t.name === cm.recommended ? ' (recommended)' : q && q.met === false ? ' (requirements not met)' : '';
+        return { value: t.name, label: t.name + tag,
+          title: t.description + (q && q.problems.length ? '\nNot met: ' + q.problems.join('; ') + '.' : '') };
       })), value, '');
     cmTemplateHint();
   }
   function cmTemplateHint() {
-    var r = cm.recommended, v = $('ctx-template').value;
-    $('ctx-tpl-hint').textContent = !r ? '' : v === r ? 'Recommended for this stack.' : 'Recommended for this stack: ' + r + '.';
+    var r = cm.recommended, v = $('ctx-template').value, q = cm.reqs[v], out = [];
+    if (q && q.met === false) out.push('This stack does not meet its requirements: ' + q.problems.join('; ') + '.');
+    else if (q && Object.keys(q.set || {}).length) out.push('Set ' + Object.keys(q.set).map(function (k) { return k + '=' + q.set[k]; }).join(', ') + ' to match the EPP.');
+    if (r) out.push(v === r ? 'Recommended for this stack.' : 'Recommended for this stack: ' + r + '.');
+    $('ctx-tpl-hint').textContent = out.join(' ');
   }
   // What the picked stack is: prefill/decode or not, and run as what; Flow Control; what
   // sends prefill its work. The template that fits it is marked in the list.
@@ -597,14 +605,17 @@
     var box = $('ctx-topology'), my = ++cm.topoSeq;
     clear(box);
     box.hidden = !p;
-    if (cm.recommended) { cm.recommended = ''; cmTemplates($('ctx-template').value); }
+    if (cm.recommended || Object.keys(cm.reqs).length) { cm.recommended = ''; cm.reqs = {}; cmTemplates($('ctx-template').value); }
     if (!p) return;
+    // A saved context's parameter values count in the requirements, on its own cluster.
+    var x = savedContext(cm.editing), use = x && x.cluster === $('ctx-cluster').value ? '&use=' + enc(x.name) : '';
     box.appendChild(el('dt', { text: 'Stack' }));
     box.appendChild(el('dd', { text: 'Reading its workloads and EPP…' }));
-    api('/api/topology?cluster=' + enc($('ctx-cluster').value) + '&namespace=' + enc(p.namespace) + '&pool=' + enc(p.name)).then(function (t) {
+    api('/api/topology?cluster=' + enc($('ctx-cluster').value) + '&namespace=' + enc(p.namespace) + '&pool=' + enc(p.name) + use).then(function (t) {
       if (my !== cm.topoSeq) return;
       renderTopology(t);
       cm.recommended = t.recommended || '';
+      cm.reqs = t.templates || {};
       cmTemplates($('ctx-template').value);
     }).catch(function (e) {
       if (my !== cm.topoSeq) return;
@@ -623,7 +634,7 @@
       ['P/D', t.disaggregated ? 'Yes, as ' + t.workloads : 'No' + (roles.length ? ': ' + roles.join(', ') + ' as ' + t.workloads : ': no role workload found')],
       ['Flow Control', fc, t.flowControlNote],
       ['Routing', routing, t.routingNote],
-      t.recommended ? ['Recommended', t.recommended, t.why, t.caveat] : null
+      ['Recommended', t.recommended || 'None', t.why, t.caveat]
     ];
     clear(box);
     rows.filter(Boolean).forEach(function (r) {

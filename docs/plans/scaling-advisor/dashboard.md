@@ -45,8 +45,13 @@ What the stack is, for the contexts dialog, and the built-in template that fits 
 (`topology.py`). `workloads` is `Deployments`, `LeaderWorkerSets` or `DisaggregatedSet <name>`.
 `flowControl` is the prefill EPP's when each role has its own, null when its configuration
 cannot be read. `routing` is `coordinator`, `proxy` (the decode pods run the routing
-sidecar), `direct` (not P/D, neither of those) or `unknown` (P/D, neither of those). 404 for
-a stack the namespace does not have.
+sidecar), `direct` (not P/D, neither of those) or `unknown` (P/D, neither of those). `templates` checks each built-in template against the
+stack: its roles, and the EPP metrics its triggers read against the EPP's configuration
+(`eppconfig.requirement`). `met` is null when an EPP's configuration cannot be read; `set`
+holds the parameters the check assumed (`epp.prefixProducer`, set to the EPP's one prefix
+producer). `recommended` is the first template of `topology.PREFER` that meets them, "" when
+none does. `use=NAME` applies a saved context's parameter values. 404 for a stack the
+namespace does not have.
 
 ```json
 {"disaggregated": true, "workloads": "DisaggregatedSet ds-lite",
@@ -54,7 +59,10 @@ a stack the namespace does not have.
                         "owner": "ds-lite", "size": 4, "proxy": ""}], "decode": ["..."]},
  "flowControl": true, "flowControlByEpp": {"ds-lite-router-epp": true}, "flowControlNote": "...",
  "routing": "proxy", "coordinator": "", "routingNote": "...",
- "recommended": "uncached-concurrency-fc", "why": "...", "caveat": ""}
+ "templates": {"uncached-concurrency-fc": {"met": true, "problems": [],
+                                           "set": {"epp.prefixProducer": "approx-prefix-cache-producer"}},
+               "queue": {"met": false, "problems": ["it scales one role, and ..."], "set": {}}},
+ "recommended": "uncached-concurrency-fc", "why": "...", "caveat": "Set epp.prefixProducer=..."}
 ```
 
 ### `GET /api/templates`
