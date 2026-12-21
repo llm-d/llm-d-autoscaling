@@ -1,7 +1,7 @@
 # Scaling advisor: dashboard
 
 Task 0601, second part. `scaling-advisor dashboard` serves a local web page backed by the
-scaling advisor. It shows a stack's scaling signals, actual and recommended replicas and GPUs,
+scaling advisor. It shows a model's scaling signals, actual and recommended replicas and GPUs,
 SLO attainment and predictions, over a live or historical time range.
 
 ## Decisions
@@ -33,10 +33,63 @@ The kube contexts, which the page calls clusters.
 {"clusters": ["ctx-a", "ctx-b"], "current": "ctx-a"}
 ```
 
-### `GET /api/pools?cluster=C`
+### `GET /api/models?cluster=C&namespace=N`
+
+The models on the cluster (`discover.models`), in namespace `N`, or in every namespace the
+user may list without it. `namespace` is where the search looked: `N`, the kube context's
+namespace when the user may not list every namespace, or "" for all of them. A model is
+`namespace/name`: `name` is its pods' `llm-d.ai/model` label (`label: true`), or the name
+of the pool that picks its unlabelled workloads (`label: false`). `roles` names each role's
+workloads, `workloads` says what runs them (`Deployments`, `LeaderWorkerSets` or
+`DisaggregatedSet <name>`), and `pools` lists the InferencePools in front of it, each with
+its EPP Service, the EPP Deployment when the pool came from an EPP pod, and the one role it
+serves ("" for every role). `notes` says how discovery guessed.
 
 ```json
-{"pools": [{"namespace": "llm-d", "name": "ds-lite", "epp": "ds-lite-router-epp"}]}
+{"models": [{"namespace": "llm-d", "name": "DeepSeek-V2-Lite", "label": true,
+             "roles": {"decode": ["ds-lite-decode"], "prefill": ["ds-lite-prefill"]},
+             "workloads": "Deployments",
+             "pools": [{"name": "ds-lite", "epp": "ds-lite-router-epp", "epp_deployment": "",
+                        "role": ""}],
+             "coordinators": [], "notes": []}],
+ "namespace": "llm-d", "migrated": []}
+```
+
+`migrated` names the saved contexts this call rewrote: a context of this cluster and
+namespace saved with an InferencePool (`pool`) now names the one model behind that pool,
+its Coordinators or its name. The page reads `/api/contexts` again when it is not empty.
+
+### `GET /api/topology?cluster=C&namespace=N&model=M`
+
+What the model is, for the contexts dialog, and the built-in template that fits it
+(`topology.py`). `workloads` is `Deployments`, `LeaderWorkerSets` or `DisaggregatedSet <name>`.
+`pools` is the model's InferencePools, as `/api/models` lists them. `flowControl` is on
+when any EPP that places prefill's requests runs it (decode's, without a prefill role),
+null when none of their configurations can be read; `flowControlByEpp` gives each EPP's.
+`routing` is `coordinator`, `proxy` (the decode pods run the routing
+sidecar), `direct` (not P/D, neither of those) or `unknown` (P/D, neither of those);
+`coordinators` lists the Coordinators in front of the model, `coordinator` the first, and
+`eppPerRole` (with a Coordinator) whether a pool serves one role. `templates` checks each
+built-in template against the
+model: its roles, and the EPP metrics its triggers read against the configuration of each
+EPP its roles read (`eppconfig.requirement`). `met` is null when an EPP's configuration
+cannot be read; `set`
+holds the parameters the check assumed (`epp.prefixProducer`, set to the EPP's one prefix
+producer). `recommended` is the first template of `topology.PREFER` that meets them, "" when
+none does. `use=NAME` applies a saved context's parameter values. 404 for a model the
+namespace does not have.
+
+```json
+{"disaggregated": true, "workloads": "DisaggregatedSet ds-lite",
+ "roles": {"prefill": [{"kind": "LeaderWorkerSet", "name": "ds-lite-5a369303-prefill",
+                        "owner": "ds-lite", "size": 4, "proxy": ""}], "decode": ["..."]},
+ "pools": [{"name": "ds-lite", "epp": "ds-lite-router-epp", "epp_deployment": "", "role": ""}],
+ "flowControl": true, "flowControlByEpp": {"ds-lite-router-epp": true}, "flowControlNote": "...",
+ "routing": "proxy", "coordinator": "", "coordinators": [], "routingNote": "...",
+ "templates": {"uncached-concurrency-fc": {"met": true, "problems": [],
+                                           "set": {"epp.prefixProducer": "approx-prefix-cache-producer"}},
+               "queue": {"met": false, "problems": ["it scales one role, and ..."], "set": {}}},
+ "recommended": "uncached-concurrency-fc", "why": "...", "caveat": "Set epp.prefixProducer=..."}
 ```
 
 ### `GET /api/templates`
@@ -49,7 +102,7 @@ The kube contexts, which the page calls clusters.
 
 ### `GET /api/template?name=T`
 
-One built-in template as written, for the Templates page without a stack: placeholders stay
+One built-in template as written, for the Templates page without a model: placeholders stay
 `${name}`. 404 for a name that is no built-in template (the page reads no file).
 
 ```json
@@ -77,14 +130,18 @@ that reads it.
 
 ### `POST /api/template`
 
-The template filled in for a stack, as the Templates page shows it. Body `{"cluster",
-"namespace", "pool", "template", "set", "use"}`, as for `/api/timeline`. It returns the `GET`
+The template filled in for a model, as the Templates page shows it. Body `{"cluster",
+"namespace", "model", "template", "set", "use"}`, as for `/api/timeline`. It returns the `GET`
 shape with the values filled in (`min`, `max`, thresholds and queries are the scalers'
 own), plus:
 
 ```json
 {"filled": true, "modelMismatch": false, "notes": ["..."],
- "stack": {"cluster": "kind", "namespace": "llm-d", "pool": "ds-lite", "model": "DeepSeek-V2-Lite"},
+ "selection": {"cluster": "kind", "namespace": "llm-d", "name": "DeepSeek-V2-Lite",
+               "label": "DeepSeek-V2-Lite", "pools": ["ds-lite"],
+               "epps": [{"service": "ds-lite-router-epp", "pool": "ds-lite", "role": "",
+                         "job": "ds-lite-router-epp"}],
+               "coordinators": [], "coordinator": ""},
  "keda": {"listed": true, "deployed": true, "inSync": false, "instanceOf": null,
           "roles": [{"scaler": "decode", "role": "decode", "workload": "Deployment ds-lite-decode",
                      "scaledobject": "ds-lite-decode", "inSync": false,
@@ -99,6 +156,12 @@ own), plus:
  "parameters": [{"name": "decode.maxReplicas", "value": "6", "source": "default", "default": "6",
                  "deployed": "8", "sync": "differs", "doc": "...", "calibrate": false}]}
 ```
+
+`selection` is the model as `Model.summary()` describes it: `name`, `label` (its pods'
+`llm-d.ai/model` label, "" when they carry none), `pools`, `epps` (each EPP's Service,
+pool, the one role that pool serves, and job), `coordinators`, and `coordinator`, the one
+whose pipeline is read. `modelMismatch` is true when the template was calibrated for
+another model than `label`.
 
 Each scaler also lists its KEDA and HPA `settings`, the fields the page edits:
 
@@ -128,15 +191,19 @@ role, or it sits inside a formula, which `keda` compares as a whole).
 
 ### Contexts
 
-A context names an llm-d stack, its cluster and Prometheus, and a template.
+A context names a model, its cluster and Prometheus, and a template.
 `GET /api/contexts` lists the saved contexts, sorted by name. `prometheus` is the endpoint's
 description, or null when the context reads its cluster's.
 
 ```json
-{"contexts": [{"name": "dev", "cluster": "C", "namespace": "llm-d", "pool": "ds-lite",
-             "epp": "ds-lite-router-epp", "template": "uncached-concurrency",
+{"contexts": [{"name": "dev", "cluster": "C", "namespace": "llm-d", "model": "DeepSeek-V2-Lite",
+             "template": "uncached-concurrency", "parameters": null,
              "prometheus": "svc/monitoring/prometheus-k8s:9090"}]}
 ```
+
+A context saved before models has no `model`, and the listing adds the `pool` it was
+saved with, until `GET /api/models` (or the CLI's `--use`) rewrites it with the model that
+pool serves.
 
 A context also holds `parameters`, the values set for it by template (`{"uncached-concurrency":
 {"decode.concurrency": "274"}}`, or null). `POST /api/contexts/parameters` with `{"name",
@@ -145,7 +212,8 @@ list; 404 when there is no context by that name. While the page shows a saved co
 sends the context's values for the template as `set`.
 
 `POST /api/contexts` creates or edits one: body `{"name",
-"previous", "cluster", "namespace", "pool", "epp", "template", "prometheus", "parameters"}`.
+"previous", "cluster", "namespace", "model", "template", "prometheus", "parameters"}`; a
+context needs a cluster, a namespace and a model.
 `previous` names the one being edited, so a different `name` renames it, keeping its
 `parameters`; without it, a `name` that exists is a 409, and `parameters` gives a new
 context its values. `prometheus` is `"default"` (the cluster's, the default), `"keep"` (the one
@@ -183,7 +251,7 @@ Returns the `GET` shape.
 
 ### `POST /api/check`
 
-`scaling-advisor check` for the page. Body `{"cluster", "namespace", "pool", "template",
+`scaling-advisor check` for the page. Body `{"cluster", "namespace", "model", "template",
 "set"}`. Returns:
 
 ```json
@@ -193,7 +261,7 @@ Returns the `GET` shape.
               "fix": "Find which series are negative, ..."}]}
 ```
 
-`status` is `ok`, `warn` or `fail`. The page calls it once per cluster, pool and
+`status` is `ok`, `warn` or `fail`. The page calls it once per cluster, model and
 template, when one of them changes, not on each refresh; Re-check calls it again.
 
 ### `POST /api/timeline`
@@ -201,7 +269,7 @@ template, when one of them changes, not on each refresh; Re-check calls it again
 The dashboard's main call. Body:
 
 ```json
-{"cluster": "C", "namespace": "llm-d", "pool": "ds-lite", "template": "uncached-concurrency",
+{"cluster": "C", "namespace": "llm-d", "model": "DeepSeek-V2-Lite", "template": "uncached-concurrency",
  "set": {"slo.itl": "0.04", "slo.queue": "0.5", "slo.attainment": "0.95"},
  "start": 1765000000, "end": null,
  "predict": {"horizon": 1800}}
@@ -216,9 +284,13 @@ Response:
 {
   "now": 1765003600, "start": 1765000000, "end": 1765003600, "step": 15, "live": true,
   "times": [1765000000, 1765000015, "..."],
-  "stack": {"cluster": "C", "namespace": "llm-d", "pool": "ds-lite", "epp": "ds-lite-router-epp",
+  "model": {"cluster": "C", "namespace": "llm-d", "name": "DeepSeek-V2-Lite",
+            "label": "DeepSeek-V2-Lite", "pools": ["ds-lite"],
+            "epps": [{"service": "ds-lite-router-epp", "pool": "ds-lite", "role": "",
+                      "job": "ds-lite-router-epp"}],
+            "coordinators": [], "coordinator": "",
             "prometheus": "service monitoring/prometheus-k8s:9090"},
-  "template": {"name": "uncached-concurrency", "description": "..."},
+  "template": {"name": "uncached-concurrency", "description": "...", "model": "DeepSeek-V2-Lite"},
   "values": [{"name": "decode.concurrency", "value": "510", "source": "default", "default": "510"},
              {"name": "decode.maxReplicas", "value": "8", "source": "deployed", "default": "6"},
              {"name": "decode.selector", "value": "namespace=\"llm-d\",...", "source": "discovered", "default": null},
@@ -270,6 +342,10 @@ Response:
 }
 ```
 
+- `model` is the model as `Model.summary()` describes it (see `POST /api/template`), with
+  the cluster and the Prometheus read. An icon next to the Model selector compares
+  `model.label` with `template.model`, the model the template was calibrated for: green
+  when they match, a warning when they differ, plain when either is empty.
 - `values` lists every template value: `source` is `set`, `deployed` (read from the
   ScaledObject KEDA runs, where the template field is a lone parameter), `discovered` or
   `default`, and `default` is the template's own value, or null for a discovered one.
@@ -313,7 +389,7 @@ Response:
 - `signals` are the raw trigger reads, in their own units. `explain` is the template's
   description of the signal (empty when it has none), `usage` says how KEDA uses it (the
   formula terms it feeds, what a missing value does, whether predictions hold it), and
-  `yaml` is the trigger as a ScaledObject spells it, with the stack's values filled in.
+  `yaml` is the trigger as a ScaledObject spells it, with the model's values filled in.
   `scaling` is the ScaledObject's bounds, fallback and `scalingModifiers`, as YAML.
 - `prediction` is present only in live mode. Its `times` start at `now`; `need` is the
   backlog's projection in replicas when the flow has one, and `terms` is empty.
@@ -323,7 +399,8 @@ Response:
   within the horizon.
 - GPUs are replicas × `gpusPerPod` (the sum of the pod template's `*/gpu` resource limits).
 
-The server keeps each stack's discovery in memory for 10 minutes, keyed by cluster,
-namespace, pool, template and any `<role>.deployment` in `set`. The Deployments' replicas
+The server keeps each model's discovery in memory for 10 minutes, keyed by cluster,
+namespace, model, the template's roles, any `<role>.deployment` in `set` and the
+Prometheus. The Deployments' replicas
 are re-read on each call. The client sends `slo.*` entries only when the template has
 those parameters, because the server refuses a `set` entry the template does not use.

@@ -50,14 +50,14 @@ def set_prometheus(context: str, endpoint: Optional[dict]) -> Path:
     return save(cfg)
 
 
-# A context names what the advisor watches: the cluster (a kube context), the
-# InferencePool's namespace and name (the llm-d stack), its EPP, the Prometheus to read
-# (None: the cluster's choice above), the template last used with it, and the parameter
-# values set for it, by template ({"uncached-concurrency": {"decode.concurrency": "274"}}).
-# Contexts are saved under "saved_contexts"; "contexts" holds each kube context's
-# Prometheus choice.
-CONTEXT_FIELDS = ("cluster", "namespace", "pool", "epp", "coordinator", "prometheus",
-                  "template", "parameters")
+# A context names what the advisor watches: the cluster (a kube context), the namespace and
+# name of the model (see discover.models), the Prometheus to read (None: the cluster's
+# choice above), the template last used with it, and the parameter values set for it, by
+# template ({"uncached-concurrency": {"decode.concurrency": "274"}}). A context saved before
+# models named an InferencePool ("pool"), and its EPP and Coordinator; it is rewritten with
+# the model that pool serves the first time it is used (set_context_model). Contexts are
+# saved under "saved_contexts"; "contexts" holds each kube context's Prometheus choice.
+CONTEXT_FIELDS = ("cluster", "namespace", "model", "prometheus", "template", "parameters")
 MAX_NAME = 64
 
 
@@ -100,10 +100,22 @@ def get_context(name: str) -> Optional[dict]:
 
 def save_context(name: str, ctx: dict) -> Path:
     name = check_context_name(name)
-    if not ctx.get("cluster") or not ctx.get("pool"):
-        raise ValueError("a context needs a cluster and a stack")
+    if not ctx.get("cluster") or not ctx.get("model"):
+        raise ValueError("a context needs a cluster and a model")
     cfg = load()
     _saved(cfg)[name] = {k: ctx.get(k) for k in CONTEXT_FIELDS}
+    return save(cfg)
+
+
+def set_context_model(name: str, model: str) -> Path:
+    """Rewrite a context saved with an InferencePool with the model that pool serves."""
+    cfg = load()
+    ctx = _saved(cfg).get(name)
+    if not isinstance(ctx, dict):
+        raise KeyError(name)
+    ctx["model"] = model
+    for k in ("pool", "epp", "coordinator"):
+        ctx.pop(k, None)
     return save(cfg)
 
 

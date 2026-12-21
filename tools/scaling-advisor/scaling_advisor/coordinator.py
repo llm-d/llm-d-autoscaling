@@ -1,4 +1,4 @@
-"""The llm-d-router Coordinator in front of a stack, read from its Deployment and configuration.
+"""The llm-d-router Coordinator in front of a model, read from its Deployment and configuration.
 
 The Coordinator (llm-d-router cmd/coordinator, image llm-d-router-coordinator) is the other
 way llm-d runs P/D: a Deployment behind the Gateway's client routes that runs each request
@@ -26,13 +26,13 @@ request finishes, so its rate is the departure rate, which lags arrivals by each
 duration.
 
 Two topologies: one EPP and InferencePool span every role, with a scheduling profile per
-phase; or one EPP and InferencePool per role (the "3 EPPs" variant), which `discover`
-follows as one stack.
+phase; or one EPP and InferencePool per role (the "3 EPPs" variant). Either way the pools
+front one model, which `discover` lists with all of them.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Set
 
 from . import eppconfig, yamlsub
 from .kube import Kube, KubectlError
@@ -64,12 +64,12 @@ class Coordinator:
         """How many EPP requests one client request can make: one per phase step."""
         return sum(1 for s in self.steps if s in PHASES)
 
-    def calls_through(self, role: str, epp_of: Dict[str, str], default: str) -> int:
-        """How many EPP requests one client request can make to the EPP that places `role`'s
+    def calls_through(self, role: str, epps_of: Dict[str, Set[str]]) -> int:
+        """How many EPP requests one client request can make to the EPPs that place `role`'s
         phase: every phase step when one EPP places every role, only that role's behind one
-        EPP per role. `epp_of` maps a role to its EPP; a role it lacks has `default`'s."""
-        mine = epp_of.get(role, default)
-        return sum(1 for s in self.steps if s in PHASES and epp_of.get(PHASES[s], default) == mine)
+        EPP per role. `epps_of` maps each role to the EPPs (their jobs) that place it."""
+        mine = epps_of.get(role, set())
+        return sum(1 for s in self.steps if s in PHASES and epps_of.get(PHASES[s], set()) & mine)
 
     def once(self, role: str) -> bool:
         """Does every client request send exactly one phase to `role`? Its only step must be

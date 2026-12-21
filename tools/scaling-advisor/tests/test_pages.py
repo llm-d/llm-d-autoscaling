@@ -94,7 +94,7 @@ class FilledPage(unittest.TestCase):
         os.environ["FAKE_SCALEDOBJECTS"] = json.dumps(objs)
 
     def page(self, name="uncached-concurrency", given=None):
-        return pages.filled_page(Setup(Kube(), name, "llm-d", "ds-lite", given or {}, None))
+        return pages.filled_page(Setup(Kube(), name, "llm-d", "DeepSeek-V2-Lite", given or {}, None))
 
     def param(self, d, name):
         return next(p for p in d["parameters"] if p["name"] == name)

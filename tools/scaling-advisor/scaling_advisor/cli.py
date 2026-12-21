@@ -1,6 +1,7 @@
-"""scaling-advisor: how many replicas an llm-d pool needs, and why, by a KEDA scaling template.
+"""scaling-advisor: how many replicas an llm-d model needs, and why, by a KEDA scaling template.
 
-It watches one stack (an InferencePool, its EPP and its model-server Deployments), replays
+It watches one model (the workloads that serve it, by role, and the InferencePools, EPPs and
+Coordinators in front of them), replays
 what KEDA and the HPA would do with the template's ScaledObjects over Prometheus history,
 and explains each recommendation in plain English. It changes nothing on the cluster.
 """
@@ -72,13 +73,14 @@ def _wrap(text: str, indent: int) -> str:
 # ---------------------------------------------------------------- setup
 
 class Setup:
-    """The template, the stack it applies to, and the scalers built from both."""
+    """The template, the model it applies to, and the scalers built from both."""
 
-    def __init__(self, kube: Kube, tpl: str, namespace: Optional[str], pool: Optional[str],
+    def __init__(self, kube: Kube, tpl: str, namespace: Optional[str], name: Optional[str],
                  given: Dict[str, str], prom_: Optional[prom.Prom],
-                 stack: Optional[discover.Stack] = None, use_deployed: bool = True,
-                 scaledobjects: Optional[List[dict]] = None):
-        """`stack` reuses an earlier discovery of the same pool, and `scaledobjects` an
+                 model: Optional[discover.Model] = None, use_deployed: bool = True,
+                 scaledobjects: Optional[List[dict]] = None, pool: Optional[str] = None):
+        """The model is `name`, or the one behind pool `pool`, or the only one. `model`
+        reuses an earlier discovery of it, and `scaledobjects` an
         earlier listing of its namespace's ScaledObjects. With `use_deployed`, the
         template's parameters take the values the deployed ScaledObjects run, where a field
         is a lone parameter; --set still overrides them."""
@@ -87,14 +89,14 @@ class Setup:
         self.prom = prom_
         self.context = kube.current_context()
         self.notes: List[str] = []      # this Setup's own, apart from discovery's
-        if stack is None:
-            found = discover.pick_pool(kube, namespace, pool)
-            stack = discover.stack(kube, self.prom, found, self.tpl.roles(), self.given)
-        self.stack = stack
-        if self.tpl.model and self.stack.model and \
-                self.tpl.model.lower() != self.stack.model.lower():
+        if model is None:
+            found = discover.pick_model(kube, namespace, name, pool)
+            model = discover.model(kube, self.prom, found, self.tpl.roles(), self.given)
+        self.model = model
+        if self.tpl.model and self.model.model and \
+                self.tpl.model.lower() != self.model.model.lower():
             self.notes.append(f"the template's constants were calibrated for "
-                              f"{self.tpl.model}; this stack runs {self.stack.model}")
+                              f"{self.tpl.model}; this is {self.model.model}")
         # The ScaledObjects on the cluster (None when they cannot be listed), and the
         # parameter values they set.
         self.scaledobjects: Optional[List[dict]] = None
@@ -103,15 +105,20 @@ class Setup:
             self.scaledobjects = scaledobjects
             if self.scaledobjects is None:
                 try:
-                    self.scaledobjects = deployed.scaledobjects(kube, self.stack.namespace)
+                    self.scaledobjects = deployed.scaledobjects(kube, self.model.namespace)
                 except KubectlError:
                     pass
             if self.scaledobjects is not None:
                 self.deployed_values, notes = deployed.parameter_values(
                     self.tpl, self.scaledobjects,
-                    {r.name: r.scale_targets() for r in self.stack.roles.values()})
+                    {r.name: r.scale_targets() for r in self.model.roles.values()})
                 self.notes += notes
-        self.values = {**self.stack.values(), **self.deployed_values, **self.given}
+        self.values = {**self.model.values(), **self.deployed_values, **self.given}
+        if not self.model.epps and "epp.selector" not in self.given and any(
+                p.endswith("epp.selector") for p in self.tpl.needs()):
+            raise discover.DiscoveryError(
+                f"no InferencePool or EPP picks the pods of model {self.model.name} in "
+                f"{self.model.namespace}, and template {self.tpl.name} reads EPP metrics")
         # keda.<scaler>.<field> settings are checked when the template is filled in.
         unknown = sorted(set(self.given) - set(self.tpl.placeholders())
                          - set(discover.CHOICES)
@@ -125,15 +132,15 @@ class Setup:
     @classmethod
     def from_args(cls, args, kube: Kube, need_prom: bool = True) -> "Setup":
         p = _prom(args, kube) if need_prom else None
-        return cls(kube, args.template, args.namespace, args.pool, parse_set(args.set), p,
-                   use_deployed=not getattr(args, "no_deployed", False))
+        return cls(kube, args.template, args.namespace, args.model, parse_set(args.set), p,
+                   use_deployed=not getattr(args, "no_deployed", False), pool=args.pool)
 
     def refresh(self, kube: Kube) -> None:
         """Re-read each workload's size. A transient API error keeps the last one, with a
         note in `notes`."""
-        for r in self.stack.roles.values():
+        for r in self.model.roles.values():
             try:
-                discover.refresh(kube, self.stack.namespace, r)
+                discover.refresh(kube, self.model.namespace, r)
             except Exception as e:  # noqa: BLE001
                 self.notes.append(f"cannot read {r.workload()}: {e}")
 
@@ -143,7 +150,7 @@ class Setup:
             return "set"
         if name in self.deployed_values:
             return "deployed"
-        return "discovered" if name in self.stack.values() else "default"
+        return "discovered" if name in self.model.values() else "default"
 
     def default(self, name: str) -> Optional[str]:
         """The template's default for a parameter, or None when it has none."""
@@ -162,9 +169,10 @@ def _prom(args, kube: Kube) -> prom.Prom:
 
 
 def use_context(args) -> None:
-    """Fill the flags a saved context (--use) names: the kube context, namespace, pool,
+    """Fill the flags a saved context (--use) names: the kube context, namespace, model,
     template, Prometheus and the parameter values it sets for that template. A flag given
-    with --use wins over the context's own field."""
+    with --use wins over the context's own field. A context saved with an InferencePool
+    names the model by that pool, and is rewritten with the model (see migrate_context)."""
     st = config.get_context(args.use)
     if st is None:
         raise SystemExit(f"scaling-advisor: no saved context {args.use!r}; "
@@ -173,9 +181,12 @@ def use_context(args) -> None:
         raise SystemExit(f"scaling-advisor: context {args.use} is on kube context "
                          f"{st.get('cluster')}, not {args.context}")
     args.context = st.get("cluster")
-    for k in ("namespace", "pool", "template"):
+    for k in ("namespace", "model", "template"):
         if hasattr(args, k) and not getattr(args, k):
             setattr(args, k, st.get(k) or None)
+    if hasattr(args, "pool") and not st.get("model") and not args.model and not args.pool:
+        args.pool = st.get("pool") or None
+        args.migrate = args.use
     args.context_prom = st.get("prometheus")
     # The values the context sets for its template come first: --set overrides them.
     if hasattr(args, "set") and getattr(args, "template", None):
@@ -195,35 +206,50 @@ def cmd_templates(args, kube: Kube) -> int:
     return 0
 
 
+def migrate_context(args, kube: Kube) -> None:
+    """Rewrite a --use context saved with an InferencePool with the model that pool serves.
+    When no model can be found, the command goes on with the pool, and says why."""
+    if not getattr(args, "migrate", None):
+        return
+    try:
+        m = discover.pick_model(kube, args.namespace, None, args.pool)
+    except discover.DiscoveryError:
+        return                      # the command reports it, with the pool named
+    config.set_context_model(args.migrate, m["name"])
+    print(dim(f"note: context {args.migrate} named InferencePool {args.pool}; it now names "
+              f"model {m['name']}, which that pool serves"), file=sys.stderr)
+    args.model, args.pool = m["name"], None
+
+
 def cmd_discover(args, kube: Kube) -> int:
     p = None if args.no_prom else _prom(args, kube)
-    found, scope = discover.search_pools(kube, args.namespace)
+    found, scope = discover.models(kube, args.namespace)
     if scope and not args.namespace:
-        print(dim(f"you may not list stacks in every namespace; searched {scope}. "
+        print(dim(f"you may not list models in every namespace; searched {scope}. "
                   f"Pass -n NAMESPACE to search another"))
-    if args.pool:
-        found = [x for x in found if x["name"] == args.pool]
+    if args.model:
+        found = [x for x in found if x["name"] == args.model]
+    elif args.pool:
+        found = [x for x in found if args.pool in [p["name"] for p in x["pools"]]
+                 + x["coordinators"]]
     if not found:
-        print("no InferencePool found")
+        print("no model found: no role workload carries the llm-d.ai/model label, and no "
+              "InferencePool picks one")
         return 1
     roles = template.load(args.template).roles() if args.template else ["prefill", "decode"]
-    for pl in found:
-        kind = "Stack" if pl.get("epp_deployment") or pl.get("pools") else "InferencePool"
-        epps = (", ".join(f"{r} {e}" for r, e in sorted(pl["epps"].items()))
-                if pl.get("epps") else pl["epp"])
-        print(bold(f"{kind} {pl['namespace']}/{pl['name']}")
-              + f"  EPP{'s' if pl.get('epps') else ''} {epps}")
+    for m in found:
+        print(bold(f"Model {m['name']}") + f"  in {m['namespace']}, {m['workloads']}")
+        for pl in m["pools"]:
+            print(f"  {'pool':<8} {pl['name']}" + (f" ({pl['role']})" if pl["role"] else "")
+                  + f": EPP {pl['epp'] or 'not named'}")
         try:
-            st = discover.stack(kube, p, pl, roles)
+            st = discover.model(kube, p, m, [r for r in roles if r in m["roles"]] or roles)
         except discover.DiscoveryError as e:
             print(f"  {e}")
             continue
-        c = st.coordinator
-        if c:
+        for c in st.coordinators:
             print(f"  {'coordinator':<8} Deployment {c.deployment}: {c.pipeline()}, "
                   f"{c.ready} ready")
-        if st.model:
-            print(f"  {'model':<8} {st.model}")
         for r in st.roles.values():
             print(f"  {r.name:<8} {r.workload()}: {r.counted(r.replicas)}, "
                   f"{r.ready} ready" + (f", {r.gpus} GPUs each" if r.kind != "Deployment"
@@ -237,7 +263,7 @@ def cmd_discover(args, kube: Kube) -> int:
 
 def cmd_show(args, kube: Kube) -> int:
     s = Setup.from_args(args, kube, need_prom=not args.no_prom)
-    _notes(s.stack.notes)
+    _notes(s.model.notes)
     t = s.tpl
     print(bold(f"template {t.name}") + dim(f"  ({t.path})"))
     print(_wrap(t.description, 2))
@@ -250,7 +276,7 @@ def cmd_show(args, kube: Kube) -> int:
                                               dflt is not None and dflt != v else "")))
     for sc in s.scalers:
         print(bold(f"\n{sc.name}") + f"  role {sc.role}, "
-              f"{s.stack.roles[sc.role].workload()}")
+              f"{s.model.roles[sc.role].workload()}")
         print(f"  replicas {sc.min_replicas} to {sc.max_replicas}; fallback "
               + (f"{sc.fallback_replicas} after more than {sc.fallback_failures} failures "
                  f"({sc.fallback_behavior})" if sc.fallback else "none"))
@@ -273,10 +299,10 @@ def cmd_show(args, kube: Kube) -> int:
     return 0
 
 
-def _render(st: discover.Stack, tpl: template.Template, decisions: List[engine.Decision],
+def _render(st: discover.Model, tpl: template.Template, decisions: List[engine.Decision],
             show_signals: bool) -> str:
     stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    out = [bold(f"{stamp}  {st.namespace}/{st.pool}") + dim(f"  template {tpl.name}")]
+    out = [bold(f"{stamp}  {st.name}") + dim(f"  template {tpl.name}")]
     for d in decisions:
         e = explain.explain(d)
         role = st.roles[d.scaler.role]
@@ -305,16 +331,16 @@ def _signal(d: engine.Decision, name: str) -> str:
 def recommend(s: Setup, now: Optional[float] = None) -> List[engine.Decision]:
     out = []
     for sc in s.scalers:
-        role = s.stack.roles[sc.role]
-        h = collect.history(s.prom, sc, role, s.stack.namespace, now, s.stack.notes)
+        role = s.model.roles[sc.role]
+        h = collect.history(s.prom, sc, role, s.model.namespace, now, s.model.notes)
         out.append(engine.decide(sc, h))
     return out
 
 
 def cmd_run(args, kube: Kube) -> int:
     s = Setup.from_args(args, kube)
-    _notes(s.stack.notes)
-    s.stack.notes = []
+    _notes(s.model.notes)
+    s.model.notes = []
     _notes(s.notes)
     s.notes = []
     interval = args.interval or min(sc.polling for sc in s.scalers)
@@ -325,10 +351,10 @@ def cmd_run(args, kube: Kube) -> int:
         except prom.PromError as e:
             print(f"scaling-advisor: Prometheus query failed: {e}", file=sys.stderr)
             decisions = None
-        _notes(s.stack.notes)
-        s.stack.notes = []
+        _notes(s.model.notes)
+        s.model.notes = []
         if decisions:
-            sys.stdout.write(_render(s.stack, s.tpl, decisions, args.show_signals))
+            sys.stdout.write(_render(s.model, s.tpl, decisions, args.show_signals))
             sys.stdout.flush()
         n += 1
         if args.once or (args.count and n >= args.count):
@@ -347,8 +373,8 @@ def cmd_check(args, kube: Kube) -> int:
     except SystemExit as e:             # several candidates and none chosen, or none found
         print(dim(str(e.code)), file=sys.stderr)
         p = None
-    rep = check.check(kube, p, args.template, args.namespace, args.pool, parse_set(args.set),
-                      use_deployed=not args.no_deployed)
+    rep = check.check(kube, p, args.template, args.namespace, args.model, parse_set(args.set),
+                      use_deployed=not args.no_deployed, pool=args.pool)
     marks = {check.OK: "✓", check.WARN: "!", check.FAIL: "✗"}
     paint = {check.OK: dim, check.WARN: warn, check.FAIL: bold}
     area = None
@@ -376,8 +402,10 @@ def cmd_dashboard(args, kube: Kube) -> int:
 
 def _describe_context(st: dict) -> str:
     ep = st.get("prometheus")
-    return (f"kube context {st.get('cluster')}, stack {st.get('namespace')}/{st.get('pool')}"
-            + (f", EPP {st['epp']}" if st.get("epp") else "")
+    what = (f"model {st['model']} in {st.get('namespace')}" if st.get("model") else
+            f"InferencePool {st.get('namespace')}/{st.get('pool')} (until it is used: it then "
+            f"names the model that pool serves)")
+    return (f"kube context {st.get('cluster')}, {what}"
             + f"; Prometheus {prom.Endpoint.from_dict(ep).describe() if ep else 'of the kube context'}"
             + (f"; template {st['template']}" if st.get("template") else ""))
 
@@ -418,7 +446,7 @@ def cmd_context(args, kube: Kube) -> int:
         print(_wrap(_describe_context(st), 2))
         print(dim(f"  saved in {config.path()}"))
         return 0
-    # save: the stack must be there. The Prometheus is --prom, else the one the context
+    # save: the model must be there. The Prometheus is --prom, else the one the context
     # already reads, else the kube context's; the template is -t, else the context's.
     try:
         name = config.check_context_name(args.name)
@@ -428,7 +456,7 @@ def cmd_context(args, kube: Kube) -> int:
     old = config.get_context(name)
     if old and old.get("cluster") != kube.current_context():
         old = {}                                # another kube context: nothing carries over
-    found = discover.pick_pool(kube, args.namespace, args.pool)
+    found = discover.pick_model(kube, args.namespace, args.model, args.pool)
     args.context_prom = (old or {}).get("prometheus")
     p = _prom(args, kube)
     tpl = args.template or (old or {}).get("template")
@@ -438,8 +466,7 @@ def cmd_context(args, kube: Kube) -> int:
             tpl = os.path.abspath(tpl)
     existed = old is not None
     path = config.save_context(name, {"cluster": kube.current_context(),
-                                      "namespace": found["namespace"], "pool": found["name"],
-                                      "epp": found.get("epp") or "",
+                                      "namespace": found["namespace"], "model": found["name"],
                                       "prometheus": p.ep.to_dict(), "template": tpl,
                                       "parameters": (old or {}).get("parameters")})
     ok, msg = prom.probe(prom.Prom(kube, p.ep, timeout=15))
@@ -514,18 +541,21 @@ def _globals(p: argparse.ArgumentParser, suppress: bool) -> None:
     g.add_argument("--insecure", action="store_true", help="skip TLS verification for --prom", **d)
     g.add_argument("--use", metavar="CONTEXT", help="a saved context (see `scaling-advisor "
                                                      "context list`): its kube context, "
-                                                     "namespace, stack, "
+                                                     "namespace, model, "
                                                      "Prometheus and template", **d)
 
 
-def _stack_args(p: argparse.ArgumentParser, template_required: bool = True) -> None:
+def _model_args(p: argparse.ArgumentParser, template_required: bool = True) -> None:
     if template_required:
         p.add_argument("template", nargs="?",
                        help="built-in template name (see `scaling-advisor templates`) or a "
                             "template file; default: the --use context's")
-    g = p.add_argument_group("which stack")
-    g.add_argument("-n", "--namespace", help="the InferencePool's namespace (default: search all)")
-    g.add_argument("--pool", help="the InferencePool's name (needed when there is more than one)")
+    g = p.add_argument_group("which model")
+    g.add_argument("-n", "--namespace", help="the model's namespace (default: search all)")
+    g.add_argument("--model", help="the model: its pods' llm-d.ai/model label (needed when "
+                                   "there is more than one)")
+    g.add_argument("--pool", help="name the model by an InferencePool (or Coordinator) in "
+                                  "front of it")
     if template_required:
         g.add_argument("--set", action="append", metavar="NAME=VALUE",
                        help="override a template parameter or a discovered value; repeatable")
@@ -543,25 +573,26 @@ def build_parser() -> argparse.ArgumentParser:
     st = sub.add_parser("templates", help="list the built-in templates")
     _globals(st, suppress=True)
 
-    sd = sub.add_parser("discover", help="find InferencePools, their Deployments by role, and "
-                                         "the values a template would get")
+    sd = sub.add_parser("discover", help="find the models, their workloads by role, the "
+                                         "InferencePools in front of them, and the values a "
+                                         "template would get")
     _globals(sd, suppress=True)
-    _stack_args(sd, template_required=False)
+    _model_args(sd, template_required=False)
     sd.add_argument("-t", "--template", help="look for this template's roles "
                                              "(default: prefill and decode)")
     sd.add_argument("--no-prom", action="store_true",
                     help="skip Prometheus: no check of the EPP job or role labels")
 
-    sh = sub.add_parser("show", help="print a template filled in for a stack: values, bounds, "
+    sh = sub.add_parser("show", help="print a template filled in for a model: values, bounds, "
                                      "behavior, formulas and queries")
     _globals(sh, suppress=True)
-    _stack_args(sh)
+    _model_args(sh)
     sh.add_argument("--no-prom", action="store_true",
                     help="skip Prometheus: no check of the EPP job or role labels")
 
     sr = sub.add_parser("run", help="recommend replicas for each role, every interval")
     _globals(sr, suppress=True)
-    _stack_args(sr)
+    _model_args(sr)
     sr.add_argument("-i", "--interval", type=parse_duration,
                     help="time between recommendations (default: the template's pollingInterval)")
     sr.add_argument("--once", action="store_true", help="print one recommendation and exit")
@@ -569,11 +600,11 @@ def build_parser() -> argparse.ArgumentParser:
     sr.add_argument("--show-signals", action="store_true",
                     help="also print each trigger's latest value")
 
-    sc = sub.add_parser("check", help="check, without replaying anything, that a stack is "
+    sc = sub.add_parser("check", help="check, without replaying anything, that a model is "
                                       "compatible with a template: its objects, metrics "
                                       "and ScaledObjects")
     _globals(sc, suppress=True)
-    _stack_args(sc)
+    _model_args(sc)
 
     sb = sub.add_parser("dashboard", help="serve a local web dashboard: signals, replicas, "
                                           "SLO attainment and predictions")
@@ -589,12 +620,12 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--no-probe", action="store_true", help="list: do not test each candidate")
     sp.add_argument("--token", action="store_true", help="set: send the kubeconfig bearer token")
 
-    ss = sub.add_parser("context", help="save, list and remove contexts: a kube context, an "
-                                      "InferencePool and the Prometheus to read")
+    ss = sub.add_parser("context", help="save, list and remove contexts: a kube context, a "
+                                      "model and the Prometheus to read")
     _globals(ss, suppress=True)
     ss.add_argument("action", choices=["list", "show", "save", "remove", "reset"])
     ss.add_argument("name", nargs="?", help="the context's name")
-    _stack_args(ss, template_required=False)
+    _model_args(ss, template_required=False)
     ss.add_argument("-t", "--template", help="save: the template to use with the context")
     ss.add_argument("--yes", action="store_true", help="reset: do it")
     return ap
@@ -613,6 +644,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     kube = Kube(args.context, args.kubeconfig)
     if args.cmd not in ("templates", "context"):
         kube.check()
+        migrate_context(args, kube)
     cmds = {"templates": cmd_templates, "discover": cmd_discover, "show": cmd_show,
             "run": cmd_run, "prom": cmd_prom, "dashboard": cmd_dashboard, "check": cmd_check,
             "context": cmd_context}

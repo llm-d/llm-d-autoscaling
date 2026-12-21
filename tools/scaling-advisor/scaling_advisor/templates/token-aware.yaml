@@ -12,7 +12,7 @@
 # (Qwen3-32B, H100-80GB, TP=2; calibrate yours), 1 to 10 replicas, scale up by 1 pod per
 # 3 minutes with no window, down by 1 pod per 5 minutes after a 5-minute window. The
 # guide sets no pollingInterval: with minReplicaCount 1 the HPA's 15 s sync governs. It
-# pins both queries to `namespace`; here they are pinned to this stack's EPP and pods.
+# pins both queries to `namespace`; here they are pinned to this model's EPPs and pods.
 #
 # See inflight.yaml for how placeholders, `observe`, `flow`, `tuning` and `slos` work.
 
@@ -20,7 +20,7 @@ name: token-aware
 description: The model servers (prefill and decode in the same pod) scale on the larger of two needs, seconds of prefill backlog and pods' worth of KV cache.
 source: llm-d/llm-d guides/workload-autoscaling/keda-epp-token-aware (optimized-baseline overlay)
 # The model this template's calibrated constants (prefill.peakThroughput) were measured on;
-# the advisor warns when the stack it runs against serves another.
+# the advisor warns when the model it runs against is another.
 model: Qwen3-32B
 # The constants measured on that model and hardware. Measure them again for another model,
 # GPU or parallelism before trusting the replica counts.

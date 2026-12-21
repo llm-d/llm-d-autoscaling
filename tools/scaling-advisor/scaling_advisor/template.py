@@ -1,6 +1,6 @@
 """Templates: KEDA ScaledObject-like scalers with `${name}` placeholders.
 
-A template's `parameters` give defaults. Discovery fills the stack's names, and `--set`
+A template's `parameters` give defaults. Discovery fills the model's names, and `--set`
 overrides either. Placeholders are replaced in the text before it is parsed, so a value
 can sit anywhere: in a query, a formula or a replica bound.
 """

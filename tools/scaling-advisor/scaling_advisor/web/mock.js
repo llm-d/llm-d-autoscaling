@@ -22,19 +22,32 @@
       parameters: { 'prefill.minReplicas': '1', 'prefill.maxReplicas': '4', 'decode.minReplicas': '2', 'decode.maxReplicas': '6',
         'decode.kvTarget': '0.7', 'slo.queue': '0.5', 'slo.itl': '0.05', 'slo.attainment': '0.95' } }
   ];
-  var POOLS = {
-    'kind-llmd': [{ namespace: 'llm-d', name: 'ds-lite', epp: 'ds-lite-router-epp', model: 'DeepSeek-V2-Lite' },
-                  { namespace: 'llm-d-pd', name: 'qwen-pd', epp: 'qwen-pd-epp', model: 'Qwen3-32B' }],
-    'prod-us-east': [{ namespace: 'inference', name: 'llama-70b', epp: 'llama-70b-epp', model: 'Llama-3.3-70B' }]
+  // Models by cluster, as /api/models lists them; `base` prefixes their workloads' names.
+  function mockModel(ns, name, base, pd, pools, coordinators) {
+    return { namespace: ns, name: name, base: base, label: true, workloads: pd ? 'DisaggregatedSet ' + base : 'Deployments',
+      roles: pd ? { decode: [base + '-decode'], prefill: [base + '-prefill'] } : { decode: [base + '-decode'] },
+      pools: pools, coordinators: coordinators || [], notes: [] };
+  }
+  var MODELS = {
+    'kind-llmd': [mockModel('llm-d', 'DeepSeek-V2-Lite', 'ds-lite', true, [{ name: 'ds-lite', epp: 'ds-lite-router-epp', epp_deployment: '', role: '' }]),
+                  mockModel('llm-d-pd', 'Qwen3-32B', 'qwen-pd', true, [
+                    { name: 'qwen-pd-prefill', epp: 'qwen-pd-prefill-epp', epp_deployment: '', role: 'prefill' },
+                    { name: 'qwen-pd-decode', epp: 'qwen-pd-decode-epp', epp_deployment: '', role: 'decode' }], ['qwen-pd-coordinator'])],
+    'prod-us-east': [mockModel('inference', 'Llama-3.3-70B', 'llama-70b', false, [{ name: 'llama-70b', epp: 'llama-70b-epp', epp_deployment: '', role: '' }])]
   };
+  // The prefix of a request's model's workload names.
+  function base(b) {
+    var m = (MODELS[b.cluster] || []).find(function (x) { return x.namespace === b.namespace && x.name === b.model; });
+    return m ? m.base : String(b.model || '');
+  }
   var PROM = {
     'kind-llmd': { describe: 'service monitoring/prometheus-k8s:9090', source: 'Prometheus CR' },
     'prod-us-east': null
   };
   var CONTEXTS = [
-    { name: 'ds-lite dev', cluster: 'kind-llmd', namespace: 'llm-d', pool: 'ds-lite', epp: 'ds-lite-router-epp',
+    { name: 'ds-lite dev', cluster: 'kind-llmd', namespace: 'llm-d', model: 'DeepSeek-V2-Lite',
       prometheus: null, template: 'uncached-concurrency' },
-    { name: 'qwen P/D', cluster: 'kind-llmd', namespace: 'llm-d-pd', pool: 'qwen-pd', epp: 'qwen-pd-epp',
+    { name: 'qwen P/D', cluster: 'kind-llmd', namespace: 'llm-d-pd', model: 'Qwen3-32B',
       prometheus: 'service monitoring/prometheus-operated:9090', template: 'kv-cache' }
   ];
   var CANDIDATES = [
@@ -72,14 +85,15 @@
       metrics: [metric(sig.metrics[0], ['prefill ' + sig.name, 'decode ' + sig.name])]
     };
   }
-  // The template filled in for a stack: ds-lite runs it in sync, other stacks run a
-  // decode ScaledObject with another maximum and nothing for prefill.
+  // The template filled in for a model: DeepSeek-V2-Lite runs it in sync, other models run
+  // a decode ScaledObject with another maximum and nothing for prefill.
   function filledPage(t, body) {
-    var page = templatePage(t), set = body.set || {}, synced = body.pool === 'ds-lite';
+    var page = templatePage(t), set = body.set || {}, synced = body.model === 'DeepSeek-V2-Lite';
     var dep = synced ? { 'decode.maxReplicas': t.parameters['decode.maxReplicas'] } : { 'decode.maxReplicas': '8' };
     page.filled = true;
-    page.stack = { cluster: body.cluster, namespace: body.namespace, pool: body.pool, model: 'DeepSeek-V2-Lite' };
-    page.modelMismatch = !!t.model && t.model !== 'DeepSeek-V2-Lite';
+    page.selection = { cluster: body.cluster, namespace: body.namespace, name: body.model, label: body.model,
+      pools: [base(body)], epps: [], coordinators: [], coordinator: '' };
+    page.modelMismatch = !!t.model && t.model !== body.model;
     page.calibration.parameters.forEach(function (c) {
       c.value = set[c.parameter] || c.default; c.source = set[c.parameter] ? 'set' : 'default';
     });
@@ -90,7 +104,7 @@
     });
     var drift = !synced || Object.keys(set).some(function (k) { return k.indexOf('slo.') !== 0; });
     page.scalers.forEach(function (sc) {
-      sc.workload = 'Deployment ' + body.pool + '-' + sc.role; sc.replicas = 2; sc.ready = 2;
+      sc.workload = 'Deployment ' + base(body) + '-' + sc.role; sc.replicas = 2; sc.ready = 2;
       sc.min = 2; sc.max = sc.role === 'decode' ? 6 : 4; sc.polling = 15;
       sc.scaleUp = 'window 0 s, Max of Pods 4 per 15 s'; sc.scaleDown = 'window 300 s, Max of Pods 1 per 120 s';
       var k = 'keda.' + sc.name + '.';
@@ -124,7 +138,7 @@
     });
     page.keda = { listed: true, deployed: true, inSync: !drift, instanceOf: null, roles: ['prefill', 'decode'].map(function (r) {
       var none = !synced && r === 'prefill';
-      return { scaler: r, role: r, workload: 'Deployment ' + body.pool + '-' + r, scaledobject: none ? null : body.pool + '-' + r,
+      return { scaler: r, role: r, workload: 'Deployment ' + base(body) + '-' + r, scaledobject: none ? null : base(body) + '-' + r,
         inSync: none ? null : !drift, diffs: none || !drift ? [] : ['maxReplicaCount ' + (synced ? 6 : 8) + ' (the template says ' + (set['decode.maxReplicas'] || 6) + ')'] };
     }) };
     page.slos.forEach(function (m) { m.threshold = set['slo.itl'] || t.parameters['slo.itl']; m.unit = 's'; });
@@ -160,7 +174,7 @@
     }
     var ctx = u.searchParams.get('cluster') || (body && body.cluster);
     switch (method + ' ' + u.pathname) {
-      case 'GET /api/clusters': return reply(200, { clusters: Object.keys(POOLS), current: 'kind-llmd' });
+      case 'GET /api/clusters': return reply(200, { clusters: Object.keys(MODELS), current: 'kind-llmd' });
       case 'GET /api/templates': return reply(200, { templates: TEMPLATES });
       case 'GET /api/template':
         var tp = TEMPLATES.find(function (x) { return x.name === u.searchParams.get('name'); });
@@ -168,16 +182,24 @@
       case 'POST /api/template':
         var tf = TEMPLATES.find(function (x) { return x.name === body.template; });
         return tf ? reply(200, filledPage(tf, body), 600) : reply(400, { error: 'No template ' + body.template + '.' });
-      case 'GET /api/pools':
-        if (!POOLS[ctx]) return reply(400, { error: 'There is no cluster named ' + ctx + '.' });
+      case 'GET /api/models':
+        if (!MODELS[ctx]) return reply(400, { error: 'There is no cluster named ' + ctx + '.' });
         var ns = u.searchParams.get('namespace') || '';
-        return reply(200, { pools: POOLS[ctx].filter(function (p) { return !ns || p.namespace === ns; }), namespace: ns });
+        return reply(200, { models: MODELS[ctx].filter(function (m) { return !ns || m.namespace === ns; }), namespace: ns, migrated: [] });
+      case 'GET /api/topology':
+        var tpd = u.searchParams.get('model') !== 'Llama-3.3-70B';
+        return reply(200, { disaggregated: tpd, workloads: tpd ? 'DisaggregatedSet ' + u.searchParams.get('model') : 'Deployments',
+          roles: tpd ? { prefill: [], decode: [] } : { decode: [] },
+          flowControl: tpd, flowControlNote: (tpd ? 'on' : 'off') + ' in EPP ' + u.searchParams.get('model') + '-epp',
+          routing: tpd ? 'proxy' : 'direct', coordinator: '',
+          routingNote: tpd ? 'the decode pods run the routing sidecar (routing-proxy), which sends each prefill to the pod the EPP picked' : 'the EPP sends each request to one model server',
+          recommended: tpd ? 'uncached-concurrency' : 'kv-cache', why: 'Flow Control is ' + (tpd ? 'on' : 'off') + '.', caveat: '' }, 400);
       case 'GET /api/auth':
-        if (!POOLS[ctx]) return reply(400, { error: 'There is no cluster named ' + ctx + '.' });
+        if (!MODELS[ctx]) return reply(400, { error: 'There is no cluster named ' + ctx + '.' });
         return reply(200, { ok: true, expired: false, expires: null, message: '' });
       case 'GET /api/namespaces':
-        if (!POOLS[ctx]) return reply(400, { error: 'There is no cluster named ' + ctx + '.' });
-        return reply(200, { namespaces: POOLS[ctx].map(function (p) { return p.namespace; }).concat(['default']).sort(), current: 'default' });
+        if (!MODELS[ctx]) return reply(400, { error: 'There is no cluster named ' + ctx + '.' });
+        return reply(200, { namespaces: MODELS[ctx].map(function (m) { return m.namespace; }).concat(['default']).sort(), current: 'default' });
       case 'GET /api/prom':
         var shape = promShape(ctx, u.searchParams.get('use'));
         if (u.searchParams.get('find') === '1') shape.candidates = CANDIDATES;
@@ -212,7 +234,7 @@
           if (!cand) return reply(400, { error: 'There is no candidate ' + pc.index + '.' });
           promDesc = cand.describe;
         }
-        var rec = { name: name, cluster: body.cluster, namespace: body.namespace, pool: body.pool, epp: body.epp || '', coordinator: body.coordinator || '',
+        var rec = { name: name, cluster: body.cluster, namespace: body.namespace, model: body.model,
           prometheus: promDesc, template: body.template || null, parameters: old ? old.parameters : body.parameters || null };
         CONTEXTS = CONTEXTS.filter(function (x) { return x.name !== name && x.name !== body.previous; }).concat([rec])
           .sort(function (a, b) { return a.name < b.name ? -1 : 1; });
@@ -235,11 +257,11 @@
       case 'POST /api/check':
         return reply(200, { template: body.template, failed: false, broken: false, warned: true, verdict: 'compatible, with warnings',
           results: [
-            { area: 'stack', status: 'ok', text: 'InferencePool ' + body.namespace + '/' + body.pool + ', EPP ' + body.pool + '-epp.', fix: '' },
+            { area: 'model', status: 'ok', text: 'Model ' + body.namespace + '/' + body.model + ': Deployments, behind InferencePools ' + base(body) + ' (EPP ' + base(body) + '-epp).', fix: '' },
             { area: 'prometheus', status: 'ok', text: 'svc/monitoring/prometheus-k8s:9090: reachable.', fix: '' },
             { area: 'signals: decode', status: 'ok', text: 'conc: the requests running and waiting on decode reads 612.', fix: '' },
             { area: 'signals: decode', status: 'warn', text: 'gen: the query returns no series, so KEDA reads zero. That is expected only while there is no load.', fix: '' },
-            { area: 'keda', status: 'warn', text: 'decode: ScaledObject ' + body.pool + '-decode differs from the template: maxReplicaCount 8 (the template says 6).', fix: 'The advisor replays the template, not the ScaledObject: its recommendations differ from what KEDA does.' }
+            { area: 'keda', status: 'warn', text: 'decode: ScaledObject ' + base(body) + '-decode differs from the template: maxReplicaCount 8 (the template says 6).', fix: 'The advisor replays the template, not the ScaledObject: its recommendations differ from what KEDA does.' }
           ] }, 1200);
       case 'POST /api/timeline':
         try { return reply(200, timeline(body), 450); } catch (e) { return reply(400, { error: e.message }); }
@@ -353,11 +375,11 @@
       'The requests waiting ask for 1 or fewer.'];
 
     var tplEntry = TEMPLATES.find(function (x) { return x.name === req.template; });
-    var stackModel = (POOLS[req.cluster] || []).find(function (p) { return p.name === req.pool; });
-    stackModel = (stackModel && stackModel.model) || '';
+    var pool = base(req), modelLabel = req.model || '';
     var out = {
       now: nowReal, start: start, end: end, step: step, live: live, times: times,
-      stack: { cluster: req.cluster, namespace: req.namespace, pool: req.pool, epp: req.pool + '-router-epp', model: stackModel, prometheus: (findContext(req.use) || {}).prometheus || (PROM[req.cluster] || {}).describe },
+      model: { cluster: req.cluster, namespace: req.namespace, name: req.model, label: modelLabel, pools: [pool],
+        epps: [{ service: pool + '-router-epp', pool: pool, role: '', job: pool + '-router-epp' }], coordinators: [], coordinator: '', prometheus: (findContext(req.use) || {}).prometheus || (PROM[req.cluster] || {}).describe },
       template: { name: req.template, description: tplEntry.description, model: tplEntry.model || '' },
       values: [],
       notes: ['decode: some pods have more than one vllm series; the advisor sums them per pod.'],
@@ -376,7 +398,7 @@
         prediction: []
       },
       roles: [
-        { name: 'prefill', deployment: req.pool + '-prefill', min: pmin, max: pmax, gpusPerPod: 1, replicas: pCur, ready: pReady[last],
+        { name: 'prefill', deployment: pool + '-prefill', min: pmin, max: pmax, gpusPerPod: 1, replicas: pCur, ready: pReady[last],
           actual: pAct, ready_series: pReady, recommended: pRec, need: pNeed,
           terms: [{ label: 'the uncached prompt work the router sends it', values: pT1 }, { label: 'the requests waiting', values: pT2 }],
           signals: [mockSignal('tokens', 'uncached prompt tokens per second', 'The prompt tokens per second that miss the prefix cache and must be computed.', 'the uncached prompt work the router sends it', 'sum(rate(vllm:prompt_tokens_by_source_total{source="local_compute"}[5m]))', pTok),
@@ -387,14 +409,14 @@
           latest: { headline: headline(pCur, pFin), current: pCur, final: pFin, reasons: pReasons },
           gpus: mockGpus(1, pCur, pFin),
           calibration: { kind: 'peak', parameter: 'prefill.knee', value: 53628, scale: 0.7, sized: 37540, unit: 'prompt tokens/s', per: 'replica',
-            stackModel: stackModel, templateModel: tplEntry.model || '',
+            modelLabel: modelLabel, templateModel: tplEntry.model || '',
             lookback: '24h', peak: 41260, pod: 'ds-lite-prefill-7d9f-0abcd', verdict: 'unproven',
             pods: [{ pod: 'ds-lite-prefill-7d9f-0abcd', peak: 41260 }, { pod: 'ds-lite-prefill-7d9f-1abcd', peak: 38910 }],
             query: 'max_over_time((sum by (pod) (max by (pod, engine) (rate(vllm:prompt_tokens_by_source_total{role="prefill",source="local_compute"}[1m]))))[24h:1m])',
             title: 'Not pushed to the ceiling',
             text: 'The most any pod computed in the last 24h is about 41,300 prompt tokens/s (ds-lite-prefill-7d9f-0abcd), below prefill.knee 53,628 and past the 37,500 each replica is sized to. Either no pod was saturated in that time, or prefill.knee is too high; a knee run tells which.',
             set: null } },
-        { name: 'decode', deployment: req.pool + '-decode', min: dmin, max: dmax, gpusPerPod: 2, replicas: dCur, ready: dReady[last],
+        { name: 'decode', deployment: pool + '-decode', min: dmin, max: dmax, gpusPerPod: 2, replicas: dCur, ready: dReady[last],
           actual: dAct, ready_series: dReady, recommended: dRec, need: dNeed,
           terms: [{ label: 'the requests in progress', values: dT1 }, { label: 'the KV cache in use', values: dT2 }],
           signals: [mockSignal('conc', 'the requests running and waiting on decode', 'The requests on the decode pods, running or waiting.', 'the requests in progress', 'sum(vllm:num_requests_running{role="decode"}) + sum(vllm:num_requests_waiting{role="decode"})', dConc),
@@ -406,23 +428,23 @@
           gpus: mockGpus(2, dCur, dFin) }
       ]
     };
-    // As timeline.gpu_total: the stack's GPUs, over the roles.
+    // As timeline.gpu_total: the model's GPUs, over the roles.
     out.gpus = ['current', 'recommended', 'change'].reduce(function (t, k) {
       t[k] = out.roles[0].gpus[k] + out.roles[1].gpus[k]; return t;
     }, {});
 
     // Values: the template's parameters plus what discovery found, marked by source.
     var discovered = {
-      'namespace': req.namespace, 'pool': req.pool, 'epp.service': req.pool + '-router-epp', 'epp.job': req.pool + '-router-epp',
-      'decode.selector': 'namespace="' + req.namespace + '",pod=~"' + req.pool + '-decode-[0-9a-z]+-[0-9a-z]{5}"',
-      'prefill.selector': 'namespace="' + req.namespace + '",pod=~"' + req.pool + '-prefill-[0-9a-z]+-[0-9a-z]{5}"'
+      'namespace': req.namespace, 'model': req.model, 'pool': pool, 'pools': pool, 'epp.service': pool + '-router-epp', 'epp.job': pool + '-router-epp',
+      'decode.selector': 'namespace="' + req.namespace + '",pod=~"' + pool + '-decode-[0-9a-z]+-[0-9a-z]{5}"',
+      'prefill.selector': 'namespace="' + req.namespace + '",pod=~"' + pool + '-prefill-[0-9a-z]+-[0-9a-z]{5}"'
     };
     Object.keys(discovered).forEach(function (k) { out.values.push({ name: k, value: set[k] != null ? set[k] : discovered[k], source: set[k] != null ? 'set' : 'discovered' }); });
     Object.keys(params).sort().forEach(function (k) { out.values.push({ name: k, value: set[k] != null ? set[k] : params[k], source: set[k] != null ? 'set' : 'default' }); });
 
-    // The stack's prompt-token rates: arrivals run a little ahead of what prefill finishes
+    // The model's prompt-token rates: arrivals run a little ahead of what prefill finishes
     // while the load climbs. The mock EPP has Flow Control off.
-    var sel = 'namespace="' + req.namespace + '",job="' + req.pool + '-router-epp",plugin_name="approx-prefix-cache-producer",endpoint_role="prefill"';
+    var sel = 'namespace="' + req.namespace + '",job="' + pool + '-router-epp",plugin_name="approx-prefix-cache-producer",endpoint_role="prefill"';
     var inc = times.map(function (t, i) { return gap(i) ? null : round(18 * (1750 * L[i] + noise(t * 1.1, 120)), 0); });
     var outR = times.map(function (t, i) { return gap(i) ? null : round(18 * (1750 * L[Math.max(0, i - 4)] + noise(t * 0.9, 90)), 0); });
     out.rates = { flowControl: false, role: 'prefill', notes: [], metrics: [

@@ -10,8 +10,9 @@
 #
 # The guide's constants are the defaults: 1 to 10 replicas (the saturation guide's higher
 # cap), 300 s stabilization both ways, up to doubling per 15 s. The saturation series is
-# selected by `inference_pool` and `namespace`, as in the guide; the running requests by
-# this stack's EPP (`epp.selector`).
+# selected by `inference_pool` (every InferencePool in front of the model: the most
+# saturated decides) and `namespace`, as in the guide; the running requests by
+# this model's EPPs (`epp.selector`).
 #
 # See inflight.yaml for how placeholders, `observe`, `flow`, `tuning` and `slos` work.
 
@@ -72,7 +73,7 @@ scalers:
         explain: How loaded the pool is, from 0 (idle) to 1 (full) and beyond, as the EPP's Flow Control computes it. Its target applies to the whole pool, so the configuration adds replicas in proportion when it runs above it.
         metadata:
           query: |
-            max(llm_d_epp_flow_control_pool_saturation{inference_pool="${pool}",namespace="${namespace}"})
+            max(llm_d_epp_flow_control_pool_saturation{inference_pool=~"${pools}",namespace="${namespace}"})
           threshold: ${saturation.target}
       - name: running
         type: prometheus

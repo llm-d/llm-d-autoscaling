@@ -14,7 +14,7 @@
 # the point where Flow Control starts holding requests. Decode counts it as requests,
 # prefill as prompt work to clear within prefill.drain seconds.
 #
-# The signals read prefill.epp.selector: the stack's one EPP, or behind the llm-d router
+# The signals read prefill.epp.selector: the model's one EPP, or behind the llm-d router
 # Coordinator with an EPP per role, the prefill EPP. That EPP's pool must hold both roles, as
 # the Coordinator's prefill pool does, for it to report both stages' saturation. It sees each
 # request once; the decode EPP is not read.
@@ -24,7 +24,7 @@
 # cap of 20 requests per decode engine, and a priority-holdback policy that starts holding
 # low-priority requests at a saturation of 0.75. prefill.knee comes from the router's
 # prefill cost model (63 us per token, 4 ranks per group). decode.completions and
-# decode.outputLength were read from the stack while decode was saturated. Calibrate them
+# decode.outputLength were read from the model while decode was saturated. Calibrate them
 # on the plant before trusting the bounds (benchmark/protocol/).
 #
 # See uncached-concurrency.yaml for the keys under `scalers`, `flow`, `tuning` and `slos`.
@@ -33,7 +33,7 @@ name: uncached-concurrency-fc
 description: uncached-concurrency with Flow Control on. Prefill scales on the uncached prompt work the EPP sends it, decode on requests in progress, and each counts the requests Flow Control holds back for it.
 source: tools/scaling-advisor/scaling_advisor/templates/uncached-concurrency.yaml
 # The model this template's calibrated constants (prefill.knee, decode.concurrency) were
-# measured on; the advisor warns when the stack it runs against serves another.
+# measured on; the advisor warns when the model it runs against is another.
 model: GLM-5.3
 # The constants measured, or derived, for that model and hardware. Measure them on the plant
 # before trusting the replica counts (benchmark/protocol/).

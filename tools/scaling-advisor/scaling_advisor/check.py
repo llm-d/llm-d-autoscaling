@@ -1,10 +1,11 @@
-"""`scaling-advisor check`: is a stack compatible with a scaling template?
+"""`scaling-advisor check`: is a model compatible with a scaling template?
 
 A static check, with no replay: it reads the cluster and Prometheus as they are now.
 
   template    it loads, and every placeholder gets a value
-  stack       the InferencePool, its EPP Service, one Deployment per role, GPUs per pod
-  coordinator the llm-d-router Coordinator in front of the stack, if any: its pipeline has
+  model       the model's workloads (one per role), its InferencePools and their EPP
+              Services, GPUs per pod
+  coordinator the llm-d-router Coordinator in front of the model, if any: its pipeline has
               a step for each role, and which signals count its phases as requests
   prometheus  reachable
   signals     each trigger's query returns the one series KEDA needs; for each metric it
@@ -15,7 +16,7 @@ A static check, with no replay: it reads the cluster and Prometheus as they are 
   keda status whether KEDA reports them Ready and out of fallback
 
 Each result passes, warns or fails, with a fix. A failure means the advisor, or KEDA with
-this template, cannot work on the stack as it is. A failure in keda status is not the
+this template, cannot work on the model as it is. A failure in keda status is not the
 template's: KEDA itself is not working, for example it cannot reach Prometheus.
 """
 from __future__ import annotations
@@ -49,7 +50,7 @@ class Result:
     status: str
     text: str
     fix: str = ""
-    runtime: bool = False       # about KEDA's state, not the template's fit to the stack
+    runtime: bool = False       # about KEDA's state, not the template's fit to the model
 
 
 @dataclass
@@ -63,12 +64,12 @@ class Report:
 
     @property
     def failed(self) -> bool:
-        """The template is not compatible with the stack."""
+        """The template is not compatible with the model."""
         return any(r.status == FAIL and not r.runtime for r in self.results)
 
     @property
     def broken(self) -> bool:
-        """KEDA is not working on the stack, whatever the template."""
+        """KEDA is not working on the model, whatever the template."""
         return any(r.status == FAIL and r.runtime for r in self.results)
 
     @property
@@ -212,24 +213,24 @@ def _signal(rep: Report, area: str, p: prom.Prom, tr: template.Trigger, namespac
              verdicts)
 
 
-def _epp(rep: Report, kube: Kube, st: discover.Stack, service: str,
+def _epp(rep: Report, kube: Kube, st: discover.Model,
          scalers: List[template.Scaler]) -> Verdicts:
-    """Does the EPP's configuration emit each EPP metric the template's signals use?"""
+    """Does the configuration of each EPP a scaler reads emit each EPP metric its signals
+    use? A scaler reads the EPPs that place its role's requests."""
     verdicts: Verdicts = {}
-    if not service:
-        rep.add("epp", WARN, "The InferencePool names no EPP, so its configuration cannot "
-                             "be read.")
+    if not st.epps:
+        rep.add("epp", WARN, "No EPP fronts the model, so no configuration can be read.")
         return verdicts
-    # Behind a Coordinator, each role may have its own EPP: check each against its own.
     by_service: Dict[str, List[template.Scaler]] = {}
     for sc in scalers:
-        by_service.setdefault(st.epps.get(sc.role, service), []).append(sc)
+        for e in st.role_epps(sc.role):
+            by_service.setdefault(e.service, []).append(sc)
     for svc, scs in by_service.items():
         _epp_config(rep, kube, st, svc, scs, verdicts)
     return verdicts
 
 
-def _epp_config(rep: Report, kube: Kube, st: discover.Stack, service: str,
+def _epp_config(rep: Report, kube: Kube, st: discover.Model, service: str,
                 scalers: List[template.Scaler], verdicts: Verdicts) -> None:
     cfg = eppconfig.read(kube, st.namespace, service)
     if cfg.error:
@@ -280,14 +281,25 @@ PER_PHASE = ("llm_d_epp_request_total", "llm_d_epp_request_running",
              "llm_d_epp_request_error_total")
 
 
-def _coordinator(rep: Report, st: discover.Stack, scalers: List[template.Scaler]) -> None:
+def _jobs(matchers: str) -> List[str]:
+    """The jobs a selector's job matcher names: job="x", or job=~"a|b" of literal names."""
+    m = re.search(r'(?<![\w])job(=~|=)"((?:[^"\\]|\\.)*)"', matchers)
+    if not m:
+        return []
+    v = m.group(2).replace("\\\\", "\\")
+    if m.group(1) == "=":
+        return [v]
+    return [re.sub(r"\\(.)", r"\1", x) for x in re.split(r"(?<!\\)\|", v)]
+
+
+def _coordinator(rep: Report, st: discover.Model, scalers: List[template.Scaler]) -> None:
     """Does the Coordinator's pipeline send work to each role the template scales, and which
     signals count its phases as requests?"""
     c = st.coordinator
     if c is None:
         return
     if c.error:
-        rep.add("coordinator", WARN, f"Deployment {c.deployment} fronts the stack, and its "
+        rep.add("coordinator", WARN, f"Deployment {c.deployment} fronts the model, and its "
                                      f"configuration cannot be read: {c.error}.",
                 "The checks of its pipeline are skipped.")
         return
@@ -301,17 +313,20 @@ def _coordinator(rep: Report, st: discover.Stack, scalers: List[template.Scaler]
                     "Check that the template is meant for this pipeline.")
     if c.calls() < 2:
         return
-    # A role's own EPP, behind one EPP per role: its job, exactly matched.
-    role_of = {job: r for r, job in st.epp_jobs.items()
-               if list(st.epp_jobs.values()).count(job) == 1}
+    # The EPPs dedicated to one role, behind a pool per role: their jobs, exactly matched.
+    dedicated: Dict[str, set] = {}
+    for e in st.epps:
+        if e.role:
+            dedicated.setdefault(e.role, set()).add(e.job)
+    role_of = {frozenset(jobs): r for r, jobs in dedicated.items()
+               if list(dedicated.values()).count(jobs) == 1}
     seen = set()
     for sc in scalers:
         for tr in sc.triggers + sc.observed:
             for metric, matchers in selectors(tr.query):
                 if metric not in PER_PHASE or (sc.name, tr.name) in seen:
                     continue
-                m = re.search(r'(?<![\w])job="((?:[^"\\]|\\.)*)"', matchers)
-                role = role_of.get(m.group(1)) if m else None
+                role = role_of.get(frozenset(_jobs(matchers)))
                 if role and c.once(role):
                     continue                # one phase per request: it counts requests
                 seen.add((sc.name, tr.name))
@@ -327,7 +342,7 @@ def _coordinator(rep: Report, st: discover.Stack, scalers: List[template.Scaler]
                         "counts a request when it finishes, so its rate lags arrivals.")
 
 
-def _scaledobjects(rep: Report, kube: Kube, st: discover.Stack,
+def _scaledobjects(rep: Report, kube: Kube, st: discover.Model,
                    scalers: List[template.Scaler],
                    base: Optional[List[template.Scaler]] = None) -> None:
     """The deployed ScaledObjects against the template. `base` is the template without the
@@ -387,7 +402,9 @@ def _scaledobjects(rep: Report, kube: Kube, st: discover.Stack,
 
 
 def check(kube: Kube, prom_: Optional[prom.Prom], tpl_ref: str, namespace: Optional[str],
-          pool: Optional[str], given: Dict[str, str], use_deployed: bool = True) -> Report:
+          name: Optional[str], given: Dict[str, str], use_deployed: bool = True,
+          pool: Optional[str] = None) -> Report:
+    """Check model `name` (or the one behind pool `pool`) against the template."""
     rep = Report()
     try:
         tpl = template.load(tpl_ref)
@@ -397,54 +414,52 @@ def check(kube: Kube, prom_: Optional[prom.Prom], tpl_ref: str, namespace: Optio
     rep.add("template", OK, f"Template {tpl.name} loads: roles {', '.join(tpl.roles())}.")
 
     try:
-        found = discover.pick_pool(kube, namespace, pool)
+        found = discover.pick_model(kube, namespace, name, pool)
     except discover.DiscoveryError as e:
-        rep.add("stack", FAIL, str(e))
+        rep.add("model", FAIL, str(e))
         return rep
-    from_epp = bool(found.get("epp_deployment"))
-    if from_epp:
-        rep.add("stack", WARN, f"No InferencePool can be read, so the stack "
-                               f"{found['namespace']}/{found['name']} comes from its EPP "
-                               f"Deployment {found['epp_deployment']}: {found['models']}.",
-                "Ask for read access to inferencepools to use the pool's own selector.")
-    elif found.get("pools"):
-        rep.add("stack", OK, f"Stack {found['namespace']}/{found['name']}: "
-                             + ", ".join(f"InferencePool {p} for {r} (EPP "
-                                         f"{found['epps'].get(r) or 'not named'})"
-                                         for r, p in sorted(found["pools"].items()))
-                             + f", behind {'Coordinator ' + found['coordinator'] if found.get('coordinator') else 'a Coordinator'}.")
-    else:
-        rep.add("stack", OK, f"InferencePool {found['namespace']}/{found['name']}, EPP "
-                             f"{found['epp'] or 'not named'}.")
-    if found["epp"]:
+    where = f"{found['name']} in {found['namespace']}"
+    pools = ", ".join(f"{p['name']} ({(p['role'] + ', ') if p['role'] else ''}EPP "
+                      f"{p['epp'] or 'not named'})" for p in found["pools"])
+    rep.add("model", OK, f"Model {where}: {found['workloads']}"
+                         + (f", behind InferencePools {pools}" if pools else "")
+                         + (f", and Coordinators {', '.join(found['coordinators'])}"
+                            if found["coordinators"] else "") + ".")
+    if not found["pools"]:
+        rep.add("model", WARN, f"No InferencePool or EPP picks the pods of {where}, so its "
+                               f"EPP signals read nothing.",
+                "Check the InferencePools' selectors, or that the EPPs run.")
+    for p in found["pools"]:
+        if not p["epp"]:
+            continue
         try:
-            kube.json(["get", "service", found["epp"], "-n", found["namespace"]], timeout=30)
+            kube.json(["get", "service", p["epp"], "-n", found["namespace"]], timeout=30)
         except KubectlError as e:
-            rep.add("stack", FAIL if e.not_found and not from_epp else WARN,
-                    f"The EPP Service {found['epp']} {'does not exist' if e.not_found else 'cannot be read'}.",
+            from_epp = bool(p.get("epp_deployment"))
+            rep.add("model", FAIL if e.not_found and not from_epp else WARN,
+                    f"The EPP Service {p['epp']} of pool {p['name']} "
+                    f"{'does not exist' if e.not_found else 'cannot be read'}.",
                     "No Service selects the EPP pods, or Services cannot be listed. The "
                     "EPP's job then defaults to its Deployment name." if from_epp
                     else "Check the InferencePool's endpointPickerRef.")
     try:
-        st = discover.stack(kube, prom_, found, tpl.roles(), given)
+        st = discover.model(kube, prom_, found, tpl.roles(), given)
     except discover.DiscoveryError as e:
-        rep.add("stack", FAIL, str(e))
+        rep.add("model", FAIL, str(e))
         return rep
-    others = sorted(set(discover.pool_roles(kube, found)) - set(tpl.roles()))
+    others = sorted(set(found["roles"]) - set(tpl.roles()))
     if others:
-        rep.add("stack", WARN, f"The pool also has {', '.join(others)} workloads, which the "
+        rep.add("model", WARN, f"The model also has {', '.join(others)} workloads, which the "
                                f"template does not scale.",
                 "Check that the template is meant for this topology.")
     for r in st.roles.values():
-        rep.add("stack", OK, f"{r.name}: {r.workload()}, {r.counted(r.replicas)}, "
+        rep.add("model", OK, f"{r.name}: {r.workload()}, {r.counted(r.replicas)}, "
                              f"{r.ready} ready.")
         if not r.gpus:
-            rep.add("stack", WARN, f"{r.name}: the pods request no */gpu resource, so GPU "
+            rep.add("model", WARN, f"{r.name}: the pods request no */gpu resource, so GPU "
                                    f"counts read zero.")
     for n in st.notes:
-        if found.get("pools") and not from_epp and n == found.get("note"):
-            continue                    # the joined pools, which the line above names
-        rep.add("stack", WARN, n[:1].upper() + n[1:] + ".")
+        rep.add("model", WARN, n[:1].upper() + n[1:] + ".")
 
     # The deployed ScaledObjects set the template's parameters where a field is one.
     items: Optional[List[dict]] = None
@@ -486,7 +501,7 @@ def check(kube: Kube, prom_: Optional[prom.Prom], tpl_ref: str, namespace: Optio
         except template.TemplateError:
             pass                        # a placeholder only --set fills: compare with it
 
-    verdicts = _epp(rep, kube, st, found["epp"], scalers)
+    verdicts = _epp(rep, kube, st, scalers)
     _coordinator(rep, st, scalers)
 
     if prom_ is None:

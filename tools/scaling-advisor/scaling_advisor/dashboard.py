@@ -17,7 +17,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from . import check, config, deployed, discover, pages, prom, template, throughput, timeline
+from . import (check, config, deployed, discover, pages, prom, template, throughput, timeline,
+               topology)
 from .cli import Setup
 from .kube import Kube, KubectlError
 
@@ -25,8 +26,8 @@ WEB = Path(__file__).parent / "web"
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".woff2": "font/woff2",
          ".txt": "text/plain; charset=utf-8"}
-# Discovery is kept this long; the Deployments' sizes are re-read on every call.
-STACK_TTL = 600
+# Discovery is kept this long; the workloads' sizes are re-read on every call.
+MODEL_TTL = 600
 # A namespace's ScaledObjects are listed at most this often: the page and its template
 # details share one listing.
 SO_TTL = 10
@@ -40,7 +41,7 @@ class ApiError(Exception):
 
 
 class State:
-    """Per-cluster kubectl and Prometheus, and the stacks discovered so far. A cluster is a
+    """Per-cluster kubectl and Prometheus, and the models discovered so far. A cluster is a
     kube context.
 
     A call may name a saved context (`use`): its Prometheus, when it has one, replaces the
@@ -56,7 +57,7 @@ class State:
         self.lock = threading.Lock()
         self.proms: Dict[Tuple, prom.Prom] = {}       # (cluster, endpoint key or None)
         self.candidates: Dict[str, List[prom.Endpoint]] = {}
-        self.stacks: Dict[Tuple, Tuple[float, discover.Stack]] = {}
+        self.models: Dict[Tuple, Tuple[float, discover.Model]] = {}
         self.listed: Dict[Tuple[str, str], Tuple[float, List[dict]]] = {}
         self.locks: Dict[Tuple, threading.Lock] = {}
 
@@ -165,9 +166,28 @@ class State:
             else:
                 config.set_prometheus(cluster, ep.to_dict())
                 self.proms[(cluster, None)] = prom.Prom(kube, ep)
-            self.stacks = {k: v for k, v in self.stacks.items() if k[0] != cluster}
+            self.models = {k: v for k, v in self.models.items() if k[0] != cluster}
             self.listed = {k: v for k, v in self.listed.items() if k[0] != cluster}
         return self.prom_info(cluster, name)
+
+    def list_models(self, cluster: str, namespace: Optional[str]) -> dict:
+        """The models in `namespace` (or every one the user may list), as /api/models lists
+        them. A saved context of this cluster and namespace that still names an
+        InferencePool is rewritten with the model that pool serves (`migrated`)."""
+        kube = self.kube(cluster)
+        found, scope = discover.models(kube, namespace)
+        migrated = []
+        with self.lock:
+            for name, ctx in config.saved_contexts().items():
+                if ctx.get("model") or not ctx.get("pool") or ctx.get("cluster") != cluster:
+                    continue
+                mine = [m for m in found if m["namespace"] == ctx.get("namespace") and (
+                    ctx["pool"] == m["name"] or ctx["pool"] in m["coordinators"]
+                    or any(p["name"] == ctx["pool"] for p in m["pools"]))]
+                if len(mine) == 1:
+                    config.set_context_model(name, mine[0]["name"])
+                    migrated.append(name)
+        return {"models": found, "namespace": scope, "migrated": migrated}
 
     def list_contexts(self) -> dict:
         out = []
@@ -175,6 +195,8 @@ class State:
             ep = st.get("prometheus")
             out.append({"name": name, **{k: st.get(k) for k in config.CONTEXT_FIELDS
                                          if k != "prometheus"},
+                        # Saved before models: the InferencePool it names, until it is used.
+                        **({"pool": st.get("pool")} if not st.get("model") else {}),
                         "prometheus": prom.Endpoint.from_dict(ep).describe() if ep else None})
         return {"contexts": out}
 
@@ -184,9 +206,9 @@ class State:
         cluster's, the default), "keep" (the one `previous` has) or a choice for
         `endpoint`."""
         cluster = str(body.get("cluster") or "")
-        ns, pool = str(body.get("namespace") or ""), str(body.get("pool") or "")
-        if not cluster or not ns or not pool:
-            raise ApiError(400, "A context needs a cluster, a namespace and a stack.")
+        ns, model = str(body.get("namespace") or ""), str(body.get("model") or "")
+        if not cluster or not ns or not model:
+            raise ApiError(400, "A context needs a cluster, a namespace and a model.")
         try:
             name = config.check_context_name(str(body.get("name") or ""))
         except ValueError as e:
@@ -207,9 +229,7 @@ class State:
         else:
             raise ApiError(400, "prometheus is \"default\", \"keep\" or a choice.")
         with self.lock:
-            config.save_context(name, {"cluster": cluster, "namespace": ns, "pool": pool,
-                                     "epp": str(body.get("epp") or ""),
-                                     "coordinator": str(body.get("coordinator") or ""),
+            config.save_context(name, {"cluster": cluster, "namespace": ns, "model": model,
                                      "prometheus": ep,
                                      "template": str(body.get("template") or "") or None,
                                      # Edited by /api/contexts/parameters; a rename keeps
@@ -218,7 +238,7 @@ class State:
                                      else _parameters(body.get("parameters"))})
             if previous and previous != name:
                 config.remove_context(previous)
-            self.stacks = {k: v for k, v in self.stacks.items() if k[0] != cluster}
+            self.models = {k: v for k, v in self.models.items() if k[0] != cluster}
             self.listed = {k: v for k, v in self.listed.items() if k[0] != cluster}
         return {**self.list_contexts(), "saved": name}
 
@@ -249,7 +269,7 @@ class State:
             removed = config.reset_contexts()
             self.proms.clear()
             self.candidates.clear()
-            self.stacks.clear()
+            self.models.clear()
             self.listed.clear()
         return {**self.list_contexts(), "removed": removed}
 
@@ -270,40 +290,40 @@ class State:
         return items
 
     def setup(self, body: dict, refresh: bool = True):
-        """The template on the stack, and the lock that guards the stack's sizes. Without
-        `refresh`, a cached stack keeps the sizes last read, and nothing waits on the lock."""
+        """The template on the model, and the lock that guards the model's sizes. Without
+        `refresh`, a cached model keeps the sizes last read, and nothing waits on the lock."""
         cluster = str(body.get("cluster") or self.context or self.kube(None).current_context())
         tpl = str(body.get("template") or "")
         if not tpl:
             raise ApiError(400, "No template given.")
         given = {str(k): str(v) for k, v in (body.get("set") or {}).items()
                  if v is not None and str(v) != ""}
-        ns, pool = body.get("namespace") or None, body.get("pool") or None
+        ns, name = body.get("namespace") or None, body.get("model") or None
         kube = self.kube(cluster)
         p = self.prom_for(cluster, body.get("use") or None)
         deps = tuple(sorted((k, v) for k, v in given.items() if k.endswith(".deployment")))
-        # Templates that scale the same roles share one discovery of the stack.
-        key = (cluster, ns, pool, tuple(sorted(template.load(tpl).roles())), deps, p.ep.key)
+        # Templates that scale the same roles share one discovery of the model.
+        key = (cluster, ns, name, tuple(sorted(template.load(tpl).roles())), deps, p.ep.key)
         with self.lock:
             lock = self.locks.setdefault(key, threading.Lock())
-            cached = self.stacks.get(key)
-        if cached and time.time() - cached[0] > STACK_TTL:
+            cached = self.models.get(key)
+        if cached and time.time() - cached[0] > MODEL_TTL:
             cached = None
         objs = self.scaledobjects(kube, cluster, cached[1].namespace) if cached else None
-        s = Setup(kube, tpl, ns, pool, given, p, cached[1] if cached else None,
+        s = Setup(kube, tpl, ns, name, given, p, cached[1] if cached else None,
                   scaledobjects=objs)
         if cached and refresh:
-            with lock:                  # the Stack is shared by every call on this pool
+            with lock:                  # the Model is shared by every call on it
                 s.refresh(kube)
         elif not cached:
             with self.lock:
-                self.stacks[key] = (time.time(), s.stack)
+                self.models[key] = (time.time(), s.model)
                 if s.scaledobjects is not None:
-                    self.listed[(cluster, s.stack.namespace)] = (time.time(), s.scaledobjects)
+                    self.listed[(cluster, s.model.namespace)] = (time.time(), s.scaledobjects)
         return s, lock
 
     def check(self, body: dict) -> dict:
-        """`scaling-advisor check` for the page: is the stack compatible with the template?"""
+        """`scaling-advisor check` for the page: is the model compatible with the template?"""
         cluster = str(body.get("cluster") or self.context or self.kube(None).current_context())
         tpl = str(body.get("template") or "")
         if not tpl:
@@ -317,7 +337,7 @@ class State:
         except ApiError:
             p = None                        # check reports the missing Prometheus itself
         rep = check.check(self.kube(cluster), p, tpl, body.get("namespace") or None,
-                          body.get("pool") or None, given)
+                          body.get("model") or None, given)
         return {"template": tpl, "failed": rep.failed, "broken": rep.broken,
                 "warned": rep.warned, "verdict": rep.verdict,
                 "results": [{"area": r.area, "status": r.status, "text": r.text,
@@ -325,8 +345,8 @@ class State:
 
     def filled(self, body: dict) -> dict:
         """The template filled in for the selection, beside the ScaledObjects KEDA runs."""
-        # It reads the stack as the last refresh left it: waiting for the page's timeline,
-        # which holds the stack's lock while it queries Prometheus, would stall it.
+        # It reads the model as the last refresh left it: waiting for the page's timeline,
+        # which holds the model's lock while it queries Prometheus, would stall it.
         s, _ = self.setup(body, refresh=False)
         return pages.filled_page(s)
 
@@ -363,6 +383,18 @@ def _parameters(by) -> Optional[Dict[str, Dict[str, str]]]:
     out = {str(t): {str(k): str(v) for k, v in vs.items() if v is not None and str(v) != ""}
            for t, vs in by.items() if isinstance(vs, dict)}
     return {t: vs for t, vs in out.items() if vs} or None
+
+
+def _topology(kube: Kube, namespace: str, name: str, saved: Optional[dict] = None) -> dict:
+    """The model `name` in `namespace`, as the contexts dialog describes it, and the template
+    that fits it. A saved context's parameter values apply to the requirements checked."""
+    if not namespace or not name:
+        raise ApiError(400, "Name the namespace and the model.")
+    found = [m for m in discover.models(kube, namespace)[0] if m["name"] == name]
+    if not found:
+        raise ApiError(404, f"There is no model {name} in {namespace}.")
+    return topology.read(kube, found[0], {n: config.context_parameters(saved, n)
+                                          for n in template.builtin_names()} if saved else None)
 
 
 def _template(name: str) -> dict:
@@ -419,15 +451,13 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if method == "GET" and path == "/api/clusters":
                 out = st.clusters()
-            elif method == "GET" and path == "/api/pools":
+            elif method == "GET" and path == "/api/models":
                 ns = ((query.get("namespace") or [""])[0] or "").strip() or None
-                found, scope = discover.search_pools(st.kube(cluster), ns)
-                out = {"pools": [{"namespace": x["namespace"], "name": x["name"],
-                                  "epp": x["epp"], "note": x.get("note", ""),
-                                  "coordinator": x.get("coordinator", ""),
-                                  "pools": x.get("pools") or {}}
-                                 for x in found],
-                       "namespace": scope}
+                out = st.list_models(cluster or st.kube(None).current_context(), ns)
+            elif method == "GET" and path == "/api/topology":
+                out = _topology(st.kube(cluster), (query.get("namespace") or [""])[0],
+                                (query.get("model") or [""])[0],
+                                st.saved(cluster, (query.get("use") or [None])[0] or None))
             elif method == "GET" and path == "/api/auth":
                 out = st.kube(cluster).credentials()
             elif method == "GET" and path == "/api/namespaces":

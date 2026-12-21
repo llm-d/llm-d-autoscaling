@@ -1,14 +1,14 @@
-"""The dashboard's Templates page: a template filled in for the stack the page shows.
+"""The dashboard's Templates page: a template filled in for the model the page shows.
 
 The page's main content is the template as the advisor replays it for the selection: its
-scalers with the stack's names and the selection's parameter values filled in, each signal
+scalers with the model's names and the selection's parameter values filled in, each signal
 and the metrics it reads (the component that produces each, since which release, and what
 it measures), its parameters with where each value comes from, and whether any must be
-calibrated. On top it says whether KEDA runs ScaledObjects for the stack's roles and
+calibrated. On top it says whether KEDA runs ScaledObjects for the model's roles and
 whether they are in sync with the filled-in template (deployed.compare), and beside each
 parameter the ScaledObjects set, whether the deployed value is the one the page uses.
 
-Without a stack, `template_page` describes the template as written, placeholders and all.
+Without a model, `template_page` describes the template as written, placeholders and all.
 """
 from __future__ import annotations
 
@@ -86,8 +86,8 @@ def template_page(t: template.Template) -> dict:
         "scalers": scalers, "slos": slos, "metrics": _metrics(used)}
 
 
-def match(t: template.Template, st: discover.Stack, items: List[dict]) -> Optional[dict]:
-    """How the stack's ScaledObjects compare with one template: None when the stack lacks a
+def match(t: template.Template, st: discover.Model, items: List[dict]) -> Optional[dict]:
+    """How the model's ScaledObjects compare with one template: None when the model lacks a
     role the template scales or the template cannot be filled in."""
     if not set(t.roles()) <= set(st.roles):
         return None
@@ -123,7 +123,7 @@ def _same(a: str, b: str) -> bool:
 def _keda(setup) -> dict:
     """Whether KEDA runs ScaledObjects for the template's roles, and whether each matches
     the filled-in scaler."""
-    st, items = setup.stack, setup.scaledobjects
+    st, items = setup.model, setup.scaledobjects
     if items is None:
         return {"listed": False, "deployed": False, "inSync": None, "roles": [], "instanceOf": None}
     targets = {r.name: r.scale_targets() for r in st.roles.values()}
@@ -228,9 +228,9 @@ def _settings(setup, sc, raw: dict) -> List[dict]:
 
 
 def filled_page(setup) -> dict:
-    """The template filled in for a stack: a cli.Setup, with the deployed ScaledObjects
+    """The template filled in for a model: a cli.Setup, with the deployed ScaledObjects
     read (setup.scaledobjects is None when they cannot be listed)."""
-    t, st = setup.tpl, setup.stack
+    t, st = setup.tpl, setup.model
     page = template_page(t)
     used: Dict[str, List[str]] = {}
     raws = {str(x.get("name") or ""): x for x in yamlsub.load(t.body).get("scalers") or []}
@@ -280,8 +280,7 @@ def filled_page(setup) -> dict:
         c["source"] = setup.source(c["parameter"])
     page.update({
         "filled": True,
-        "stack": {"cluster": setup.context, "namespace": st.namespace, "pool": st.pool,
-                  "model": st.model},
+        "selection": {"cluster": setup.context, **st.summary()},
         "modelMismatch": bool(t.model and st.model and t.model.lower() != st.model.lower()),
         "keda": _keda(setup),
         "scalers": scalers,
