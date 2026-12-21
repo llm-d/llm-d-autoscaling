@@ -358,7 +358,18 @@ checks that the cluster accepts the kube context's credentials, and the form sho
 when they have expired: a static token that is a JWT by its `exp` claim, any other (an
 OpenShift token, an exec plugin, a client certificate) by a 401 from the API server's `/api`,
 which only an authenticated user may read. Its Prometheus is the
-cluster's default, one that discovery finds or a URL, probed before it is saved. Changing the
+cluster's default, one that discovery finds or a URL, probed before it is saved.
+
+When a stack is picked, the form says what it is, read from the cluster: whether it is
+prefill/decode disaggregated, and if so whether its roles run as Deployments,
+LeaderWorkerSets or a DisaggregatedSet's; whether its EPP enables Flow Control (the
+`flowControl` feature gate of its configuration; behind one EPP per role, the prefill EPP's);
+and what sends prefill its work: a Coordinator, or the routing sidecar (`routing-proxy`) on the
+decode pods. The template list marks the one that fits: with Flow Control on,
+`uncached-concurrency-fc` for P/D and `queue` otherwise; with it off, `uncached-concurrency`
+and `inflight`. A caveat follows when the EPP's request counts are not client requests, as
+behind a Coordinator that sends every phase through one EPP. Changing the
+cluster, namespace or stack by hand leaves the context, and the page reads the cluster's
 cluster, namespace or stack by hand leaves the context, and the page reads the cluster's
 Prometheus again. The Context list's tooltip shows the context, or the unsaved selection, one
 setting a row: cluster, namespace, stack, EPP, Prometheus and template. `#context=NAME` in

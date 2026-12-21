@@ -183,8 +183,9 @@
         <label class="form-col"><span>Cluster</span><select id="ctx-cluster"></select></label>
         <label class="form-col"><span>Namespace</span><select id="ctx-ns" aria-label="Namespace to search for stacks"></select></label>
         <label class="form-col"><span>Stack</span><select id="ctx-pool"></select><small class="hint" id="ctx-epp"></small></label>
-        <label class="form-col"><span>Scaling template</span><select id="ctx-template"></select></label>
+        <label class="form-col"><span>Scaling template</span><select id="ctx-template"></select><small class="hint" id="ctx-tpl-hint"></small></label>
       </div>
+      <dl id="ctx-topology" class="tpl-facts ctx-topology" aria-label="What the stack is" aria-live="polite" hidden></dl>
       <fieldset class="ctx-prom">
         <legend>Prometheus</legend>
         <div id="ctx-prom-options" class="prom-cands" role="radiogroup" aria-label="Prometheus"></div>

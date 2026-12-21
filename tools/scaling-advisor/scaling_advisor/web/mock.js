@@ -172,6 +172,14 @@
         if (!POOLS[ctx]) return reply(400, { error: 'There is no cluster named ' + ctx + '.' });
         var ns = u.searchParams.get('namespace') || '';
         return reply(200, { pools: POOLS[ctx].filter(function (p) { return !ns || p.namespace === ns; }), namespace: ns });
+      case 'GET /api/topology':
+        var tpd = u.searchParams.get('pool') !== 'llama-70b';
+        return reply(200, { disaggregated: tpd, workloads: tpd ? 'DisaggregatedSet ' + u.searchParams.get('pool') : 'Deployments',
+          roles: tpd ? { prefill: [], decode: [] } : { decode: [] },
+          flowControl: tpd, flowControlNote: (tpd ? 'on' : 'off') + ' in EPP ' + u.searchParams.get('pool') + '-epp',
+          routing: tpd ? 'proxy' : 'direct', coordinator: '',
+          routingNote: tpd ? 'the decode pods run the routing sidecar (routing-proxy), which sends each prefill to the pod the EPP picked' : 'the EPP sends each request to one model server',
+          recommended: tpd ? 'uncached-concurrency' : 'kv-cache', why: 'Flow Control is ' + (tpd ? 'on' : 'off') + '.', caveat: '' }, 400);
       case 'GET /api/auth':
         if (!POOLS[ctx]) return reply(400, { error: 'There is no cluster named ' + ctx + '.' });
         return reply(200, { ok: true, expired: false, expires: null, message: '' });

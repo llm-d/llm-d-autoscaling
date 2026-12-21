@@ -558,6 +558,9 @@ body.zoom-open { overflow: hidden; }
 .ctx-form select, .ctx-form input[type="text"], .ctx-form input[type="url"] { width: 100%; max-width: none; height: 32px; font: inherit; }
 .ctx-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
 .ctx-grid .hint { margin: 2px 0 0; font-size: 12px; min-height: 1em; }
+.ctx-topology { margin: 4px 0 8px; font-size: 12.5px; }
+.ctx-topology small { display: block; color: var(--muted); }
+.ctx-topology .ctx-caveat { color: var(--warning-ink); }
 .ctx-prom { margin-top: 6px; }
 .ctx-prom .prom-cand small { word-break: break-all; }
 .ctx-prom-url { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 0 28px; }

@@ -17,7 +17,7 @@ sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 
 from scaling_advisor import (dashboard, diagnose, engine, flowrate, predict, slo,  # noqa: E402
-                             template, throughput, timeline, tune)
+                             template, throughput, timeline, topology, tune)
 from test_scaling_advisor import DECODE, PREFILL, flat, history, scalers, UNCACHED  # noqa: E402
 
 
@@ -587,6 +587,23 @@ class Throughput(unittest.TestCase):
         self.assertIsNotNone(throughput.attach(self.timeline("uncached-concurrency")))
 
 
+class Recommend(unittest.TestCase):
+    """The template topology recommends for each kind of stack."""
+
+    def rec(self, pd, fc, routing="direct", per_role=False):
+        return topology._recommend({"disaggregated": pd, "flowControl": fc, "routing": routing,
+                                    "eppPerRole": per_role})
+
+    def test_aggregated_follows_flow_control(self):
+        self.assertEqual(self.rec(False, True)["recommended"], "queue")
+        self.assertEqual(self.rec(False, False)["recommended"], "inflight")
+
+    def test_unread_flow_control_counts_as_off(self):
+        r = self.rec(True, None, "proxy")
+        self.assertEqual(r["recommended"], "uncached-concurrency")
+        self.assertIn("cannot be read", r["why"])
+
+
 class Server(unittest.TestCase):
     """The API end to end, against the fake cluster."""
 
@@ -945,6 +962,50 @@ class Server(unittest.TestCase):
                          [("llm-d-coordinator", "llm-d-coordinator",
                            {"prefill": "ds-lite-prefill", "decode": "ds-lite-decode"})])
         self.assertNotIn("EPP", pools[0]["note"])
+
+    def topology(self, pool="ds-lite", **env):
+        os.environ.update(env)
+        try:
+            return self.call(f"/api/topology?cluster=fake&namespace=llm-d&pool={pool}")
+        finally:
+            for k in env:
+                os.environ.pop(k)
+
+    def test_topology(self):
+        # P/D on Deployments, Flow Control off, and nothing known to send prefill its work.
+        code, t = self.topology()
+        self.assertEqual(code, 200, t)
+        self.assertEqual((t["disaggregated"], t["workloads"], t["flowControl"], t["routing"]),
+                         (True, "Deployments", False, "unknown"))
+        self.assertEqual(t["recommended"], "uncached-concurrency")
+        self.assertIn("routing sidecar", t["caveat"])
+        # The decode pods' routing sidecar sends the prefill: proxy mode, no caveat.
+        t = self.topology(FAKE_PROXY="1")[1]
+        self.assertEqual((t["routing"], t["caveat"]), ("proxy", ""))
+        self.assertEqual(t["roles"]["decode"][0]["proxy"], "routing-proxy")
+        # Flow Control on, a DisaggregatedSet's LeaderWorkerSets.
+        t = self.topology(FAKE_LWS="1", FAKE_EPP_ARGS=json.dumps(
+            ["--pool-name", "ds-lite", "--config-file", "/config/epp.yaml",
+             "--feature-gates=flowControl"]))[1]
+        self.assertEqual((t["workloads"], t["flowControl"], t["recommended"]),
+                         ("DisaggregatedSet ds-lite", True, "uncached-concurrency-fc"))
+
+    def test_topology_behind_a_coordinator(self):
+        # One EPP for every role: its request counts are phases, which the caveat says.
+        t = self.topology(FAKE_COORDINATOR="1")[1]
+        self.assertEqual((t["routing"], t["coordinator"], t["eppPerRole"]),
+                         ("coordinator", "llm-d-coordinator", False))
+        self.assertIn("phases, not client requests", t["caveat"])
+        # One EPP per role: Flow Control is read from each, and the prefill EPP decides.
+        t = self.topology("llm-d-coordinator", FAKE_COORDINATOR="3epp")[1]
+        self.assertEqual(t["flowControlByEpp"], {"ds-lite-prefill-epp": False,
+                                                 "ds-lite-decode-epp": False})
+        self.assertEqual((t["eppPerRole"], t["recommended"], t["caveat"]),
+                         (True, "uncached-concurrency", ""))
+
+    def test_topology_of_an_unknown_stack(self):
+        self.assertEqual(self.topology("nope")[0], 404)
+        self.assertEqual(self.call("/api/topology?cluster=fake&namespace=llm-d")[0], 400)
 
     def test_the_model_the_stack_runs(self):
         # The stack's model (its pods' llm-d.ai/model label) and the template's, matched

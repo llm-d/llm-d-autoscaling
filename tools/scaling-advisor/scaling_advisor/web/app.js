@@ -477,7 +477,7 @@
   // The saved contexts on the left; on the right, the one being edited, or a new one filled
   // in from the page. Each list below the form loads for the cluster picked in it.
   var CM_NO_NS = 'Pick a namespace';
-  var cm = { editing: null, pools: [], prom: null, promChoice: null, poolSeq: 0, promSeq: 0, nsSeq: 0, authError: null };
+  var cm = { editing: null, pools: [], prom: null, promChoice: null, poolSeq: 0, promSeq: 0, nsSeq: 0, topoSeq: 0, authError: null, recommended: '' };
   function openContexts(name) {
     var dlg = $('ctx-dialog');
     if (!dlg.open) { if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', ''); }
@@ -519,8 +519,8 @@
       pool: p ? p.name : '', template: state.template };
     $('ctx-name').value = f.name;
     fillSelect($('ctx-cluster'), clusters.map(function (c) { return { value: c, label: c }; }), f.cluster, 'No cluster');
-    fillSelect($('ctx-template'), [{ value: '', label: 'None: keep the one the page shows' }].concat(
-      templates.map(function (t) { return { value: t.name, label: t.name, title: t.description }; })), f.template || '', '');
+    cm.recommended = '';
+    cmTemplates(f.template || '');
     cm.namespaces = [];
     fillNamespaces($('ctx-ns'), [], f.namespace || '', '', CM_NO_NS);
     $('ctx-delete').hidden = !x;
@@ -553,6 +553,7 @@
       cm.pools = [];
       fillSelect($('ctx-pool'), [], '', cluster ? 'Pick a namespace first' : 'Pick a cluster first');
       $('ctx-epp').textContent = '';
+      cmTopology(null);
       return;
     }
     fillSelect($('ctx-pool'), [], '', 'Looking for stacks…');
@@ -569,12 +570,68 @@
       if (my !== cm.poolSeq) return;
       cm.pools = [];
       fillSelect($('ctx-pool'), [], '', 'Cannot list the stacks');
+      cmTopology(null);
       cmError(cm.authError || e);
     });
   }
   function cmEpp(warning) {
     var p = cm.pools.find(function (x) { return poolKey(x) === $('ctx-pool').value; });
     $('ctx-epp').textContent = warning || (p ? frontOf(p) + (p.note ? '. ' + p.note : '') : '');
+    cmTopology(p || null);
+  }
+  // The template list, the one the stack fits marked.
+  function cmTemplates(value) {
+    fillSelect($('ctx-template'), [{ value: '', label: 'None: keep the one the page shows' }].concat(
+      templates.map(function (t) {
+        return { value: t.name, label: t.name + (t.name === cm.recommended ? ' (recommended)' : ''), title: t.description };
+      })), value, '');
+    cmTemplateHint();
+  }
+  function cmTemplateHint() {
+    var r = cm.recommended, v = $('ctx-template').value;
+    $('ctx-tpl-hint').textContent = !r ? '' : v === r ? 'Recommended for this stack.' : 'Recommended for this stack: ' + r + '.';
+  }
+  // What the picked stack is: prefill/decode or not, and run as what; Flow Control; what
+  // sends prefill its work. The template that fits it is marked in the list.
+  function cmTopology(p) {
+    var box = $('ctx-topology'), my = ++cm.topoSeq;
+    clear(box);
+    box.hidden = !p;
+    if (cm.recommended) { cm.recommended = ''; cmTemplates($('ctx-template').value); }
+    if (!p) return;
+    box.appendChild(el('dt', { text: 'Stack' }));
+    box.appendChild(el('dd', { text: 'Reading its workloads and EPP…' }));
+    api('/api/topology?cluster=' + enc($('ctx-cluster').value) + '&namespace=' + enc(p.namespace) + '&pool=' + enc(p.name)).then(function (t) {
+      if (my !== cm.topoSeq) return;
+      renderTopology(t);
+      cm.recommended = t.recommended || '';
+      cmTemplates($('ctx-template').value);
+    }).catch(function (e) {
+      if (my !== cm.topoSeq) return;
+      clear(box);
+      box.appendChild(el('dt', { text: 'Stack' }));
+      box.appendChild(el('dd', { text: 'Cannot read it: ' + (e instanceof Error ? e.message : String(e)) }));
+    });
+  }
+  function renderTopology(t) {
+    var box = $('ctx-topology');
+    var roles = Object.keys(t.roles || {});
+    var fc = t.flowControl === true ? 'On' : t.flowControl === false ? 'Off' : 'Unknown';
+    var routing = { coordinator: 'Coordinator ' + t.coordinator, proxy: 'Routing proxy on the decode pods',
+      direct: 'Direct: the EPP picks one model server', unknown: 'Unknown' }[t.routing] || t.routing;
+    var rows = [
+      ['P/D', t.disaggregated ? 'Yes, as ' + t.workloads : 'No' + (roles.length ? ': ' + roles.join(', ') + ' as ' + t.workloads : ': no role workload found')],
+      ['Flow Control', fc, t.flowControlNote],
+      ['Routing', routing, t.routingNote],
+      t.recommended ? ['Recommended', t.recommended, t.why, t.caveat] : null
+    ];
+    clear(box);
+    rows.filter(Boolean).forEach(function (r) {
+      box.appendChild(el('dt', { text: r[0] }));
+      box.appendChild(el('dd', null, el('span', { text: r[1] }),
+        r[2] ? el('small', { text: r[2].charAt(0).toUpperCase() + r[2].slice(1) + (/[.)]$/.test(r[2]) ? '' : '.') }) : null,
+        r[3] ? el('small', { class: 'ctx-caveat', text: r[3] }) : null));
+    });
   }
   function cmProm() {
     var cluster = $('ctx-cluster').value, my = ++cm.promSeq, box = $('ctx-prom-options');
@@ -1290,6 +1347,7 @@
       if (otherNamespace(e.target, cm.ns) !== null) { cm.ns = e.target.value; cmPools(null); }
     });
     $('ctx-pool').addEventListener('change', function () { cmEpp(); });
+    $('ctx-template').addEventListener('change', cmTemplateHint);
     $('sel-cluster').addEventListener('change', function (e) { state.cluster = e.target.value; state.pool = null; data = null; leaveContext(); saveState(); clusterChanged(); });
     $('sel-ns').addEventListener('change', namespaceChanged);
     $('sel-pool').addEventListener('change', function (e) {

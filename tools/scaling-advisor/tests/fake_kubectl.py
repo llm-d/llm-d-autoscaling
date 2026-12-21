@@ -21,7 +21,8 @@ first EPP's Service. FAKE_COORDINATOR=1 puts an llm-d-router Coordinator (PD-onl
 in front of the stack; FAKE_COORDINATOR=3epp also gives each role its own InferencePool and
 EPP (ds-lite-prefill, ds-lite-decode). FAKE_COORDINATOR_CONFIG (text) replaces its
 configuration. FAKE_AUTH=expired makes the API server reject the credentials (401);
-FAKE_TOKEN sets the kubeconfig user's static token. FAKE_MODEL sets the model the role
+FAKE_TOKEN sets the kubeconfig user's static token. FAKE_PROXY=1 runs the routing sidecar
+(routing-proxy, an init container) in the decode pods. FAKE_MODEL sets the model the role
 workloads' llm-d.ai/model label names (DeepSeek-V2-Lite by default), FAKE_MODELS (JSON,
 by role) gives each role its own.
 The latency histograms put 60 % of ITL observations under 50 ms, 97 % of TTFT observations
@@ -243,11 +244,14 @@ def out(obj):
 
 
 def deployment(role):
+    spec = {"containers": [{"name": "vllm", "resources": {
+        "limits": {"nvidia.com/gpu": "1", "cpu": "8"}}}]}
+    if role == "decode" and os.environ.get("FAKE_PROXY") == "1":
+        spec["initContainers"] = [{"name": "routing-proxy", "restartPolicy": "Always",
+                                   "image": "ghcr.io/llm-d/llm-d-routing-sidecar:v1.0.0"}]
     return {"metadata": {"name": f"{STACK}-{role}", "namespace": NS},
             "spec": {"replicas": replicas[role], "template": {
-                "metadata": {"labels": role_labels(role)},
-                "spec": {"containers": [{"name": "vllm", "resources": {
-                    "limits": {"nvidia.com/gpu": "1", "cpu": "8"}}}]}}},
+                "metadata": {"labels": role_labels(role)}, "spec": spec}},
             "status": {"readyReplicas": replicas[role]}}
 
 

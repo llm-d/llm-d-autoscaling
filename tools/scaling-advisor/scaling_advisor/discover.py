@@ -126,10 +126,22 @@ class Workload:
     size: int = 1
     owner: str = ""
     identity: str = ""     # a LeaderWorkerSet's groupIdentity: "Hash", or "" for Ordinal
+    proxy: str = ""        # the routing proxy container its pods run, if any
 
 
 def gpus_per_pod(deployment: dict) -> int:
     return _pod_gpus((deployment.get("spec", {}).get("template") or {}).get("spec") or {})
+
+
+def routing_proxy(spec: dict) -> str:
+    """The llm-d routing sidecar a pod runs in front of vLLM (llm-d-routing-sidecar, which
+    the router chart names routing-proxy, usually as an init container that keeps running):
+    its container name, or "". In P/D it sends each request's prefill to the prefill pod the
+    EPP picked, so decode pods that run it need no Coordinator."""
+    for c in (spec.get("initContainers") or []) + (spec.get("containers") or []):
+        if c.get("name") == "routing-proxy" or "routing-sidecar" in str(c.get("image") or ""):
+            return str(c.get("name") or "routing-proxy")
+    return ""
 
 
 def _pod_gpus(spec: dict) -> int:
@@ -200,7 +212,8 @@ def workloads(kube: Kube, ns: str) -> List[Workload]:
             .get("labels") or {},
             replicas=int(d.get("spec", {}).get("replicas", 1)),
             ready=int(d.get("status", {}).get("readyReplicas", 0) or 0),
-            gpus=gpus_per_pod(d)))
+            gpus=gpus_per_pod(d),
+            proxy=routing_proxy((d.get("spec", {}).get("template") or {}).get("spec") or {})))
     try:
         sets = kube.json(["get", LWS, "-n", ns], timeout=30).get("items", [])
     except KubectlError:
@@ -227,6 +240,7 @@ def _lws(w: dict) -> Workload:
                     gpus=_pod_gpus(leader.get("spec") or {})
                     + (size - 1) * _pod_gpus(worker.get("spec") or {}),
                     size=size, owner=owner,
+                    proxy=routing_proxy(leader.get("spec") or {}),
                     identity=str((w.get("spec") or {}).get("groupIdentity") or "")
                     .replace("Ordinal", ""))
 

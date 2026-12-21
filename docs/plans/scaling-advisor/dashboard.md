@@ -39,6 +39,24 @@ The kube contexts, which the page calls clusters.
 {"pools": [{"namespace": "llm-d", "name": "ds-lite", "epp": "ds-lite-router-epp"}]}
 ```
 
+### `GET /api/topology?cluster=C&namespace=N&pool=P`
+
+What the stack is, for the contexts dialog, and the built-in template that fits it
+(`topology.py`). `workloads` is `Deployments`, `LeaderWorkerSets` or `DisaggregatedSet <name>`.
+`flowControl` is the prefill EPP's when each role has its own, null when its configuration
+cannot be read. `routing` is `coordinator`, `proxy` (the decode pods run the routing
+sidecar), `direct` (not P/D, neither of those) or `unknown` (P/D, neither of those). 404 for
+a stack the namespace does not have.
+
+```json
+{"disaggregated": true, "workloads": "DisaggregatedSet ds-lite",
+ "roles": {"prefill": [{"kind": "LeaderWorkerSet", "name": "ds-lite-5a369303-prefill",
+                        "owner": "ds-lite", "size": 4, "proxy": ""}], "decode": ["..."]},
+ "flowControl": true, "flowControlByEpp": {"ds-lite-router-epp": true}, "flowControlNote": "...",
+ "routing": "proxy", "coordinator": "", "routingNote": "...",
+ "recommended": "uncached-concurrency-fc", "why": "...", "caveat": ""}
+```
+
 ### `GET /api/templates`
 
 ```json
