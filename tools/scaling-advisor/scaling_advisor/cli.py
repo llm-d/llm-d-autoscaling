@@ -117,8 +117,8 @@ class Setup:
         if not self.model.epps and "epp.selector" not in self.given and any(
                 p.endswith("epp.selector") for p in self.tpl.needs()):
             raise discover.DiscoveryError(
-                f"no InferencePool or EPP picks the pods of model {self.model.namespace}/"
-                f"{self.model.name}, and template {self.tpl.name} reads EPP metrics")
+                f"no InferencePool or EPP picks the pods of model {self.model.name} in "
+                f"{self.model.namespace}, and template {self.tpl.name} reads EPP metrics")
         # keda.<scaler>.<field> settings are checked when the template is filled in.
         unknown = sorted(set(self.given) - set(self.tpl.placeholders())
                          - set(discover.CHOICES)
@@ -238,7 +238,7 @@ def cmd_discover(args, kube: Kube) -> int:
         return 1
     roles = template.load(args.template).roles() if args.template else ["prefill", "decode"]
     for m in found:
-        print(bold(f"Model {m['namespace']}/{m['name']}") + f"  {m['workloads']}")
+        print(bold(f"Model {m['name']}") + f"  in {m['namespace']}, {m['workloads']}")
         for pl in m["pools"]:
             print(f"  {'pool':<8} {pl['name']}" + (f" ({pl['role']})" if pl["role"] else "")
                   + f": EPP {pl['epp'] or 'not named'}")
@@ -302,7 +302,7 @@ def cmd_show(args, kube: Kube) -> int:
 def _render(st: discover.Model, tpl: template.Template, decisions: List[engine.Decision],
             show_signals: bool) -> str:
     stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    out = [bold(f"{stamp}  {st.namespace}/{st.name}") + dim(f"  template {tpl.name}")]
+    out = [bold(f"{stamp}  {st.name}") + dim(f"  template {tpl.name}")]
     for d in decisions:
         e = explain.explain(d)
         role = st.roles[d.scaler.role]
@@ -402,7 +402,7 @@ def cmd_dashboard(args, kube: Kube) -> int:
 
 def _describe_context(st: dict) -> str:
     ep = st.get("prometheus")
-    what = (f"model {st.get('namespace')}/{st['model']}" if st.get("model") else
+    what = (f"model {st['model']} in {st.get('namespace')}" if st.get("model") else
             f"InferencePool {st.get('namespace')}/{st.get('pool')} (until it is used: it then "
             f"names the model that pool serves)")
     return (f"kube context {st.get('cluster')}, {what}"

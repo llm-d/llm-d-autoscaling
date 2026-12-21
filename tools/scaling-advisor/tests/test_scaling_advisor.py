@@ -605,7 +605,7 @@ class CLI(unittest.TestCase):
         code, out, _ = self.cli("discover", no_cluster_scope="1", namespace="llm-d")
         self.assertEqual(code, 0, out)
         self.assertIn("searched llm-d", out)
-        self.assertIn("Model llm-d/DeepSeek-V2-Lite", out)
+        self.assertIn("Model DeepSeek-V2-Lite", out)
         code, out, _ = self.cli("discover", "-n", "llm-d", no_cluster_scope="1")
         self.assertEqual(code, 0, out)
         self.assertNotIn("searched", out)
@@ -613,7 +613,7 @@ class CLI(unittest.TestCase):
                                 no_cluster_scope="1", namespace="team-a")
         self.assertNotEqual(code, 0)
         # The fake runs the same workloads in every namespace, with no pool in team-a.
-        self.assertIn("no InferencePool or EPP picks the pods of model team-a/DeepSeek-V2-Lite",
+        self.assertIn("no InferencePool or EPP picks the pods of model DeepSeek-V2-Lite in team-a",
                       err)
 
     def test_discover_from_epp_pods(self):
@@ -621,7 +621,7 @@ class CLI(unittest.TestCase):
         # namespace's one model.
         code, out, err = self.cli("discover", no_pool_access="1")
         self.assertEqual(code, 0, out)
-        self.assertIn("Model llm-d/DeepSeek-V2-Lite  Deployments\n"
+        self.assertIn("Model DeepSeek-V2-Lite  in llm-d, Deployments\n"
                       "  pool     ds-lite: EPP ds-lite-router-epp\n", out)
         self.assertIn("decode   Deployment ds-lite-decode: 2 replicas", out)
         self.assertIn("InferencePool ds-lite cannot be read, so it comes from EPP pod "
@@ -629,7 +629,7 @@ class CLI(unittest.TestCase):
         code, out, err = self.cli("discover", no_pool_access="1", no_cluster_scope="1",
                                 namespace="llm-d")
         self.assertEqual(code, 0, out)
-        self.assertIn("Model llm-d/DeepSeek-V2-Lite", out)
+        self.assertIn("Model DeepSeek-V2-Lite", out)
         # An EPP without a pool picks its model servers with --endpoint-selector, and is
         # named after its Deployment.
         code, out, err = self.cli("discover", no_pool_access="1", epp_args=[
@@ -698,22 +698,22 @@ class CLI(unittest.TestCase):
         # The llm-d.ai/model label of the role workloads names the model, and its value.
         code, out, _ = self.cli("discover", "--no-prom")
         self.assertEqual(code, 0, out)
-        self.assertIn("Model llm-d/DeepSeek-V2-Lite  Deployments\n", out)
+        self.assertIn("Model DeepSeek-V2-Lite  in llm-d, Deployments\n", out)
         self.assertIn("model = DeepSeek-V2-Lite\n", out)
         # LeaderWorkerSets carry it too: the model is the DisaggregatedSet's.
         code, out, _ = self.cli("discover", "--no-prom", lws="1")
         self.assertEqual(code, 0, out)
-        self.assertIn("Model llm-d/DeepSeek-V2-Lite  DisaggregatedSet ds-lite\n", out)
+        self.assertIn("Model DeepSeek-V2-Lite  in llm-d, DisaggregatedSet ds-lite\n", out)
         # Roles that run different models are two models, each behind the pool.
         code, out, err = self.cli("discover", "--no-prom",
                                   models={"prefill": "DeepSeek-V2-Lite", "decode": "Qwen3-32B"})
         self.assertEqual(code, 0, err)
-        self.assertIn("Model llm-d/DeepSeek-V2-Lite", out)
-        self.assertIn("Model llm-d/Qwen3-32B", out)
+        self.assertIn("Model DeepSeek-V2-Lite", out)
+        self.assertIn("Model Qwen3-32B", out)
         # Workloads with no model label: the model is named after the pool that picks them.
         code, out, err = self.cli("discover", "--no-prom", model="")
         self.assertEqual(code, 0, out)
-        self.assertIn("Model llm-d/ds-lite  Deployments\n", out)
+        self.assertIn("Model ds-lite  in llm-d, Deployments\n", out)
         self.assertIn("its pods carry no llm-d.ai/model label, so the model is named after "
                       "InferencePool ds-lite", err)
 
@@ -777,7 +777,7 @@ class CLI(unittest.TestCase):
         for fake in ({}, {"no_pool_access": "1"}):
             code, out, err = self.cli("discover", coordinator="3epp", **fake)
             self.assertEqual(code, 0, out + err)
-            self.assertIn("Model llm-d/DeepSeek-V2-Lite  Deployments\n"
+            self.assertIn("Model DeepSeek-V2-Lite  in llm-d, Deployments\n"
                           "  pool     ds-lite-prefill (prefill): EPP ds-lite-prefill-epp\n"
                           "  pool     ds-lite-decode (decode): EPP ds-lite-decode-epp\n", out)
             self.assertIn("prefill  Deployment ds-lite-prefill: 2 replicas", out)
@@ -793,7 +793,7 @@ class CLI(unittest.TestCase):
     def test_check_behind_a_coordinator(self):
         code, out, err = self.cli("check", "token-aware-pd", coordinator="3epp")
         out = " ".join(out.split())
-        self.assertIn("✓ Model llm-d/DeepSeek-V2-Lite: Deployments, behind InferencePools "
+        self.assertIn("✓ Model DeepSeek-V2-Lite in llm-d: Deployments, behind InferencePools "
                       "ds-lite-prefill (prefill, EPP ds-lite-prefill-epp), ds-lite-decode "
                       "(decode, EPP ds-lite-decode-epp), and Coordinators llm-d-coordinator.",
                       out)
@@ -951,7 +951,7 @@ class CLI(unittest.TestCase):
                                   "-t", "uncached-concurrency")
         self.assertEqual(code, 0, err)
         self.assertIn("saved context dev in", out)
-        self.assertIn("kube context fake, model llm-d/DeepSeek-V2-Lite; "
+        self.assertIn("kube context fake, model DeepSeek-V2-Lite in llm-d; "
                       "Prometheus svc/", " ".join(out.split()))
         saved = self.saved()["dev"]
         self.assertEqual({k: saved[k] for k in ("cluster", "namespace", "model", "template")},
@@ -963,7 +963,7 @@ class CLI(unittest.TestCase):
         log = os.path.join(self.tmp.name, "kubectl.log")
         code, out, err = self.cli("--use", "dev", "run", "--once", kubectl_log=log)
         self.assertEqual(code, 0, err)
-        self.assertIn("llm-d/DeepSeek-V2-Lite  template uncached-concurrency", out)
+        self.assertIn("DeepSeek-V2-Lite  template uncached-concurrency", out)
         with open(log) as f:
             self.assertIn("--context fake", f.read())
         # The values the dashboard saved with the context apply under --use; --set wins.
@@ -985,8 +985,8 @@ class CLI(unittest.TestCase):
         self.assertEqual(self.saved()["dev"], saved)
         code, out, _ = self.cli("context", "save", "bare", "--model", "DeepSeek-V2-Lite")
         code, out, _ = self.cli("context", "list")
-        self.assertIn("bare\n  kube context fake, model llm-d/DeepSeek-V2-Lite", out)
-        self.assertIn("dev\n  kube context fake, model llm-d/DeepSeek-V2-Lite", out)
+        self.assertIn("bare\n  kube context fake, model DeepSeek-V2-Lite in llm-d", out)
+        self.assertIn("dev\n  kube context fake, model DeepSeek-V2-Lite in llm-d", out)
         with self.assertRaises(SystemExit) as e:     # bare has no template: a usage error
             self.cli("--use", "bare", "run", "--once")
         self.assertEqual(e.exception.code, 2)

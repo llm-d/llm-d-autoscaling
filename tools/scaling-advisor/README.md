@@ -123,8 +123,9 @@ prism.llm-d.ai) ship with it, under the SIL Open Font License
   under Scalers and each of its triggers under it, marks the one in view, and carries the KEDA status as a dot and the count
   of parameters that differ from the deployed values;
 - pick the cluster (a kube context), the namespace to search (all of them, one of the namespaces or
-  OpenShift projects you may list, or any other by name), the **Model** (listed as
-  `namespace/name`, with what fronts it in the tooltip) and the template, and
+  OpenShift projects you may list, or any other by name), the **Model** (listed by its
+  `llm-d.ai/model` value, with its namespace only when two models share a name, and what
+  fronts it in the tooltip) and the template, and
   the Prometheus when the cluster has none saved. A warning pill shows next to the model when
   the template's constants were calibrated for another model;
 - view a live range (the last 15 minutes to 24 hours, refreshed every few seconds) or a
@@ -428,8 +429,8 @@ selector picks, so a model may sit behind several pools: one per role behind a
 Coordinator, or several pool and EPP pairs. A model no pool picks is listed too, with a
 note: its EPP signals read nothing.
 
-`scaling-advisor discover` prints one block per model: `Model <namespace>/<name>` and its
-workloads (`Deployments`, `LeaderWorkerSets` or `DisaggregatedSet <name>`), a `pool` line
+`scaling-advisor discover` prints one block per model: `Model <name>  in <namespace>,` and
+its workloads (`Deployments`, `LeaderWorkerSets` or `DisaggregatedSet <name>`), a `pool` line
 per InferencePool with the role it serves and its EPP, then its Coordinators, its roles,
 the values a template can use, and the notes. `--model` and `--pool` narrow the list.
 

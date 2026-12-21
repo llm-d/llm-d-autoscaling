@@ -376,7 +376,7 @@
   function missingChoice() {
     if (!state.cluster) return ['Pick a cluster', 'Choose a cluster in the context bar, or open a saved context.'];
     if (!state.model) return ['Pick a model', 'Choose the model to watch on ' + state.cluster + '.'];
-    if (!state.template) return ['Pick a scaling template', 'Choose the KEDA template to replay against ' + state.model + '.'];
+    if (!state.template) return ['Pick a scaling template', 'Choose the KEDA template to replay against ' + state.model.slice(state.model.indexOf('/') + 1) + '.'];
     return null;
   }
   // A LeaderWorkerSet's replica is a group of pods, and its GPUs are the group's.
@@ -396,6 +396,12 @@
     return (r.kind && r.kind !== 'Deployment' ? r.kind + ' ' : '') + r.deployment + (r.owner ? ' of DisaggregatedSet ' + r.owner : '');
   }
   function modelKey(m) { return m.namespace + '/' + m.name; }
+  // A model as the page shows it: its llm-d.ai/model value, with its namespace only when
+  // another model in `list` has the same name.
+  function modelName(m, list) {
+    var twin = (list || []).some(function (o) { return o !== m && o.name === m.name; });
+    return m.name + (twin ? ' (' + m.namespace + ')' : '');
+  }
   // What fronts a model, in words: its Coordinators, and each InferencePool with the role
   // it serves and its EPP.
   function frontOf(m) {
@@ -515,7 +521,7 @@
         onclick: function () { editContext(x.name); },
         ondblclick: function () { $('ctx-dialog').close(); contextPicked(x.name); }
       }, el('b', null, x.name, x.name === state.context ? el('span', { class: 'tag', text: 'open' }) : null),
-        el('small', { text: x.cluster + ' · ' + x.namespace + '/' + (x.model || x.pool) }))));
+        el('small', { text: x.cluster + ' · ' + (x.model || 'InferencePool ' + x.pool) }))));
     });
   }
   function cmError(e) {
@@ -587,10 +593,10 @@
       var was = want && !want.name && want.pool ? modelOfPool(cm.models, want.namespace + '/' + want.pool) : null;
       var key = was ? modelKey(was) : want && want.name ? want.namespace + '/' + want.name : null;
       var found = key && cm.models.some(function (m) { return modelKey(m) === key; });
-      fillSelect($('ctx-model'), cm.models.map(function (m) { return { value: modelKey(m), label: modelKey(m) }; }),
+      fillSelect($('ctx-model'), cm.models.map(function (m) { return { value: modelKey(m), label: modelName(m, cm.models) }; }),
         found ? key : cm.models.length ? modelKey(cm.models[0]) : '', ns ? 'No model in ' + ns : 'No model found');
       var lost = want && want.pool && !was ? 'No model on ' + cluster + ' is behind InferencePool ' + want.namespace + '/' + want.pool + ' any more.'
-        : key && !found ? 'Model ' + key + ' is not on ' + cluster + ' any more.' : null;
+        : key && !found ? 'Model ' + key.slice(key.indexOf('/') + 1) + ' is not in ' + want.namespace + ' on ' + cluster + ' any more.' : null;
       cmFront(lost);
     }).catch(function (e) {
       if (my !== cm.modelSeq) return;
@@ -747,7 +753,7 @@
     var x = savedContext(cm.editing);
     if (!x) return;
     var open = x.name === state.context;
-    if (!window.confirm('Delete the context ' + x.name + '?' + (open ? ' The page keeps showing ' + x.namespace + '/' + (x.model || x.pool) + '.' : ''))) return;
+    if (!window.confirm('Delete the context ' + x.name + '?' + (open ? ' The page keeps showing ' + (x.model || 'InferencePool ' + x.pool) + '.' : ''))) return;
     api('/api/contexts/remove', { name: x.name }).then(function (r) {
       contexts = r.contexts || [];
       if (open) contextPicked('');
@@ -805,7 +811,7 @@
     // Alone, Close is the dialog's button; beside Use this template or Apply, it steps back.
     tp.pick = name;
     var p = currentModel(), x = savedContext();
-    $('tpl-for').textContent = p ? 'for ' + (x ? 'context ' + x.name + ', ' : '') + state.cluster + ' · ' + modelKey(p)
+    $('tpl-for').textContent = p ? 'for ' + (x ? 'context ' + x.name + ', ' : '') + state.cluster + ' · ' + modelName(p, models)
       : 'as written: pick a model on the page to fill it in';
     var page = $('tpl-page'), my = ++tp.seq;
     // The last answer for the same selection shows at once; the fresh one replaces it only
@@ -1061,7 +1067,7 @@
     }
     if (filled && t.modelMismatch) out.appendChild(el('div', { class: 'tpl-callout warn', text: 'This is ' + t.selection.label + ', but the template was calibrated for ' + t.model + ': measure the constants below again before trusting the replica counts.' }));
     out.appendChild(facts([t.source ? ['Source', el('code', { text: t.source })] : null,
-      filled ? ['Model', t.selection.namespace + '/' + t.selection.name + (t.selection.pools.length ? ', behind ' + t.selection.pools.join(', ') : '')] : ['Roles', t.roles.join(', ')],
+      filled ? ['Model', t.selection.name + ' in ' + t.selection.namespace + (t.selection.pools.length ? ', behind ' + t.selection.pools.join(', ') : '')] : ['Roles', t.roles.join(', ')],
       t.model ? ['Calibrated for', t.model] : null,
       !filled && t.discovered.length ? ['Filled in by discovery', chips(t.discovered)] : null]));
     out.appendChild(section('h4', 'calibration', 'Calibration', null, cal.required ? 'warn' : 'good'));
@@ -1235,10 +1241,10 @@
       // The server rewrote saved contexts that named a pool: read them again.
       if ((r.migrated || []).length) api('/api/contexts').then(function (c) { contexts = c.contexts || []; renderSaved(); }).catch(function () { /* the list stays */ });
       if (!currentModel() && state.model !== '') {      // '' is a blank picked on purpose
-        if (state.context) { showError('Context ' + state.context + ': ' + cluster + ' has no model ' + (state.model || 'its InferencePool serves') + ' any more.'); leaveContext(); }
+        if (state.context) { showError('Context ' + state.context + ': ' + cluster + ' has no model ' + (state.model ? state.model.slice(state.model.indexOf('/') + 1) + ' in ' + state.model.slice(0, state.model.indexOf('/')) : 'its InferencePool serves') + ' any more.'); leaveContext(); }
         state.model = models.length ? modelKey(models[0]) : '';
       }
-      fillChoice($('sel-model'), models.map(function (m) { return { value: modelKey(m), label: modelKey(m), title: frontOf(m) + ((m.notes || []).length ? '. ' + m.notes.join('. ') : '') }; }), state.model, 'No model', 'No model');
+      fillChoice($('sel-model'), models.map(function (m) { return { value: modelKey(m), label: modelName(m, models), title: frontOf(m) + ((m.notes || []).length ? '. ' + m.notes.join('. ') : '') }; }), state.model, 'No model', 'No model');
       renderSaved();
     }, function (e) {
       if (my !== modelSeq) return false;     // a search already replaced: its failure is moot
@@ -1596,11 +1602,11 @@
     if (!force && key === compatKey) return;
     compatKey = key;
     var my = ++compatSeq;
-    compat = { pending: true, template: state.template, model: modelKey(p) };
+    compat = { pending: true, template: state.template, model: modelName(p, models) };
     renderCompat();
     api('/api/check', { cluster: state.cluster, namespace: p.namespace, model: p.name, template: state.template, set: requestBody().set, use: state.context })
-      .then(function (r) { if (my !== compatSeq) return; compat = r; compat.model = modelKey(p); compatOpen = !!(r.failed || r.broken); renderCompat(); })
-      .catch(function (e) { if (my !== compatSeq) return; compat = { error: e.message, template: state.template, model: modelKey(p) }; renderCompat(); });
+      .then(function (r) { if (my !== compatSeq) return; compat = r; compat.model = modelName(p, models); compatOpen = !!(r.failed || r.broken); renderCompat(); })
+      .catch(function (e) { if (my !== compatSeq) return; compat = { error: e.message, template: state.template, model: modelName(p, models) }; renderCompat(); });
   }
   function renderCompat() {
     var box = $('compat');

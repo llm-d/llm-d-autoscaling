@@ -418,7 +418,7 @@ def check(kube: Kube, prom_: Optional[prom.Prom], tpl_ref: str, namespace: Optio
     except discover.DiscoveryError as e:
         rep.add("model", FAIL, str(e))
         return rep
-    where = f"{found['namespace']}/{found['name']}"
+    where = f"{found['name']} in {found['namespace']}"
     pools = ", ".join(f"{p['name']} ({(p['role'] + ', ') if p['role'] else ''}EPP "
                       f"{p['epp'] or 'not named'})" for p in found["pools"])
     rep.add("model", OK, f"Model {where}: {found['workloads']}"

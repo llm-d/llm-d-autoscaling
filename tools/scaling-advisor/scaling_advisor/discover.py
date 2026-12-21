@@ -722,7 +722,8 @@ def pick_model(kube: Kube, namespace: Optional[str], name: Optional[str],
                              f"{MODEL_LABEL}{'=' + name if name else ''}, and no InferencePool "
                              f"picks one. `scaling-advisor discover` lists the models it can see")
     if len(found) > 1:
-        names = ", ".join(f"{m['namespace']}/{m['name']}" for m in found)
+        names = ", ".join(m["name"] + ("" if namespace else f" in {m['namespace']}")
+                          for m in found)
         raise DiscoveryError(f"{len(found)} models in {where} ({names}); pick one with "
                              f"--model and -n")
     return found[0]
@@ -764,13 +765,13 @@ def model(kube: Kube, prom: Optional[Prom], m: dict, roles: List[str],
                                      f"{ns}/{given[f'{r}.deployment']}")
         if not deps:
             have = ", ".join(sorted(x for x in by_role if x)) or "none"
-            raise DiscoveryError(f"model {ns}/{m['name']} has no {r} workload (roles "
+            raise DiscoveryError(f"model {m['name']} in {ns} has no {r} workload (roles "
                                  f"found: {have}); pass --set {r}.deployment=NAME")
         if len(deps) > 1:
             owners = {w.owner for w in deps}
             names = ", ".join(sorted(w.name for w in deps))
             if len(owners) != 1 or "" in owners:
-                raise DiscoveryError(f"model {ns}/{m['name']} has {len(deps)} {r} workloads "
+                raise DiscoveryError(f"model {m['name']} in {ns} has {len(deps)} {r} workloads "
                                      f"({names}); pick one with --set {r}.deployment=NAME")
             # A DisaggregatedSet rolling out runs one LeaderWorkerSet per revision.
             deps = sorted(deps, key=lambda w: (w.replicas, w.name), reverse=True)

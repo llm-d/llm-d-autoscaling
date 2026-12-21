@@ -392,7 +392,7 @@ def _topology(kube: Kube, namespace: str, name: str, saved: Optional[dict] = Non
         raise ApiError(400, "Name the namespace and the model.")
     found = [m for m in discover.models(kube, namespace)[0] if m["name"] == name]
     if not found:
-        raise ApiError(404, f"There is no model {namespace}/{name}.")
+        raise ApiError(404, f"There is no model {name} in {namespace}.")
     return topology.read(kube, found[0], {n: config.context_parameters(saved, n)
                                           for n in template.builtin_names()} if saved else None)
 

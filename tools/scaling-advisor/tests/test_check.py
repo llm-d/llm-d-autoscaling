@@ -174,7 +174,7 @@ class Check(unittest.TestCase):
         # json.dumps(1) is "1": the fake's switch.
         code, out = self.run_("uncached-concurrency", no_pool_access=1)
         self.assertEqual(code, 0, out)
-        self.assertIn("✓ Model llm-d/DeepSeek-V2-Lite: Deployments, behind InferencePools "
+        self.assertIn("✓ Model DeepSeek-V2-Lite in llm-d: Deployments, behind InferencePools "
                       "ds-lite (EPP ds-lite-router-epp).", out)
         self.assertIn("! InferencePool ds-lite cannot be read, so it comes from EPP pod "
                       "ds-lite-router-epp-7d9f8c6b5-x7k2p.", out)
