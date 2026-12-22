@@ -59,7 +59,7 @@ def read(kube: Kube, m: dict, parameters: Optional[Dict[str, Dict[str, str]]] = 
         raise discover.DiscoveryError(f"cannot list Deployments in {ns}: {e.stderr or e}") \
             from None
     members = {r: [w for w in everything if w.name in names]
-               for r, names in (m.get("roles") or {}).items()}
+               for r, names in discover.scalable_roles(m.get("roles") or {}).items()}
     roles = {r: [{"kind": w.kind, "name": w.name, "owner": w.owner, "size": w.size,
                   "proxy": w.proxy} for w in ws] for r, ws in members.items()}
     pd = "prefill" in roles and "decode" in roles

@@ -242,8 +242,9 @@ def cmd_discover(args, kube: Kube) -> int:
         for pl in m["pools"]:
             print(f"  {'pool':<8} {pl['name']}" + (f" ({pl['role']})" if pl["role"] else "")
                   + f": EPP {pl['epp'] or 'not named'}")
+        have = discover.scalable_roles(m["roles"])
         try:
-            st = discover.model(kube, p, m, [r for r in roles if r in m["roles"]] or roles)
+            st = discover.model(kube, p, m, [r for r in roles if r in have] or roles)
         except discover.DiscoveryError as e:
             print(f"  {e}")
             continue

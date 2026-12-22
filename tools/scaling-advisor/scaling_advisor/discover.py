@@ -570,6 +570,22 @@ def _shared_role_labels(kube: Kube, ns: str) -> Dict[str, str]:
 PHASE_ROLES = ("encode", "prefill", "decode")
 
 
+def role_members(roles: Dict[str, List[str]], role: str) -> List[str]:
+    """The workloads of a model (`roles`, its workload names by role label) that run a
+    template's `role`: those labelled with it; else, for decode on a model that does not run
+    prefill apart, those whose role is no phase (`both`, say), which run every phase."""
+    if roles.get(role):
+        return roles[role]
+    if role == "decode" and "prefill" not in roles:
+        return sorted(n for r, names in roles.items() if r not in PHASE_ROLES for n in names)
+    return []
+
+
+def scalable_roles(roles: Dict[str, List[str]]) -> Dict[str, List[str]]:
+    """The model's workloads by the template role that scales them (see role_members)."""
+    return {r: ws for r in PHASE_ROLES if (ws := role_members(roles, r))}
+
+
 def _pool_role(pool: dict) -> str:
     """The one role a pool serves: its selector's role label, else a <name>-<role> name."""
     sel = pool.get("selector") or {}
@@ -753,20 +769,20 @@ def model(kube: Kube, prom: Optional[Prom], m: dict, roles: List[str],
         everything = workloads(kube, ns)
     except KubectlError as e:
         raise DiscoveryError(f"cannot list Deployments in {ns}: {e.stderr or e}") from None
-    by_role: Dict[str, List[Workload]] = {}
-    for r, names in (m.get("roles") or {}).items():
-        by_role[r] = [w for w in everything if w.name in names]
+    have = m.get("roles") or {}
     for r in roles:
-        deps = by_role.get(r, [])
+        names = role_members(have, r)
+        deps = [w for w in everything if w.name in names]
         if given.get(f"{r}.deployment"):
             deps = [w for w in everything if w.name == given[f"{r}.deployment"]]
             if not deps:
                 raise DiscoveryError(f"no Deployment or LeaderWorkerSet "
                                      f"{ns}/{given[f'{r}.deployment']}")
         if not deps:
-            have = ", ".join(sorted(x for x in by_role if x)) or "none"
-            raise DiscoveryError(f"model {m['name']} in {ns} has no {r} workload (roles "
-                                 f"found: {have}); pass --set {r}.deployment=NAME")
+            runs = ", ".join(sorted(x for x in have if x)) or "none"
+            raise DiscoveryError(f"the template scales a {r} role, and model {m['name']} in "
+                                 f"{ns} does not run one (its workloads' roles: {runs}); pick "
+                                 f"a template for the roles it runs")
         if len(deps) > 1:
             owners = {w.owner for w in deps}
             names = ", ".join(sorted(w.name for w in deps))

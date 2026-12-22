@@ -447,7 +447,7 @@ def check(kube: Kube, prom_: Optional[prom.Prom], tpl_ref: str, namespace: Optio
     except discover.DiscoveryError as e:
         rep.add("model", FAIL, str(e))
         return rep
-    others = sorted(set(found["roles"]) - set(tpl.roles()))
+    others = sorted(set(discover.scalable_roles(found["roles"])) - set(tpl.roles()))
     if others:
         rep.add("model", WARN, f"The model also has {', '.join(others)} workloads, which the "
                                f"template does not scale.",
