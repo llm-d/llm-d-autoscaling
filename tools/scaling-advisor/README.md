@@ -140,8 +140,10 @@ prism.llm-d.ai) ship with it, under the SIL Open Font License
   tile, the GPUs of all the roles now and at the recommended size: how many the
   recommendation saves or needs, in total and per role; the replicas each
   signal asks for, and each trigger's raw value, on SVG charts with a shared time axis.
-  An ⓘ by each chart's title shows the Prometheus queries behind it, or the formula
-  for the replicas each signal asks for. Each raw signal says what it measures and how
+  Clicking the ⓘ by a chart's title opens a side panel with the Prometheus queries behind
+  it, or the formula for the replicas each signal asks for, and each metric those queries
+  read: the component that produces it, its kind, since which release, what it measures
+  and what must be configured for it to exist. Esc or Close closes the panel. Each raw signal says what it measures and how
   KEDA uses it, with a foldable snippet of
   its KEDA trigger, and each role shows its ScaledObject's bounds, fallback and formula;
 - move and resize the panels: the tiles, the charts and the raw signals. Drag a panel by
