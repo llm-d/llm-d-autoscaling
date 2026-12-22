@@ -710,6 +710,20 @@ class Server(unittest.TestCase):
         names = [t["name"] for t in self.call("/api/templates")[1]["templates"]]
         self.assertIn("uncached-concurrency", names)
 
+    def test_metrics_of_queries(self):
+        code, d = self.call("/api/metrics", {"queries": [
+            'sum(vllm:num_requests_running{pod=~"a"}) + sum(vllm:num_requests_waiting{pod=~"a"})',
+            'max(kube_deployment_spec_replicas{deployment="d"})',
+            'sum(rate(vllm:num_requests_running{pod=~"b"}[1m]))']})
+        self.assertEqual(code, 200, d)
+        by = {m["name"]: m for m in d["metrics"]}
+        self.assertEqual(list(by), ["vllm:num_requests_running", "vllm:num_requests_waiting",
+                                    "kube_deployment_spec_replicas"])
+        self.assertEqual(by["vllm:num_requests_running"]["queries"], [0, 2])
+        self.assertEqual(by["vllm:num_requests_running"]["component"], "vLLM")
+        self.assertTrue(by["kube_deployment_spec_replicas"]["means"])
+        self.assertEqual(self.call("/api/metrics", {"queries": "x"})[0], 400)
+
     def test_timeline(self):
         code, d = self.call("/api/timeline", {
             "cluster": "fake", "namespace": "llm-d", "model": "DeepSeek-V2-Lite",

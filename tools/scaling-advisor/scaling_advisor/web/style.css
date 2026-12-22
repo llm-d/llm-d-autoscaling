@@ -333,9 +333,9 @@ details.snippet[open] > summary::before { transform: rotate(45deg); }
 .hit { fill: transparent; cursor: crosshair; }
 .no-data { fill: var(--muted); font-size: 12px; }
 
-/* Every floating box shares one look: the chart readout, the hover tips, and the query
-   and deployed-KEDA popovers. */
-.tooltip, .query-pop, .deployed-pop {
+/* Every floating box shares one look: the chart readout, the hover tips, and the
+   deployed-KEDA popover. */
+.tooltip, .deployed-pop {
   background: var(--surface); color: var(--ink);
   border: 1px solid var(--border-strong); border-radius: 10px;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
@@ -427,18 +427,28 @@ dialog h2 { font-size: 17px; margin-bottom: 6px; }
   .series { forced-color-adjust: none; }
 }
 
-/* The queries behind a chart: an info button by the title, a popover across the block. */
-.chart-block { position: relative; }
-.query-wrap { display: inline-flex; }
-.query-info { width: 16px; height: 16px; padding: 0; border-radius: 50%; border: 1px solid var(--border-strong, var(--border)); background: transparent; color: var(--muted); font: italic 600 10.5px/14px Georgia, serif; cursor: help; }
+/* The metrics behind a chart: an info button by the title opens a side panel. The panel
+   leaves the page usable, so the chart stays in view beside it, and sits above the zoom. */
+.query-info { width: 16px; height: 16px; padding: 0; border-radius: 50%; border: 1px solid var(--border-strong, var(--border)); background: transparent; color: var(--muted); font: italic 600 10.5px/14px Georgia, serif; cursor: pointer; }
 .query-info:hover, .query-info:focus-visible { color: var(--ink); border-color: var(--ink-2); outline: none; }
-.query-pop { display: none; position: absolute; left: 0; right: 0; top: 26px; z-index: 30; }
-.query-pop::before { content: ""; position: absolute; left: 0; right: 0; top: -12px; height: 12px; }
-.query-wrap:hover .query-pop, .query-info:focus + .query-pop { display: block; }
-.query-label { font-size: 13px; color: var(--ink-2); margin: 8px 0 4px; }
-.query-label:first-child { margin-top: 0; }
-.query-pop code { display: block; font: 12.5px/1.5 var(--font-mono); color: var(--ink); background: var(--surface-2); border-radius: 4px; padding: 6px 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.query-text { font-size: 13px; color: var(--muted); }
+.info-panel {
+  position: fixed; top: 0; right: 0; bottom: 0; width: min(520px, 100vw); z-index: 45;
+  display: flex; flex-direction: column;
+  background: var(--surface); border-left: 1px solid var(--border); box-shadow: -8px 0 24px rgba(0,0,0,0.12);
+}
+.info-panel[hidden] { display: none; }
+.info-section + .info-section { margin-top: 18px; }
+.info-section h3 { font-size: 13.5px; margin: 12px 0 8px; }
+.query-label { font-size: 13px; color: var(--ink-2); margin: 10px 0 4px; }
+.info-section h3 + .query-label { margin-top: 0; }
+.info-query { display: block; font: 12.5px/1.5 var(--font-mono); color: var(--ink); background: var(--surface-2); border-radius: 4px; padding: 6px 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.query-text { font-size: 13px; color: var(--muted); margin-top: 4px; }
+.info-metric { padding: 10px 0; border-top: 1px solid var(--grid); font-size: 13px; line-height: 1.45; }
+.info-metric p { margin: 4px 0 0; }
+.info-metric-name { font: 600 12.5px/1.4 var(--font-mono); overflow-wrap: anywhere; }
+.info-metric-meta { font-size: 12px; color: var(--muted); }
+.info-metric-needs { color: var(--muted); font-size: 12.5px; }
+.info-metric-used { margin-top: 6px; font-size: 12px; color: var(--muted); }
 
 /* Signals versus configuration, and the bound between them. */
 .verdict { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 6px 0 10px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; width: fit-content; }
@@ -694,5 +704,4 @@ body.zoom-open { overflow: hidden; }
 .panel.dragging { opacity: 0.45; }
 .panel.resizing { user-select: none; }
 .tile .tile-label { display: flex; align-items: center; gap: 6px; padding-right: 14px; }
-.tile .query-pop { min-width: min(420px, 80vw); }
 @media (prefers-reduced-motion: reduce) { .panel-grip, .panel-resize { transition: none; } }

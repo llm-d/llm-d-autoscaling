@@ -17,8 +17,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from . import (check, config, deployed, discover, pages, prom, template, throughput, timeline,
-               topology)
+from . import (check, config, deployed, discover, metrics, pages, prom, template, throughput,
+               timeline, topology)
 from .cli import Setup
 from .kube import Kube, KubectlError
 
@@ -404,6 +404,19 @@ def _template(name: str) -> dict:
     return pages.template_page(template.load(name))
 
 
+def _metrics(body: dict) -> dict:
+    """The metrics a chart's queries read, each with the indexes of the queries that read it."""
+    qs = body.get("queries")
+    if not isinstance(qs, list) or not all(isinstance(q, str) for q in qs):
+        raise ApiError(400, "queries must be a list of strings.")
+    used: Dict[str, List[int]] = {}
+    for i, q in enumerate(qs):
+        for name in metrics.in_query(q):
+            used.setdefault(name, []).append(i)
+    return {"metrics": [{**metrics.entry(name), "queries": where}
+                        for name, where in used.items()]}
+
+
 class Handler(BaseHTTPRequestHandler):
     state: State
     server_version = "scaling-advisor"
@@ -469,6 +482,8 @@ class Handler(BaseHTTPRequestHandler):
                 out = _template((query.get("name") or [""])[0])
             elif method == "POST" and path == "/api/template":
                 out = st.filled(body)
+            elif method == "POST" and path == "/api/metrics":
+                out = _metrics(body)
             elif method == "GET" and path == "/api/prom":
                 out = st.prom_info(cluster or st.kube(None).current_context(),
                                    (query.get("use") or [None])[0] or None,

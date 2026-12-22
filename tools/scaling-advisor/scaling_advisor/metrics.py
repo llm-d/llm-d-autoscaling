@@ -114,6 +114,16 @@ CATALOG: Dict[str, Metric] = {
     "kube_deployment_spec_replicas": Metric(
         KSM, "gauge", "",
         "The replicas a Deployment's spec asks for."),
+    "kube_deployment_status_replicas_ready": Metric(
+        KSM, "gauge", "",
+        "The replicas of a Deployment whose pods are Ready."),
+    "kube_statefulset_replicas": Metric(
+        KSM, "gauge", "",
+        "The replicas a StatefulSet's spec asks for. A LeaderWorkerSet's leader "
+        "StatefulSet has one per group."),
+    "kube_statefulset_status_replicas_ready": Metric(
+        KSM, "gauge", "",
+        "The replicas of a StatefulSet whose pods are Ready."),
 }
 
 # Components by name prefix, for a metric the catalog does not list.

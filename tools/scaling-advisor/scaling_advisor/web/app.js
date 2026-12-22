@@ -1468,9 +1468,11 @@
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;
       if (!$('deployed-pop').hidden) { $('deployed-pop').hidden = true; $('deployed-pill').setAttribute('aria-expanded', 'false'); }
+      else if (!$('info-panel').hidden) closeInfo();
       else if (zoomId) closeZoom(); else if (!$('drawer').hidden) closeDrawer();
     });
     $('zoom-close').addEventListener('click', closeZoom);
+    $('info-close').addEventListener('click', closeInfo);
     $('zoom-scrim').addEventListener('click', closeZoom);
     window.addEventListener('hashchange', function () {
       var before = state.cluster, beforeStack = state.context;
@@ -1767,7 +1769,7 @@
     opts = opts || {};
     var id = opts.id || 'tile-' + String(label).toLowerCase().replace(/[^a-z0-9]+/g, '-');
     var head = el('div', { class: 'tile-label' }, el('span', { text: label }),
-      opts.info ? queryInfo({ id: id, queries: opts.info, what: 'how ' + label.toLowerCase() + ' is calculated' }) : null);
+      opts.info ? queryInfo({ id: id, title: label, queries: opts.info, what: 'how ' + label.toLowerCase() + ' is calculated' }) : null);
     var t = el('div', { class: 'tile' }, head, el('div', { class: 'tile-value' }, value), status || null, sub ? el('div', { class: 'tile-sub' }, sub) : null);
     t.dataset.panel = id;
     return t;
@@ -2141,7 +2143,7 @@
     if (!c.pods.length) return box;
     var unit = c.unit ? ', ' + c.unit : '';
     var who = c.per === 'group' ? 'group' : 'pod';
-    var spec = { id: 'role-' + r.name + '-peak', queries: [{ label: 'Each ' + who + '\'s highest rate over the last ' + c.lookback, query: c.query }] };
+    var spec = { id: 'role-' + r.name + '-peak', title: 'Most computed per ' + who, queries: [{ label: 'Each ' + who + '\'s highest rate over the last ' + c.lookback, query: c.query }] };
     var tb = el('tbody');
     c.pods.forEach(function (p) {
       tb.appendChild(el('tr', null, el('td', { text: p.pod || '—' }), el('td', { text: fmtSI(p.peak) }),
@@ -2565,20 +2567,75 @@
   }
 
   // ---------- charts ----------
-  // An info button by the chart title; hovering or focusing it shows the queries behind
-  // the chart. The popover spans the chart block, so it never leaves the page.
+  // An info button by the chart title; clicking it opens the info panel, which shows the
+  // queries behind the chart and explains each metric they read.
   function queryInfo(spec) {
     var qs = spec.queries;
     if (!qs || !qs.length) return null;
-    var pid = 'q-' + spec.id;
-    var pop = el('div', { class: 'query-pop', id: pid, role: 'tooltip' });
-    qs.forEach(function (q) {
-      pop.appendChild(el('div', { class: 'query-label', text: q.label }));
-      if (q.query) pop.appendChild(el('code', { text: q.query }));
-      if (q.text) pop.appendChild(el('div', { class: 'query-text', text: q.text }));
+    return el('button', { type: 'button', class: 'query-info', 'aria-haspopup': 'dialog', 'aria-controls': 'info-panel',
+      'aria-label': 'Explain ' + (spec.what || 'the metrics behind ' + (spec.title || 'this chart')), title: 'Explain the metrics behind this',
+      text: 'i', onclick: function () { openInfo(spec, this); } });
+  }
+
+  // ---------- info panel: the queries behind a chart and the metrics they read ----------
+  var infoFrom = null, infoId = null, infoSeq = 0, metricCache = {};
+  function openInfo(spec, from) {
+    if (!$('info-panel').hidden && infoId === spec.id) { closeInfo(); return; }
+    infoFrom = from || null;
+    infoId = spec.id;
+    var seq = ++infoSeq;
+    $('info-title').textContent = spec.title || capital(spec.what || 'How this is calculated');
+    var body = $('info-body');
+    clear(body);
+    var qsec = el('section', { class: 'info-section' }, el('h3', { text: 'How it is calculated' }));
+    spec.queries.forEach(function (q) {
+      qsec.appendChild(el('div', { class: 'query-label', text: q.label }));
+      if (q.query) qsec.appendChild(el('code', { class: 'info-query', text: q.query }));
+      if (q.text) qsec.appendChild(el('div', { class: 'query-text', text: q.text }));
     });
-    var btn = el('button', { type: 'button', class: 'query-info', 'aria-label': 'Show ' + (spec.what || 'the queries behind this chart'), 'aria-describedby': pid, text: 'i' });
-    return el('span', { class: 'query-wrap' }, btn, pop);
+    body.appendChild(qsec);
+    var msec = el('section', { class: 'info-section', 'aria-live': 'polite' }, el('h3', { text: 'Metrics' }));
+    body.appendChild(msec);
+    var queries = spec.queries.map(function (q) { return q.query; }).filter(Boolean);
+    $('info-panel').hidden = false;
+    $('info-close').focus();
+    if (!queries.length) { msec.appendChild(el('p', { class: 'hint', text: 'It reads no Prometheus metric directly.' })); return; }
+    var key = JSON.stringify(queries);
+    var hint = el('p', { class: 'hint', text: 'Reading the metrics…' });
+    msec.appendChild(hint);
+    (metricCache[key] ? Promise.resolve(metricCache[key]) : api('/api/metrics', { queries: queries })).then(function (r) {
+      metricCache[key] = r;
+      if (seq !== infoSeq) return;
+      msec.removeChild(hint);
+      var ms = r.metrics || [];
+      if (!ms.length) { msec.appendChild(el('p', { class: 'hint', text: 'The advisor found no metric in these queries.' })); return; }
+      ms.forEach(function (m) { msec.appendChild(metricCard(m, queries.length > 1 ? m.queries.map(function (i) { return queryLabel(spec, queries[i]); }) : null)); });
+    }).catch(function (e) {
+      if (seq !== infoSeq) return;
+      hint.textContent = 'The metrics could not be read: ' + e.message;
+    });
+  }
+  function queryLabel(spec, query) {
+    var q = spec.queries.filter(function (x) { return x.query === query; })[0];
+    return q ? q.label : '';
+  }
+  function metricCard(m, usedBy) {
+    var meta = [m.component || 'Unknown component', m.kind, m.since ? 'since ' + m.since : null].filter(Boolean).join(' · ');
+    return el('div', { class: 'info-metric' },
+      el('code', { class: 'info-metric-name', text: m.name }),
+      el('div', { class: 'info-metric-meta', text: meta }),
+      el('p', { text: m.means || 'The advisor does not know this metric.' }),
+      m.needs ? el('p', { class: 'info-metric-needs', text: 'Needs ' + m.needs + '.' }) : null,
+      usedBy && usedBy.length ? el('div', { class: 'info-metric-used' }, 'Read by ', chips(usedBy)) : null);
+  }
+  function closeInfo() {
+    if ($('info-panel').hidden) return;
+    infoSeq++;
+    infoId = null;
+    $('info-panel').hidden = true;
+    clear($('info-body'));
+    if (infoFrom && infoFrom.isConnected) infoFrom.focus();
+    infoFrom = null;
   }
 
   // ---------- zoom: one chart, large, in an overlay ----------

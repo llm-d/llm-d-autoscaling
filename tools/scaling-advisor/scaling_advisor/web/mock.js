@@ -57,6 +57,8 @@
 
   var METRICS = {
     'vllm:num_requests_running': ['vLLM', 'gauge', 'v0.2.3', 'The requests the engine runs now, in its current batch.', ''],
+    'vllm:inter_token_latency_seconds': ['vLLM', 'histogram', 'v0.10.2', 'The time between two output tokens of a request.', ''],
+    'vllm:request_queue_time_seconds': ['vLLM', 'histogram', 'v0.6.4', 'The time a request waits in the engine\'s queue before it first runs.', ''],
     'vllm:kv_cache_usage_perc': ['vLLM', 'gauge', 'v0.9.2', 'The share of the engine\'s KV cache blocks in use, from 0 to 1.', ''],
     'llm_d_epp_prefix_prompt_tokens': ['llm-d-router EPP', 'histogram', 'v1.0.0', 'The prompt tokens of each request the EPP\'s prefix cache producer scored.',
       'an approx- or precise-prefix-cache-producer']
@@ -263,6 +265,19 @@
             { area: 'signals: decode', status: 'warn', text: 'gen: the query returns no series, so KEDA reads zero. That is expected only while there is no load.', fix: '' },
             { area: 'keda', status: 'warn', text: 'decode: ScaledObject ' + base(body) + '-decode differs from the template: maxReplicaCount 8 (the template says 6).', fix: 'The advisor replays the template, not the ScaledObject: its recommendations differ from what KEDA does.' }
           ] }, 1200);
+      case 'POST /api/metrics':
+        var used = {};
+        (body.queries || []).forEach(function (q, i) {
+          (q.match(/[a-zA-Z_:][a-zA-Z0-9_:]*(?=\s*\{)/g) || []).forEach(function (n) {
+            var b = n.replace(/_(bucket|sum|count)$/, '');
+            if (METRICS[b]) n = b;
+            used[n] = used[n] || [];
+            if (used[n].indexOf(i) < 0) used[n].push(i);
+          });
+        });
+        return reply(200, { metrics: Object.keys(used).map(function (n) {
+          return METRICS[n] ? Object.assign(metric(n, []), { queries: used[n] }) : { name: n, component: '', kind: '', since: '', means: '', needs: '', queries: used[n] };
+        }) }, 150);
       case 'POST /api/timeline':
         try { return reply(200, timeline(body), 450); } catch (e) { return reply(400, { error: e.message }); }
     }
