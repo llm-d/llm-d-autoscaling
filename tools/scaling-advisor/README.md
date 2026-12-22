@@ -494,7 +494,9 @@ From the model, discovery finds:
 - `pool` when the model has exactly one pool, and `epp.service` (the pool's
   `endpointPickerRef`) and `epp.job` when it has exactly one EPP.
 - One workload per role, `<role>.deployment`: the model's workload with that role. A role
-  scaled to zero is found too.
+  scaled to zero is found too. On a model that does not run prefill apart, a workload whose
+  role is no phase (`llm-d.ai/role=both`, say) serves every phase: a single-role template
+  scales it as `decode`.
 - The Prometheus `job` of each EPP's metrics. It is the Service name when Prometheus has
   that job, otherwise the job its own pods' series carry (as with a PodMonitor), otherwise,
   with one EPP, the only EPP job in the namespace, or else the job named like the Service.

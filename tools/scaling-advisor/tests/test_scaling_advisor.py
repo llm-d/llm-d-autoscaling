@@ -1183,5 +1183,34 @@ class Models(unittest.TestCase):
         [m] = self.models(ws, [self.pool("p")])
         self.assertEqual(sorted(m["roles"]), ["decode", "prefill"])
 
+    def test_a_workload_that_runs_both_phases_is_the_decode_role(self):
+        # One Deployment labelled llm-d.ai/role=both serves every phase: a single-role
+        # template scales it as decode, and a P/D template has no prefill to scale.
+        w = discover.Workload(kind="Deployment", name="ergo", replicas=2, ready=2, gpus=1,
+                              labels={"app": "ergo", "llm-d.ai/role": "both",
+                                      "llm-d.ai/model": "Ergo"})
+        [m] = self.models([w], [self.pool("ergo", "ergo")])
+        self.assertEqual(m["roles"], {"both": ["ergo"]})
+        self.assertEqual(discover.scalable_roles(m["roles"]), {"decode": ["ergo"]})
+
+        class Kube:
+            def json(self, args, timeout=None):
+                return {"items": [] if args[1] == discover.LWS else [
+                    {"metadata": {"name": "ergo"},
+                     "spec": {"replicas": 2, "template": {"metadata": {"labels": w.labels}}},
+                     "status": {"readyReplicas": 2}}]}
+
+        old = coordinator.find
+        coordinator.find = lambda kube, ns, deployments=None: []
+        try:
+            st = discover.model(Kube(), None, {**m, "pools": []}, ["decode"])
+            self.assertEqual(st.roles["decode"].deployment, "ergo")
+            with self.assertRaises(discover.DiscoveryError) as e:
+                discover.model(Kube(), None, {**m, "pools": []}, ["prefill", "decode"])
+        finally:
+            coordinator.find = old
+        self.assertIn("the template scales a prefill role", str(e.exception))
+        self.assertNotIn("--set", str(e.exception))
+
 if __name__ == "__main__":
     unittest.main()
