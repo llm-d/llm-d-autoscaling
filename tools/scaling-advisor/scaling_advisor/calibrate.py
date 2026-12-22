@@ -14,19 +14,13 @@ the target, which is the knee the data shows; the verdict compares it with the p
   untested      no misses, and never loaded to the sized load
   no-data       too few points with both a load and an attainment
 
-A ceiling, such as prefill.knee (the prompt tokens per second one prefill pod can
-compute), names a `peak` query instead: the advisor reports the highest rate any pod
-reached over a long lookback, not where an SLO starts to miss.
-
-  low           a pod computed more than the parameter
-  agrees        the highest rate is within PEAK_TOLERANCE of the parameter
-  unproven      every pod stayed below it: never pushed to the ceiling, or it is too high
-  no-data       no pod has a rate in the lookback
+For prefill.knee, only a peak above tolerance with passing prefill queue-time attainment
+supports a higher candidate.
 """
 from __future__ import annotations
 
 import math
-from typing import Dict, List, Optional
+from typing import Callable, Dict, List, Optional
 
 from .template import Capacity
 
@@ -147,14 +141,13 @@ def assess(cap: Capacity, values: Dict[str, str], slo_says: str, target: float,
 
 
 def peak_query(cap: Capacity) -> str:
-    """Each pod's highest value of the capacity's `peak` query over its lookback."""
-    return f"max_over_time(({cap.peak.strip()})[{cap.lookback}:{PEAK_STEP}])"
+    """Keep per-pod timestamps for the queue-time check."""
+    return f"({cap.peak.strip()})[{cap.lookback}:{PEAK_STEP}]"
 
 
-def peak(cap: Capacity, values: Dict[str, str], rows: List[dict],
-         per: str = "replica") -> Optional[dict]:
-    """The verdict on a ceiling, from the instant rows of peak_query(), one per pod. None
-    when its parameter has no number."""
+def peak(cap: Capacity, values: Dict[str, str], rows: List[dict], per: str = "replica",
+         held: Optional[Callable[[float], Optional[bool]]] = None) -> Optional[dict]:
+    """Check prefill queue-time attainment only for a possible raise."""
     try:
         param = float(values.get(cap.parameter, "nan"))
     except ValueError:
@@ -163,15 +156,13 @@ def peak(cap: Capacity, values: Dict[str, str], rows: List[dict],
         return None
     pods = []
     for r in rows:
-        try:
-            v = float(r["value"][1])
-        except (KeyError, IndexError, TypeError, ValueError):
-            continue
-        if math.isfinite(v) and v >= 0:
-            # One label names the pod, or the group its pods add up to.
+        samples = ((float(v), t) for t, v in r.get("values", []))
+        best = max(((v, t) for v, t in samples if math.isfinite(v) and v >= 0), default=None)
+        if best:
             m = r.get("metric") or {}
-            pods.append({"pod": m.get("pod") or next(iter(m.values()), ""), "peak": v})
-    pods.sort(key=lambda p: -p["peak"])
+            pods.append({"pod": m.get("pod") or next(iter(m.values()), ""),
+                         "peak": best[0], "time": best[1]})
+    pods.sort(key=lambda p: (-p["peak"], -p["time"], p["pod"]))
     sized = param * cap.scale
     unit = f" {cap.unit}" if cap.unit else ""
     who = "group" if per == "group" else "pod"
@@ -190,18 +181,24 @@ def peak(cap: Capacity, values: Dict[str, str], rows: List[dict],
     seen = (f"The most any {who} computed in the last {cap.lookback} is about {_f(top)}{unit}"
             + (f" ({name})" if name else ""))
     if top > param * (1 + PEAK_TOLERANCE):
-        out.update(verdict="low", title=f"{cap.parameter} is lower than the pods computed",
-                   text=f"{seen}, above {pv}. A {per} holds more than the configuration "
-                        f"assumes, so it adds replicas early. Try {cap.parameter} at about "
-                        f"{_f(top)}, or rerun the knee.",
-                   set={cap.parameter: f"{_sig(top):g}"})
+        passed = held(pods[0]["time"]) if held else None
+        if passed:
+            out.update(verdict="low", title="Peak above the configured knee",
+                       text=f"{seen}, above {pv}. Prefill queue-time attainment met the target "
+                            f"at the peak. Validate {_f(top)} as a "
+                            f"candidate with a knee run before raising {cap.parameter}.",
+                       set={cap.parameter: f"{_sig(top):g}"})
+        else:
+            why = "missed the target" if passed is False else "was unknown"
+            out.update(verdict="unproven", title="Higher knee unproven",
+                       text=f"{seen}, above {pv}. Prefill queue-time attainment {why} at the peak.")
     elif top >= param * (1 - PEAK_TOLERANCE):
-        out.update(verdict="agrees", title="The pods reached the calibrated ceiling",
-                   text=f"{seen}, at {pv}. The calibration holds.")
+        out.update(verdict="agrees", title="Peak near the configured knee",
+                   text=f"{seen}, within 5% of {pv}.")
     else:
         past = (f"past the {_f(sized)} each {per} is sized to"
                 if top >= sized else f"short of the {_f(sized)} each {per} is sized to")
-        out.update(verdict="unproven", title="Not pushed to the ceiling",
-                   text=f"{seen}, below {pv} and {past}. Either no {per} was saturated in "
-                        f"that time, or {cap.parameter} is too high; a knee run tells which.")
+        out.update(verdict="unproven", title="Peak below the configured knee",
+                   text=f"{seen}, below {pv} and {past}. The peak alone cannot establish "
+                        "the knee.")
     return out

@@ -109,8 +109,15 @@ def _outlook(setup, sc, h, flow_control: bool):
 
 
 def _peak(setup, sc, role, end_t, notes) -> Optional[dict]:
-    """The verdict on a ceiling capacity: each pod's highest rate over the lookback that
-    ends with the range."""
+    """Check prefill queue-time attainment over the two minutes ending at the peak."""
+    def held(at):
+        metric = slo.peak_metric(setup.slos)
+        if metric is None:
+            return None
+        gate = dataclasses.replace(metric, window="2m")
+        share = slo.series(setup.prom, gate, [at], 60)[0]
+        return None if share is None else share >= setup.slos.attainment
+
     q = calibrate.peak_query(sc.capacity)
     rows: List[dict] = []
     if setup.prom is not None:
@@ -120,7 +127,7 @@ def _peak(setup, sc, role, end_t, notes) -> Optional[dict]:
             notes.append(f"{sc.name}: cannot read the peak of {sc.capacity.parameter}: "
                          f"{str(e).splitlines()[0][:120]}")
     out = calibrate.peak(sc.capacity, {**setup.tpl.parameters, **setup.values}, rows,
-                         "group" if role.kind == "LeaderWorkerSet" else "replica")
+                         "group" if role.kind == "LeaderWorkerSet" else "replica", held)
     if out:
         out["query"] = q
     return out
@@ -242,7 +249,7 @@ def build(setup, start: float, end: Optional[float] = None, horizon: float = 180
             # An optional metric with no data at all is a feature that is off, not a miss.
             if m.optional and all(v is None for v in vals):
                 continue
-            latest = next((v for v in reversed(vals) if v is not None), None)
+            latest = vals[-1] if vals else None
             metrics.append({**base, "threshold": m.threshold, "values": vals,
                             "latest": latest})
             if live:

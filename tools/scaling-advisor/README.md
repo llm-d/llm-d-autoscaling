@@ -206,11 +206,11 @@ threshold's bucket as `histogram_quantile` does. The templates measure two:
   rejection). Queueing is the part of TTFT that more replicas shorten. A metric marked
   `optional`, as the Flow Control one, is left out when it has no series at all.
 
-**Time to first token has no threshold.** A real TTFT target grows with the prompt, and a
-Prometheus histogram cannot tell which request had which prompt, so one threshold would
-judge long prompts as misses and hide short ones that waited. The dashboard shows TTFT as
-its p50, p90 and p99 over time instead, next to the same quantiles of the prompt length
-(`vllm:request_prompt_tokens`). Each quantile is interpolated as `histogram_quantile` does.
+**The service-level panel shows time to first token as a distribution.** TTFT grows
+with prompt length. A Prometheus histogram cannot pair each request with its prompt,
+so a single threshold could flag long prompts as misses and hide short ones that waited.
+The panel shows TTFT p50, p90 and p99 over time alongside the same quantiles for prompt
+length (`vllm:request_prompt_tokens`). Each quantile is interpolated as `histogram_quantile` does.
 In P/D the prefill pods' TTFT leaves out the KV transfer and the decode step.
 
 **Predictions** read no history. They compare two rates now, from the latest reads of the
@@ -261,17 +261,22 @@ Settings that are template parameters come with **Try it**.
 **Calibration.** A scaler whose `tuning.capacity` names a calibrated parameter, such as
 `prefill.knee` or `decode.concurrency`, gets a Calibration panel judging that value.
 
-`prefill.knee` is a ceiling: the most prompt tokens per second one prefill pod can compute
-(not find in its prefix cache or receive from another pod), which a knee run calibrates.
-The panel shows the most each prefill pod (or LeaderWorkerSet group) computed over the last `prefill.peakLookback`
-(24h by default, ending with the range), from a 1-minute rate, and compares the highest
-with the parameter:
+`prefill.knee` is the computed prompt token rate per pod or LeaderWorkerSet group
+calibrated under a TTFT objective. The panel compares it with the highest one-minute
+rate over `prefill.peakLookback` (24h by default, ending with the range).
 
 | Verdict | When | Try it |
 |---|---|---|
-| Lower than the pods computed | A pod computed more than 5 % above `prefill.knee` | The highest rate seen |
-| Reached the ceiling | The highest rate is within 5 % of it | |
-| Not pushed to the ceiling | Every pod stayed below it: none was saturated in the lookback, or the value is too high. Only a knee run tells which | |
+| Low | Peak more than 5% above the knee and prefill queue-time attainment met the target | Peak rate as a candidate to validate with a knee run |
+| Agrees | Observed peak within 5% of the configured knee | |
+| Unproven | Peak more than 5% below the knee, or above tolerance with missed or unknown prefill queue-time attainment | |
+
+The gate checks whether the share of prefill requests with queue time ≤ `slo.queue`
+(0.5 s in both uncached templates) reaches `slos.attainment` over the two minutes
+ending at the peak. Missing or unknown queue-time attainment means no raise.
+This role-wide result cannot establish what one pod or group can sustain. With flow
+control, the gate sees only engine-local queueing and excludes the EPP backlog.
+TTFT remains distribution-only.
 
 An operating point such as `decode.concurrency` is judged against the chosen range
 instead. Each moment of the range is a point: the load each Ready replica (or
@@ -305,13 +310,13 @@ never a pattern over the range, and appear in live mode only:
 | Shorter scale-up window | The window holds back replicas the signals ask for, and the role's attainment is below the target |
 | Larger scale-up steps | The `Pods` rate policy holds them back, and attainment is below the target |
 | Shorter scale-down window | The window keeps replicas the signals no longer ask for, and attainment meets the target |
-| Lower a capacity parameter | Attainment is below the target although the signals ask for no more than the current size, all of it Ready. It gives the load each pod carries now as the ceiling for the parameter. Operating points only, not ceilings such as `prefill.knee` |
+| Lower a capacity parameter | Attainment is below the target although the signals ask for no more than the current size, all of it Ready. It gives the load each pod carries now as the ceiling for the parameter. Operating points only, excluding peak comparisons such as `prefill.knee` |
 
 The capacity check reads the template's `tuning.capacity` for the scaler: the parameter
 (`decode.concurrency`), the trigger that measures the load in its unit, and the SLO it
-protects. A ceiling such as `prefill.knee` gets no capacity check: missing an SLO says
-nothing about how much a pod can compute. A value to try is a starting
-point, not a calibration: a capacity value still needs a knee run (step 3 or 5 of the
+protects. The advisor skips this lowering advice for `prefill.knee` because a missed
+SLO alone cannot locate the knee. A suggested value is a starting point. Even with
+passing role-level attainment, a capacity value still needs a knee run (step 3 or 5 of the
 [evaluation protocol](../../benchmark/protocol/)).
 
 `scaling_advisor/web/mock.js` serves synthetic data: open `/index.html?mock` to see the page without a
@@ -544,7 +549,7 @@ predictions compare: `incoming` and `outgoing`, the work arriving and leaving in
 unit per second, and either `backlog` and `perReplica` (the work in the role now, and how
 much of it one replica is sized to) or `wait` (the seconds a queue must clear within). A
 scaler may also carry `tuning.capacity` (`parameter`, `load`, `slo`, and an optional
-`scale` and `unit`) for the capacity recommendation and the calibration panel. A ceiling
+`scale` and `unit`) for the capacity recommendation and the calibration panel. A knee comparison
 names `peak` instead of `load` and `slo`: a query with one series per pod, whose highest
 value over `lookback` (a Prometheus duration, 24h by default) the panel reports. A top-level `calibration` list names the
 parameters measured for one model and hardware (`parameter`, and `how` to measure it again),

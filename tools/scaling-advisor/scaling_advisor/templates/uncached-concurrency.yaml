@@ -74,8 +74,8 @@ parameters:
   # SLOs: inter-token latency and queueing time, seconds, met by this share of requests.
   # The ITL trigger reads the slo.attainment quantile (p90 in the scenario). slo.queue is
   # the time a request may wait in a queue, at the model servers or in the EPP's Flow
-  # Control; it does not drive scaling. TTFT has no fixed SLO, since it grows with the
-  # prompt, so the dashboard shows its distribution instead.
+  # Control; it does not drive scaling. The service-level panel shows TTFT as a distribution.
+  # The knee comparison checks prefill queue-time attainment at the observed peak.
   slo.itl: 0.05
   slo.queue: 0.5
   slo.attainment: 0.9
@@ -131,9 +131,8 @@ scalers:
       incoming: offered
       outgoing: done
       wait: ${slo.queue}
-    # Tuning: prefill.knee is the most prompt tokens/s one pod can compute, a ceiling a
-    # knee run calibrates; prefill.target of it is what one pod is sized to. The advisor
-    # reports the most any pod computed over prefill.peakLookback against it. The inner
+    # prefill.knee is a ceiling per pod. Only suggest a higher candidate
+    # when prefill queue-time attainment meets the target at the peak. The inner
     # max keeps a second scrape of a pod from counting twice; the sum adds its engines.
     tuning:
       capacity:
@@ -298,8 +297,8 @@ scalers:
 slos:
   attainment: ${slo.attainment}
   metrics:
-    # Time to first token grows with the prompt, so it has no fixed threshold: the dashboard
-    # shows its distribution, next to the prompts'. In P/D, the prefill pods' TTFT leaves out
+    # Time to first token grows with prompt length, so the service-level panel shows
+    # both distributions together. In P/D, the prefill pods' TTFT leaves out
     # the KV transfer and the decode step.
     - name: ttft
       kind: distribution

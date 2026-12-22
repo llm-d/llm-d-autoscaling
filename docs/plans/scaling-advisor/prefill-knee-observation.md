@@ -1,16 +1,13 @@
 # Observing prefill.knee
 
-`prefill.knee` is the most prompt tokens per second one prefill pod can **compute**: tokens
-its own GPU prefills, not tokens it finds in its prefix cache or receives from another
-pod. It is a property of the pod (model, GPU, parallelism, engine settings). It does not
-depend on the SLO, the prompt length or the number of prefill pods. It is calibrated with
-a separate tool (a knee run, step 3 or 5 of the evaluation protocol). The scaling advisor
-does not compute it. It observes how many tokens each prefill pod computes and reports the
-highest rate seen, over a much longer period than the dashboard's range.
+`prefill.knee` is the computed prompt token rate per prefill pod or group calibrated
+under a TTFT objective. Only local computation counts. Cached and transferred tokens
+are excluded. A knee run measures sustainable throughput under controlled conditions.
+The advisor compares the configured knee with observed peaks.
 
-## What the advisor does now, and why it is wrong for this parameter
+## Why the earlier queue-time approach was insufficient
 
-The `uncached-concurrency` template ties `prefill.knee` to an SLO:
+The original proposal used this configuration.
 
 ```yaml
 tuning:
@@ -34,7 +31,7 @@ biases. Replayed on synthetic data with a true value of 50,000 tokens/s per pod:
 None of this measures how much a pod can compute. Dividing the fleet's total by Ready
 replicas also hides the one pod that was pushed hardest.
 
-## What it should do
+## Peak observation
 
 Report, for each prefill pod and for the role, the **highest computed prompt tokens/s**
 over a long lookback, and compare it with `prefill.knee`.
@@ -42,13 +39,13 @@ over a long lookback, and compare it with `prefill.knee`.
 Per pod, at the end of the range:
 
 ```promql
-max_over_time(
+(
   sum by (pod) (
     max by (pod, engine) (
       rate(vllm:prompt_tokens_by_source_total{<prefill.selector>,source="local_compute"}[1m])
     )
-  )[<lookback>:1m]
-)
+  )
+)[<lookback>:1m]
 ```
 
 - `sum by (pod)` adds the data-parallel ranks (`engine`, trap T16). The inner
@@ -57,19 +54,21 @@ max_over_time(
 - The rate window is short (1m) so that a saturated minute shows as one. It is still long
   enough to average over many prompts: at about 50,000 tokens/s, a minute holds hundreds
   of 8k prompts.
-- The lookback is much longer than the dashboard's range. The pods reach their ceiling
-  only when they were saturated, which a short range rarely shows. The subquery costs one
-  point per minute per pod (1,440 for 24 hours), which Prometheus handles as one instant
-  query.
-- The role's figure is the max over its pods, with the pod it came from.
+- Keep one sample per minute per pod (1,440 for 24 hours). For equal peaks prefer
+  the latest timestamp, then the first name in ascending order.
+- At a peak above tolerance, check the prefill role's queue-time histogram over the
+  two minutes ending at that sample. The limit is `slo.queue` (0.5 s by default).
+  Compare the share meeting that limit with `slos.attainment`. This aggregate
+  cannot establish the sustainable rate of the individual pod or group. With flow
+  control, the gate sees only engine-local queueing and excludes the EPP backlog.
+  TTFT remains distribution-only.
 
-The verdict compares the observed max with `prefill.knee`:
-
-| Observed max | Says |
+| Observed max | Verdict |
 |---|---|
-| above `prefill.knee` | A pod computed more than the parameter claims: `prefill.knee` is too low. Try the observed max |
-| near it (within a few percent) | The pods reached the calibrated ceiling: the value holds |
-| below it | Not proven. The pods were never pushed to their ceiling in the lookback, or the value is too high. The advisor cannot tell which from the max alone |
+| More than 5% above the knee, prefill queue-time target met | Low. Validate the peak as a candidate with a knee run |
+| More than 5% above, prefill queue-time target missed or unknown | Unproven. No raise |
+| Within 5% | Agrees. The observed peak is near the configured knee |
+| More than 5% below | Unproven. The peak alone cannot establish the knee |
 
 The "below" case is the common one on a well-scaled fleet, which sizes each pod to
 `prefill.target × prefill.knee` and rarely saturates it. Showing the per-pod
@@ -79,16 +78,13 @@ went past the load they are sized to.
 ## What stays
 
 The SLO-based calibration in `calibrate.py` stays for parameters that are an operating
-point rather than a ceiling, such as `decode.concurrency`. Its per-pod and binning
+point, such as `decode.concurrency`. Its per-pod and binning
 problems still apply there and are tracked separately.
 
 ## Decisions
 
 1. The lookback is 24 hours by default, the template parameter `prefill.peakLookback`,
    overridable with `--set` or the dashboard's settings.
-2. The verdict reads the plain max. It does not check whether the pod was saturated, so
-   a max below `prefill.knee` is "not proven", never "too high".
-3. The template marks a ceiling with `tuning.capacity.peak`, a query with one series per
-   pod, and `lookback`, in place of `load` and `slo`. The advisor wraps it as
-   `max_over_time((<peak>)[<lookback>:1m])` and runs it once, at the end of the range.
-   The SLO-based "lower a capacity parameter" advice skips ceilings.
+2. The template supplies `tuning.capacity.peak` and `lookback` in place of `load` and
+   `slo`. The advisor runs `(<peak>)[<lookback>:1m]` once at the end of the range.
+   The separate advice to lower an operating point skips peak comparisons.

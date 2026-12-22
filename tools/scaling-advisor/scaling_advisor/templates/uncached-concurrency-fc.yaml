@@ -142,8 +142,9 @@ scalers:
       incoming: offered
       outgoing: done
       wait: ${slo.queue}
-    # prefill.knee is a ceiling per replica, here a LeaderWorkerSet group: the advisor
-    # reports the most any group computed over prefill.peakLookback. Its pods are
+    # The gate sees engine-local queueing only, excluding the EPP flow-control backlog.
+    # prefill.knee is a ceiling per group. Only suggest a higher candidate
+    # when prefill queue-time attainment meets the target at the peak. Group pods are named
     # <name>-<group> and <name>-<group>-<worker>.
     tuning:
       capacity:

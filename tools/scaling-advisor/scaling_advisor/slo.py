@@ -11,7 +11,15 @@ from typing import Dict, List, Optional, Tuple
 
 from .collect import range_rows
 from .prom import Prom, PromError
-from .template import SLOMetric
+from .template import SLOMetric, SLOs
+
+
+def peak_metric(slos: Optional[SLOs]) -> Optional[SLOMetric]:
+    """Find a scoped prefill queue-time histogram for the knee gate."""
+    return next((m for m in slos.metrics if m.role == "prefill"
+                 and m.histogram == "vllm:request_queue_time_seconds"
+                 and m.threshold is not None
+                 and m.selector.strip()), None) if slos else None
 
 
 def share_under(buckets: List[Tuple[float, float]], threshold: float) -> Optional[float]:
@@ -21,8 +29,13 @@ def share_under(buckets: List[Tuple[float, float]], threshold: float) -> Optiona
     if len(bs) < 2 or not math.isinf(bs[-1][0]):
         return None             # without a finite bucket, nothing places an observation
     total = bs[-1][1]
-    if not total or total <= 0 or math.isnan(total):
+    if total <= 0:
         return None
+    previous = 0.0
+    for _, count in bs:
+        if not math.isfinite(count) or count < previous:
+            return None
+        previous = count
     lo_le, lo_n = 0.0, 0.0
     for le, n in bs:
         if math.isinf(le):

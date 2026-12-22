@@ -100,27 +100,28 @@ CEILING = Capacity(parameter="prefill.knee", scale=0.7, unit="prompt tokens/s",
 
 
 def peak(*per_pod, knee=50000):
-    rows = [{"metric": {"pod": f"p-{i}"}, "value": [0, str(v)]} for i, v in enumerate(per_pod)]
-    return calibrate.peak(CEILING, {"prefill.knee": str(knee)}, rows)
+    rows = [{"metric": {"pod": f"p-{i}"}, "values": [[0, str(v)]]} for i, v in enumerate(per_pod)]
+    return calibrate.peak(CEILING, {"prefill.knee": str(knee)}, rows, held=lambda t: True)
 
 
 class Peak(unittest.TestCase):
     def test_query(self):
         self.assertEqual(calibrate.peak_query(CEILING),
-                         "max_over_time((sum by (pod) (rate(x[1m])))[24h:1m])")
+                         "(sum by (pod) (rate(x[1m])))[24h:1m]")
 
     def test_a_pod_computed_more(self):
         c = peak(30000, 61234)
         self.assertEqual((c["verdict"], c["peak"], c["pod"]), ("low", 61234, "p-1"))
         self.assertEqual([p["pod"] for p in c["pods"]], ["p-1", "p-0"])
         self.assertEqual(c["set"], {"prefill.knee": "61200"})
+        self.assertIn("Prefill queue-time attainment met the target at the peak", c["text"])
         self.assertIn("in the last 24h is about 61,200 prompt tokens/s (p-1)", c["text"])
 
     def test_within_the_tolerance(self):
         for v in (47600, 50000, 52400):
             self.assertEqual(peak(v)["verdict"], "agrees", v)
 
-    def test_below_the_ceiling(self):
+    def test_below_the_knee(self):
         c = peak(40000)
         self.assertEqual(c["verdict"], "unproven")
         self.assertIsNone(c["set"])
@@ -129,7 +130,7 @@ class Peak(unittest.TestCase):
 
     def test_no_pods(self):
         self.assertEqual(peak()["verdict"], "no-data")
-        bad = [{"metric": {"pod": "p"}, "value": [0, "NaN"]}, {"metric": {}}]
+        bad = [{"metric": {"pod": "p"}, "values": [[0, "NaN"]]}, {"metric": {}}]
         self.assertEqual(calibrate.peak(CEILING, {"prefill.knee": "1"}, bad)["verdict"],
                          "no-data")
 
@@ -138,11 +139,11 @@ class Peak(unittest.TestCase):
 
     def test_groups(self):
         # A LeaderWorkerSet's peak is per group, named by its own label.
-        rows = [{"metric": {"group": "glm-prefill-1"}, "value": [0, "70000"]}]
-        c = calibrate.peak(CEILING, {"prefill.knee": "63500"}, rows, "group")
+        rows = [{"metric": {"group": "glm-prefill-1"}, "values": [[0, "70000"]]}]
+        c = calibrate.peak(CEILING, {"prefill.knee": "63500"}, rows, "group", lambda t: True)
         self.assertEqual((c["verdict"], c["pod"], c["per"]), ("low", "glm-prefill-1", "group"))
         self.assertIn("The most any group computed", c["text"])
-        self.assertIn("A group holds more", c["text"])
+        self.assertIn("candidate with a knee run", c["text"])
         self.assertIn("No group has", calibrate.peak(CEILING, {"prefill.knee": "1"}, [],
                                                      "group")["text"])
 
