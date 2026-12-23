@@ -1,0 +1,39 @@
+bursty: 223,750 sent, A 0.617 (X 0.95), errors {'error': 6531}
+Cost 110,475 GPU-s, Cost* 73,575 GPU-s, Cost*/Cost 0.666
+η 0.432, η_capped 0.432 (μ_SLO ±10 %: 0.414 to 0.450)
+waste GPU-s: surplus Ready 37,180 (floor 17,280), starting 1,101; below the need: cold-start lag 1,586, not requested 1,381 (above the cap 0); identity residual 0.0
+
+decode (1 GPU per replica, 2 to 6):
+| stage | s | set req/s | mix | μ_SLO | need | Ready | A | Cost* GPU-s | Cost GPU-s | surplus | starting | cold-start lag | not requested |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 4320 | 7.958 | blend | 6.632 | 2 | 2–2 | 0.997 | 8,640 | 8,640 | 0 | 0 | 0 | 0 |
+| 2 | 1035 | 27.854 | blend | 6.632 | 5 | 2–6 | 0.037 | 5,175 | 5,085 | 217 | 185 | 381 | 492 |
+| 3 | 4320 | 7.958 | blend | 6.632 | 2 | 2–6 | 0.976 | 8,640 | 11,442 | 2,802 | 0 | 0 | 0 |
+| 4 | 1035 | 27.854 | blend | 6.632 | 5 | 2–6 | 0.042 | 5,175 | 5,193 | 298 | 152 | 365 | 432 |
+| 5 | 4320 | 7.958 | blend | 6.632 | 2 | 2–6 | 0.985 | 8,640 | 11,281 | 2,641 | 0 | 0 | 0 |
+| 6 | 1035 | 27.854 | blend | 6.632 | 5 | 2–5 | 0.037 | 5,175 | 4,718 | 0 | 0 | 840 | 457 |
+| 7 | 4320 | 7.958 | blend | 6.632 | 2 | 2–6 | 0.950 | 8,640 | 11,516 | 2,570 | 306 | 0 | 0 |
+note: schedule aligned by assumed: first request at offset 0 (error under one inter-arrival gap)
+
+prefill (1 GPU per replica, 2 to 4):
+| stage | s | set req/s | mix | μ_SLO | need | Ready | A | Cost* GPU-s | Cost GPU-s | surplus | starting | cold-start lag | not requested |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 4320 | 7.958 | blend | 15.205 | 1 | 2–2 | 0.997 | 4,320 | 8,640 | 4,320 | 0 | 0 | 0 |
+| 2 | 1035 | 27.854 | blend | 15.205 | 2 | 2–2 | 0.037 | 2,070 | 2,187 | 0 | 117 | 0 | 0 |
+| 3 | 4320 | 7.958 | blend | 15.205 | 1 | 2–3 | 0.976 | 4,320 | 12,443 | 8,123 | 0 | 0 | 0 |
+| 4 | 1035 | 27.854 | blend | 15.205 | 2 | 2–2 | 0.042 | 2,070 | 2,183 | 0 | 113 | 0 | 0 |
+| 5 | 4320 | 7.958 | blend | 15.205 | 1 | 2–3 | 0.985 | 4,320 | 12,395 | 8,053 | 22 | 0 | 0 |
+| 6 | 1035 | 27.854 | blend | 15.205 | 2 | 2–2 | 0.037 | 2,070 | 2,179 | 0 | 109 | 0 | 0 |
+| 7 | 4320 | 7.958 | blend | 15.205 | 1 | 2–3 | 0.950 | 4,320 | 12,573 | 8,156 | 97 | 0 | 0 |
+note: schedule aligned by assumed: first request at offset 0 (error under one inter-arrival gap)
+
+load change and settled window per stage (settled 60 s after the stage's last scale event; at least 120 s), GPUs summed over the pools:
+| stage | need GPUs | change s | change: GPU-s above need | change: GPU-s Ready below need | change: A | settled s | settled: GPUs held | settled: A | settled: η |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 3 | 0 | 0 | 0 | – | 4320 | 4.00 | 0.997 | 0.750 |
+| 2 | 7 | 1035 | 519 | 873 | 0.013 | 0 | not settled | | |
+| 3 | 3 | 3863 | 10,467 | 0 | 0.978 | 457 | 4.00 | 0.998 | 0.750 |
+| 4 | 7 | 982 | 455 | 797 | 0.032 | 53 | not settled | | |
+| 5 | 3 | 3815 | 10,210 | 0 | 0.990 | 505 | 4.00 | 0.998 | 0.750 |
+| 6 | 7 | 1003 | 76 | 1,297 | 0.012 | 32 | not settled | | |
+| 7 | 3 | 3993 | 10,801 | 0 | 0.950 | 327 | 4.00 | 0.997 | 0.750 |
