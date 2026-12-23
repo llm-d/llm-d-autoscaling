@@ -133,7 +133,7 @@ scenario:
 
     # =========================================================================
     # SCALING STRATEGY (KEDA) -- Reactive SLO-Aware Latency Ratio.
-    # Self-contained PromQL (metricType: Value, threshold: "1") returning the
+    # Self-contained PromQL (metricType: AverageValue, threshold: "1") returning the
     # desired replica count directly without requiring a separate PrometheusRule.
     # =========================================================================
     keda:
@@ -153,7 +153,7 @@ scenario:
         triggers:
           - name: slo-aware-saturation
             type: prometheus
-            metricType: Value
+            metricType: AverageValue
             query: |
               clamp_min(
                 (
