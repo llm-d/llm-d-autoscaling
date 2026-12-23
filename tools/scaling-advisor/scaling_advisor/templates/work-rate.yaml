@@ -11,6 +11,8 @@
 # EPP, not from vLLM's completions, which saturate at supply:
 #   lambda_offered = rate(llm_d_epp_request_total)                        admitted
 #                  + rate(llm_d_epp_request_error_total{ServiceUnavailable})   shed, no endpoint
+# Neither term counts a request the router rejects before scheduling (413, 408, request-body
+# budget 429; llm-d-router v1.1.0, trap T21): those appear only in request_error_total.
 # Each term has its own `or vector(0)`: `sum(A) + sum(B)` with B absent is empty.
 # L_p and L_out are vLLM's running means over the same minute (prefix_cache_queries and
 # generation_tokens per finished request), with the calibrated lengths as the fallback when

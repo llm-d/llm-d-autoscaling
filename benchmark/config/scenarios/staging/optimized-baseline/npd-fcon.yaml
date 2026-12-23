@@ -85,7 +85,7 @@
 #      gate, change where the crossing falls). The value below is NOT measured on this
 #      stack: it is the calibrated GPU plant's (Qwen3-8B bf16, 1x H100 80GB, vLLM
 #      v0.31.0), measured on EPP v0.11.0 with --max-model-len 16384 and
-#      noEndpointRequestTTL 240 s; this scenario runs EPP v1.0.0 with --max-model-len
+#      noEndpointRequestTTL 240 s; this scenario runs EPP v1.1.0 with --max-model-len
 #      ${model.maxModelLen} (32768) and noEndpointRequestTTL 60 s. nu_max = 21,339 work
 #      tok/s (npd-fcoff: 20,884). Override it with
 #      --set npdFcon.thresholdWork=<0.7 x nu_max>.
@@ -144,6 +144,16 @@ scenario:
       extraHelmSets: {}
       guideVariableOverrides: {}
       patches: []
+
+    # =========================================================================
+    # llm-d-router v1.1.0 — the EPP image and the router chart. The llm-d-benchmark
+    # defaults pin v1.0.0; this scenario records the version it was written for.
+    # =========================================================================
+    images:
+      routerEndpointPicker:
+        tag: v1.1.0
+    chartVersions:
+      llmDRouter: v1.1.0
 
     # =========================================================================
     # MODEL — identity only. Backend overlays set gpuMemoryUtilization.
