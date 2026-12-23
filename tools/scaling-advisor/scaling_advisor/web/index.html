@@ -166,6 +166,7 @@
       <label class="check"><input type="checkbox" id="in-prom-token"> Send the kubeconfig bearer token</label>
       <label class="check"><input type="checkbox" id="in-prom-insecure"> Skip TLS certificate verification</label>
     </fieldset>
+    <label class="form-col prom-tenant"><span>Mimir tenant</span><input type="text" id="in-prom-tenant" placeholder="anonymous" autocomplete="off" spellcheck="false"><small class="hint">Grafana Mimir answers only a query that names its tenant (the <code>X-Scope-OrgID</code> header). Leave it empty for Prometheus, Thanos or VictoriaMetrics.</small></label>
     <p class="form-error" id="prom-error" hidden></p>
     <div class="dialog-foot">
       <button type="button" class="btn btn-ghost" id="prom-cancel">Cancel</button>
@@ -195,13 +196,19 @@
       </div>
       <dl id="ctx-topology" class="tpl-facts ctx-topology" aria-label="What the model is" aria-live="polite" hidden></dl>
       <fieldset class="ctx-prom">
-        <legend>Prometheus</legend>
-        <div id="ctx-prom-options" class="prom-cands" role="radiogroup" aria-label="Prometheus"></div>
+        <legend>Metrics</legend>
+        <div class="seg ctx-backend" role="group" aria-label="Where the metrics are">
+          <button type="button" data-backend="mimir" aria-pressed="true">Mimir</button>
+          <button type="button" data-backend="prometheus" aria-pressed="false">Prometheus</button>
+        </div>
+        <p class="hint ctx-backend-hint" id="ctx-backend-hint"></p>
+        <div id="ctx-prom-options" class="prom-cands" role="radiogroup" aria-label="Query endpoint"></div>
         <div id="ctx-prom-url" class="ctx-prom-url" hidden>
-          <input type="url" id="ctx-url" placeholder="https://prometheus.example.com" autocomplete="url" aria-label="Prometheus query URL">
+          <input type="url" id="ctx-url" placeholder="https://mimir.example.com" autocomplete="url" aria-label="Query URL">
           <label class="check"><input type="checkbox" id="ctx-token"> Send the kubeconfig bearer token</label>
           <label class="check"><input type="checkbox" id="ctx-insecure"> Skip TLS certificate verification</label>
         </div>
+        <label class="form-col prom-tenant" id="ctx-tenant-row"><span>Tenant</span><input type="text" id="ctx-tenant" placeholder="anonymous" autocomplete="off" spellcheck="false" aria-describedby="ctx-tenant-hint"><small class="hint" id="ctx-tenant-hint">Sent as the <code>X-Scope-OrgID</code> header. Mimir answers only a query that names its tenant, unless multi-tenancy is off. Use the tenant KEDA's trigger reads.</small></label>
       </fieldset>
       <p class="form-error" id="ctx-error" hidden></p>
       <div class="dialog-foot">

@@ -165,7 +165,7 @@ def _notes(notes: List[str]) -> None:
 def _prom(args, kube: Kube) -> prom.Prom:
     """--prom, else the Prometheus of the --use context, else the kube context's."""
     return prom.resolve(kube, args.prom, args.prom_token, args.insecure,
-                        saved=getattr(args, "context_prom", None))
+                        saved=getattr(args, "context_prom", None), tenant=args.prom_tenant)
 
 
 def use_context(args) -> None:
@@ -397,7 +397,7 @@ def cmd_check(args, kube: Kube) -> int:
 def cmd_dashboard(args, kube: Kube) -> int:
     from . import dashboard
     state = dashboard.State(args.kubeconfig, args.context, args.prom, args.prom_token,
-                            args.insecure)
+                            args.insecure, args.prom_tenant)
     return dashboard.serve(state, args.port, args.open, context=args.use)
 
 
@@ -496,15 +496,18 @@ def cmd_prom(args, kube: Kube) -> int:
         return 0
     if args.action == "set":
         if not args.arg:
-            raise SystemExit("scaling-advisor: usage: scaling-advisor prom set URL [--token] [--insecure]")
-        ep = prom.Endpoint(kind="url", source="scaling-advisor prom set", url=args.arg,
-                           token=args.token, insecure=args.insecure)
+            raise SystemExit("scaling-advisor: usage: scaling-advisor prom set URL [--token] "
+                             "[--insecure] [--prom-tenant TENANT]")
+        ep = prom.with_tenant(prom.Endpoint(kind="url", source="scaling-advisor prom set",
+                                            url=prom.base_url(args.arg), token=args.token,
+                                            insecure=args.insecure), args.prom_tenant)
         ok, msg = prom.probe(prom.Prom(kube, ep, timeout=15))
         config.set_prometheus(ctx, ep.to_dict())
         auth = "with the kubeconfig token" if ep.token else "without a token"
-        print(f"saved {ep.url} ({auth}) for kube context {ctx}; {'ok' if ok else 'unreachable'}: {msg}")
+        print(f"saved {ep.describe()} ({auth}) for kube context {ctx}; "
+              f"{'ok' if ok else 'unreachable'}: {msg}")
         return 0
-    eps, notes = prom.discover(kube)
+    eps, notes = prom.discover(kube, args.prom_tenant)
     _notes(notes)
     if args.action == "list":
         if not eps:
@@ -524,7 +527,7 @@ def cmd_prom(args, kube: Kube) -> int:
         print(f"using {ep.describe()} for kube context {ctx} (saved in {path})")
         return 0
     config.set_prometheus(ctx, None)
-    prom.select(kube, interactive=True)
+    prom.select(kube, interactive=True, tenant=args.prom_tenant)
     return 0
 
 
@@ -540,6 +543,8 @@ def _globals(p: argparse.ArgumentParser, suppress: bool) -> None:
     g.add_argument("--prom-token", action="store_true",
                    help="send the kubeconfig user's bearer token to --prom", **d)
     g.add_argument("--insecure", action="store_true", help="skip TLS verification for --prom", **d)
+    g.add_argument("--prom-tenant", metavar="TENANT",
+                   help="Grafana Mimir (or Cortex) tenant: sent as the X-Scope-OrgID header", **d)
     g.add_argument("--use", metavar="CONTEXT", help="a saved context (see `scaling-advisor "
                                                      "context list`): its kube context, "
                                                      "namespace, model, "

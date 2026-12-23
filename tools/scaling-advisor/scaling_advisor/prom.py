@@ -3,8 +3,14 @@
 Two ways in:
   service  the API server's service proxy (`kubectl get --raw .../services/NAME:PORT/proxy/...`),
            so the query rides kubectl's own credentials; needs `services/proxy` in that namespace.
+           A query that carries headers (a Mimir tenant) goes through `kubectl proxy` instead,
+           which `get --raw` cannot do.
   url      a plain HTTP(S) URL (an OpenShift Route, an ingress, a port-forward, --prom), with the
            kubeconfig user's bearer token when the endpoint is behind an auth proxy.
+
+Grafana Mimir serves the Prometheus API under a prefix (/prometheus by default) and, with
+multi-tenancy on (its default), answers only a query whose X-Scope-OrgID header names the
+tenant.
 
 Adapted from llm-d-autoscaling-research tools/cv.
 """
@@ -20,7 +26,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from typing import Dict, List, Optional, Tuple
 
 from . import config
@@ -29,12 +35,18 @@ from .kube import Kube, KubectlError
 # Namespaces tried one by one when the user cannot list cluster-wide.
 FALLBACK_NAMESPACES = [
     "monitoring", "prometheus", "observability", "kube-prometheus", "prometheus-system",
-    "llm-d-monitoring", "openshift-monitoring", "openshift-user-workload-monitoring",
+    "llm-d-monitoring", "openshift-monitoring", "openshift-user-workload-monitoring", "mimir",
 ]
-NAME_RE = re.compile(r"prometheus|thanos-quer|thanos-query|vmselect|victoria-metrics|mimir-query", re.I)
+NAME_RE = re.compile(r"prometheus|thanos-quer|thanos-query|vmselect|victoria-metrics|"
+                     r"mimir-query-frontend|mimir-gateway|mimir-nginx", re.I)
 SKIP_RE = re.compile(r"exporter|alertmanager|operator|kube-state|pushgateway|adapter|node-|"
-                     r"blackbox|grafana|-config-reloader|webhook|thanos-sidecar|-rules|discovery", re.I)
-QUERY_PORT_NAMES = ["web", "http-web", "http", "query", "http-query", "prometheus", "https"]
+                     r"blackbox|grafana|-config-reloader|webhook|thanos-sidecar|-rules|discovery|"
+                     r"mimir-.*-headless", re.I)
+MIMIR_RE = re.compile(r"mimir", re.I)
+MIMIR_PREFIX = "/prometheus"
+TENANT_HEADER = "X-Scope-OrgID"
+QUERY_PORT_NAMES = ["web", "http-web", "http", "query", "http-query", "prometheus", "https",
+                    "http-metrics"]
 QUERY_PORT_NUMBERS = [9090, 9091, 10902, 8481, 9009, 80, 443, 8080]
 PROBE = "count(llm_d_epp_request_total)"
 RETRIES = 2
@@ -52,16 +64,30 @@ class Endpoint:
     token: bool = False            # send the kubeconfig bearer token
     insecure: bool = False         # skip TLS verification (url kind)
     params: Dict[str, str] = field(default_factory=dict)  # added to every query
+    path: str = ""                 # API prefix on the service (Mimir's /prometheus)
+    headers: Dict[str, str] = field(default_factory=dict)  # sent with every query
 
     @property
     def key(self) -> Tuple:
-        return (self.kind, self.namespace, self.name, str(self.port), self.url)
+        return (self.kind, self.namespace, self.name, str(self.port), self.url, self.path,
+                tuple(sorted(self.headers.items())))
+
+    @property
+    def tenant(self) -> str:
+        return self.headers.get(TENANT_HEADER, "")
+
+    @property
+    def mimir(self) -> bool:
+        """Whether it is a Grafana Mimir: read under its prefix, or for a tenant."""
+        return self.path == MIMIR_PREFIX or bool(self.tenant)
 
     def describe(self) -> str:
         if self.kind == "service":
             pfx = "https:" if self.scheme == "https" else ""
-            return f"svc/{self.namespace}/{pfx}{self.name}:{self.port}"
-        return self.url
+            where = f"svc/{self.namespace}/{pfx}{self.name}:{self.port}{self.path}"
+        else:
+            where = self.url.rstrip("/") + self.path
+        return where + (f" (tenant {self.tenant})" if self.tenant else "")
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -70,6 +96,41 @@ class Endpoint:
     def from_dict(cls, d: dict) -> "Endpoint":
         known = set(cls.__dataclass_fields__)
         return cls(**{k: v for k, v in d.items() if k in known})
+
+
+def with_tenant(ep: Endpoint, tenant: Optional[str]) -> Endpoint:
+    """A copy of `ep` that names a Mimir (or Cortex) tenant; `ep` itself when none is given."""
+    tenant = (tenant or "").strip()
+    if not tenant:
+        return ep
+    return replace(ep, headers={**ep.headers, TENANT_HEADER: tenant})
+
+
+def set_tenant(ep: Endpoint, tenant: Optional[str]) -> Endpoint:
+    """A copy of `ep` that names `tenant`, or no tenant when it is empty."""
+    headers = {k: v for k, v in ep.headers.items() if k != TENANT_HEADER}
+    return with_tenant(replace(ep, headers=headers), tenant)
+
+
+API_RE = re.compile(r"/api/v1(/.*)?$")
+
+
+def base_url(url: str) -> str:
+    """The base of a query URL as a user may paste it: without a query string, and without
+    the API path the advisor adds itself (`.../api/v1/query?query=up` gives `...`)."""
+    u = urllib.parse.urlsplit(url.strip())
+    path = API_RE.sub("", u.path.rstrip("/")).rstrip("/")
+    return urllib.parse.urlunsplit((u.scheme, u.netloc, path, "", ""))
+
+
+def mimir_url(url: str) -> Tuple[str, str]:
+    """A Mimir URL split into its base and the prefix it serves the Prometheus API under:
+    `https://m.example.com/prometheus`, `https://m.example.com/prometheus/api/v1/query` and
+    `https://m.example.com` all give (`https://m.example.com`, `/prometheus`)."""
+    url = base_url(url)
+    if url.endswith(MIMIR_PREFIX):
+        url = url[:-len(MIMIR_PREFIX)]
+    return url, MIMIR_PREFIX
 
 
 class PromError(RuntimeError):
@@ -91,7 +152,7 @@ class Prom:
         return self._token or None
 
     def _fetch(self, url: str, token: bool) -> str:
-        req = urllib.request.Request(url)
+        req = urllib.request.Request(url, headers=dict(self.ep.headers))
         if token:
             tok = self._token_value()
             if tok:
@@ -128,13 +189,18 @@ class Prom:
         if self.ep.kind == "service":
             pfx = "https:" if self.ep.scheme == "https" else ""
             path = (f"/api/v1/namespaces/{self.ep.namespace}/services/"
-                    f"{pfx}{self.ep.name}:{self.ep.port}/proxy/api/v1/{api}?{qs}")
+                    f"{pfx}{self.ep.name}:{self.ep.port}/proxy{self.ep.path}/api/v1/{api}?{qs}")
             try:
-                body = self.kube.get_raw(path, timeout=self.timeout)
+                if self.ep.headers:
+                    body = self._fetch(self.kube.proxy_url() + path, False)
+                else:
+                    body = self.kube.get_raw(path, timeout=self.timeout)
             except KubectlError as e:
                 raise PromError(e.stderr or str(e)) from None
+            except urllib.error.HTTPError as e:
+                raise self._http_error(e) from None
         else:
-            url = self.ep.url.rstrip("/") + f"/api/v1/{api}?{qs}"
+            url = self.ep.url.rstrip("/") + f"{self.ep.path}/api/v1/{api}?{qs}"
             try:
                 body = self._fetch(url, self.ep.token)
             except urllib.error.HTTPError as e:
@@ -218,8 +284,11 @@ def _service_endpoint(svc: dict, source: str) -> Optional[Endpoint]:
     pname = port.get("name") or str(port.get("port"))
     https = pname in ("https",) or port.get("port") in (443, 9091) or \
         (port.get("appProtocol") or "").lower() == "https"
-    return Endpoint(kind="service", source=source, namespace=md.get("namespace", ""),
-                    name=md.get("name", ""), port=pname, scheme="https" if https else "http")
+    name = md.get("name", "")
+    mimir = bool(MIMIR_RE.search(name))
+    return Endpoint(kind="service", source="Mimir Service" if mimir else source,
+                    namespace=md.get("namespace", ""), name=name, port=pname,
+                    scheme="https" if https else "http", path=MIMIR_PREFIX if mimir else "")
 
 
 def _openshift_apps_domain(kube: Kube) -> Optional[str]:
@@ -240,13 +309,16 @@ def _is_openshift(kube: Kube) -> bool:
         return False
 
 
-def discover(kube: Kube) -> Tuple[List[Endpoint], List[str]]:
-    """Every candidate query endpoint, and notes on what could not be searched."""
+def discover(kube: Kube, tenant: Optional[str] = None) -> Tuple[List[Endpoint], List[str]]:
+    """Every candidate query endpoint, and notes on what could not be searched. `tenant`
+    names the tenant of each Mimir endpoint found."""
     notes: List[str] = []
     namespaces = list(dict.fromkeys([kube.current_namespace()] + FALLBACK_NAMESPACES))
     found: Dict[Tuple, Endpoint] = {}
 
     def add(ep: Optional[Endpoint]):
+        if ep and ep.path == MIMIR_PREFIX:
+            ep = with_tenant(ep, tenant)
         if ep and ep.key not in found:
             found[ep.key] = ep
 
@@ -276,8 +348,10 @@ def discover(kube: Kube) -> Tuple[List[Endpoint], List[str]]:
             if not NAME_RE.search(md.get("name", "")) or SKIP_RE.search(md.get("name", "")):
                 continue
             scheme = "https" if spec.get("tls") else "http"
+            mimir = bool(MIMIR_RE.search(md.get("name", "")))
             add(Endpoint(kind="url", source=f"Route {md.get('namespace')}/{md.get('name')}",
-                         url=f"{scheme}://{spec.get('host')}", token=True))
+                         url=f"{scheme}://{spec.get('host')}", token=True,
+                         path=MIMIR_PREFIX if mimir else ""))
         # Cluster monitoring's querier, behind kube-rbac-proxy; most users cannot read its Route.
         domain = _openshift_apps_domain(kube)
         if domain and not any("thanos-querier" in e.url for e in found.values()):
@@ -293,6 +367,10 @@ def probe(prom: Prom) -> Tuple[bool, str]:
         msg = str(e).splitlines()[0]
         if "CERTIFICATE_VERIFY_FAILED" in msg:
             return False, "TLS certificate not trusted (self-signed?); retry with --insecure"
+        if not prom.ep.tenant and ("no org id" in msg.lower() or (
+                prom.ep.path == MIMIR_PREFIX and "unauthorized" in msg.lower())):
+            return False, ("Mimir needs a tenant (no X-Scope-OrgID header): name it, "
+                           "with --prom-tenant on the command line")
         if msg.startswith(("HTTP 401", "HTTP 403")):
             hint = "" if prom.ep.token else "; try --token"
             return False, msg[:100] + hint
@@ -326,10 +404,11 @@ def print_candidates(kube: Kube, eps: List[Endpoint], probe_them: bool = True,
         out.write(f"  [{i}] {ep.describe():<70} ({ep.source}){status}\n")
 
 
-def select(kube: Kube, interactive: Optional[bool] = None) -> Endpoint:
+def select(kube: Kube, interactive: Optional[bool] = None,
+           tenant: Optional[str] = None) -> Endpoint:
     """Discover, ask the user to pick when there is more than one, save the choice."""
     ctx = kube.current_context()
-    eps, notes = discover(kube)
+    eps, notes = discover(kube, tenant)
     for n in notes:
         sys.stderr.write(f"scaling-advisor: note: {n}\n")
     if not eps:
@@ -352,12 +431,13 @@ def select(kube: Kube, interactive: Optional[bool] = None) -> Endpoint:
 
 
 def resolve(kube: Kube, url: Optional[str] = None, token: bool = False,
-            insecure: bool = False, saved: Optional[dict] = None) -> Prom:
+            insecure: bool = False, saved: Optional[dict] = None,
+            tenant: Optional[str] = None) -> Prom:
     """--prom's URL, else `saved` (a saved context's endpoint), else the kube context's
-    choice."""
+    choice. `tenant` (--prom-tenant) replaces the tenant the endpoint names."""
     if url:
-        return Prom(kube, Endpoint(kind="url", source="--prom", url=url, token=token,
-                                   insecure=insecure))
+        return Prom(kube, with_tenant(Endpoint(kind="url", source="--prom", url=base_url(url),
+                                               token=token, insecure=insecure), tenant))
     saved = saved or config.get_prometheus(kube.current_context())
-    ep = Endpoint.from_dict(saved) if saved else select(kube)
-    return Prom(kube, ep)
+    ep = Endpoint.from_dict(saved) if saved else select(kube, tenant=tenant)
+    return Prom(kube, with_tenant(ep, tenant))

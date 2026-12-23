@@ -62,6 +62,7 @@ scaling-advisor --use dev run --once                # its kube context, model, P
 | `--use CONTEXT` | A saved [context](#contexts): its kube context, namespace, model, Prometheus and template. A flag given with it wins, except a different `--context` |
 | `--context`, `--kubeconfig` | Passed to kubectl |
 | `--prom URL`, `--prom-token`, `--insecure` | Use this Prometheus instead of the saved or discovered one |
+| `--prom-tenant TENANT` | The Grafana Mimir (or Cortex) tenant to read, sent as the `X-Scope-OrgID` header. See [Prometheus](#prometheus) |
 
 ### Check
 
@@ -325,12 +326,35 @@ cluster.
 ### Prometheus
 
 Prometheus access comes from `tools/cv` in llm-d-autoscaling-research. On first use the
-tool looks for a query endpoint: Prometheus Operator CRs, Prometheus, Thanos or
-VictoriaMetrics Services, and OpenShift Routes. If it finds more than one, it asks which to
+tool looks for a query endpoint: Prometheus Operator CRs, Prometheus, Thanos,
+VictoriaMetrics or Grafana Mimir Services, and OpenShift Routes. If it finds more than one, it asks which to
 use, then saves the choice per kube context in `~/.config/llm-d-scaling-advisor/config.json`.
 It queries through the API server's service proxy, so it uses kubectl's credentials. A
 plain URL works too, with the kubeconfig bearer token behind an auth proxy.
 `scaling-advisor prom list|select|show|set|forget` manages the choice.
+
+**Grafana Mimir.** Mimir stores the samples that Prometheus (or Grafana Alloy, or an
+OpenTelemetry collector) sends with `remote_write`, and serves the Prometheus query API under
+`/prometheus`. Discovery finds its `mimir-query-frontend`, `mimir-gateway` or `mimir-nginx`
+Service and reads that prefix; for a URL, include the prefix:
+`--prom https://mimir.example.com/prometheus`. With multi-tenancy on (Mimir's default) it
+answers only a query that names the tenant in the `X-Scope-OrgID` header, and otherwise
+says `no org id`. `--prom-tenant TENANT` names it: with `prom select` or `prom set` it is
+saved with the choice, and with any other command it replaces the saved tenant for that run.
+`kubectl get --raw` cannot send headers, so a query to a Service with a tenant goes through
+a `kubectl proxy` that the advisor starts on a free local port and stops when it exits; it
+still uses kubectl's credentials. In the dashboard, both Prometheus forms take a **Mimir
+tenant**. Give the tenant KEDA's `prometheus` trigger reads (its `customHeaders`), so the
+advisor replays the same series. The context manager's **Metrics** toggle picks **Mimir**
+(the default) or **Prometheus** (also Thanos and VictoriaMetrics), and lists only that
+backend's endpoints. A Mimir URL is read under `/prometheus` whether or not it ends with it.
+A saved context that reads a plain Prometheus, its own or the cluster's default, opens on
+Prometheus.
+
+```bash
+scaling-advisor prom select --prom-tenant team-a          # pick the Mimir Service found
+scaling-advisor prom set https://mimir.example.com/prometheus --prom-tenant team-a --token
+```
 
 ### Contexts
 

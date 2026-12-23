@@ -17,7 +17,7 @@ sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 
 from scaling_advisor import (dashboard, diagnose, engine, flowrate, predict, slo,  # noqa: E402
-                             template, throughput, timeline, topology, tune)
+                             kube, template, throughput, timeline, topology, tune)
 from test_scaling_advisor import DECODE, PREFILL, flat, history, scalers, UNCACHED  # noqa: E402
 
 
@@ -1247,6 +1247,7 @@ class Server(unittest.TestCase):
         self.assertEqual(code, 200, d)
         self.assertEqual(d["saved"], "dev")
         self.assertEqual(d["contexts"], [{"name": "dev", **pool, "prometheus": None,
+                                         "mimir": None, "tenant": None,
                                          "parameters": None}])
         ctx_prom = self.call("/api/prom?cluster=fake")[1]["selected"]["describe"]
         code, d = self.call("/api/contexts", {**pool, "name": "dev"})
@@ -1287,6 +1288,45 @@ class Server(unittest.TestCase):
         finally:
             for name in ("dev", "prod"):
                 self.call("/api/contexts/remove", {"name": name})
+
+    def test_mimir_tenant(self):
+        os.environ["FAKE_MIMIR"] = "team-a"
+        try:
+            info = self.call("/api/prom?cluster=fake&find=1")[1]
+            mimir = next(c for c in info["candidates"] if c["mimir"])
+            self.assertEqual(mimir["describe"],
+                             "svc/mimir/mimir-query-frontend:http-metrics/prometheus")
+            pool = {"cluster": "fake", "namespace": "llm-d", "model": "DeepSeek-V2-Lite",
+                    "template": "inflight"}
+            code, d = self.call("/api/contexts", {**pool, "name": "mim",
+                                                "prometheus": {"index": mimir["index"]}})
+            self.assertEqual(code, 502, d)
+            self.assertIn("Mimir needs a tenant", d["error"])
+            code, d = self.call("/api/contexts", {**pool, "name": "mim", "prometheus": {
+                "index": mimir["index"], "tenant": "team-a"}})
+            self.assertEqual(code, 200, d)
+            self.assertEqual(d["contexts"][0]["prometheus"], mimir["describe"] + " (tenant team-a)")
+            code, t = self.call("/api/timeline", {**pool, "use": "mim", "start": -900})
+            self.assertEqual(code, 200, t)
+            self.assertTrue(self.call("/api/prom?cluster=fake&use=mim")[1]["selected"]["mimir"])
+            ctx = self.call("/api/contexts")[1]["contexts"][0]
+            self.assertEqual((ctx["mimir"], ctx["tenant"]), (True, "team-a"))
+            # Keeping the endpoint takes the tenant the form names now.
+            code, d = self.call("/api/contexts", {**pool, "name": "mim", "previous": "mim",
+                                                "prometheus": {"keep": True, "tenant": "team-b"}})
+            self.assertEqual(code, 502, d)
+            self.assertIn("no org id", d["error"])
+            code, d = self.call("/api/contexts", {**pool, "name": "mim", "previous": "mim",
+                                                "prometheus": {"keep": True, "tenant": "team-a"}})
+            self.assertEqual(code, 200, d)
+            # A Mimir URL is read under /prometheus, whether it ends with it or not.
+            for url in ("http://127.0.0.1:1", "http://127.0.0.1:1/prometheus/"):
+                self.assertEqual(dashboard.prom.mimir_url(url),
+                                 ("http://127.0.0.1:1", "/prometheus"))
+        finally:
+            os.environ.pop("FAKE_MIMIR")
+            self.call("/api/contexts/remove", {"name": "mim"})
+            kube.stop_proxies()
         self.assertEqual(self.call("/api/contexts")[1], {"contexts": []})
         self.assertEqual(self.call("/api/contexts/remove", {"name": "dev"})[0], 404)
 

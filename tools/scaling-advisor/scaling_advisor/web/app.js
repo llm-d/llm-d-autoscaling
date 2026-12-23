@@ -504,7 +504,7 @@
   // The saved contexts on the left; on the right, the one being edited, or a new one filled
   // in from the page. Each list below the form loads for the cluster picked in it.
   var CM_NO_NS = 'Pick a namespace';
-  var cm = { editing: null, models: [], prom: null, promChoice: null, modelSeq: 0, promSeq: 0, nsSeq: 0, topoSeq: 0, authError: null, recommended: '', reqs: {} };
+  var cm = { editing: null, models: [], prom: null, promChoice: null, backend: 'mimir', modelSeq: 0, promSeq: 0, nsSeq: 0, topoSeq: 0, authError: null, recommended: '', reqs: {} };
   function openContexts(name) {
     var dlg = $('ctx-dialog');
     if (!dlg.open) { if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', ''); }
@@ -540,6 +540,12 @@
     var x = savedContext(name), p = currentModel();
     cm.editing = x ? x.name : null;
     cm.promChoice = null;
+    // Mimir by default; a context saved with a plain Prometheus opens on Prometheus, and so
+    // does one that reads the cluster's default when that is not a Mimir (see cmProm).
+    cm.backend = x && x.prometheus && !x.mimir ? 'prometheus' : 'mimir';
+    cm.backendPicked = false;
+    $('ctx-tenant').value = (x && x.tenant) || '';
+    renderBackend();
     $('ctx-error').hidden = true;
     renderContextList();
     var f = x || { name: p ? p.name : '', cluster: state.cluster, namespace: p ? p.namespace : (state.ns[state.cluster] || ''),
@@ -683,11 +689,16 @@
   function cmProm() {
     var cluster = $('ctx-cluster').value, my = ++cm.promSeq, box = $('ctx-prom-options');
     clear(box);
-    box.appendChild(el('p', { class: 'hint', text: 'Looking for Prometheus on ' + cluster + '…' }));
+    box.appendChild(el('p', { class: 'hint', text: 'Looking for Mimir and Prometheus on ' + cluster + '…' }));
     $('ctx-prom-url').hidden = true;
     api('/api/prom?cluster=' + enc(cluster) + '&find=1').then(function (r) {
       if (my !== cm.promSeq) return;
       cm.prom = r;
+      var x = savedContext(cm.editing);
+      if (!cm.backendPicked && x && !x.prometheus && r.selected && !r.selected.own && !r.selected.mimir) {
+        cm.backend = 'prometheus';
+        renderBackend();
+      }
       renderPromOptions();
     }).catch(function (e) {
       if (my !== cm.promSeq) return;
@@ -696,30 +707,58 @@
       cmError(e);
     });
   }
-  // The context's own Prometheus (when it has one on this cluster), the cluster's default,
-  // the others discovery finds, and a URL.
+  // The metrics backend: Grafana Mimir (the default) or a plain Prometheus (or Thanos,
+  // VictoriaMetrics). Each lists only its own endpoints; Mimir also takes a tenant.
+  function renderBackend() {
+    var mimir = cm.backend === 'mimir';
+    document.querySelectorAll('[data-backend]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.backend === cm.backend)); });
+    $('ctx-backend-hint').textContent = mimir
+      ? 'Grafana Mimir stores what Prometheus sends it with remote_write, and serves the query API under /prometheus.'
+      : 'A Prometheus, Thanos or VictoriaMetrics query endpoint.';
+    $('ctx-url').placeholder = mimir ? 'https://mimir.example.com' : 'https://prometheus.example.com';
+    $('ctx-url').setAttribute('aria-label', mimir ? 'Mimir query URL' : 'Prometheus query URL');
+  }
+  function setBackend(b) {
+    cm.backendPicked = true;
+    if (b === cm.backend) return;
+    cm.backend = b;
+    cm.promChoice = null;
+    renderBackend();
+    renderPromOptions();
+  }
+  // The context's own endpoint (when it has one on this cluster), the cluster's default,
+  // the others discovery finds, and a URL: those of the backend picked.
   function renderPromOptions() {
     var box = $('ctx-prom-options'), r = cm.prom || {}, x = savedContext(cm.editing);
-    var own = x && x.cluster === $('ctx-cluster').value ? x.prometheus : null;
-    var dflt = r.selected && !r.selected.own ? r.selected.describe : null;
+    var mimir = cm.backend === 'mimir', what = mimir ? 'Mimir' : 'Prometheus';
+    var own = x && x.cluster === $('ctx-cluster').value && x.prometheus && !!x.mimir === mimir ? x.prometheus : null;
+    var sel = r.selected && !r.selected.own && !!r.selected.mimir === mimir ? r.selected : null;
+    var dflt = sel ? sel.describe : null;
     var opts = [];
     if (own) opts.push({ value: 'keep', label: own, sub: 'This context\'s own' });
-    opts.push({ value: 'default', label: dflt || 'None chosen yet', sub: dflt ? 'The cluster\'s default' : 'The cluster\'s default: the page asks for one when it opens the context' });
+    if (dflt) opts.push({ value: 'default', label: dflt, sub: 'The cluster\'s default' });
+    else if (!r.selected && !mimir) opts.push({ value: 'default', label: 'None chosen yet', sub: 'The cluster\'s default: the page asks for one when it opens the context' });
     (r.candidates || []).forEach(function (c) {
-      if (c.describe === dflt || c.describe === own) return;
+      if (!!c.mimir !== mimir || c.describe === dflt || c.describe === own) return;
       opts.push({ value: 'cand:' + c.index, label: c.describe, sub: 'Found: ' + c.source });
     });
-    opts.push({ value: 'url', label: 'Another URL', sub: 'A Prometheus the advisor did not find' });
-    var want = cm.promChoice || (own ? 'keep' : 'default');
+    opts.push({ value: 'url', label: 'Another URL', sub: 'A ' + what + ' the advisor did not find' });
+    var want = cm.promChoice || (own ? 'keep' : opts[0].value);
     if (!opts.some(function (o) { return o.value === want; })) want = opts[0].value;
     clear(box);
+    if (opts.length === 1 && r.candidates) box.appendChild(el('p', { class: 'hint', text: 'No ' + what + ' found on ' + $('ctx-cluster').value + '. Enter its URL.' }));
     opts.forEach(function (o) {
       box.appendChild(el('label', { class: 'prom-cand' },
         el('input', { type: 'radio', name: 'ctx-prom', value: o.value, checked: o.value === want,
-          onchange: function () { cm.promChoice = o.value; $('ctx-prom-url').hidden = o.value !== 'url'; } }),
+          onchange: function () { cm.promChoice = o.value; promChoiceChanged(o.value); } }),
         el('span', null, o.label, el('small', { text: o.sub }))));
     });
-    $('ctx-prom-url').hidden = want !== 'url';
+    promChoiceChanged(want);
+  }
+  function promChoiceChanged(v) {
+    $('ctx-prom-url').hidden = v !== 'url';
+    // The cluster's default carries its own tenant; any other Mimir takes the one given here.
+    $('ctx-tenant-row').hidden = cm.backend !== 'mimir' || v === 'default';
   }
   function saveContext(open) {
     var name = $('ctx-name').value.trim();
@@ -727,12 +766,15 @@
     if (!name) { cmError('Give the context a name.'); $('ctx-name').focus(); return; }
     if (!p) { cmError('Pick a model.'); return; }
     var choice = (document.querySelector('input[name="ctx-prom"]:checked') || {}).value || 'default';
-    var prometheus = choice;
-    if (choice.indexOf('cand:') === 0) prometheus = { index: +choice.slice(5) };
+    var prometheus = choice, mimir = cm.backend === 'mimir';
+    var tenant = mimir ? $('ctx-tenant').value.trim() : '';
+    if (choice.indexOf('cand:') === 0) prometheus = { index: +choice.slice(5), tenant: tenant };
+    if (choice === 'keep' && mimir) prometheus = { keep: true, tenant: tenant };
     if (choice === 'url') {
       var url = $('ctx-url').value.trim();
-      if (!url) { cmError('Enter the Prometheus URL.'); $('ctx-url').focus(); return; }
-      prometheus = { url: url, token: $('ctx-token').checked, insecure: $('ctx-insecure').checked };
+      if (!url) { cmError('Enter the ' + (mimir ? 'Mimir' : 'Prometheus') + ' URL.'); $('ctx-url').focus(); return; }
+      prometheus = { url: url, token: $('ctx-token').checked, insecure: $('ctx-insecure').checked, tenant: tenant,
+        backend: cm.backend };
     }
     var previous = cm.editing, wasOpen = !!previous && previous === state.context;
     // A new context of the model the page shows takes the values set for it in this browser.
@@ -1308,6 +1350,7 @@
         .catch(function () { clear(box); });
     }
     $('in-prom-url').value = '';
+    $('in-prom-tenant').value = '';
     if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
   }
   function submitProm(ev) {
@@ -1321,6 +1364,7 @@
       if (!r) { $('prom-error').textContent = 'Pick a Prometheus or enter a URL.'; $('prom-error').hidden = false; return; }
       body.index = +r.value;
     }
+    body.tenant = $('in-prom-tenant').value.trim();
     $('prom-save').disabled = true;
     api('/api/prom', body).then(function (res) {
       prom = res; promReady = !!res.selected;
@@ -1403,6 +1447,7 @@
     $('reset-form').addEventListener('submit', submitReset);
     $('reset-cancel').addEventListener('click', function () { $('reset-dialog').close(); });
     $('ctx-close').addEventListener('click', function () { $('ctx-dialog').close(); });
+    document.querySelectorAll('[data-backend]').forEach(function (b) { b.addEventListener('click', function () { setBackend(b.dataset.backend); }); });
     $('ctx-cluster').addEventListener('change', function () { cm.promChoice = null; fillNamespaces($('ctx-ns'), [], '', '', CM_NO_NS); cmCluster(null); });
     $('ctx-ns').addEventListener('change', function (e) {
       if (otherNamespace(e.target, cm.ns) !== null) { cm.ns = e.target.value; cmModels(null); }
