@@ -75,7 +75,7 @@ parameters:
   # The ITL trigger reads the slo.attainment quantile (p90 in the scenario). slo.queue is
   # the time a request may wait in a queue, at the model servers or in the EPP's Flow
   # Control; it does not drive scaling. The service-level panel shows TTFT as a distribution.
-  # The knee comparison checks prefill queue-time attainment at the observed peak.
+  # The knee comparison checks queue-time attainment at the observed peak.
   slo.itl: 0.05
   slo.queue: 0.5
   slo.attainment: 0.9
@@ -132,7 +132,7 @@ scalers:
       outgoing: done
       wait: ${slo.queue}
     # prefill.knee is a ceiling per pod. Only suggest a higher candidate
-    # when prefill queue-time attainment meets the target at the peak. The inner
+    # when queue-time attainment meets the target at the peak. The inner
     # max keeps a second scrape of a pod from counting twice; the sum adds its engines.
     tuning:
       capacity:

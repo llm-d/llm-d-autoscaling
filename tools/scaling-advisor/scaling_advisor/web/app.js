@@ -2097,7 +2097,7 @@
     box.appendChild(el('div', { class: 'card-head' },
       el('div', { class: 'grow' }, el('h2', { id: 'slo-title', text: 'Service level' }),
         el('div', { class: 'meta', text: 'Share of requests under each latency threshold, against the ' + fmtPct(s.target) + ' target. This panel shows time to first token as a distribution alongside prompt length.' +
-          (hasPeak ? ' The knee comparison checks the share of prefill requests with queue time ≤ slo.queue at the peak. Missing or unknown attainment means no raise. This excludes the EPP flow-control backlog.' : '') })),
+          (hasPeak ? ' The knee comparison checks the share of prefill requests with queue time ≤ slo.queue at the peak. With Flow Control on, the time requests wait in the EPP must meet the same target. Missing or unknown attainment means no raise.' : '') })),
       el('div', { class: 'slo-targets' }, metrics.map(function (m) { return el('span', { class: 'chip', text: (m.says ? capital(m.says) : m.name) + ' under ' + fmtLatency(m.threshold, m.unit) }); }),
         el('button', { type: 'button', class: 'btn btn-small', text: 'Change', onclick: openDrawer }))));
     metrics.forEach(function (m) { if (m.diagnosis) box.appendChild(diagnosisBox(m)); });

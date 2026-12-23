@@ -101,7 +101,8 @@ CEILING = Capacity(parameter="prefill.knee", scale=0.7, unit="prompt tokens/s",
 
 def peak(*per_pod, knee=50000):
     rows = [{"metric": {"pod": f"p-{i}"}, "values": [[0, str(v)]]} for i, v in enumerate(per_pod)]
-    return calibrate.peak(CEILING, {"prefill.knee": str(knee)}, rows, held=lambda t: True)
+    return calibrate.peak(CEILING, {"prefill.knee": str(knee)}, rows,
+                          held=lambda t: {"Prefill": True})
 
 
 class Peak(unittest.TestCase):
@@ -116,6 +117,32 @@ class Peak(unittest.TestCase):
         self.assertEqual(c["set"], {"prefill.knee": "61200"})
         self.assertIn("Prefill queue-time attainment met the target at the peak", c["text"])
         self.assertIn("in the last 24h is about 61,200 prompt tokens/s (p-1)", c["text"])
+
+    def test_every_queue_must_meet_the_target(self):
+        rows = [{"metric": {"pod": "p"}, "values": [[0, "60000"]]}]
+
+        def run(**queues):
+            return calibrate.peak(CEILING, {"prefill.knee": "50000"}, rows,
+                                  held=lambda t: {k.replace("_", " "): v
+                                                  for k, v in queues.items()})
+        c = run(Prefill=True, Flow_Control=True)
+        self.assertEqual((c["verdict"], c["set"]), ("low", {"prefill.knee": "60000"}))
+        self.assertIn("Prefill and Flow Control queue-time attainment met the target", c["text"])
+        for ok, why in ((False, "missed the target"), (None, "was unknown")):
+            c = run(Prefill=True, Flow_Control=ok)
+            self.assertEqual((c["verdict"], c["set"]), ("unproven", None))
+            self.assertTrue(c["text"].endswith(
+                f"above prefill.knee 50,000. Flow Control queue-time attainment {why} at the "
+                f"peak."), c["text"])
+        c = run(Prefill=None, Flow_Control=False)
+        self.assertIn("Prefill queue-time attainment was unknown at the peak. Flow Control "
+                      "queue-time attainment missed the target at the peak.", c["text"])
+
+    def test_no_gate_is_unknown(self):
+        c = calibrate.peak(CEILING, {"prefill.knee": "50000"},
+                           [{"metric": {"pod": "p"}, "values": [[0, "60000"]]}])
+        self.assertEqual((c["verdict"], c["set"]), ("unproven", None))
+        self.assertIn("Prefill queue-time attainment was unknown", c["text"])
 
     def test_within_the_tolerance(self):
         for v in (47600, 50000, 52400):
@@ -140,7 +167,8 @@ class Peak(unittest.TestCase):
     def test_groups(self):
         # A LeaderWorkerSet's peak is per group, named by its own label.
         rows = [{"metric": {"group": "glm-prefill-1"}, "values": [[0, "70000"]]}]
-        c = calibrate.peak(CEILING, {"prefill.knee": "63500"}, rows, "group", lambda t: True)
+        c = calibrate.peak(CEILING, {"prefill.knee": "63500"}, rows, "group",
+                           lambda t: {"Prefill": True})
         self.assertEqual((c["verdict"], c["pod"], c["per"]), ("low", "glm-prefill-1", "group"))
         self.assertIn("The most any group computed", c["text"])
         self.assertIn("candidate with a knee run", c["text"])

@@ -109,14 +109,19 @@ def _outlook(setup, sc, h, flow_control: bool):
 
 
 def _peak(setup, sc, role, end_t, notes) -> Optional[dict]:
-    """Check prefill queue-time attainment over the two minutes ending at the peak."""
+    """Check queue-time attainment, at the prefill pods and in Flow Control, over the two
+    minutes ending at the peak."""
     def held(at):
-        metric = slo.peak_metric(setup.slos)
-        if metric is None:
-            return None
-        gate = dataclasses.replace(metric, window="2m")
-        share = slo.series(setup.prom, gate, [at], 60)[0]
-        return None if share is None else share >= setup.slos.attainment
+        out = {"Prefill": None}
+        for queue, m in (("Prefill", slo.peak_metric(setup.slos)),
+                         ("Flow Control", slo.flow_control_metric(setup.slos))):
+            if m is None:
+                continue
+            present, share = slo.at_peak(setup.prom, m, at)
+            # An optional metric with no series is a feature that is off, not a miss.
+            if present or not m.optional:
+                out[queue] = None if share is None else share >= setup.slos.attainment
+        return out
 
     q = calibrate.peak_query(sc.capacity)
     rows: List[dict] = []
