@@ -2,7 +2,7 @@
 """A stand-in for kubectl: one P/D stack and a Prometheus behind the API server's service proxy.
 
 FAKE_EPP_CONFIG (text) replaces the EPP's EndpointPickerConfig, and FAKE_EPP_ARGS (JSON
-list) its container args. FAKE_MISSING (JSON list) names metrics Prometheus has no series of; FAKE_SCALEDOBJECTS (JSON
+list) its container args; FAKE_EPP_IMAGE (JSON string) its image (v1.1.0 by default). FAKE_MISSING (JSON list) names metrics Prometheus has no series of; FAKE_SCALEDOBJECTS (JSON
 list) replaces the ScaledObjects in the namespace. FAKE_PROM_VALUES (JSON) sets the value
 each trigger reads, by name (offered, comp, done, conc,
 lam, gen, ok, pods, kv, itl); a value of null makes that query return nothing, and
@@ -89,6 +89,8 @@ schedulingProfiles:
 - name: decode
 """
 epp_config = json.loads(os.environ.get("FAKE_EPP_CONFIG") or "null") or EPP_CONFIG
+epp_image = json.loads(os.environ.get("FAKE_EPP_IMAGE") or "null") or \
+    "ghcr.io/llm-d/llm-d-router-endpoint-picker:v1.1.0"
 epp_args = json.loads(os.environ.get("FAKE_EPP_ARGS") or "null") or [
     "--pool-name", STACK, "--config-file", "/config/epp.yaml"]
 
@@ -98,7 +100,7 @@ def epp_deployment():
             "spec": {"replicas": 1, "template": {
                 "metadata": {"labels": {"app": f"{STACK}-router-epp"}},
                 "spec": {"containers": [{"name": "epp", "args": epp_args,
-                                         "image": "ghcr.io/llm-d/llm-d-router-endpoint-picker:v1.0.0",
+                                         "image": epp_image,
                                          "volumeMounts": [{"name": "plugins", "mountPath": "/config"}]}],
                          "volumes": [{"name": "plugins",
                                       "configMap": {"name": f"{STACK}-router-epp"}}]}}},

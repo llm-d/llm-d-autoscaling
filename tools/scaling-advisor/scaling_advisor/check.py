@@ -272,8 +272,8 @@ def _epp_config(rep: Report, kube: Kube, st: discover.Model, service: str,
                     rep.add("epp", WARN, f"{sc.name}: on {cfg.image}, the in-flight series of a "
                                          f"removed endpoint can come back below zero and stay "
                                          f"there, so their sum undercounts.",
-                            "Use an EPP built after v1.0.0 (llm-d-router#2577 prunes them), or "
-                            "restart the EPP after scaling down.")
+                            "Use an EPP of v1.1.0 or later (llm-d-router#3439 keeps them pruned), "
+                            "or restart the EPP after scaling down.")
 
 
 # EPP metrics that count each request the EPP schedules: behind a Coordinator, each phase.

@@ -2,7 +2,7 @@
 
 At idle, Prometheus cannot tell: most EPP series appear only after the first request, and
 the Flow Control ones are deleted again after 5 idle minutes. The EPP's configuration
-decides, so `check` reads it (llm-d-router at 333f331e; tags v0.9.2 to v1.0.0):
+decides, so `check` reads it (llm-d-router at 333f331e; tags v0.9.2 to v1.1.0):
 
   InferencePool endpointPickerRef -> the EPP Service -> the Deployment its selector picks
   -> the `epp` container's --config-file (or --config-text) and --feature-gates

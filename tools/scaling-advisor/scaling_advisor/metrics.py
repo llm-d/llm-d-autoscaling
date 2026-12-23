@@ -111,6 +111,25 @@ CATALOG: Dict[str, Metric] = {
         "offered, by endpoint_role.",
         "an approx- or precise-prefix-cache-producer; endpoint_role=\"prefill\" needs a "
         "scheduling profile named prefill"),
+    "llm_d_epp_fairness_id_resolved_total": Metric(
+        EPP, "counter", "v1.1.0",
+        "The requests the EPP resolved a fairness ID for, by fairness_id and source, counted "
+        "on arrival just before admission, with Flow Control on or off. Unlike request_total, "
+        "it includes requests the EPP then sheds."),
+    "llm_d_epp_request_outcome_total": Metric(
+        EPP, "counter", "v1.1.0",
+        "The requests the EPP finished, by outcome (completed, rejected, evicted, cancelled "
+        "or failed) and reason, counted once when the stream ends."),
+    "llm_d_epp_request_body_budget_rejections_total": Metric(
+        EPP, "counter", "v1.1.0",
+        "The requests the EPP rejected with HTTP 429 because its request-body memory budget "
+        "was full. They are in request_error_total, not in request_total."),
+    "llm_d_epp_flow_control_detector_capacity": Metric(
+        EPP, "gauge", "v1.1.0",
+        "The aggregate capacity of the endpoints a concurrency detector evaluated, by "
+        "detector, stage and unit (requests or tokens): the denominator of the pool "
+        "saturation.",
+        "the flowControl feature gate and a concurrency-detector"),
     "kube_deployment_spec_replicas": Metric(
         KSM, "gauge", "",
         "The replicas a Deployment's spec asks for."),

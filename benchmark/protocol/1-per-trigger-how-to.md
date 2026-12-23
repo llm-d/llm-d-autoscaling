@@ -139,7 +139,7 @@ belongs in the record, not just its version. *From the metric's source.*
 package is at `…/plugins/requestcontrol/dataproducer/inflightload/`; it moved to
 `requesthandling/` on `main` (#3830). The release points above are the same on
 `v1.0.0` (`b9393d1a`, `producer.go` lines 77–78 and 592–612). The two differ in
-what happens after a scale-in (trap T3b). A path, and a behavior, is only valid
+what happens after a scale-in (trap T3b; fixed in `v1.1.0`, where the package is under `requesthandling/`). A path, and a behavior, is only valid
 at its commit: read the source at the deployed version.
 
 ## 4. Classify the kind and the role it can play
@@ -421,7 +421,7 @@ and `namespace` pinned on both sides. The query has the intersection
 (`and on (target_pod)` with `per_endpoint_queue_size`, `token-aware.yaml:315`)
 and pins `namespace` on the `inflight_tokens` side only (`:311`); the
 `per_endpoint_queue_size` side selects by `name` (`:317`), and nothing is
-clamped. On a router built from `main` after #3439, plain `sum()` would be
+clamped. On `v1.1.0` or a router built from `main` after #3439, plain `sum()` is
 correct and the intersection harmless. *From the metric's source.*
 
 ### P10, selects its own pool
@@ -446,7 +446,7 @@ match all of the scaled pool's series and nothing else?
    server loads a local path without `--served-model-name`; a `role` selector matches
    nothing without the PodMonitor relabeling (trap T14).
 
-Labels that identify a pool, at llm-d-router `v0.11.0`, `v1.0.0` and `main`
+Labels that identify a pool, at llm-d-router `v0.11.0`, `v1.0.0`, `v1.1.0` and `main`
 (`333f331e`) and vLLM `v0.27.0` and `v0.30.0` (traps T15, T16). Names are as
 llm-d-benchmark deploys a stack (trap T17): InferencePool
 `<idLabel>-router`, EPP Service and scrape `job` `<idLabel>-router-epp`,
@@ -516,7 +516,7 @@ trigger's role needs?
 4. If the EPP image floats (`main`), the plugin set and the defaults are those
    of the resolved commit: the result *needs measurement* until it is resolved.
 
-Producers, at llm-d-router `v1.0.0` and `main` (`26871a0e`):
+Producers, at llm-d-router `v1.0.0`, `v1.1.0` and `main` (`26871a0e`):
 
 | Series (`llm_d_epp_…`) | Written only when | Instance label |
 |---|---|---|

@@ -27,7 +27,10 @@
 #   `or vector(<default>)` supplies the calibrated mean lengths when the vLLM
 #   series are absent (zero pods, or idle longer than the 1 m window);
 #   clamp_min(denominator, 0.001) stops a present-but-flat success counter from
-#   turning a ratio into NaN. Per-term `or vector(0)` keeps the rate terms live:
+#   turning a ratio into NaN.
+#   Not counted in either term (llm-d-router v1.1.0, trap T21): requests rejected before
+#   scheduling (413, 408, request-body-budget 429); they appear only in request_error_total.
+#   Per-term `or vector(0)` keeps the rate terms live:
 #   `sum(A) + sum(B)` with B absent vector-matches the whole sum to EMPTY.
 #   metricType AverageValue => desired replicas = ceil(nu / thresholdWork).
 #
@@ -96,6 +99,16 @@ scenario:
       extraHelmSets: {}
       guideVariableOverrides: {}
       patches: []
+
+    # =========================================================================
+    # llm-d-router v1.1.0 — the EPP image and the router chart. The llm-d-benchmark
+    # defaults pin v1.0.0; this scenario records the version it was written for.
+    # =========================================================================
+    images:
+      routerEndpointPicker:
+        tag: v1.1.0
+    chartVersions:
+      llmDRouter: v1.1.0
 
     # =========================================================================
     # MODEL — identity only. Backend overlays set gpuMemoryUtilization.

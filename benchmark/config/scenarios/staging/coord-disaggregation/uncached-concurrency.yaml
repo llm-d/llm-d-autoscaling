@@ -58,7 +58,9 @@ scenario:
       repoPath: ""
       repoRef: "main"
       gaieVersion: ""
-      routerChartVersion: ""
+      # llm-d-router v1.1.0: the chart (this key) and the EPP image (--set below, which
+      # overrides the guide values' `tag: "main"`). The llm-d-benchmark defaults pin v1.0.0.
+      routerChartVersion: "v1.1.0"
       acceleratorBackend: "gpu/vllm"
       # Runs the README's monitoring commands: the Coordinator PodMonitor and the
       # model-server PodMonitors (llm-d#3114), which the decode triggers read.
@@ -71,7 +73,8 @@ scenario:
       extraHelmValues:
         - "${REPO_ROOT}/guides/recipes/router/features/monitoring.values.yaml"
         - "${REPO_ROOT}/guides/coord-disaggregation/router/coord-disaggregation-pd-only.values.yaml"
-      extraHelmSets: {}
+      extraHelmSets:
+        router.epp.image.tag: v1.1.0
       # The Coordinator's PD-only pipeline (conditional-decode -> prefill -> decode), llm-d#3111.
       guideVariableOverrides:
         COORDINATOR_OVERLAY: pd-only
