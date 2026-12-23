@@ -268,15 +268,18 @@ rate over `prefill.peakLookback` (24h by default, ending with the range).
 
 | Verdict | When | Try it |
 |---|---|---|
-| Low | Peak more than 5% above the knee and prefill queue-time attainment met the target | Peak rate as a candidate to validate with a knee run |
+| Low | Peak more than 5% above the knee and queue-time attainment met the target | Peak rate as a candidate to validate with a knee run |
 | Agrees | Observed peak within 5% of the configured knee | |
-| Unproven | Peak more than 5% below the knee, or above tolerance with missed or unknown prefill queue-time attainment | |
+| Unproven | Peak more than 5% below the knee, or above tolerance with missed or unknown queue-time attainment | |
 
 The gate checks whether the share of prefill requests with queue time ≤ `slo.queue`
 (0.5 s in both uncached templates) reaches `slos.attainment` over the two minutes
-ending at the peak. Missing or unknown queue-time attainment means no raise.
-This role-wide result cannot establish what one pod or group can sustain. With flow
-control, the gate sees only engine-local queueing and excludes the EPP backlog.
+ending at the peak. With Flow Control on, a saturated role's requests wait in the EPP, not
+in the engines, so the wait in Flow Control must meet the same target; a request it rejects
+is a miss. This check is skipped when its histogram has no series at the peak. It does not
+tell the stages apart: a wait for decode also blocks a raise.
+Missing or unknown queue-time attainment means no raise.
+This role-wide result cannot establish what one pod or group can sustain.
 TTFT remains distribution-only.
 
 An operating point such as `decode.concurrency` is judged against the chosen range

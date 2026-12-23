@@ -6,6 +6,7 @@ way histogram_quantile() does.
 """
 from __future__ import annotations
 
+import dataclasses
 import math
 from typing import Dict, List, Optional, Tuple
 
@@ -14,12 +15,22 @@ from .prom import Prom, PromError
 from .template import SLOMetric, SLOs
 
 
+FLOW_CONTROL_QUEUE = "llm_d_epp_flow_control_request_queue_duration_seconds"
+
+
 def peak_metric(slos: Optional[SLOs]) -> Optional[SLOMetric]:
     """Find a scoped prefill queue-time histogram for the knee gate."""
     return next((m for m in slos.metrics if m.role == "prefill"
                  and m.histogram == "vllm:request_queue_time_seconds"
                  and m.threshold is not None
                  and m.selector.strip()), None) if slos else None
+
+
+def flow_control_metric(slos: Optional[SLOs]) -> Optional[SLOMetric]:
+    """Find the Flow Control queue-time histogram for the knee gate."""
+    return next((m for m in slos.metrics
+                 if m.histogram == FLOW_CONTROL_QUEUE
+                 and m.threshold is not None), None) if slos else None
 
 
 def share_under(buckets: List[Tuple[float, float]], threshold: float) -> Optional[float]:
@@ -75,10 +86,30 @@ def query(m: SLOMetric) -> str:
     return (f"sum by (le) (rate({m.histogram}_bucket{{{m.selector}}}[{m.window}]))")
 
 
+def peak_query(m: SLOMetric) -> str:
+    """The metric's buckets over the knee gate's two minutes. Flow Control records a request
+    it rejects with almost no wait, so those count only in the total, as misses."""
+    if m.histogram != FLOW_CONTROL_QUEUE:
+        return query(dataclasses.replace(m, window="2m"))
+    bucket = f"{m.histogram}_bucket"
+    return (f'sum by (le) (rate({bucket}{{{m.selector},outcome!~"Rejected.*"}}[2m]) '
+            f'or rate({bucket}{{{m.selector},le="+Inf"}}[2m]))')
+
+
 def series(prom: Prom, m: SLOMetric, times: List[float], step: int) -> List[Optional[float]]:
     """Attainment at each time; None where no request finished in the rate window."""
     by_t = _buckets(prom, m, times, step)
     return [share_under(by_t.get(int(round(t)), []), m.threshold) for t in times]
+
+
+def at_peak(prom: Prom, m: SLOMetric, t: float) -> Tuple[bool, Optional[float]]:
+    """Whether the histogram may have series over the two minutes ending at `t`, and its
+    attainment then. A failed read does not show that there are none: (True, None)."""
+    try:
+        by_t = _read(prom, peak_query(m), [t], 60)
+    except PromError:
+        return True, None
+    return bool(by_t), share_under(by_t.get(int(round(t)), []), m.threshold)
 
 
 def quantiles(prom: Prom, m: SLOMetric, times: List[float], step: int,
@@ -91,9 +122,14 @@ def quantiles(prom: Prom, m: SLOMetric, times: List[float], step: int,
 def _buckets(prom: Prom, m: SLOMetric, times: List[float],
              step: int) -> Dict[int, List[Tuple[float, float]]]:
     try:
-        rows = range_rows(prom, query(m), times, step)
+        return _read(prom, query(m), times, step)
     except PromError:
         return {}
+
+
+def _read(prom: Prom, expr: str, times: List[float],
+          step: int) -> Dict[int, List[Tuple[float, float]]]:
+    rows = range_rows(prom, expr, times, step)
     by_t: Dict[int, List[Tuple[float, float]]] = {}
     for r in rows:
         try:

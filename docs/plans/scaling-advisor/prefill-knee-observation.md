@@ -59,14 +59,23 @@ Per pod, at the end of the range:
 - At a peak above tolerance, check the prefill role's queue-time histogram over the
   two minutes ending at that sample. The limit is `slo.queue` (0.5 s by default).
   Compare the share meeting that limit with `slos.attainment`. This aggregate
-  cannot establish the sustainable rate of the individual pod or group. With flow
-  control, the gate sees only engine-local queueing and excludes the EPP backlog.
+  cannot establish the sustainable rate of the individual pod or group.
   TTFT remains distribution-only.
+- With Flow Control on, the EPP holds requests while a stage is saturated, so engine
+  queues stay short exactly when prefill cannot keep up. Require the Flow Control
+  queue-time histogram (`llm_d_epp_flow_control_request_queue_duration_seconds`) to meet
+  the same limit and target over the same two minutes.
+  - No series there means Flow Control was off: skip the check. A failed read, or series
+    with no request in the window, is unknown.
+  - The EPP records a request it rejects with almost no wait. Count it as a miss, or heavy
+    shedding would pass the gate.
+  - The histogram does not say which stage a request waited for, so a wait for decode
+    also blocks a raise.
 
 | Observed max | Verdict |
 |---|---|
-| More than 5% above the knee, prefill queue-time target met | Low. Validate the peak as a candidate with a knee run |
-| More than 5% above, prefill queue-time target missed or unknown | Unproven. No raise |
+| More than 5% above the knee, queue-time target met | Low. Validate the peak as a candidate with a knee run |
+| More than 5% above, queue-time target missed or unknown | Unproven. No raise |
 | Within 5% | Agrees. The observed peak is near the configured knee |
 | More than 5% below | Unproven. The peak alone cannot establish the knee |
 

@@ -142,10 +142,9 @@ scalers:
       incoming: offered
       outgoing: done
       wait: ${slo.queue}
-    # The gate sees engine-local queueing only, excluding the EPP flow-control backlog.
-    # prefill.knee is a ceiling per group. Only suggest a higher candidate
-    # when prefill queue-time attainment meets the target at the peak. Group pods are named
-    # <name>-<group> and <name>-<group>-<worker>.
+    # prefill.knee is a ceiling per group. Only suggest a higher candidate when queue-time
+    # attainment meets the target at the peak, at the prefill pods and in Flow Control.
+    # Group pods are named <name>-<group> and <name>-<group>-<worker>.
     tuning:
       capacity:
         parameter: prefill.knee
