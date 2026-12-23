@@ -646,6 +646,7 @@ class CLI(unittest.TestCase):
                     "NO_COLOR": "1"}
 
     def tearDown(self):
+        kube.stop_proxies()
         self.tmp.cleanup()
 
     def cli(self, *argv, **fake):
@@ -1098,6 +1099,68 @@ class CLI(unittest.TestCase):
         old = self.saved()["old"]
         self.assertEqual(old["model"], "DeepSeek-V2-Lite")
         self.assertNotIn("pool", old)
+
+    def test_mimir(self):
+        # Discovery finds the query-frontend, not its headless twin or the distributor, and
+        # reads it under /prometheus.
+        code, out, _ = self.cli("prom", "list", "--no-probe", mimir="team-a")
+        self.assertEqual(code, 0, out)
+        self.assertIn("svc/mimir/mimir-query-frontend:http-metrics/prometheus", out)
+        self.assertIn("(Mimir Service)", out)
+        self.assertNotIn("headless", out)
+        self.assertNotIn("distributor", out)
+        # Without a tenant Mimir refuses the query, and the probe says what to pass.
+        code, out, _ = self.cli("prom", "list", mimir="team-a")
+        self.assertIn("Mimir needs a tenant (no X-Scope-OrgID header): name it, with "
+                      "--prom-tenant", out)
+        # With one, the query goes through `kubectl proxy`, which passes the header on.
+        code, out, _ = self.cli("prom", "list", "--prom-tenant", "team-a", mimir="team-a")
+        self.assertIn("mimir-query-frontend:http-metrics/prometheus (tenant team-a)", out)
+        self.assertRegex(out, r"\(tenant team-a\)\s+\(Mimir Service\)  ok: reachable, 1 "
+                              r"llm_d_epp_request_total series")
+        idx = next(i for i, line in enumerate(out.splitlines(), 1) if "mimir" in line)
+        code, out, _ = self.cli("prom", "select", str(idx), "--prom-tenant", "team-a",
+                                mimir="team-a")
+        self.assertEqual(code, 0, out)
+        with open(self.env["SCALING_ADVISOR_CONFIG"]) as f:
+            saved = json.load(f)["contexts"]["fake"]
+        self.assertEqual(saved["prometheus"]["path"], "/prometheus")
+        self.assertEqual(saved["prometheus"]["headers"], {"X-Scope-OrgID": "team-a"})
+        code, out, _ = self.cli("prom", "show", mimir="team-a")
+        self.assertEqual(code, 0, out)
+        self.assertIn("(tenant team-a)", out)
+        # A command reads the signals from it.
+        code, out, err = self.cli("run", "uncached-concurrency", "--once", mimir="team-a")
+        self.assertEqual(code, 0, err)
+        self.assertIn("decode", out)
+        # --prom-tenant replaces the saved tenant: Mimir then refuses the query.
+        code, out, err = self.cli("run", "uncached-concurrency", "--once", "--prom-tenant",
+                                  "team-b", mimir="team-a")
+        self.assertIn("HTTP 401: no org id", err)
+
+    def test_tenant_with_a_url(self):
+        from scaling_advisor import prom
+        ep = prom.resolve(Kube(), "http://mimir.example.com", tenant="t1").ep
+        self.assertEqual(ep.headers, {"X-Scope-OrgID": "t1"})
+        self.assertEqual(ep.describe(), "http://mimir.example.com (tenant t1)")
+        ep = prom.Endpoint(kind="url", source="x", url="http://m:8080/", path="/prometheus")
+        seen = []
+        p = prom.Prom(Kube(), prom.with_tenant(ep, "t1"))
+        p._fetch = lambda url, token: seen.append(url) or json.dumps(
+            {"status": "success", "data": {"result": []}})
+        p.query("up")
+        self.assertTrue(seen[0].startswith("http://m:8080/prometheus/api/v1/query?"), seen)
+        self.assertEqual(prom.with_tenant(ep, "  "), ep)
+        self.assertNotEqual(prom.with_tenant(ep, "a").key, prom.with_tenant(ep, "b").key)
+        # A pasted query URL loses the API path the advisor adds itself.
+        for pasted in ("https://m.example.com/prometheus/api/v1/query",
+                       "https://m.example.com/prometheus/api/v1/query?query=up",
+                       "https://m.example.com/prometheus/", "https://m.example.com"):
+            self.assertEqual(prom.mimir_url(pasted), ("https://m.example.com", "/prometheus"))
+        self.assertEqual(prom.base_url("http://p:9090/api/v1/query_range?query=up"),
+                         "http://p:9090")
+        ep = prom.resolve(Kube(), "https://m.example.com/prometheus/api/v1/query").ep
+        self.assertEqual(ep.describe(), "https://m.example.com/prometheus")
 
 
 class Counted(unittest.TestCase):

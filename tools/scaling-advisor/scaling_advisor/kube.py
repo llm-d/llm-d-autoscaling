@@ -5,13 +5,16 @@ Adapted from llm-d-autoscaling-research tools/cv.
 """
 from __future__ import annotations
 
+import atexit
 import base64
 import json
 import os
+import re
 import shutil
 import subprocess
+import threading
 import time
-from typing import List, Optional
+from typing import Dict, List, Optional, Tuple
 
 
 class KubectlError(RuntimeError):
@@ -138,6 +141,50 @@ class Kube:
 
     def get_raw(self, path: str, timeout: float = 120) -> str:
         return self.run(["get", "--raw", path], timeout=timeout)
+
+    def proxy_url(self) -> str:
+        """The address of a `kubectl proxy` to the API server, started on first use and stopped
+        when the process exits. Unlike `get --raw`, it passes a request's headers on."""
+        key = (self.kubectl, self.kubeconfig, self.context)
+        with _proxies_lock:
+            p = _proxies.get(key)
+            if p and p[0].poll() is None:
+                return p[1]
+            cmd = [self.kubectl] + self.global_flags() + ["proxy", "--port=0",
+                                                          "--address=127.0.0.1"]
+            try:
+                proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                        text=True)
+            except FileNotFoundError:
+                raise SystemExit(f"scaling-advisor: {self.kubectl} not found on PATH")
+            line = proc.stdout.readline() if proc.stdout else ""
+            m = re.search(r"Starting to serve on ([\w.\-\[\]:]+)", line)
+            if not m:
+                proc.kill()
+                rest = proc.stdout.read() if proc.stdout else ""
+                raise KubectlError(["proxy"], proc.wait(), line + rest)
+            # Keep reading what it logs, so a full pipe never blocks it.
+            threading.Thread(target=lambda: [None for _ in proc.stdout], daemon=True).start()
+            url = f"http://{m.group(1)}"
+            _proxies[key] = (proc, url)
+            return url
+
+
+_proxies: Dict[Tuple, Tuple[subprocess.Popen, str]] = {}
+_proxies_lock = threading.Lock()
+
+
+@atexit.register
+def stop_proxies() -> None:
+    """Stop every `kubectl proxy` started, as the process does when it exits."""
+    with _proxies_lock:
+        for proc, _ in _proxies.values():
+            if proc.poll() is None:
+                proc.terminate()
+                proc.wait()
+            if proc.stdout:
+                proc.stdout.close()
+        _proxies.clear()
 
 
 def jwt_expiry(token: str) -> Optional[float]:

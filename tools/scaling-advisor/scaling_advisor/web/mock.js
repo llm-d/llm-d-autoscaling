@@ -52,7 +52,8 @@
   ];
   var CANDIDATES = [
     { index: 1, describe: 'service openshift-monitoring/thanos-querier:9091', source: 'Thanos Service' },
-    { index: 2, describe: 'service monitoring/prometheus-operated:9090', source: 'Prometheus CR' }
+    { index: 2, describe: 'service monitoring/prometheus-operated:9090', source: 'Prometheus CR' },
+    { index: 3, describe: 'svc/mimir/mimir-query-frontend:http-metrics/prometheus', source: 'Mimir Service', mimir: true }
   ];
 
   var METRICS = {
@@ -216,6 +217,7 @@
           if (!c) return reply(400, { error: 'There is no candidate ' + body.index + '.' });
           chosen = { describe: c.describe, source: c.source };
         }
+        if (body.tenant) chosen.describe += ' (tenant ' + body.tenant + ')';
         var own = body.use && findContext(body.use);
         if (own) own.prometheus = chosen.describe; else PROM[ctx] = chosen;
         return reply(200, promShape(ctx, body.use));
@@ -226,18 +228,25 @@
         var old = body.previous ? findContext(body.previous) : null;
         if (body.previous && !old) return reply(404, { error: 'There is no saved context named ' + body.previous + '.' });
         if (name !== body.previous && findContext(name)) return reply(409, { error: 'A context named ' + name + ' already exists.' });
-        var pc = body.prometheus || 'default', promDesc = null;
-        if (pc === 'keep') promDesc = old && old.cluster === body.cluster ? old.prometheus : null;
-        else if (pc.url) {
+        var pc = body.prometheus || 'default', promDesc = null, mimir = null;
+        if (pc === 'keep' || pc.keep) {
+          promDesc = old && old.cluster === body.cluster ? old.prometheus : null;
+          mimir = promDesc ? !!old.mimir : null;
+          if (promDesc) promDesc = promDesc.replace(/ \(tenant [^)]*\)$/, '');
+        } else if (pc.url) {
           if (!/^https?:\/\//.test(pc.url)) return reply(400, { error: 'The URL must start with http:// or https://.' });
-          promDesc = pc.url;
+          mimir = pc.backend === 'mimir';
+          promDesc = mimir ? pc.url.replace(/\/+$/, '').replace(/\/prometheus$/, '') + '/prometheus' : pc.url;
         } else if (pc.index) {
           var cand = CANDIDATES.find(function (x) { return x.index === pc.index; });
           if (!cand) return reply(400, { error: 'There is no candidate ' + pc.index + '.' });
           promDesc = cand.describe;
+          mimir = !!cand.mimir;
         }
+        var tenant = mimir && pc.tenant ? pc.tenant : null;
+        if (tenant) promDesc += ' (tenant ' + tenant + ')';
         var rec = { name: name, cluster: body.cluster, namespace: body.namespace, model: body.model,
-          prometheus: promDesc, template: body.template || null, parameters: old ? old.parameters : body.parameters || null };
+          prometheus: promDesc, mimir: mimir, tenant: tenant, template: body.template || null, parameters: old ? old.parameters : body.parameters || null };
         CONTEXTS = CONTEXTS.filter(function (x) { return x.name !== name && x.name !== body.previous; }).concat([rec])
           .sort(function (a, b) { return a.name < b.name ? -1 : 1; });
         return reply(200, { contexts: CONTEXTS, saved: name }, 400);

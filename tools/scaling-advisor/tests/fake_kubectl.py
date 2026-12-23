@@ -24,16 +24,21 @@ configuration. FAKE_AUTH=expired makes the API server reject the credentials (40
 FAKE_TOKEN sets the kubeconfig user's static token. FAKE_PROXY=1 runs the routing sidecar
 (routing-proxy, an init container) in the decode pods. FAKE_MODEL sets the model the role
 workloads' llm-d.ai/model label names (DeepSeek-V2-Lite by default), FAKE_MODELS (JSON,
-by role) gives each role its own.
+by role) gives each role its own. FAKE_MIMIR=TENANT puts a Grafana Mimir query-frontend
+(Service mimir/mimir-query-frontend) on the cluster, which answers under /prometheus only a
+query whose X-Scope-OrgID names TENANT; `kubectl proxy` serves it.
 The latency histograms put 60 % of ITL observations under 50 ms, 97 % of TTFT observations
 under 2 s and 92 % of queue times under 0.5 s; half the prompts are under about 420 tokens.
 There are no Flow Control series.
 """
+import contextlib
+import io
 import json
 import os
 import sys
 import time
 import urllib.parse
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 NS = "llm-d"
 STACK = "ds-lite"
@@ -330,6 +335,39 @@ def prom(api, qs):
     out({"status": "success", "data": {"resultType": "matrix", "result": res}})
 
 
+MIMIR = os.environ.get("FAKE_MIMIR", "")
+MIMIR_PATH = "/api/v1/namespaces/mimir/services/mimir-query-frontend:http-metrics/proxy/prometheus/api/v1/"
+
+
+def serve_proxy():
+    """`kubectl proxy --port=0`: the service proxy, with request headers passed on."""
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            path, _, qs = self.path.partition("?")
+            if not MIMIR or not path.startswith(MIMIR_PATH):
+                code, body = 404, "404 page not found"
+            elif self.headers.get("X-Scope-OrgID") != MIMIR:
+                code, body = 401, "no org id"
+            else:
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    try:
+                        prom(path.rsplit("/", 1)[1], qs)
+                    except SystemExit:
+                        pass
+                code, body = 200, buf.getvalue()
+            self.send_response(code)
+            self.end_headers()
+            self.wfile.write(body.encode())
+
+    httpd = HTTPServer(("127.0.0.1", 0), H)
+    print(f"Starting to serve on 127.0.0.1:{httpd.server_address[1]}", flush=True)
+    httpd.serve_forever()
+
+
 def main(argv):
     if os.environ.get("FAKE_KUBECTL_LOG"):
         with open(os.environ["FAKE_KUBECTL_LOG"], "a") as f:
@@ -350,6 +388,8 @@ def main(argv):
         return
     if argv[:1] in (["config"], ["api-resources"]):
         return
+    if argv[:1] == ["proxy"]:
+        serve_proxy()
     if argv[:1] == ["get"] and os.environ.get("FAKE_AUTH") == "expired":
         sys.stderr.write("error: You must be logged in to the server (Unauthorized)")
         sys.exit(1)
@@ -363,6 +403,9 @@ def main(argv):
     ns_arg = argv[argv.index("-n") + 1] if "-n" in argv else None
     if argv[:2] == ["get", "--raw"]:
         path, _, qs = argv[2].partition("?")
+        if MIMIR and path.startswith(MIMIR_PATH):
+            sys.stderr.write("Error from server (Unauthorized): no org id")
+            sys.exit(1)
         if "/proxy/api/v1/" not in path:
             sys.exit("not found")
         prom(path.rsplit("/", 1)[1], qs)
@@ -423,7 +466,19 @@ def main(argv):
                 out(next(w for w in all_lws() if w["metadata"]["name"] == argv[2]))
             out({"items": all_lws()})
         if what == "services":
-            out({"items": services() if ns_arg in (None, NS) else []})
+            mimir = [{"metadata": {"name": "mimir-query-frontend", "namespace": "mimir",
+                                   "labels": {"app.kubernetes.io/name": "mimir"}},
+                      "spec": {"ports": [{"name": "http-metrics", "port": 8080},
+                                         {"name": "grpc", "port": 9095}]}},
+                     {"metadata": {"name": "mimir-query-frontend-headless",
+                                   "namespace": "mimir"},
+                      "spec": {"ports": [{"name": "http-metrics", "port": 8080}]}},
+                     {"metadata": {"name": "mimir-distributor", "namespace": "mimir"},
+                      "spec": {"ports": [{"name": "http-metrics", "port": 8080}]}}]
+            items = services() if ns_arg in (None, NS) else []
+            if MIMIR and ns_arg in (None, "mimir"):
+                items += mimir
+            out({"items": items})
         if what == "routes.route.openshift.io":
             out({"items": []})
         if what == "service":

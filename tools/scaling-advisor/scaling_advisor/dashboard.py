@@ -48,9 +48,11 @@ class State:
     cluster's."""
 
     def __init__(self, kubeconfig: Optional[str], context: Optional[str],
-                 prom_url: Optional[str], prom_token: bool, insecure: bool):
+                 prom_url: Optional[str], prom_token: bool, insecure: bool,
+                 tenant: Optional[str] = None):
         self.kubeconfig = kubeconfig
         self.context = context
+        self.tenant = tenant              # --prom-tenant: the tenant of a Mimir found or given
         # --prom applies to the cluster it was given with: --context, or the current one.
         self.override = ((context or self.kube(None).current_context()), prom_url, prom_token,
                          insecure) if prom_url else None
@@ -92,14 +94,16 @@ class State:
         kube = self.kube(cluster)
         if self.override and self.override[0] == cluster:
             _, url, tok, ins = self.override
-            p = prom.Prom(kube, prom.Endpoint(kind="url", source="--prom", url=url, token=tok,
-                                              insecure=ins))
+            p = prom.Prom(kube, prom.with_tenant(prom.Endpoint(
+                kind="url", source="--prom", url=prom.base_url(url), token=tok, insecure=ins),
+                self.tenant))
         else:
             saved = config.get_prometheus(cluster)
             if saved:
-                p = prom.Prom(kube, prom.Endpoint.from_dict(saved))
+                p = prom.Prom(kube, prom.with_tenant(prom.Endpoint.from_dict(saved),
+                                                     self.tenant))
             else:
-                eps, _ = prom.discover(kube)
+                eps, _ = prom.discover(kube, self.tenant)
                 if len(eps) != 1:
                     with self.lock:
                         self.candidates[cluster] = eps
@@ -119,34 +123,43 @@ class State:
         try:
             p = self.prom_for(cluster, use)
             out = {"selected": {"describe": p.ep.describe(), "source": p.ep.source,
-                                "own": bool(saved and saved.get("prometheus"))}}
+                                "own": bool(saved and saved.get("prometheus")),
+                                "mimir": p.ep.mimir, "tenant": p.ep.tenant}}
         except ApiError:
             out = {"selected": None}
         eps: List[prom.Endpoint] = []
         if find:
-            eps, _ = prom.discover(self.kube(cluster))
+            eps, _ = prom.discover(self.kube(cluster), self.tenant)
             with self.lock:
                 self.candidates[cluster] = eps
         elif out["selected"] is None:
             eps = self.candidates.get(cluster, [])
-        out["candidates"] = [{"index": i, "describe": e.describe(), "source": e.source}
+        out["candidates"] = [{"index": i, "describe": e.describe(), "source": e.source,
+                              "mimir": e.mimir}
                              for i, e in enumerate(eps, 1)]
         return out
 
     def endpoint(self, cluster: str, choice: dict) -> prom.Endpoint:
         """The Prometheus a choice names, once it answers: `{"url", "token", "insecure"}` or
-        a discovered candidate's `{"index"}`."""
+        a discovered candidate's `{"index"}`, either with a Mimir `tenant`. A URL with
+        `"backend": "mimir"` is read under Mimir's /prometheus prefix, given or not."""
         kube = self.kube(cluster)
-        if choice.get("url"):
-            ep = prom.Endpoint(kind="url", source="dashboard", url=str(choice["url"]),
+        if isinstance(choice.get("endpoint"), prom.Endpoint):
+            ep = choice["endpoint"]
+        elif choice.get("url"):
+            url, path = prom.base_url(str(choice["url"])), ""
+            if choice.get("backend") == "mimir":
+                url, path = prom.mimir_url(url)
+            ep = prom.Endpoint(kind="url", source="dashboard", url=url, path=path,
                                token=bool(choice.get("token")),
                                insecure=bool(choice.get("insecure")))
         else:
-            eps = self.candidates.get(cluster) or prom.discover(kube)[0]
+            eps = self.candidates.get(cluster) or prom.discover(kube, self.tenant)[0]
             i = choice.get("index")
             if not isinstance(i, int) or not 1 <= i <= len(eps):
                 raise ApiError(400, f"Pick a candidate between 1 and {len(eps)}.")
             ep = eps[i - 1]
+        ep = prom.with_tenant(ep, str(choice.get("tenant") or ""))
         ok, msg = prom.probe(prom.Prom(kube, ep, timeout=15))
         if not ok:
             raise ApiError(502, f"Prometheus at {ep.describe()} is unreachable: {msg}")
@@ -197,7 +210,9 @@ class State:
                                          if k != "prometheus"},
                         # Saved before models: the InferencePool it names, until it is used.
                         **({"pool": st.get("pool")} if not st.get("model") else {}),
-                        "prometheus": prom.Endpoint.from_dict(ep).describe() if ep else None})
+                        "prometheus": prom.Endpoint.from_dict(ep).describe() if ep else None,
+                        "mimir": prom.Endpoint.from_dict(ep).mimir if ep else None,
+                        "tenant": prom.Endpoint.from_dict(ep).tenant if ep else None})
         return {"contexts": out}
 
     def save_context(self, body: dict) -> dict:
@@ -222,12 +237,17 @@ class State:
         choice = body.get("prometheus") or "default"
         if choice == "default":
             ep = None
-        elif choice == "keep":
+        elif choice == "keep" or isinstance(choice, dict) and choice.get("keep"):
             ep = (old or {}).get("prometheus") if (old or {}).get("cluster") == cluster else None
+            if ep and isinstance(choice, dict):
+                # Keep the endpoint, with the tenant the form names now (none clears it).
+                e = prom.set_tenant(prom.Endpoint.from_dict(ep), str(choice.get("tenant") or ""))
+                ep = self.endpoint(cluster, {"endpoint": e}).to_dict()
         elif isinstance(choice, dict):
             ep = self.endpoint(cluster, choice).to_dict()
         else:
-            raise ApiError(400, "prometheus is \"default\", \"keep\" or a choice.")
+            raise ApiError(400, "prometheus is \"default\", \"keep\", {\"keep\": true, "
+                                "\"tenant\"} or a choice.")
         with self.lock:
             config.save_context(name, {"cluster": cluster, "namespace": ns, "model": model,
                                      "prometheus": ep,

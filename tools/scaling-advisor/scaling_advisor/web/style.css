@@ -404,6 +404,7 @@ dialog h2 { font-size: 17px; margin-bottom: 6px; }
 .prom-cand { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: 8px; cursor: pointer; }
 .prom-cand:hover { background: var(--surface-2); }
 .prom-cand small { display: block; color: var(--muted); }
+.prom-tenant { margin-top: 10px; }
 .dialog-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 
 @media (max-width: 720px) {
@@ -574,6 +575,8 @@ body.zoom-open { overflow: hidden; }
 .ctx-topology small { display: block; color: var(--muted); }
 .ctx-topology .ctx-caveat { color: var(--warning-ink); }
 .ctx-prom { margin-top: 6px; }
+.ctx-backend { margin: 2px 0 4px; }
+.ctx-backend-hint { margin: 2px 0 4px; font-size: 12px; }
 .ctx-prom .prom-cand small { word-break: break-all; }
 .ctx-prom-url { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 0 28px; }
 /* The template filled in for the page's stack: a template list on top, the page below. */
