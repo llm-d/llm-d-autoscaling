@@ -219,7 +219,7 @@ scenario:
         triggers:
           - name: prefill-pred-required-replicas
             type: prometheus
-            metricType: Value
+            metricType: AverageValue
             query: |
               clamp_min(
                 max(llm_d_epp_autoscaling_required_replicas{namespace="${namespace.name}",role="prefill",scope="${predLL.demandScope}"})
@@ -257,7 +257,7 @@ scenario:
         triggers:
           - name: decode-pred-required-replicas
             type: prometheus
-            metricType: Value
+            metricType: AverageValue
             query: |
               clamp_min(
                 max(llm_d_epp_autoscaling_required_replicas{namespace="${namespace.name}",role="decode",scope="${predLL.demandScope}"})

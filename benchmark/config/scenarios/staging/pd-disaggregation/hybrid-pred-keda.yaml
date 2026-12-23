@@ -228,7 +228,7 @@ scenario:
         triggers:
           - name: prefill-hybrid-predictive
             type: prometheus
-            metricType: Value
+            metricType: AverageValue
             query: |
               (
                 (
@@ -303,7 +303,7 @@ scenario:
         triggers:
           - name: decode-hybrid-predictive
             type: prometheus
-            metricType: Value
+            metricType: AverageValue
             query: |
               (
                 (
