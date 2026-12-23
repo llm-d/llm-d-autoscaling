@@ -59,6 +59,16 @@ scenario:
       patches: []
 
     # =========================================================================
+    # llm-d-router v1.1.0 — the EPP image and the router chart. The llm-d-benchmark
+    # defaults pin v1.0.0; this scenario records the version it was written for.
+    # =========================================================================
+    images:
+      routerEndpointPicker:
+        tag: v1.1.0
+    chartVersions:
+      llmDRouter: v1.1.0
+
+    # =========================================================================
     # MODEL — identity only. Backend overlays set gpuMemoryUtilization.
     # =========================================================================
     model:

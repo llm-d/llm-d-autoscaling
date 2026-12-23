@@ -310,6 +310,9 @@ scalers:
             max(llm_d_epp_flow_control_pool_saturation{${prefill.epp.selector},stage="decode"}) or vector(0)
           threshold: "1"
           activationThreshold: "0"
+      # ResourceExhausted also matches, from llm-d-router v1.1.0, a request evicted by flow
+      # control after dispatch (already in request_total, so counted twice) and an EPP
+      # request-body-budget 429 (never in request_total). No scenario enables eviction.
       - name: lam
         type: prometheus
         says: the requests per second reaching the router

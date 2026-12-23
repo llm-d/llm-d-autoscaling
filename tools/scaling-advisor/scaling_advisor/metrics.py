@@ -11,8 +11,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Dict, List, Optional
 
-from .check import selectors
-
 VLLM = "vLLM"
 EPP = "llm-d-router EPP"
 COORDINATOR = "llm-d-router Coordinator"
@@ -111,6 +109,26 @@ CATALOG: Dict[str, Metric] = {
         "offered, by endpoint_role.",
         "an approx- or precise-prefix-cache-producer; endpoint_role=\"prefill\" needs a "
         "scheduling profile named prefill"),
+    "llm_d_epp_fairness_id_resolved_total": Metric(
+        EPP, "counter", "v1.1.0",
+        "The requests the EPP resolved a fairness ID for, by fairness_id and source, counted "
+        "on arrival just before admission, with Flow Control on or off. Unlike request_total, "
+        "it includes requests the EPP then sheds."),
+    "llm_d_epp_request_outcome_total": Metric(
+        EPP, "counter", "v1.1.0",
+        "The requests the EPP finished, by outcome (completed, rejected, evicted, cancelled "
+        "or failed) and reason, counted once when the stream ends."),
+    "llm_d_epp_request_body_budget_rejections_total": Metric(
+        EPP, "counter", "v1.1.0",
+        "The requests the EPP rejected with HTTP 429 because its request-body memory budget "
+        "was full. They are in request_error_total, not in request_total."),
+    "llm_d_epp_flow_control_detector_capacity": Metric(
+        EPP, "gauge", "v1.1.0",
+        "The aggregate capacity of the endpoints a concurrency detector evaluated, by "
+        "detector, stage and unit (requests or tokens): the denominator of the pool "
+        "saturation.",
+        "the flowControl feature gate and a concurrency-detector that Flow Control evaluates "
+        "(the flowControl saturationDetector, or a child of its max-saturation-detector)"),
     "kube_deployment_spec_replicas": Metric(
         KSM, "gauge", "",
         "The replicas a Deployment's spec asks for."),
@@ -150,6 +168,7 @@ def lookup(name: str) -> Optional[Metric]:
 
 def in_query(query: str) -> List[str]:
     """The metrics a PromQL query selects, by base name, in order."""
+    from .check import selectors        # check imports eppconfig, which imports this module
     return list(dict.fromkeys(base(m) for m, _ in selectors(query)))
 
 

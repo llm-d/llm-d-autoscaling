@@ -344,10 +344,16 @@ class Check(unittest.TestCase):
         code, out = self.run_("inflight")
         self.assertIn("✓ pool inflight: llm_d_epp_inflight_requests: the EPP runs an in-flight "
                       "producer (inflight-load-producer).", out)
-        self.assertIn("in-flight series of a removed endpoint can come back below zero", out)
+        self.assertNotIn("can come back below zero", out)
         code, out = self.run_("inflight", epp_config="plugins:\n- type: queue-scorer\n")
         self.assertEqual(code, 1)
         self.assertIn("needs an inflight-load-producer, and the EPP runs none", out)
+
+    def test_inflight_residue_warning_on_v1_0_0(self):
+        code, out = self.run_(
+            "inflight", epp_image="ghcr.io/llm-d/llm-d-router-endpoint-picker:v1.0.0")
+        self.assertIn("in-flight series of a removed endpoint can come back below zero", out)
+        self.assertIn("Use an EPP of v1.1.0 or later (llm-d-router#3439 keeps them pruned)", out)
 
     def test_producer_name_must_match(self):
         cfg = "plugins:\n- type: inflight-load-producer\n  name: mine\n"
