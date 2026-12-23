@@ -1,5 +1,6 @@
 # OPTIMIZED BASELINE (single Deployment, no P/D) — KEDA experiment: npd-fcoff
 # (BACKEND-AGNOSTIC)
+# Scaling advisor: its work-rate templates count computed prompt tokens by default (cachedWeight 0); cachedWeight: 1 matches this scenario.
 #
 # The `npd-fcoff` work-rate law, evaluated on GPUs.
 # The plant is one vLLM Deployment behind an llm-d-router EPP + Envoy

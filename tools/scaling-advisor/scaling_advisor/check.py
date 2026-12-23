@@ -188,6 +188,12 @@ def _signal(rep: Report, area: str, p: prom.Prom, tr: template.Trigger, namespac
         rep.add(area, OK, f"{tr.name}: {tr.says} reads {v}.")
         return
     off = [m for m, sel in selectors(tr.query) if verdicts.get((m, sel)) is False]
+    if tr.hold and not off:
+        rep.add(area, OK, f"{tr.name}: the query returns no series, as it does while the pool "
+                          f"is not stressed (or the hold is turned off): KEDA reads 0, and "
+                          f"the other triggers decide.")
+        _metrics(rep, area, p, tr.query, namespace, WARN, verdicts)
+        return
     if off:
         rep.add(area, FAIL if keda else WARN,
                 f"{tr.name}: the query returns no series, and cannot: the EPP does not emit "

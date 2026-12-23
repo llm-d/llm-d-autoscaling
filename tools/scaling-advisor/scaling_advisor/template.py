@@ -2,7 +2,8 @@
 
 A template's `parameters` give defaults. Discovery fills the model's names, and `--set`
 overrides either. Placeholders are replaced in the text before it is parsed, so a value
-can sit anywhere: in a query, a formula or a replica bound.
+can sit anywhere: in a query, a formula or a replica bound. `${name|seconds}` is a duration
+parameter (`90s`, `5m`, `1h`) in seconds, so a query can divide by the window it reads over.
 """
 from __future__ import annotations
 
@@ -15,7 +16,9 @@ from typing import Dict, List, Optional
 
 from . import formula, yamlsub
 
-PLACEHOLDER = re.compile(r"\$\{([\w.\-]+)\}")
+PLACEHOLDER = re.compile(r"\$\{([\w.\-]+)(?:\|(seconds))?\}")
+DURATION = re.compile(r"(?:[0-9]+[smhdwy])+")
+UNIT_SECONDS = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800, "y": 31536000}
 BUILTIN = Path(__file__).parent / "templates"
 
 
@@ -48,6 +51,8 @@ class Trigger:
     metric_type: str = "AverageValue"
     ignore_null: bool = True
     explain: str = ""              # what it measures and why, for the dashboard
+    hold: bool = False             # reads no value unless the pool is stressed, and then at
+                                   # most the Ready replicas: it holds the pool, never grows it
 
 
 @dataclass
@@ -178,7 +183,23 @@ class Template:
 
 @functools.lru_cache(maxsize=64)
 def _placeholders(body: str) -> tuple:
-    return tuple(sorted(set(PLACEHOLDER.findall(body))))
+    return tuple(sorted({m.group(1) for m in PLACEHOLDER.finditer(body)}))
+
+
+def seconds(duration: str) -> int:
+    """A Prometheus duration, such as 90s, 5m or 1m30s, in seconds."""
+    text = duration.strip()
+    total = (sum(int(n) * UNIT_SECONDS[u] for n, u in re.findall(r"([0-9]+)([smhdwy])", text))
+             if DURATION.fullmatch(text) else 0)
+    if total <= 0:
+        raise TemplateError(f"{duration!r} is not a duration such as 90s, 5m or 1h")
+    return total
+
+
+def substitute(text: str, env: Dict[str, str]) -> str:
+    """`text` with each placeholder replaced by its value in `env`."""
+    return PLACEHOLDER.sub(lambda m: str(seconds(env[m.group(1)])) if m.group(2)
+                           else env[m.group(1)], text)
 
 
 @functools.lru_cache(maxsize=64)
@@ -297,7 +318,7 @@ def _filled(t: Template, values: Dict[str, str]) -> dict:
     if missing:
         raise TemplateError("no value for " + ", ".join(missing) +
                             "; discovery did not find them, so pass --set name=value")
-    doc = yamlsub.load(PLACEHOLDER.sub(lambda m: env[m.group(1)], t.body))
+    doc = yamlsub.load(substitute(t.body, env))
     for key, v in values.items():
         if key.startswith(SETTING):
             apply_setting(doc, key, v)
@@ -484,7 +505,12 @@ def _scaler(s: dict) -> Scaler:
             activation=_num(md.get("activationThreshold", 0), "activationThreshold"),
             metric_type=str(tr.get("metricType") or "AverageValue"),
             ignore_null=str(md.get("ignoreNullValues", "true")).lower() != "false",
-            explain=" ".join(str(tr.get("explain") or "").split())))
+            explain=" ".join(str(tr.get("explain") or "").split()),
+            hold=str(tr.get("hold", "false")).lower() == "true"))
+        if triggers[-1].hold and not triggers[-1].ignore_null:
+            raise TemplateError(f"{name}: trigger {triggers[-1].name} is a hold: it reads no "
+                                f"value while the pool is not stressed, so ignoreNullValues "
+                                f"must be true")
     if not triggers:
         raise TemplateError(f"{name}: no triggers")
     for tr in triggers:

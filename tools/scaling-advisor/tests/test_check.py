@@ -208,6 +208,30 @@ class Check(unittest.TestCase):
                       "configuration emits it", out)
         self.assertIn("not compatible", out)
 
+    def test_a_hold_with_no_series_is_expected(self):
+        # work-rate's hold reads no value while the pool is not stressed: not a failure, and
+        # not KEDA reading zero by accident.
+        from scaling_advisor import describe, template
+        t = template.load("work-rate")
+        v = {k: "X" for k in t.needs()}
+        [sc] = template.instantiate(t, v)
+        hold = next(tr for tr in sc.triggers if tr.name == "hold")
+        rep = check.Report()
+
+        class Empty:
+            def query(self, expr, at=None):
+                return []
+
+            def scalar(self, expr, at=None):
+                return 1.0
+
+        check._signal(rep, "signals", Empty(), hold, "ns", keda=True, verdicts={})
+        statuses = [(r.status, r.text) for r in rep.results if "hold:" in r.text]
+        self.assertEqual(statuses[0][0], check.OK, statuses)
+        self.assertIn("as it does while the pool is not stressed", statuses[0][1])
+        self.assertFalse(rep.failed)
+        self.assertTrue(any("never grows it" in line for line in describe.usage(sc, hold)))
+
     def test_role_at_zero_replicas_cannot_be_checked(self):
         # A role scaled to 0 has no pod to export vLLM series: not a template failure, and
         # not the PodMonitor.

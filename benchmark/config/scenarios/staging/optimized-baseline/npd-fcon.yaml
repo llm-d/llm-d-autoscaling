@@ -1,5 +1,6 @@
 # OPTIMIZED BASELINE (single Deployment, no P/D) — KEDA experiment: npd-fcon
 # (BACKEND-AGNOSTIC)
+# Scaling advisor: its work-rate templates count computed prompt tokens by default (cachedWeight 0); cachedWeight: 1 matches this scenario.
 #
 # The flow-control-ON twin of npd-fcoff.yaml (this dir): the same work-rate law
 # nu = lambda_offered x (L_p + c * L_out), on the same plant, with the EPP's

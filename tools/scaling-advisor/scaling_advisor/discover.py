@@ -6,8 +6,10 @@ label selectors their metrics carry in Prometheus.
 
 The values it fills, for templates to use:
   namespace, model, pools (a regex of the pool names), epp.selector (every EPP),
-  <role>.deployment, <role>.selector, <role>.epp.selector, <role>.size  (per role: prefill,
-  decode, ...; size is the pods per replica, a LeaderWorkerSet's group size, else 1)
+  <role>.deployment, <role>.selector, <role>.epp.selector, <role>.size, <role>.ready,
+  <role>.requested  (per role: prefill, decode, ...; size is the pods per replica, a
+  LeaderWorkerSet's group size, else 1; ready and requested are PromQL queries for the role's
+  Ready and spec replicas, which for a LeaderWorkerSet count groups, from kube-state-metrics)
   pool, epp.service, epp.job  (only with one pool and EPP)
   coordinator.deployment, coordinator.selector  (when a Coordinator fronts the model)
 
@@ -75,6 +77,20 @@ def _re_literal(v: str) -> str:
 
 def q(v: str) -> str:
     return '"' + v.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def replica_queries(namespace: str, name: str, kind: str = "Deployment") -> Dict[str, str]:
+    """The workload's requested and Ready replicas, from kube-state-metrics. A
+    LeaderWorkerSet's are its leader StatefulSet's, which has one pod per group."""
+    if kind == "LeaderWorkerSet":
+        sel = f"{{namespace={q(namespace)},statefulset={q(name)}}}"
+        return {"requested": f"max(kube_statefulset_replicas{sel})",
+                "ready": f"max(kube_statefulset_status_replicas_ready{sel})",
+                "metric": "kube_statefulset_replicas"}
+    sel = f"{{namespace={q(namespace)},deployment={q(name)}}}"
+    return {"requested": f"max(kube_deployment_spec_replicas{sel})",
+            "ready": f"max(kube_deployment_status_replicas_ready{sel})",
+            "metric": "kube_deployment_spec_replicas"}
 
 
 @dataclass
@@ -248,6 +264,8 @@ class Model:
                 v[f"{r.name}.epp.selector"] = _jobs_selector(
                     ns, [e.job for e in self.role_epps(r.name)])
             v[f"{r.name}.size"] = str(r.size)
+            rq = replica_queries(ns, r.deployment, r.runs_as)
+            v[f"{r.name}.ready"], v[f"{r.name}.requested"] = rq["ready"], rq["requested"]
         if self.coordinator:
             v["coordinator.deployment"] = self.coordinator.deployment
             v["coordinator.selector"] = (f"namespace={q(ns)},"
