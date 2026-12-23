@@ -1769,7 +1769,7 @@
     opts = opts || {};
     var id = opts.id || 'tile-' + String(label).toLowerCase().replace(/[^a-z0-9]+/g, '-');
     var head = el('div', { class: 'tile-label' }, el('span', { text: label }),
-      opts.info ? queryInfo({ id: id, title: label, queries: opts.info, what: 'how ' + label.toLowerCase() + ' is calculated' }) : null);
+      panelTools(opts.info ? queryInfo({ id: id, title: label, queries: opts.info, what: 'how ' + label.toLowerCase() + ' is calculated' }) : null));
     var t = el('div', { class: 'tile' }, head, el('div', { class: 'tile-value' }, value), status || null, sub ? el('div', { class: 'tile-sub' }, sub) : null);
     t.dataset.panel = id;
     return t;
@@ -1834,12 +1834,12 @@
     var host = p.classList.contains('chart-host') ? p : p.querySelector('.chart-host');
     if (host) host._panel = p;
     var id = p.dataset.panel;
-    var grip = el('button', { type: 'button', class: 'panel-grip', title: 'Drag to move this panel within its row. Arrow keys move it too.', 'aria-label': 'Move panel' },
-      sv('svg', { viewBox: '0 0 10 16', 'aria-hidden': 'true' }, [2, 8].map(function (x) {
+    var grip = el('button', { type: 'button', class: 'panel-grip btn btn-ghost btn-small btn-icon', title: 'Drag to move this panel within its row. Arrow keys move it too.', 'aria-label': 'Move panel' },
+      sv('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' }, [5, 11].map(function (x) {
         return sv('g', null, [3, 8, 13].map(function (y) { return sv('circle', { cx: x, cy: y, r: 1.4, fill: 'currentColor' }); }));
       })));
     var handle = el('span', { class: 'panel-resize', tabindex: '0', role: 'button', title: 'Drag to resize. Arrow keys resize it too. Double-click to restore its size.', 'aria-label': 'Resize panel' });
-    p.appendChild(grip);
+    (p.querySelector('.panel-tools') || p).appendChild(grip);
     p.appendChild(handle);
     // Moving: the grip arms the panel's native drag, so text in it stays selectable.
     grip.addEventListener('pointerdown', function () { p.draggable = true; });
@@ -2151,7 +2151,7 @@
     });
     box.appendChild(el('div', { class: 'chart-block' },
       el('div', { class: 'chart-title' }, el('h3', { text: 'Most computed per ' + who }),
-        el('span', { class: 'sub', text: 'over the last ' + c.lookback + unit }), queryInfo(spec)),
+        el('span', { class: 'sub', text: 'over the last ' + c.lookback + unit }), panelTools(queryInfo(spec))),
       el('div', { class: 'table-view' }, el('table', null, el('thead', null, el('tr', null,
         el('th', { text: capital(who) }), el('th', { text: 'Most computed' + unit }),
         el('th', { text: 'Of ' + c.parameter + ' ' + fmtSI(c.value) }),
@@ -2572,10 +2572,25 @@
   function queryInfo(spec) {
     var qs = spec.queries;
     if (!qs || !qs.length) return null;
-    return el('button', { type: 'button', class: 'query-info', 'aria-haspopup': 'dialog', 'aria-controls': 'info-panel',
+    return el('button', { type: 'button', class: 'query-info btn btn-ghost btn-small btn-icon', 'aria-haspopup': 'dialog', 'aria-controls': 'info-panel',
       'aria-label': 'Explain ' + (spec.what || 'the metrics behind ' + (spec.title || 'this chart')), title: 'Explain the metrics behind this',
-      text: 'i', onclick: function () { openInfo(spec, this); } });
+      onclick: function () { openInfo(spec, this); } },
+      sv('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' },
+        sv('circle', { cx: 8, cy: 8, r: 6.3, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.4 }),
+        sv('path', { d: 'M8 7.2v4M8 4.9v.1', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6, 'stroke-linecap': 'round' })));
   }
+  // The icon buttons of a panel's header, in one row at its right end. The panel's move
+  // grip joins them (see setupPanel).
+  function panelTools() {
+    return el('span', { class: 'panel-tools' }, Array.prototype.slice.call(arguments));
+  }
+  function tableIcon(on) {
+    return sv('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' }, on
+      ? sv('path', { d: 'M2 13.5h12M3 11l3.2-4 3 2.5L13 4', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })
+      : [sv('rect', { x: 2, y: 2.5, width: 12, height: 11, rx: 1.5, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.4 }),
+        sv('path', { d: 'M2 6.2h12M2 9.8h12M6.5 6.2v7.3', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.4 })]);
+  }
+  function tableLabel(on) { return on ? 'Show the chart' : 'Show the values as a table'; }
 
   // ---------- info panel: the queries behind a chart and the metrics they read ----------
   var infoFrom = null, infoId = null, infoSeq = 0, metricCache = {};
@@ -2669,12 +2684,13 @@
   function chartBlock(spec) {
     var block = el('div', { class: 'chart-block' });
     block.dataset.panel = spec.id;
-    var tableBtn = el('button', { type: 'button', class: 'btn btn-ghost btn-small', 'aria-pressed': String(!!openTables[spec.id]), text: openTables[spec.id] ? 'Chart' : 'Table',
-      title: 'Show the values as a table', onclick: function () { toggleTable(this); } });
+    var tableOn = !!openTables[spec.id];
+    var tableBtn = el('button', { type: 'button', class: 'btn btn-ghost btn-small btn-icon', 'aria-pressed': String(tableOn),
+      title: tableLabel(tableOn), 'aria-label': tableLabel(tableOn), onclick: function () { toggleTable(this); } }, tableIcon(tableOn));
     var zoomBtn = spec.zoomed ? null : el('button', { type: 'button', class: 'btn btn-ghost btn-small btn-icon', title: 'Zoom in: show this chart large', 'aria-label': 'Zoom in on ' + spec.title,
       onclick: function () { openZoom(spec.id, this); } },
       sv('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' }, sv('path', { d: 'M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })));
-    block.appendChild(el('div', { class: 'chart-title' }, el('h3', { text: spec.title }), spec.sub ? el('span', { class: 'sub', text: spec.sub }) : null, queryInfo(spec), tableBtn, zoomBtn));
+    block.appendChild(el('div', { class: 'chart-title' }, el('h3', { text: spec.title }), spec.sub ? el('span', { class: 'sub', text: spec.sub }) : null, panelTools(queryInfo(spec), tableBtn, zoomBtn)));
     var legendItems = spec.series.filter(function (s) { return s.legend !== false; });
     if (legendItems.length > 1 || spec.extraLegend) {
       var lg = el('div', { class: 'legend' });
@@ -2700,8 +2716,11 @@
     var host = block.querySelector(':scope > .chart-host'), tableHost = block.querySelector(':scope > .table-view');
     var spec = host._spec, on = !openTables[spec.id];
     openTables[spec.id] = on;
-    btn.textContent = on ? 'Chart' : 'Table';
+    clear(btn);
+    btn.appendChild(tableIcon(on));
     btn.setAttribute('aria-pressed', String(on));
+    btn.setAttribute('aria-label', tableLabel(on));
+    btn.setAttribute(btn.hasAttribute('data-tip') ? 'data-tip' : 'title', tableLabel(on));
     host.hidden = on;
     tableHost.hidden = !on;
     clear(tableHost);

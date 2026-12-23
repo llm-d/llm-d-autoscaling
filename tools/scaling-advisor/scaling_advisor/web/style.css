@@ -268,10 +268,11 @@ main { padding: 16px 24px 48px; max-width: 1680px; margin: 0 auto; }
 
 .chart-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 8px 28px; margin-top: 12px; }
 .chart-block { min-width: 0; }
-.chart-title { display: flex; align-items: baseline; gap: 10px; margin: 6px 0 2px; }
+.chart-title { display: flex; align-items: center; gap: 10px; margin: 6px 0 2px; }
 .chart-title h3 { font-size: 13.5px; }
 .chart-title .sub { font-size: 12px; color: var(--muted); flex: 1; }
-.chart-title .btn { margin-left: auto; }
+.panel-tools { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; flex: none; }
+.panel-tools:empty { display: none; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink-2); margin: 2px 0 2px; }
 .legend-item { display: inline-flex; align-items: center; gap: 6px; }
 .legend svg { width: 18px; height: 10px; flex: none; overflow: visible; }
@@ -429,8 +430,7 @@ dialog h2 { font-size: 17px; margin-bottom: 6px; }
 
 /* The metrics behind a chart: an info button by the title opens a side panel. The panel
    leaves the page usable, so the chart stays in view beside it, and sits above the zoom. */
-.query-info { width: 16px; height: 16px; padding: 0; border-radius: 50%; border: 1px solid var(--border-strong, var(--border)); background: transparent; color: var(--muted); font: italic 600 10.5px/14px Georgia, serif; cursor: pointer; }
-.query-info:hover, .query-info:focus-visible { color: var(--ink); border-color: var(--ink-2); outline: none; }
+.query-info { color: var(--muted); }
 .info-panel {
   position: fixed; top: 0; right: 0; bottom: 0; width: min(520px, 100vw); z-index: 45;
   display: flex; flex-direction: column;
@@ -471,7 +471,6 @@ dialog h2 { font-size: 17px; margin-bottom: 6px; }
 .zoom-hint { font-size: 12.5px; color: var(--muted); }
 .zoom-body .chart-title h3 { font-size: 16px; }
 body.zoom-open { overflow: hidden; }
-.chart-title .btn + .btn { margin-left: 0; }
 .advice-kind { display: inline-block; margin-right: 8px; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--ink-2); background: var(--surface); border: 1px solid var(--border); vertical-align: 1px; }
 .advice-intro { margin: 0 0 8px; }
 .callout.diagnosis { background: var(--miss-wash); border-left-color: var(--critical); }
@@ -686,13 +685,8 @@ body.zoom-open { overflow: hidden; }
 .arranged > .panel.signal > .chart-block > .chart-host { flex: 1 1 auto; }
 .arranged > .panel .chart-host > svg { position: absolute; top: 0; left: 0; }
 .panel { position: relative; }
-.panel-grip {
-  position: absolute; top: 2px; right: 2px; width: 14px; height: 20px; padding: 2px; border: 0;
-  background: transparent; color: var(--muted); cursor: grab; opacity: 0; border-radius: 3px;
-}
-.chart-grid > .panel > .panel-grip, .multiples > .panel > .panel-grip { right: auto; left: -16px; }
-.panel-grip svg { width: 100%; height: 100%; display: block; }
-.panel:hover > .panel-grip, .panel-grip:focus-visible { opacity: 1; }
+.panel-grip { color: var(--muted); cursor: grab; opacity: 0; }
+.panel:hover .panel-grip, .panel-grip:focus-visible { opacity: 1; }
 .panel-grip:active { cursor: grabbing; }
 .panel-grip:focus-visible, .panel-resize:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
 .panel-resize {
@@ -703,5 +697,6 @@ body.zoom-open { overflow: hidden; }
 .panel:hover > .panel-resize, .panel-resize:focus-visible, .panel.resizing > .panel-resize { opacity: 0.8; }
 .panel.dragging { opacity: 0.45; }
 .panel.resizing { user-select: none; }
-.tile .tile-label { display: flex; align-items: center; gap: 6px; padding-right: 14px; }
+.tile .tile-label { display: flex; align-items: flex-start; gap: 6px; margin: -4px -6px -4px 0; }
+.tile .tile-label > span:first-child { flex: 1; min-width: 0; padding-top: 4px; }
 @media (prefers-reduced-motion: reduce) { .panel-grip, .panel-resize { transition: none; } }
