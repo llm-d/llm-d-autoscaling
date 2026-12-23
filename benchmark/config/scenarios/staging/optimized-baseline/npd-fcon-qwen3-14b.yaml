@@ -43,16 +43,16 @@
 # THE TRIGGER
 #   offered work rate nu = lambda_offered x (L_p + c * L_out) work tok/s, where
 #     lambda_offered = arrivals at the router = exits + growth of the queue:
-#       D2    = sum(rate(llm_d_epp_flow_control_requests_total))   all outcomes
+#       D2    = sum(rate(llm_d_epp_flow_control_requests_total))   finalized decisions
 #       dQ/dt = sum(delta(llm_d_epp_flow_control_queue_size[1m])) / 60
 #       lambda_offered = clamp_min(D2 + dQ/dt, 0)
 #     L_p, L_out as in npd-fcoff.yaml (vLLM running means over the same 1 m window),
 #     each clamped at the model's max-model-len.
 #   Why not D1 + D15 (npd-fcoff's lambda): with flow control on,
 #   llm_d_epp_request_total counts at dispatch and flattens at what the pool serves
-#   (trap T8). D2 is the offered rate, but it is counted at EXIT (Dispatched,
-#   Rejected*, Evicted*): a request queued now is invisible until it leaves, up to the
-#   TTL later, and scale-from-zero deadlocks were observed. By conservation, arrivals
+#   (trap T8). D2 is not the offered rate either: it counts finalized decisions
+#   (Dispatched, Rejected*, Evicted*), so a request queued now is invisible until it
+#   leaves, up to the TTL later; scale-from-zero deadlocks were observed. By conservation, arrivals
 #   = exits + growth of the queue, so the queue's growth over the EPP replicas is
 #   added. The growth is NOT clamped: a draining queue's negative growth is exactly
 #   what cancels the drained requests' second count in the exit rate, and clamping it
