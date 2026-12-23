@@ -1931,7 +1931,7 @@
     ((d.slo && d.slo.metrics) || []).forEach(function (m) {
       var ok = isNum(m.latest) && isNum(target) ? m.latest >= target : null;
       var label = capital(m.says || m.name) + ' attainment';
-      var status = ok == null ? statusEl('none', 'No recent requests') : ok ? statusEl('good', 'Meets the target') : statusEl('bad', 'Below the target');
+      var status = ok == null ? statusEl('none', 'No current attainment data') : ok ? statusEl('good', 'Meets the target') : statusEl('bad', 'Below the target');
       var why = m.diagnosis && m.diagnosis.causes && m.diagnosis.causes[0];
       sloRow.appendChild(tile(label, [el('span', { text: fmtPct(m.latest) })],
         'Target ' + fmtPct(target) + ' of requests under ' + fmtLatency(m.threshold, m.unit) + (ok === false && why ? ' · why: ' + why.title.charAt(0).toLowerCase() + why.title.slice(1) : ''), status,
@@ -2046,9 +2046,13 @@
     }
     var s = d.slo;
     var metrics = s.metrics || [];
+    var hasPeak = (d.roles || []).some(function (r) {
+      return r.calibration && r.calibration.kind === 'peak';
+    });
     box.appendChild(el('div', { class: 'card-head' },
       el('div', { class: 'grow' }, el('h2', { id: 'slo-title', text: 'Service level' }),
-        el('div', { class: 'meta', text: 'Share of requests under each latency threshold, against the ' + fmtPct(s.target) + ' target. Time to first token has no threshold, since it grows with the prompt: its distribution follows, next to the prompts\'.' })),
+        el('div', { class: 'meta', text: 'Share of requests under each latency threshold, against the ' + fmtPct(s.target) + ' target. This panel shows time to first token as a distribution alongside prompt length.' +
+          (hasPeak ? ' The knee comparison checks the share of prefill requests with queue time ≤ slo.queue at the peak. Missing or unknown attainment means no raise. This excludes the EPP flow-control backlog.' : '') })),
       el('div', { class: 'slo-targets' }, metrics.map(function (m) { return el('span', { class: 'chip', text: (m.says ? capital(m.says) : m.name) + ' under ' + fmtLatency(m.threshold, m.unit) }); }),
         el('button', { type: 'button', class: 'btn btn-small', text: 'Change', onclick: openDrawer }))));
     metrics.forEach(function (m) { if (m.diagnosis) box.appendChild(diagnosisBox(m)); });
@@ -2108,7 +2112,7 @@
   // ---------- calibration ----------
   // How the template's calibrated capacity (prefill.knee, say) fares against the range: each
   // point is the load one Ready replica carried and the attainment that capacity protects.
-  // A ceiling (kind "peak") is instead the most each pod computed over a lookback.
+  // For kind "peak", compare the highest observed rate with the configured knee.
   var CAL_ICONS = { 'too-high': 'warn', tight: 'warn', agrees: 'good', conservative: 'up', unproven: 'none', untested: 'none', 'no-data': 'none', low: 'up' };
   function calibrationBlock(r) {
     var c = r.calibration;
@@ -2143,7 +2147,7 @@
     if (!c.pods.length) return box;
     var unit = c.unit ? ', ' + c.unit : '';
     var who = c.per === 'group' ? 'group' : 'pod';
-    var spec = { id: 'role-' + r.name + '-peak', title: 'Most computed per ' + who, queries: [{ label: 'Each ' + who + '\'s highest rate over the last ' + c.lookback, query: c.query }] };
+    var spec = { id: 'role-' + r.name + '-peak', title: 'Most computed per ' + who, queries: [{ label: 'Each ' + who + '\'s one-minute samples over the last ' + c.lookback, query: c.query }] };
     var tb = el('tbody');
     c.pods.forEach(function (p) {
       tb.appendChild(el('tr', null, el('td', { text: p.pod || '—' }), el('td', { text: fmtSI(p.peak) }),

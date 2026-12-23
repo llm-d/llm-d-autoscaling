@@ -170,6 +170,18 @@ class Check(unittest.TestCase):
                     os.environ[k] = v
         return code, " ".join(out.getvalue().split())
 
+    def test_peak_gate_warns_without_scoped_queue(self):
+        from scaling_advisor import template
+        path = Path(self.tmp.name) / "gate.yaml"
+        text = template.load("uncached-concurrency").text
+        hist = "vllm:request_queue_time_seconds"
+        for body in (text.replace(hist, "other"),
+                     text.replace(hist + "\n      selector: ${prefill.selector}", hist)):
+            path.write_text(body)
+            code, out = self.run_(str(path))
+            self.assertEqual(code, 0, out)
+            self.assertIn("! prefill: peak gate needs a prefill queue-time histogram", out)
+
     def test_pools_from_epp_pods(self):
         # json.dumps(1) is "1": the fake's switch.
         code, out = self.run_("uncached-concurrency", no_pool_access=1)

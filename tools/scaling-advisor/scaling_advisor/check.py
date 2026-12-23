@@ -25,7 +25,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
-from . import collect, deployed, discover, eppconfig, prom, template
+from . import collect, deployed, discover, eppconfig, prom, slo, template
 from .deployed import same_formula  # noqa: F401  (part of check's API)
 from .kube import Kube, KubectlError
 
@@ -494,6 +494,10 @@ def check(kube: Kube, prom_: Optional[prom.Prom], tpl_ref: str, namespace: Optio
         rep.add("template", FAIL, str(e))
         return rep
     rep.add("template", OK, "Every placeholder has a value.")
+    for sc in scalers:
+        if sc.capacity and sc.capacity.peak and not slo.peak_metric(slos):
+            rep.add("slos", WARN, f"{sc.name}: peak gate needs a prefill queue-time histogram "
+                                  "with a non-empty selector. The knee gate cannot run.")
     base = None
     if given:
         try:

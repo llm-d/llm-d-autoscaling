@@ -9,7 +9,7 @@ from __future__ import annotations
 import functools
 import math
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -69,7 +69,7 @@ class Capacity:
     `scale` is the load one replica is sized to. The load is the role's total; per replica,
     it is divided by the Ready replicas.
 
-    A ceiling, such as prefill.knee, names a `peak` query instead of `load` and `slo`: the
+    A knee, such as prefill.knee, names a `peak` query instead of `load` and `slo`: the
     rate each pod reaches, by pod, whose highest value over `lookback` the advisor
     reports against the parameter."""
     parameter: str
@@ -558,6 +558,9 @@ def _scaler(s: dict) -> Scaler:
             raise TemplateError(f"{name}: flow perReplica needs a backlog trigger")
     cap = (s.get("tuning") or {}).get("capacity")
     if cap:
+        unknown = set(cap) - {f.name for f in fields(Capacity)}
+        if unknown:
+            raise TemplateError(f"{name}: unknown capacity field {min(unknown)}")
         peak = str(cap.get("peak") or "").strip()
         if peak:
             if not cap.get("parameter"):

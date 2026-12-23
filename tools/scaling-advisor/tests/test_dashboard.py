@@ -36,6 +36,43 @@ class Attainment(unittest.TestCase):
     def test_only_the_inf_bucket_places_nothing(self):
         self.assertIsNone(slo.share_under([(math.inf, 10.0)], 0.05))
 
+    def test_invalid_counts_even_after_threshold(self):
+        for n in (math.nan, math.inf, 59, 101):
+            buckets = [(1, 60), (2, n), (math.inf, 100)]
+            self.assertIsNone(slo.share_under(buckets, 1))
+        self.assertIsNone(slo.share_under([(1, 1), (math.inf, math.inf)], 1))
+        self.assertEqual(predict.attainment("TTFT", [1, None], 0.9),
+                         ["No current TTFT attainment data."])
+
+    def test_live_timeline_rejects_invalid_final_counts(self):
+        from unittest.mock import Mock, patch
+
+        sc = scalers()["decode"]
+        h = history(sc, flat(DECODE), lambda i, n: 2)
+        start, end = h.times[-2:]
+        values = {k: "X" for k in UNCACHED.needs()}
+        slos = template.slos(UNCACHED, values)
+        slos.metrics = [m for m in slos.metrics if m.name == "itl"]
+        setup = Mock(tpl=UNCACHED, values=values, scalers=[sc], slos=slos,
+                     notes=[], scaledobjects=None)
+        setup.model.notes = []
+        setup.model.namespace = "test"
+        setup.model.summary.return_value = {}
+        setup.model.roles = {"decode": Mock(replicas=2, ready=2, gpus=1, size=1,
+                                            kind="Deployment", deployment="decode")}
+        # The final cumulative bucket exceeds the total despite positive traffic.
+        setup.prom.query_range.return_value = [
+            {"metric": {"le": "0.05"}, "values": [[start, "95"], [end, "101"]]},
+            {"metric": {"le": "+Inf"}, "values": [[start, "100"], [end, "100"]]}]
+        with patch.object(timeline.time, "time", return_value=end), \
+                patch.object(timeline.collect, "history", return_value=h), \
+                patch.object(timeline, "_rates", return_value=None):
+            result = timeline.build(setup, start)["slo"]
+        metric, = result["metrics"]
+        self.assertEqual(metric["values"], [0.95, None])
+        self.assertIsNone(metric["latest"])
+        self.assertEqual(result["prediction"], ["No current inter-token latency attainment data."])
+
     def test_no_requests(self):
         self.assertIsNone(slo.share_under([(0.1, 0.0), (math.inf, 0.0)], 0.05))
         self.assertIsNone(slo.share_under([], 0.05))
@@ -61,6 +98,69 @@ class Attainment(unittest.TestCase):
         self.assertTrue(s.metrics[-1].optional)
         itl = scalers(**{"slo.attainment": "0.95"})["decode"].triggers[-1]
         self.assertIn("histogram_quantile(0.95,", itl.query)
+
+
+class PeakGate(unittest.TestCase):
+    def test_peak_uses_configured_queue_threshold(self):
+        from unittest.mock import Mock
+
+        prom = Mock()
+        prom.query.return_value = [{"metric": {"pod": "a"}, "values": [[120, "60000"]]}]
+        prom.query_range.return_value = [
+            {"metric": {"le": le}, "values": [[120, count]]}
+            for le, count in (("0.25", "94"), ("0.5", "96"), ("+Inf", "100"))]
+        values = {k: "X" for k in UNCACHED.needs()}
+        values.update({"prefill.selector": 'role="prefill"', "slo.attainment": "0.95"})
+        role = types.SimpleNamespace(kind="Deployment")
+        for threshold, verdict in (("0.5", "low"), ("0.25", "unproven")):
+            with self.subTest(threshold=threshold):
+                values["slo.queue"] = threshold
+                setup = types.SimpleNamespace(prom=prom, slos=template.slos(UNCACHED, values),
+                                              tpl=UNCACHED, values=values)
+                c = timeline._peak(setup, scalers(**values)["prefill"], role, 240, [])
+                self.assertEqual(c["verdict"], verdict)
+                if verdict == "unproven":
+                    self.assertIsNone(c["set"])
+
+    def test_peak_instant_and_role_attainment(self):
+        from unittest.mock import Mock
+
+        prom = Mock()
+        prom.query.return_value = [
+            {"metric": {"pod": name}, "values": [[60, "60000"], [120, rate], [180, "1"]]}
+            for name, rate in (("a", "1"), ("z", "60000"), ("b", "60000"))]
+        values = {k: "X" for k in UNCACHED.needs()}
+        values["prefill.selector"] = 'namespace="n",role="prefill"'
+        slos = template.slos(UNCACHED, values)
+        slos.attainment = 0.95
+        metric = slo.peak_metric(slos)
+        metric.window = "5m"
+        setup = types.SimpleNamespace(prom=prom, slos=slos, tpl=UNCACHED, values=values)
+        sc = scalers()["prefill"]
+        role = types.SimpleNamespace(kind="Deployment")
+        for count, verdict in ((0.95, "low"), (0.94, "unproven"), (1.1, "unproven"),
+                               (None, "unproven")):
+            prom.query_range.return_value = [] if count is None else [
+                {"metric": {"le": le}, "values": [[120, str(n)]]}
+                for le, n in (("0.5", count), ("+Inf", 1))]
+            c = timeline._peak(setup, sc, role, 240, [])
+            self.assertEqual((c["pod"], c["verdict"]), ("b", verdict))
+            if verdict == "low":
+                self.assertTrue(c["set"])
+            else:
+                self.assertIsNone(c["set"])
+            prom.query_range.assert_called_once_with(
+                'sum by (le) (rate(vllm:request_queue_time_seconds_bucket{'
+                'namespace="n",role="prefill"}[2m]))', 120, 120, 60)
+            prom.reset_mock()
+        self.assertEqual((metric.threshold, metric.window), (0.5, "5m"))
+        for selector in (" ", 'role="prefill"'):
+            metric.selector = selector
+            if selector.strip():
+                slos.metrics.remove(metric)
+            c = timeline._peak(setup, sc, role, 240, [])
+            self.assertEqual((c["verdict"], c["set"]), ("unproven", None))
+            prom.query_range.assert_not_called()
 
 
 class Replay(unittest.TestCase):
@@ -753,16 +853,15 @@ class Server(unittest.TestCase):
         self.assertEqual((pre["advice"][0]["kind"], pre["advice"][0]["category"]),
                          ("lower-min", "Bounds"))
         self.assertEqual(len(dec["terms"]), 4)
-        # prefill.knee is a ceiling: the most a pod computed over the lookback, 60 % of the
-        # fake's 30,000 prompt tokens/s, is below it.
+        # The busiest pod handled 60 % of 30,000 prompt tokens/s, below prefill.knee.
         cal = pre["calibration"]
         self.assertEqual((cal["kind"], cal["parameter"], cal["sized"], cal["verdict"]),
                          ("peak", "prefill.knee", 53628 * 0.7, "unproven"))
         self.assertEqual((cal["peak"], cal["pod"], cal["lookback"]),
                          (18000, "ds-lite-prefill-7d9f-0abcd", "24h"))
         self.assertEqual([p["peak"] for p in cal["pods"]], [18000, 12000])
-        self.assertTrue(cal["query"].startswith("max_over_time((sum by (pod)"), cal["query"])
-        self.assertIn("[24h:1m])", cal["query"])
+        self.assertTrue(cal["query"].startswith("(sum by (pod)"), cal["query"])
+        self.assertIn("[24h:1m]", cal["query"])
         self.assertNotIn("capacity", [a["kind"] for a in pre["advice"]])
         _, low = self.call("/api/timeline", {
             "cluster": "fake", "namespace": "llm-d", "model": "DeepSeek-V2-Lite",
@@ -770,7 +869,7 @@ class Server(unittest.TestCase):
             "set": {"prefill.knee": "15000", "prefill.peakLookback": "6h"}})
         cal = low["roles"][0]["calibration"]
         self.assertEqual((cal["verdict"], cal["set"]), ("low", {"prefill.knee": "18000"}))
-        self.assertIn("[6h:1m])", cal["query"])
+        self.assertIn("[6h:1m]", cal["query"])
         self.assertEqual(dec["calibration"]["parameter"], "decode.concurrency")
         self.assertTrue(dec["prediction"]["sentences"])
         # The need chart's forecast: decode's output-demand term reads only rates.

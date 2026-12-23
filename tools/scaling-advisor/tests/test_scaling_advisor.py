@@ -158,12 +158,19 @@ class Template(unittest.TestCase):
         finally:
             os.unlink(f.name)
 
-    def test_prefill_knee_is_a_ceiling(self):
+    def test_prefill_knee_peak_per_pod(self):
         cap = scalers(**{"prefill.peakLookback": "7d"})["prefill"].capacity
         self.assertEqual((cap.parameter, cap.lookback, cap.load, cap.slo, cap.scale),
                          ("prefill.knee", "7d", "", "", 0.7))
         self.assertIn('source="local_compute"}[1m]', cap.peak)
         self.assertTrue(cap.peak.startswith("sum by (pod) (max by (pod, engine)"))
+
+    def test_peak_ttft_is_an_unknown_capacity_field(self):
+        from dataclasses import replace
+        t = replace(UNCACHED)
+        t.text = t.text.replace("        peak: |", "        peakTTFT: 2\n        peak: |")
+        with self.assertRaisesRegex(template.TemplateError, "unknown capacity field peakTTFT"):
+            template.instantiate(t, {k: "X" for k in t.needs()})
 
     def test_peak_lookback_must_be_a_duration(self):
         with self.assertRaisesRegex(template.TemplateError, "lookback 1 day"):
@@ -209,7 +216,7 @@ class Guides(unittest.TestCase):
         self.assertEqual(s["decode"].triggers[0].threshold, 0.8)
         self.assertIsNone(s["decode"].flow)
 
-    def test_fc_knee_is_a_ceiling_per_group(self):
+    def test_fc_knee_peak_per_group(self):
         _, s = self.build("uncached-concurrency-fc", **{"prefill.deployment": "glm-5-prefill"})
         cap = s["prefill"].capacity
         self.assertEqual((cap.parameter, cap.lookback, cap.slo), ("prefill.knee", "24h", ""))

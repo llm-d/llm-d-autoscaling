@@ -166,10 +166,10 @@ def role(s: Scaler, h: History, current: int, horizon: float) -> Prediction:
 
 def attainment(says: str, values: List[Optional[float]], target: float) -> List[str]:
     """Attainment now against the target."""
-    latest = next((v for v in reversed(values) if v is not None), None)
+    latest = values[-1] if values else None
     pct = f"{target * 100:g} percent"
     if latest is None:
-        return [f"No request finished recently, so there is no {says} attainment."]
+        return [f"No current {says} attainment data."]
 
     def share(v: float) -> str:
         # Near the target, one more digit keeps "94.9" from printing as the target itself.

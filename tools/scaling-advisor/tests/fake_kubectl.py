@@ -7,7 +7,7 @@ list) replaces the ScaledObjects in the namespace. FAKE_PROM_VALUES (JSON) sets 
 each trigger reads, by name (offered, comp, done, conc,
 lam, gen, ok, pods, kv, itl); a value of null makes that query return nothing, and
 {"from": a, "to": b, "over": s} ramps it from a to b over the last s seconds. A
-max_over_time() query returns two prefill pods' series, carrying 60 % and 40 % of the
+peak subquery returns two prefill pods' series, carrying 60 % and 40 % of the
 value. FAKE_REPLICAS
 (JSON) sets each Deployment's replicas, by role. FAKE_KUBECTL_LOG records each call.
 FAKE_NO_CLUSTER_SCOPE=1 forbids listing across namespaces and listing namespaces, as for a
@@ -287,14 +287,14 @@ def prom(api, qs):
             # Two scrapes per pod: the role-relabelled PodMonitor and a second one (T14).
             res = [{"metric": {"pod": f"{STACK}-{role}-7d9f-{i}abcd", **extra},
                     "value": [0, "1"]} for i in range(2) for extra in ({"role": role}, {})]
-        elif expr.startswith("max_over_time("):
+        elif expr.endswith(":1m]"):
             # A peak over the lookback, one series per pod: the first pod carried 60 %.
             name = trigger(expr)
             v = values.get(name) if name else None
             role = "prefill" if "prefill" in expr else "decode"
             res = [] if v is None else [
                 {"metric": {"pod": f"{STACK}-{role}-7d9f-{i}abcd"},
-                 "value": [0, str(at(v, 0) * share)]} for i, share in enumerate((0.6, 0.4))]
+                 "values": [[0, str(at(v, 0) * share)]]} for i, share in enumerate((0.6, 0.4))]
         elif expr.startswith("count(llm_d_epp_request_total)"):
             res = [{"metric": {}, "value": [0, "1"]}]
         elif expr.startswith("count("):
