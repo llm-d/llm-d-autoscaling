@@ -194,7 +194,7 @@ scenario:
 
     # =========================================================================
     # SCALING STRATEGY (KEDA) -- Hybrid Predictive + Reactive Backstop.
-    # Uses a single self-contained PromQL expression (metricType: Value,
+    # Uses a single self-contained PromQL expression (metricType: AverageValue,
     # threshold: "1") returning desired replica count directly:
     #   - When EPP heartbeat age < 120 s: max(pred_required_replicas,
     #     persistence-gated reactive KV/queue need)
@@ -218,7 +218,7 @@ scenario:
         triggers:
           - name: hybrid-predictive-reactive
             type: prometheus
-            metricType: Value
+            metricType: AverageValue
             query: |
               (
                 (
