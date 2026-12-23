@@ -237,6 +237,42 @@ def build_scenario_trace(
     return steps
 
 
+class PersistenceFilter:
+    """Trailing min_over_time(raw_target, persistence_s) matching EPP's applyPersistenceFilter.
+
+    Retains the latest sample at or before ``cutoff = t - persistence_s`` so the
+    piecewise-constant value active at ``cutoff`` is included in the window minimum.
+    Scale-downs pass straight through to HPA's bounded descent policy.
+    """
+
+    def __init__(self, persistence_s: int, min_replicas: int = 1) -> None:
+        self.persistence_s = persistence_s
+        self.min_replicas = min_replicas
+        self.first_seen_t: int | None = None
+        self.history: list[tuple[int, int]] = []
+
+    def update(self, t_s: int, raw_target: int, current_replicas: int) -> int:
+        if self.persistence_s <= 0:
+            return raw_target
+        if self.first_seen_t is None:
+            self.first_seen_t = t_s
+        self.history.append((t_s, raw_target))
+        cutoff = t_s - self.persistence_s
+        keep = 0
+        while keep + 1 < len(self.history) and self.history[keep + 1][0] <= cutoff:
+            keep += 1
+        if keep > 0:
+            del self.history[:keep]
+
+        baseline = max(current_replicas, self.min_replicas)
+        if raw_target <= baseline:
+            return raw_target
+        if (t_s - self.first_seen_t) < self.persistence_s:
+            return baseline
+        sustained_min = min(target for _, target in self.history)
+        return sustained_min if sustained_min > baseline else baseline
+
+
 def simulate_arm(
     scenario_id: str,
     arm: str,
@@ -268,7 +304,7 @@ def simulate_arm(
     sat_hist: list[float] = []
     slo_breach_hist: list[int] = []
     reactive_hist: list[int] = []
-    pred_excess_start: int | None = None
+    pred_persistence = PersistenceFilter(persistence_s, min_replicas=hw.min_replicas)
     hpa_scaleup_hist: list[tuple[int, int]] = []
     hpa_scaledown_hist: list[tuple[int, int]] = []
     last_scaleup_t = -1000
@@ -358,17 +394,7 @@ def simulate_arm(
             pred_eta = min(0.98, eta * st.eta_bias)
             pred_raw = int(math.ceil(avg_demand / max(pred_eta * cap, 1e-6)))
             pred_raw = max(hw.min_replicas, min(hw.max_replicas, pred_raw))
-            if pred_raw > provisioned:
-                if pred_excess_start is None:
-                    pred_excess_start = t
-                pred_filtered = (
-                    pred_raw
-                    if (t - pred_excess_start) >= persistence_s
-                    else provisioned
-                )
-            else:
-                pred_excess_start = None
-                pred_filtered = pred_raw
+            pred_filtered = pred_persistence.update(t, pred_raw, provisioned)
 
             # Persistence-gated reactive backstop (75s = 6 samples at 15s,
             # matching PromQL `[75s:15s]`) gated on non-dropping demand and

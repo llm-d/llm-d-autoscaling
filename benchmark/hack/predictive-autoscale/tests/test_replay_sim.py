@@ -13,6 +13,29 @@ import replay_sim as sim  # noqa: E402
 
 class ReplaySimTest(unittest.TestCase):
 
+    def test_persistence_filter_matches_epp_min_over_time(self):
+        pf = sim.PersistenceFilter(persistence_s=65, min_replicas=1)
+        outputs = [
+            pf.update(t, raw, current_replicas=1)
+            for t, raw in zip(range(0, 90, 15), [2, 2, 2, 2, 6, 6])
+        ]
+        self.assertEqual(outputs, [1, 1, 1, 1, 1, 2])
+        # Sustaining 6 for >= 65s (first 6 at t=60 -> cutoff >= 60 at t=135) elevates to 6.
+        self.assertEqual(pf.update(90, 6, current_replicas=1), 2)
+        self.assertEqual(pf.update(105, 6, current_replicas=1), 2)
+        self.assertEqual(pf.update(120, 6, current_replicas=1), 2)
+        self.assertEqual(pf.update(135, 6, current_replicas=1), 6)
+
+    def test_persistence_filter_retains_latest_sample_at_or_before_cutoff(self):
+        # 60s burst starting at t=15 on 15s ticks must not fire at t=75 with 65s persistence
+        # because the step-function value at cutoff=10s is still the t=0 baseline (1).
+        pf = sim.PersistenceFilter(persistence_s=65, min_replicas=1)
+        outputs = [
+            pf.update(t, raw, current_replicas=1)
+            for t, raw in zip(range(0, 90, 15), [1, 6, 6, 6, 6, 6])
+        ]
+        self.assertEqual(outputs, [1, 1, 1, 1, 1, 1])
+
     def test_a3_microburst_zero_false_positives_for_predictive_arms(self):
         hw = sim.HardwareModel(startup_s=120)
         steps = sim.build_scenario_trace("A3", hw)
