@@ -148,6 +148,9 @@ and a 2 s pause between rounds. They have no per-conversation system prompt,
 no subagent fan-out, and per-turn lengths truncated (input ≤ 2,400, output
 ≤ 640 tokens) so the context stays under 32k tokens. The rate is sessions per
 second: the run set's request rate divided by 10. The report states this.
+New sessions keep arriving for the whole phase, so the queue can grow. A
+closed-loop population, where the number of sessions is fixed and each one
+waits, is a different load (`gen_load.py closed-loop`). It is not run 5.
 
 ## 3.4 Translating the triggers
 

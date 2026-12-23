@@ -1,0 +1,5 @@
+{
+  "closed-loop-saturation": {
+    "epp-running-requests": [{"metric": "inflight_requests"}]
+  }
+}
