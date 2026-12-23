@@ -1,0 +1,419 @@
+# STEP 3 (blis) VARIANT of npd-fcon.yaml (this dir), serving Qwen/Qwen3-14B.
+# Scaling advisor: its work-rate templates count computed prompt tokens by default (cachedWeight 0); cachedWeight: 1 matches this scenario.
+#
+# Why: blis-signal-lab 25f2dfb (catalog blis-substrate v0.14.0) has no entry for
+# Qwen/Qwen3-8B, so the step 3 evaluation cannot price npd-fcon.yaml's plant. By the
+# evaluation owner's decision, step 3 runs on the closest catalogued model,
+# Qwen/Qwen3-14B (catalog identity qwen3-14b). This file differs from npd-fcon.yaml
+# only in what the model forces: the `model:` block, the model PVC size (bf16
+# weights ~30 GB) and workDir. The threshold is capacity-derived and is
+# recalibrated from this plant's own knee (it is a property of the plant); every
+# other constant, the trigger and the behavior are npd-fcon.yaml's.
+# Results on this file are not results on npd-fcon.yaml's Qwen3-8B plant.
+#
+# OPTIMIZED BASELINE (single Deployment, no P/D) — KEDA experiment: npd-fcon
+# (BACKEND-AGNOSTIC)
+#
+# The flow-control-ON twin of npd-fcoff.yaml (this dir): the same work-rate law
+# nu = lambda_offered x (L_p + c * L_out), on the same plant, with the EPP's
+# flow control enabled.
+#
+# WHAT IT CHANGES vs npd-fcoff.yaml (this dir)
+#   router.epp  A custom EndpointPickerConfig (pluginsConfigFile + pluginsCustomConfig)
+#               turns the `flowControl` feature gate on. Its plugins and the default
+#               scheduling profile are the llm-d-router chart's default-plugins.yaml
+#               (queue, kv-cache-utilization and prefix-cache scorers at 2 / 2 / 3,
+#               metrics-data-source, core-metrics-extractor), so routing is unchanged.
+#               flowControl.defaultRequestTTL is 30 s, below the harness client's
+#               60 s request_timeout (the chart's default is 60 s): the router sheds
+#               before the client gives up, so vLLM does not serve abandoned requests
+#               (verdict P5/P9). noEndpointRequestTTL stays 60 s, which is enough while
+#               minReplicas >= 1. The saturation detector is the loader's default
+#               utilization-detector (queue depth 5, KV 0.8). Overload now queues in
+#               the router (TTFT includes the queue wait) and sheds as 429 after the
+#               TTL, instead of queueing in vLLM.
+#   keda        The trigger's lambda term (see below) and the ScaledObject name, which
+#               carries ${model.idLabel} (trap T17: two stacks sharing a `keda:` block
+#               would otherwise write one ScaledObject). Constants live under
+#               npdFcon:. Everything else (weights, bounds, behavior) is npd-fcoff's.
+#   Not carried over: npdFcoff.staticReplicas. There is no static-fleet control for
+#               this variant here; baseline.yaml runs with flow control off.
+#   Unchanged from npd-fcoff: topology, model, monitoring, workloads. Nothing in the
+#               decode Deployment or the backend overlays differs.
+#
+# THE TRIGGER
+#   offered work rate nu = lambda_offered x (L_p + c * L_out) work tok/s, where
+#     lambda_offered = arrivals at the router = exits + growth of the queue:
+#       D2    = sum(rate(llm_d_epp_flow_control_requests_total))   finalized decisions
+#       dQ/dt = sum(delta(llm_d_epp_flow_control_queue_size[1m])) / 60
+#       lambda_offered = clamp_min(D2 + dQ/dt, 0)
+#     L_p, L_out as in npd-fcoff.yaml (vLLM running means over the same 1 m window),
+#     each clamped at the model's max-model-len.
+#   Why not D1 + D15 (npd-fcoff's lambda): with flow control on,
+#   llm_d_epp_request_total counts at dispatch and flattens at what the pool serves
+#   (trap T8). D2 is not the offered rate either: it counts finalized decisions
+#   (Dispatched, Rejected*, Evicted*), so a request queued now is invisible until it
+#   leaves, up to the TTL later; scale-from-zero deadlocks were observed. By conservation, arrivals
+#   = exits + growth of the queue, so the queue's growth over the EPP replicas is
+#   added. The growth is NOT clamped: a draining queue's negative growth is exactly
+#   what cancels the drained requests' second count in the exit rate, and clamping it
+#   makes every backlog read high afterwards (verdict P9). The identity is exact when
+#   both terms extrapolate over the same samples, hence delta()/60 rather than
+#   deriv(). Only the sum is clamped at 0 (rounding, an EPP restart's gauge drop).
+#   Each term has its own `or vector(0)`. The vLLM queue signals are not used: with
+#   flow control on, vllm:num_requests_waiting is bounded and the backlog sits in
+#   llm_d_epp_flow_control_queue_size (trap T20).
+#   Series are pinned to the namespace and, for the EPP, to
+#   inference_pool="${model.idLabel}-router" (the pool, hence the stack); the vLLM
+#   series are pinned to this pool's pods, pod=~"${model.idLabel}-decode-<hash>-<id>"
+#   (a second model in the namespace would otherwise mix its lengths into L_p, L_out;
+#   verdict P10). The EPP pod (<idLabel>-router-epp-...) does not match.
+#   The length ratios divide by (success rate > 0): with no completions in the window
+#   the ratio is empty and the calibrated default applies, instead of clamp_min's
+#   0.001 turning a handful of requests into a 1,000x length (verdict P8).
+#   L_p, L_out are clamped at ${model.maxModelLen}, which bounds the ratio blow-up
+#   when vLLM admits requests the client then aborts (verdict P5/P9).
+#   The whole query is guarded by `and on() (max(up{job="<idLabel>-router-epp"}) == 1)`:
+#   an EPP scrape outage makes it empty, and with ignoreNullValues "false" KEDA treats
+#   that as a failed read and applies `fallback` (hold the current size after 3 failed
+#   reads) instead of reading 0 and draining the pool (verdict P7). fallback needs
+#   metricType AverageValue (KEDA does not support it for Value).
+#   metricType AverageValue => desired replicas = ceil(nu / thresholdWork).
+#
+# FIXES FROM THE STATIC VERDICT
+#   benchmark/protocol/verdicts/optimized-baseline/npd-fcon.md applied here: P9 (clamp
+#   the sum, growth via delta()/60), P10 (vLLM terms pinned to the pool's pods), P5
+#   (defaultRequestTTL 30 s, lengths clamped at max-model-len), P7 (up guard,
+#   ignoreNullValues false, fallback), P8 (idle-edge denominators), P3 (warning below).
+#   Not applied: the P8 noise fix (scale-up window / [2m] windows), which changes the
+#   behavior block shared with npd-fcoff.
+#
+# PREREQUISITES
+#   1. npdFcon.thresholdWork is 0.70 x the knee-measured nu_max of ONE replica with
+#      FLOW CONTROL ON. WARNING (verdict P3): it MUST be measured on the overlay it
+#      runs on (this scenario + the cluster-config), with flow control on, using the
+#      CLIENT's TTFT or llm_d_epp_request_ttft_seconds (A = 0.95, TTFT <= 1 s), not
+#      vllm:time_to_first_token_seconds, which excludes the router's queue (trap T10).
+#      Do not reuse npd-fcoff's number (queueing in the router, and the detector's
+#      gate, change where the crossing falls). The value below is NOT measured on this
+#      stack: it is the calibrated GPU plant's (Qwen3-8B bf16, 1x H100 80GB, vLLM
+#      v0.31.0), measured on EPP v0.11.0 with --max-model-len 16384 and
+#      noEndpointRequestTTL 240 s; this scenario runs EPP v1.1.0 with --max-model-len
+#      ${model.maxModelLen} (32768) and noEndpointRequestTTL 60 s. nu_max = 21,339 work
+#      tok/s (npd-fcoff: 20,884). Override it with
+#      --set npdFcon.thresholdWork=<0.7 x nu_max>.
+#   2. Prerequisites 2 and 3 of npd-fcoff.yaml: EPP and vLLM series reach the
+#      Prometheus KEDA queries with the `namespace` label; on OpenShift the
+#      connection and Secret come from the cluster-config overlay.
+#   3. The EPP image must emit llm_d_epp_flow_control_* (llm-d-router with the
+#      flowControl gate; the default image tag of llm-d-benchmark does).
+#   4. The EPP's ServiceMonitor job label is "<idLabel>-router-epp" (the router
+#      chart's jobLabel: app.kubernetes.io/name), which the `up` guard selects.
+#
+# This scenario deliberately contains NO backend-specific settings (image,
+# accelerator, resources, vLLM command). Pick a backend with --cluster-config:
+#   benchmark/config/cluster-configs/k8s/model-sim-qwen3-8b-npd.yaml  (kind, CPU)
+#   benchmark/config/cluster-configs/ocp/vllm-npd.yaml                (GPU)
+#
+# Merge note: the harness deep-merges dicts but REPLACES lists wholesale. The
+# scaling strategy (keda) lives here because its scaleTargetRef is a topology
+# concern; backend overlays must not set `keda`.
+
+scenario:
+  - name: "optimized-baseline"
+
+    # =========================================================================
+    # NPD-FCON CONSTANTS — referenced by the KEDA block below via
+    # ${npdFcon.*}. Kept out of `keda:` so a run can override one number:
+    #   --set npdFcon.thresholdWork=9000
+    # =========================================================================
+    npdFcon:
+      # Work tok/s per replica: 0.70 x nu_max, nu_max = 21,339 work tok/s with
+      # flow control on (GPU plant). CALIBRATE with flow control ON.
+      thresholdWork: "14938"
+      # Decode-token weight c of nu = lambda * (L_p + c * L_out). A property of
+      # the model/hardware (signal-catalog §1.5 fit), not of the workload.
+      cW: "3.3"
+      # Mean prompt / output length used only while the vLLM ratio series are
+      # absent. A per-workload calibration input (8192:128 is the knee mix).
+      lpDef: "8192"
+      loutDef: "128"
+      minReplicas: 1
+      maxReplicas: 6
+
+    # =========================================================================
+    # KUSTOMIZE DEPLOY METHOD — disabled; deploying via modelservice below
+    # =========================================================================
+    kustomize:
+      enabled: false
+      guideName: "optimized-baseline"
+      repoPath: ""
+      repoRef: "main"
+      gaieVersion: ""
+      acceleratorBackend: "gpu/vllm"
+      monitoring: false
+      overlayPath: ""
+      extraHelmValues: []
+      extraHelmSets: {}
+      guideVariableOverrides: {}
+      patches: []
+
+    # =========================================================================
+    # llm-d-router v1.1.0 — the EPP image and the router chart. The llm-d-benchmark
+    # defaults pin v1.0.0; this scenario records the version it was written for.
+    # =========================================================================
+    images:
+      routerEndpointPicker:
+        tag: v1.1.0
+    chartVersions:
+      llmDRouter: v1.1.0
+
+    # =========================================================================
+    # MODEL — identity only. Backend overlays set gpuMemoryUtilization.
+    # =========================================================================
+    model:
+      name: Qwen/Qwen3-14B        # served model id + harness request/tokenizer; must equal huggingfaceId
+      shortName: qwen3-14b
+      path: models/Qwen/Qwen3-14B
+      huggingfaceId: Qwen/Qwen3-14B
+      maxModelLen: 32768          # GPU plant: the agentic workload needs > 8k contexts
+      size: 40Gi
+
+    # =========================================================================
+    # DEPLOYMENT METHOD
+    # =========================================================================
+    modelservice:
+      enabled: true
+
+      uriProtocol: hf
+
+      # Gateway topology — epponly: EPP + Envoy sidecar, no Gateway API objects.
+      gateway:
+        className: epponly
+
+      # No routing sidecar: it only matters for P/D, and the GPU plant has
+      # none (vLLM binds the service port directly).
+      routing:
+        proxy:
+          enabled: false
+
+      # EPP router — the chart's default plugin set (queue, kv-cache-utilization
+      # and prefix-cache scorers, metrics data source and extractor) with the
+      # `flowControl` feature gate ON, so the router queues overload (and sheds
+      # 429/503 after the TTLs) instead of vLLM. Mirrors the llm-d-router chart's
+      # default-plugins.yaml; only `featureGates` and `flowControl` are added.
+      router:
+        epp:
+          replicas: 1
+          pluginsConfigFile: "npd-fcon-plugins.yaml"
+          pluginsCustomConfig:
+            npd-fcon-plugins.yaml: |
+              apiVersion: llm-d.ai/v1
+              kind: EndpointPickerConfig
+              featureGates:
+              - flowControl
+              flowControl:
+                defaultRequestTTL: 30s
+                noEndpointRequestTTL: 60s
+              plugins:
+              - type: queue-scorer
+              - type: kv-cache-utilization-scorer
+              - type: prefix-cache-scorer
+              - type: metrics-data-source
+                parameters:
+                  scheme: "http"
+                  path: "/metrics"
+                  insecureSkipVerify: true
+              - type: core-metrics-extractor
+              schedulingProfiles:
+              - name: default
+                plugins:
+                - pluginRef: queue-scorer
+                  weight: 2
+                - pluginRef: kv-cache-utilization-scorer
+                  weight: 2
+                - pluginRef: prefix-cache-scorer
+                  weight: 3
+          resources:
+            requests:
+              cpu: "100m"
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 2Gi
+        proxy:
+          resources:
+            requests:
+              cpu: "50m"
+              memory: 128Mi
+            limits:
+              cpu: "500m"
+              memory: 512Mi
+        monitoring:
+          # EPP ServiceMonitor; 5 s like the GPU plant's Prometheus, so the
+          # trigger's 1 m rate windows hold ~12 samples.
+          interval: "5s"
+          prometheus:
+            enabled: true
+
+    # =========================================================================
+    # DECODE — the single serving Deployment. Backend overlays add resources,
+    # accelerator, vllm command, initContainers, env and volumes.
+    # =========================================================================
+    decode:
+      # The run starts at one replica; KEDA owns the count once the
+      # ScaledObject exists.
+      replicas: 1
+      accelerator:
+        count: 1                  # backend overlays override (0 for CPU sims)
+      parallelism:
+        tensor: 1
+        data: 1
+        dataLocal: 1
+        workers: 1
+      # Drain in-flight requests on scale-down and rollout (#1602).
+      terminationGracePeriodSeconds: 75
+      extraContainerConfig:
+        lifecycle:
+          preStop:
+            exec:
+              command: ["/bin/sleep", "15"]
+        ports:
+          - containerPort: 8000   # vLLM serves and exports metrics here (no routing proxy)
+            name: metrics
+            protocol: TCP
+      # The chart-level PodMonitor stays OFF: the top-level
+      # monitoring.podmonitor below already scrapes these pods, and a second one
+      # would double every vLLM counter in the trigger's sums.
+      monitoring:
+        podmonitor:
+          enabled: false
+
+    prefill:
+      enabled: false
+      replicas: 0
+
+    standalone:
+      enabled: false
+
+    monitoring:
+      podmonitor:
+        enabled: true
+      scrapeInterval: "5s"
+
+    # =========================================================================
+    # SCALING STRATEGY (KEDA) — npd-fcon work-rate law, one ScaledObject.
+    # Query shape, threshold, activation and behavior are the work-rate law's
+    # (npd-fcon.yaml) with the arrival-growth term added (see the header);
+    # its envsubst variables are mapped to config references:
+    #   ${NS} -> ${namespace.name}   ${POOL} -> ${model.idLabel}-router
+    #   ${C_W} -> ${npdFcon.cW}   ${LP_DEF} -> ${npdFcon.lpDef}
+    #   ${LOUT_DEF} -> ${npdFcon.loutDef}   ${THRESHOLD_WORK} -> ${npdFcon.thresholdWork}
+    # pollingInterval is left unset (KEDA default 30 s), as in the GPU-evaluated ScaledObject.
+    # =========================================================================
+    keda:
+      enabled: true
+      namespace: ""               # defaults to deploy namespace (first slot of `-p`)
+      prometheus:
+        baseUrl: http://prometheus-operated.monitoring.svc.cluster.local
+        port: 9090
+      scaledObjects:
+      - name: ${model.idLabel}-npd-fcon
+        scaleTargetRef:
+          kind: Deployment
+          name: ${model.idLabel}-decode
+        minReplicas: ${npdFcon.minReplicas}
+        maxReplicas: ${npdFcon.maxReplicas}
+        triggers:
+          - name: epp-offered-work-rate
+            type: prometheus
+            metricType: AverageValue
+            query: |
+              (
+                clamp_min(
+                  (sum(rate(llm_d_epp_flow_control_requests_total{namespace="${namespace.name}",
+                                                                 inference_pool="${model.idLabel}-router"}[1m])) or vector(0))
+                  + ((sum(delta(llm_d_epp_flow_control_queue_size{namespace="${namespace.name}",
+                                                                 inference_pool="${model.idLabel}-router"}[1m])) / 60) or vector(0)),
+                0)
+                *
+                (
+                  clamp_max(
+                    ((sum(rate(vllm:prefix_cache_queries_total{namespace="${namespace.name}",pod=~"${model.idLabel}-decode-[0-9a-z]+-[0-9a-z]{5}"}[1m]))
+                      / (sum(rate(vllm:request_success_total{namespace="${namespace.name}",pod=~"${model.idLabel}-decode-[0-9a-z]+-[0-9a-z]{5}"}[1m])) > 0)
+                     ) or vector(${npdFcon.lpDef})),
+                  ${model.maxModelLen})
+                  + ${npdFcon.cW} *
+                  clamp_max(
+                    ((sum(rate(vllm:generation_tokens_total{namespace="${namespace.name}",pod=~"${model.idLabel}-decode-[0-9a-z]+-[0-9a-z]{5}"}[1m]))
+                      / (sum(rate(vllm:request_success_total{namespace="${namespace.name}",pod=~"${model.idLabel}-decode-[0-9a-z]+-[0-9a-z]{5}"}[1m])) > 0)
+                     ) or vector(${npdFcon.loutDef})),
+                  ${model.maxModelLen})
+                )
+              )
+              and on()
+              (max(up{namespace="${namespace.name}",job="${model.idLabel}-router-epp"}) == 1)
+            ignoreNullValues: "false"
+            threshold: "${npdFcon.thresholdWork}"
+            activationThreshold: "0"
+        fallback:
+          failureThreshold: 3
+          replicas: 1
+          behavior: currentReplicas
+        behavior:
+          scaleUp:
+            stabilizationWindowSeconds: 0
+            policies:
+              - type: Pods
+                value: 1
+                periodSeconds: 180
+          scaleDown:
+            stabilizationWindowSeconds: 300
+            policies:
+              - type: Pods
+                value: 1
+                periodSeconds: 300
+
+    # =========================================================================
+    # COMMON — shared-memory volume only. Backends that need extra volumes
+    # (plugins, model config) add them under decode in their overlay.
+    # =========================================================================
+    vllmCommon:
+      shmMemory: 500Mi
+      volumes:
+        - name: dshm
+          type: emptyDir
+          emptyDir:
+            medium: Memory
+            sizeLimit: 500Mi
+      volumeMounts:
+        - name: dshm
+          mountPath: /dev/shm
+
+    storage:
+      workloadPvc:
+        accessModes:
+          - ReadWriteMany
+        storageClassName: auto
+      modelPvc:
+        size: 40Gi
+        accessModes:
+          - ReadWriteMany
+        storageClassName: auto
+
+    timeouts:
+      controlWait: 300
+      harnessWait: 900000
+
+    workDir: "~/data/optimized-baseline-npd-fcon-qwen3-14b"
+
+    # The npd-fcoff workloads (benchmark/config/workloads/npd-fcoff/) are
+    # backend- and law-agnostic and are passed with --workload-file-path here too;
+    # sanity_random.yaml is only the smoke default.
+    harness:
+      name: inference-perf
+      experimentProfile: sanity_random.yaml
+      pvcSize: 3Gi
+      resources:
+        cpu: "2"
+        memory: 4Gi

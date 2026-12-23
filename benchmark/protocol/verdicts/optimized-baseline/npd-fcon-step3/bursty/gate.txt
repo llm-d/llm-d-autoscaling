@@ -1,0 +1,2 @@
+records 4632; replica snapshots 734; hpa snapshots 245; composite points 245, max 37239; stderr error/fatal lines 0; memory killed=None peak 2.69 GiB; fates sum 4632 vs generated 4632 ok; hpa rows after t0 244; errors by type {'gateway_expired': 168}; max prompt 8192 tokens (max-model-len 32768)
+A per 120 s: 0:1.00 120:1.00 240:1.00 360:1.00 480:1.00 600:1.00 720:0.50 840:0.24 960:1.00 1080:1.00 1200:1.00 1320:1.00 1440:1.00 1560:0.76 1680:0.06 1800:1.00 1920:1.00 2040:1.00 2160:1.00 2280:1.00 2400:1.00 2520:0.77 2640:0.93 2760:1.00 2880:1.00 3000:1.00 3120:1.00 3240:1.00

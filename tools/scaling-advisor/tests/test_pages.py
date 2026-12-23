@@ -86,7 +86,7 @@ class FilledPage(unittest.TestCase):
         """The template's ScaledObjects, as a person would deploy them on the fake stack."""
         t = template.load(name)
         env = {**t.parameters, **{p: "x" for p in t.needs()}, **(values or {})}
-        raw = yamlsub.load(template.PLACEHOLDER.sub(lambda m: env[m.group(1)], t.body))
+        raw = yamlsub.load(template.substitute(t.body, env))
         objs = [{"metadata": {"name": f"ds-lite-{s['role']}"},
                  "spec": {**{k: v for k, v in s.items() if k not in ADVISOR_ONLY},
                           "scaleTargetRef": {"name": f"ds-lite-{s['role']}"}}}

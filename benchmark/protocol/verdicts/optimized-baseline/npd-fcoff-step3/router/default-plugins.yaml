@@ -1,0 +1,25 @@
+# The EndpointPickerConfig npd-fcoff-qwen3-14b.yaml renders (pluginsConfigFile
+# default-plugins.yaml, the llm-d-router chart's default): npd-fcon's
+# npd-fcon-plugins.yaml without `featureGates` and `flowControl`, as that
+# scenario's header states. Flow control is off.
+apiVersion: llm-d.ai/v1
+kind: EndpointPickerConfig
+plugins:
+- type: queue-scorer
+- type: kv-cache-utilization-scorer
+- type: prefix-cache-scorer
+- type: metrics-data-source
+  parameters:
+    scheme: "http"
+    path: "/metrics"
+    insecureSkipVerify: true
+- type: core-metrics-extractor
+schedulingProfiles:
+- name: default
+  plugins:
+  - pluginRef: queue-scorer
+    weight: 2
+  - pluginRef: kv-cache-utilization-scorer
+    weight: 2
+  - pluginRef: prefix-cache-scorer
+    weight: 3

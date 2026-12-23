@@ -1,0 +1,14 @@
+phase 1 1.0188 8192:256,2048:2048,256:4096: composite min 0 max 11350 2nd-half mean 10132 (= 1.59 pods); final 1-2 end 2
+phase 2 3.5658 8192:256,2048:2048,256:4096: composite min 11048 max 35218 2nd-half mean 33407 (= 5.25 pods); final 2-3 end 3
+phase 3 1.0188 8192:256,2048:2048,256:4096: composite min 9615 max 28725 2nd-half mean 10432 (= 1.64 pods); final 3-3 end 3
+phase 4 3.5658 8192:256,2048:2048,256:4096: composite min 16303 max 37768 2nd-half mean 35149 (= 5.53 pods); final 3-4 end 4
+phase 5 1.0188 8192:256,2048:2048,256:4096: composite min 8710 max 33091 2nd-half mean 11926 (= 1.88 pods); final 4-4 end 4
+phase 6 3.5658 8192:256,2048:2048,256:4096: composite min 12592 max 34868 2nd-half mean 31578 (= 4.97 pods); final 4-5 end 5
+phase 7 1.0188 8192:256,2048:2048,256:4096: composite min 9793 max 34996 2nd-half mean 13504 (= 2.12 pods); final 5-5 end 5
+phase 8 3.5658 8192:256,2048:2048,256:4096: composite min 12272 max 35121 2nd-half mean 33539 (= 5.28 pods); final 5-6 end 6
+phase 9 1.0188 8192:256,2048:2048,256:4096: composite min 8943 max 29273 2nd-half mean 11944 (= 1.88 pods); final 6-6 end 6
+phase 10 3.5658 8192:256,2048:2048,256:4096: composite min 18281 max 36927 2nd-half mean 34346 (= 5.40 pods); final 6-6 end 6
+phase 11 1.0188 8192:256,2048:2048,256:4096: composite min 8595 max 28867 2nd-half mean 12915 (= 2.03 pods); final 6-6 end 6
+phase 12 3.5658 8192:256,2048:2048,256:4096: composite min 14744 max 34940 2nd-half mean 32533 (= 5.12 pods); final 6-6 end 6
+phase 13 1.0188 8192:256,2048:2048,256:4096: composite min 8451 max 30104 2nd-half mean 10427 (= 1.64 pods); final 4-6 end 4
+events: 15s:1->2 315s:2->3 555s:3->4 810s:4->5 1065s:5->6 1815s:6->5 2115s:5->4 2415s:4->3

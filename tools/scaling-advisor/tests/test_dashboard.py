@@ -698,8 +698,12 @@ class Recommend(unittest.TestCase):
                                     "eppPerRole": False, "templates": reqs})
 
     def test_aggregated_follows_flow_control(self):
-        self.assertEqual(self.rec(False, True)["recommended"], "queue")
-        self.assertEqual(self.rec(False, False)["recommended"], "inflight")
+        self.assertEqual(self.rec(False, True)["recommended"], "work-rate-fc")
+        self.assertEqual(self.rec(False, False)["recommended"], "work-rate")
+
+    def test_aggregated_falls_back_to_the_guides(self):
+        self.assertEqual(self.rec(False, True, {"work-rate-fc": False})["recommended"], "queue")
+        self.assertEqual(self.rec(False, False, {"work-rate": False})["recommended"], "inflight")
 
     def test_unread_flow_control_counts_as_off(self):
         r = self.rec(True, None, routing="proxy")
@@ -715,10 +719,12 @@ class Recommend(unittest.TestCase):
         self.assertIn("No built-in template fits", r["caveat"])
 
     def test_unchecked_comes_after_met(self):
-        r = self.rec(False, True, {"queue": None})
+        r = self.rec(False, True, {"work-rate-fc": None})
+        self.assertEqual(r["recommended"], "queue")
+        r = self.rec(False, True, {"work-rate-fc": None, "queue": None})
         self.assertEqual(r["recommended"], "saturation")
-        r = self.rec(False, False, {"inflight": None, "token-aware": False})
-        self.assertEqual(r["recommended"], "inflight")
+        r = self.rec(False, False, {"work-rate": None, "inflight": None, "token-aware": False})
+        self.assertEqual(r["recommended"], "work-rate")
         self.assertIn("not checked", r["caveat"])
 
 

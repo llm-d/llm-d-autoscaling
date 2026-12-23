@@ -1,0 +1,70 @@
+{
+ "run": "knee-256x4096",
+ "epoch0": 1767225600.0,
+ "first_arrival_s": 0.715359,
+ "horizon_s": 1511.0,
+ "lead_in_s": 0.0,
+ "ready_at_load_start": {
+  "pool": 1
+ },
+ "arm": {
+  "pin": "1",
+  "static": null,
+  "start": {
+   "pool": 1
+  }
+ },
+ "lab": "/work/src/blis-signal-lab",
+ "lab_commit": "25f2dfb6259853e784ee9e85911c8e4fa63770c6",
+ "scenario": "qwen3-14b-h100-bf16-vllm-tp1.yaml",
+ "seed": null,
+ "memory": {
+  "available_at_start_gib": 1778.13,
+  "reserve_gib": 4.0,
+  "max_rss_gib": 40.0,
+  "peak_rss_gib": 1.0,
+  "killed": null
+ },
+ "fates": {
+  "generated": 876,
+  "completed": 876,
+  "timed_out": 0,
+  "in_flight_at_horizon": 0,
+  "queued_at_horizon": 0,
+  "not_started": 0,
+  "length_capped": 0
+ },
+ "hpa_log_sha256": {
+  "signals-hpa.csv": "35f9f98d2dfcaa52d5780619bfbf04364cfd5caeb74eb249b294d76db7a5f2bc"
+ },
+ "schedule": {
+  "what": "knee, 256x4096 (256:4096), stages at (0.6, 0.8, 1.0, 1.25) x estimate 0.8 req/s",
+  "seed": 1,
+  "duration_s": 1200,
+  "expected_requests": 876,
+  "timeout_s": 311,
+  "drain_s": 311,
+  "phases": [
+   {
+    "seconds": 300,
+    "rate": 0.48,
+    "mix": "256:4096"
+   },
+   {
+    "seconds": 300,
+    "rate": 0.64,
+    "mix": "256:4096"
+   },
+   {
+    "seconds": 300,
+    "rate": 0.8,
+    "mix": "256:4096"
+   },
+   {
+    "seconds": 300,
+    "rate": 1.0,
+    "mix": "256:4096"
+   }
+  ]
+ }
+}

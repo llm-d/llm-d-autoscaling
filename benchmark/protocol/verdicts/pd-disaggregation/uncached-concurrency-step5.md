@@ -118,7 +118,7 @@ blend, set by the decode pool.**
 
 ### What the scenario's calibration rules give on this plant
 
-Task 0545's rules (step 3, "Calibration"), applied to the GPU knees. Reported
+The reference's rules (step 3, "Calibration"), applied to the GPU knees. Reported
 only: by the coordinator's decision the live ScaledObjects keep the scenario's
 constants.
 

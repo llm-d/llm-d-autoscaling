@@ -1,0 +1,30 @@
+# The scenario's EndpointPickerConfig, verbatim from the rendered
+# plan/optimized-baseline/12_router-values.yaml (router.epp.pluginsCustomConfig
+# [npd-fcon-plugins.yaml]) of npd-fcon-qwen3-14b.yaml: the llm-d-router chart's
+# default plugins with the flowControl feature gate on.
+apiVersion: llm-d.ai/v1
+kind: EndpointPickerConfig
+featureGates:
+- flowControl
+flowControl:
+  defaultRequestTTL: 30s
+  noEndpointRequestTTL: 60s
+plugins:
+- type: queue-scorer
+- type: kv-cache-utilization-scorer
+- type: prefix-cache-scorer
+- type: metrics-data-source
+  parameters:
+    scheme: "http"
+    path: "/metrics"
+    insecureSkipVerify: true
+- type: core-metrics-extractor
+schedulingProfiles:
+- name: default
+  plugins:
+  - pluginRef: queue-scorer
+    weight: 2
+  - pluginRef: kv-cache-utilization-scorer
+    weight: 2
+  - pluginRef: prefix-cache-scorer
+    weight: 3

@@ -1,0 +1,15 @@
+{
+  "start_s": 0,
+  "end_s": 4549.9,
+  "pod_seconds": 18542.090065,
+  "mean_pods": 4.07527419613618,
+  "peak_gpu_pods": 6,
+  "arrivals": 10605,
+  "completions": 9357,
+  "rejections": 1248,
+  "good_completions": 9357,
+  "goodput_per_pod_hour": 1816.6884036219894,
+  "slo_ttft_s": 0,
+  "slo_itl_s": 0,
+  "scrape_interval_s": 5
+}

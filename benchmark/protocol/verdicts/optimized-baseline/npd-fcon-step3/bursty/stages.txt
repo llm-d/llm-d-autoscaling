@@ -1,0 +1,13 @@
+bursty: 4632 requests in the records; schedule aligned by blis-run.json (first request at offset 1.207 s)
+| stage | s | set req/s | offered req/s | λ_in tok/s | λ_out tok/s | sent | errors | A | TTFT p50/p90/p99 s | TPOT p50/p90/p99 ms | Ready | need | requested replica-s | Ready replica-s |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 720 | 1.019 | 1.021 | 3,572 | 2,178 | 735 | 0 | 100.0 % | 0.17/0.43/0.71 | 24.8/32.6/36.4 | 1–2 | 2 | 1,425 | 1,295 |
+| 2 | 158 | 3.566 | 3.570 | 12,489 | 7,615 | 564 | 122 gateway_expired | 37.4 % | 6.72/41.15/51.71 | 39.6/45.7/59.8 | 2–3 | 5 | 459 | 329 |
+| 3 | 720 | 1.019 | 1.021 | 3,572 | 2,178 | 735 | 1 gateway_expired | 96.2 % | 0.16/0.43/22.47 | 21.2/26.2/37.2 | 2–4 | 2 | 2,377 | 2,257 |
+| 4 | 158 | 3.566 | 3.570 | 12,489 | 7,615 | 564 | 45 gateway_expired | 38.3 % | 20.31/34.33/46.14 | 36.9/44.2/56.6 | 2–4 | 5 | 603 | 343 |
+| 5 | 720 | 1.019 | 1.021 | 3,572 | 2,178 | 735 | 0 | 97.3 % | 0.15/0.42/16.24 | 20.9/25.3/31.5 | 3–4 | 2 | 2,489 | 2,494 |
+| 6 | 158 | 3.566 | 3.570 | 12,489 | 7,615 | 564 | 0 | 84.2 % | 0.41/3.31/17.06 | 35.1/38.7/49.7 | 3–3 | 5 | 588 | 474 |
+| 7 | 720 | 1.019 | 1.021 | 3,572 | 2,178 | 735 | 0 | 97.4 % | 0.16/0.42/10.81 | 21.2/22.9/27.4 | 3–4 | 2 | 2,481 | 2,470 |
+
+run: 4,632 sent, A 81.5 %, errors {'gateway_expired': 168}, requested 10,422 replica-s = 10,422 GPU-s at 1 GPU per replica
+placement: 0 request(s) before the first stage, 0 after the last; stages more than 3 sd off their set rate: none: ok

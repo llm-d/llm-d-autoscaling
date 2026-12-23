@@ -15,6 +15,7 @@ VLLM = "vLLM"
 EPP = "llm-d-router EPP"
 COORDINATOR = "llm-d-router Coordinator"
 KSM = "kube-state-metrics"
+PROMETHEUS = "Prometheus"
 
 
 @dataclass(frozen=True)
@@ -42,9 +43,27 @@ CATALOG: Dict[str, Metric] = {
         "The prompt tokens of the prefills the engine finished, cached or not."),
     "vllm:prompt_tokens_by_source_total": Metric(
         VLLM, "counter", "v0.16.0",
-        "The prompt tokens of the prefills the engine finished, by where each came from: "
-        "computed by the pod (source=\"local_compute\"), found in its prefix cache "
-        "(\"local_cache_hit\") or received from another pod (\"external_kv_transfer\")."),
+        "The prompt tokens of the requests that finished their prefill, counted when the first "
+        "token comes out, by where each came from: computed by the pod "
+        "(source=\"local_compute\"), found in its prefix cache (\"local_cache_hit\") or "
+        "received through a KV connector (\"external_kv_transfer\"). It counts requests that "
+        "skip the cache, and does not count a preempted request's second prefill."),
+    "vllm:prefix_cache_queries_total": Metric(
+        VLLM, "counter", "v0.9.2",
+        "The prompt tokens the engine looked up in its prefix cache, hit or not: every prompt "
+        "token of a request that checked the cache, counted at admission. It equals the prompt "
+        "tokens while prefix caching is on."),
+    "vllm:prefix_cache_hits_total": Metric(
+        VLLM, "counter", "v0.9.2",
+        "The prompt tokens the engine found in its own prefix cache, counted at admission, "
+        "out of those in prefix_cache_queries_total. It excludes tokens a KV connector "
+        "supplies, which are in vllm:external_prefix_cache_hits_total."),
+    "vllm:external_prefix_cache_hits_total": Metric(
+        VLLM, "counter", "v0.12.0",
+        "The prompt tokens a KV connector (cross-instance sharing or an offload tier) "
+        "supplied instead of the engine computing them, counted at admission. It exists only "
+        "with a KV connector, and is not part of vllm:prefix_cache_hits_total.",
+        "a KV connector"),
     "vllm:generation_tokens_total": Metric(
         VLLM, "counter", "v0.3.1",
         "The output tokens the engine generated."),
@@ -72,6 +91,16 @@ CATALOG: Dict[str, Metric] = {
         EPP, "counter", "v0.9.0",
         "The requests the EPP failed, by error_code; ServiceUnavailable is a request no "
         "endpoint could take."),
+    "llm_d_epp_flow_control_requests_total": Metric(
+        EPP, "counter", "v0.10.0",
+        "The requests Flow Control finalized, by outcome (dispatched, rejected or evicted). "
+        "It counts a request when it leaves Flow Control, so a queued request shows only once "
+        "it exits.",
+        "the flowControl feature gate"),
+    "llm_d_epp_request_ttft_seconds": Metric(
+        EPP, "histogram", "v0.9.0",
+        "The time from the EPP receiving a request to the first response byte, so it includes "
+        "the wait in Flow Control's queue, which vllm:time_to_first_token_seconds does not."),
     "llm_d_epp_request_running": Metric(
         EPP, "gauge", "v0.9.0",
         "The requests the EPP is handling now."),
@@ -129,18 +158,23 @@ CATALOG: Dict[str, Metric] = {
         "saturation.",
         "the flowControl feature gate and a concurrency-detector that Flow Control evaluates "
         "(the flowControl saturationDetector, or a child of its max-saturation-detector)"),
+    "up": Metric(
+        PROMETHEUS, "gauge", "any release",
+        "1 when Prometheus's last scrape of a target succeeded, 0 when it failed, by job. It "
+        "exists even when the target exports nothing, so a query can tell a scrape outage from "
+        "an idle service."),
     "kube_deployment_spec_replicas": Metric(
-        KSM, "gauge", "",
+        KSM, "gauge", "v1.0.0",
         "The replicas a Deployment's spec asks for."),
     "kube_deployment_status_replicas_ready": Metric(
-        KSM, "gauge", "",
+        KSM, "gauge", "v2.2.0",
         "The replicas of a Deployment whose pods are Ready."),
     "kube_statefulset_replicas": Metric(
-        KSM, "gauge", "",
+        KSM, "gauge", "v1.0.0",
         "The replicas a StatefulSet's spec asks for. A LeaderWorkerSet's leader "
         "StatefulSet has one per group."),
     "kube_statefulset_status_replicas_ready": Metric(
-        KSM, "gauge", "",
+        KSM, "gauge", "v1.2.0",
         "The replicas of a StatefulSet whose pods are Ready."),
 }
 

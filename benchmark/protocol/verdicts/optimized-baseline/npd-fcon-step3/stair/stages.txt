@@ -1,0 +1,11 @@
+stair: 8325 requests in the records; schedule aligned by blis-run.json (first request at offset 0.419 s)
+| stage | s | set req/s | offered req/s | λ_in tok/s | λ_out tok/s | sent | errors | A | TTFT p50/p90/p99 s | TPOT p50/p90/p99 ms | Ready | need | requested replica-s | Ready replica-s |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 640 | 0.764 | 0.769 | 2,690 | 1,640 | 492 | 0 | 100.0 % | 0.16/0.43/0.72 | 22.6/26.9/32.6 | 1–2 | 1 | 1,250 | 1,120 |
+| 2 | 640 | 1.528 | 1.533 | 5,363 | 3,270 | 981 | 0 | 100.0 % | 0.17/0.43/0.71 | 24.7/28.3/30.3 | 2–3 | 2 | 1,870 | 1,740 |
+| 3 | 640 | 2.547 | 2.550 | 8,922 | 5,440 | 1,632 | 0 | 100.0 % | 0.17/0.45/0.75 | 26.8/31.7/34.2 | 3–5 | 4 | 2,805 | 2,545 |
+| 4 | 640 | 3.566 | 3.567 | 12,480 | 7,610 | 2,283 | 0 | 100.0 % | 0.17/0.48/0.78 | 26.3/27.8/30.0 | 5–6 | 5 | 3,795 | 3,665 |
+| 5 | 640 | 4.585 | 4.589 | 16,056 | 9,790 | 2,937 | 0 | 100.0 % | 0.18/0.49/0.76 | 30.3/31.9/34.5 | 6–6 | 6 | 3,840 | 3,840 |
+
+run: 8,325 sent, A 100.0 %, errors 0, requested 13,560 replica-s = 13,560 GPU-s at 1 GPU per replica
+placement: 0 request(s) before the first stage, 0 after the last; stages more than 3 sd off their set rate: none: ok

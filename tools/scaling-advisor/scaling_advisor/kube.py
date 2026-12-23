@@ -1,7 +1,5 @@
 """Every Kubernetes call goes through kubectl, so the advisor sees the same kubeconfig, context,
 credentials and exec plugins as the user's own kubectl.
-
-Adapted from llm-d-autoscaling-research tools/cv.
 """
 from __future__ import annotations
 

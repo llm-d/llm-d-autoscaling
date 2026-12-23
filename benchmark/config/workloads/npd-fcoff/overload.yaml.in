@@ -1,4 +1,4 @@
-# OVERLOAD — research raw/synth-over (2.5 x C_P) and raw/synth-over2 (6.6 x C_P).
+# OVERLOAD — reference overload runs (2.5 x C_P and 6.6 x C_P).
 # 600 s at 1.2 x C_P, then a step past the knee. Expected: the trigger keeps
 # rising through saturation (does not read 0 or flatten), scale-up proceeds at
 # +1 pod / 180 s to the cap; with flow control off, failures are client
@@ -8,7 +8,7 @@
 # Run with --workload-file-path <this file> --dataset <trace .csv>; see README.md.
 load:
   # Open-loop replay of a generated trace (benchmark/hack/npd-fcoff/gen_traces.py):
-  # arrival times and prompt:output lengths are the research loadgen.py's, by
+  # arrival times and prompt:output lengths are the reference client's, by
   # construction, for the same schedule/mix/seed. One stage; `rate` is unused by
   # trace_replay and `duration` only bounds the stage.
   type: trace_replay
@@ -18,10 +18,10 @@ load:
   stages:
     - rate: 1
       duration: 1200
-  # research client timeout (--timeout 60): a stuck request becomes a failure
+  # reference client timeout (--timeout 60): a stuck request becomes a failure
   # instead of an unbounded backlog. 60 s is also the A = 0 floor of the knee.
   request_timeout: 60
-  # research drain (--drain 240): in-flight requests get 240 s after the last
+  # reference drain (--drain 240): in-flight requests get 240 s after the last
   # arrival before they are cancelled.
   stage_teardown_grace_seconds: 240
   # Pinned: the default is the host cpu_count (cgroup-unaware). The worst
@@ -42,7 +42,7 @@ tokenizer:
 data:
   type: random
   # Prompt/output lengths come from the trace rows; random token ids, so every
-  # prompt token is uncached prefill work (loadgen.py's prompts were random too).
+  # prompt token is uncached prefill work (the reference prompts were random too).
   trace:
     file: REPLACE_ENV_LLMDBENCH_RUN_DATASET_DIR/REPLACE_ENV_LLMDBENCH_RUN_DATASET_FILE
     format: AzurePublicDataset
@@ -58,7 +58,7 @@ report:
       info: true
       response_chunks: false
       computed_metrics: true
-  # A = fraction of requests with TTFT <= 1 s — the research benchmark's
+  # A = fraction of requests with TTFT <= 1 s — the reference benchmark's
   # attainment definition (knee = A 0.95 crossing).
   goodput:
     constraints:

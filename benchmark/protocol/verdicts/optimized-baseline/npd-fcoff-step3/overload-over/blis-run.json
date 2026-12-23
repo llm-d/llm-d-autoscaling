@@ -1,0 +1,60 @@
+{
+ "run": "overload-over",
+ "epoch0": 1767225600.0,
+ "first_arrival_s": 0.160419,
+ "horizon_s": 2871.0,
+ "lead_in_s": 0.0,
+ "ready_at_load_start": {
+  "pool": 1
+ },
+ "arm": {
+  "pin": null,
+  "static": null,
+  "start": {
+   "pool": 1
+  }
+ },
+ "lab": "/work/src/blis-signal-lab",
+ "lab_commit": "25f2dfb6259853e784ee9e85911c8e4fa63770c6",
+ "scenario": "qwen3-14b-h100-bf16-vllm-tp1.yaml",
+ "seed": null,
+ "memory": {
+  "available_at_start_gib": 1777.74,
+  "reserve_gib": 4.0,
+  "max_rss_gib": 40.0,
+  "peak_rss_gib": 8.06,
+  "killed": null
+ },
+ "fates": {
+  "generated": 11610,
+  "completed": 9064,
+  "timed_out": 0,
+  "in_flight_at_horizon": 617,
+  "queued_at_horizon": 1929,
+  "not_started": 0,
+  "length_capped": 0
+ },
+ "hpa_log_sha256": {
+  "signals-hpa.csv": "10b28ae502c2ca62bf728dc12835e1d4955e94f2578f3d10a23a1d9f11b2a508"
+ },
+ "schedule": {
+  "what": "overload over the cap, blend: 1.067 then 1.5 x C = 8.001 req/s",
+  "seed": 105,
+  "duration_s": 2560,
+  "expected_requests": 11607,
+  "timeout_s": 311,
+  "drain_s": 311,
+  "phases": [
+   {
+    "seconds": 1280,
+    "rate": 1.0668,
+    "mix": "8192:256,2048:2048,256:4096"
+   },
+   {
+    "seconds": 1280,
+    "rate": 8.001,
+    "mix": "8192:256,2048:2048,256:4096"
+   }
+  ]
+ }
+}

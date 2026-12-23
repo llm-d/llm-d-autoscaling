@@ -1,0 +1,8 @@
+agentic: 1120 requests in the records; schedule aligned by blis-run.json (first request at offset 44.448 s)
+| stage | s | set req/s | offered req/s | λ_in tok/s | λ_out tok/s | sent | errors | A | TTFT p50/p90/p99 s | TPOT p50/p90/p99 ms | Ready | need | requested replica-s | Ready replica-s |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1280 | 0.124 | 0.114 | 1,276 | 37 | 146 | 0 | 100.0 % | 0.14/0.20/0.24 | 18.2/19.2/22.1 | 1–1 | – | 1,280 | 1,280 |
+| 2 | 2560 | 0.372 | 0.377 | 4,706 | 132 | 966 | 0 | 100.0 % | 0.16/0.23/0.29 | 20.5/23.6/25.4 | 1–2 | – | 4,885 | 4,630 |
+
+run: 1,112 sent, A 100.0 %, errors 0, requested 6,165 replica-s = 6,165 GPU-s at 1 GPU per replica
+placement: 0 request(s) before the first stage, 8 after the last (session rounds); stages more than 3 sd off their set rate: none: ok
