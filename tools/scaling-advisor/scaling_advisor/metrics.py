@@ -11,8 +11,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Dict, List, Optional
 
-from .check import selectors
-
 VLLM = "vLLM"
 EPP = "llm-d-router EPP"
 COORDINATOR = "llm-d-router Coordinator"
@@ -129,7 +127,8 @@ CATALOG: Dict[str, Metric] = {
         "The aggregate capacity of the endpoints a concurrency detector evaluated, by "
         "detector, stage and unit (requests or tokens): the denominator of the pool "
         "saturation.",
-        "the flowControl feature gate and a concurrency-detector"),
+        "the flowControl feature gate and a concurrency-detector that Flow Control evaluates "
+        "(the flowControl saturationDetector, or a child of its max-saturation-detector)"),
     "kube_deployment_spec_replicas": Metric(
         KSM, "gauge", "",
         "The replicas a Deployment's spec asks for."),
@@ -169,6 +168,7 @@ def lookup(name: str) -> Optional[Metric]:
 
 def in_query(query: str) -> List[str]:
     """The metrics a PromQL query selects, by base name, in order."""
+    from .check import selectors        # check imports eppconfig, which imports this module
     return list(dict.fromkeys(base(m) for m, _ in selectors(query)))
 
 

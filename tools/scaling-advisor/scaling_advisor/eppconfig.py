@@ -22,6 +22,18 @@ What enables each metric family:
   prefix_prompt_tokens  an approx- or precise-prefix-cache-producer, listed or created for
                       prefix-cache-scorer. plugin_name is its name; endpoint_role="prefill"
                       needs a scheduling profile named prefill. Since v1.0.0
+  flow_control_detector_capacity
+                      the flowControl feature gate and a concurrency-detector that Flow
+                      Control evaluates: flowControl.saturationDetector.pluginRef names it,
+                      or a max-saturation-detector that lists it in `detectors`. The gauge
+                      is written when the detector computes the pool saturation, so a
+                      concurrency-detector only in a scheduling profile (as a filter) does
+                      not emit it, and neither does the default utilization-detector.
+                      detector is the plugin's name. Since v1.1.0
+
+A metric also needs the EPP release the catalog (metrics.py) says first has it, read from the
+image tag: below it, the metric is not emitted whatever the configuration. An image the tag
+of which is not vX.Y.Z (main, a digest) has no version, and is not judged on it.
 """
 from __future__ import annotations
 
@@ -29,7 +41,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Set, Tuple
 
-from . import yamlsub
+from . import metrics, yamlsub
 from .kube import Kube, KubectlError
 
 # Plugins whose required data makes the EPP create a producer it does not list.
@@ -38,6 +50,8 @@ CREATES = {
                                "concurrency-detector"),
     "approx-prefix-cache-producer": ("prefix-cache-scorer",),
 }
+CONCURRENCY_DETECTOR = "concurrency-detector"
+COMPOSITE_DETECTOR = "max-saturation-detector"
 PREFIX_PRODUCERS = ("approx-prefix-cache-producer", "precise-prefix-cache-producer")
 # The built-in default configuration (pkg/epp/config/loader/defaults.go): its
 # prefix-cache-scorer brings an approx-prefix-cache-producer; no gate, no in-flight producer.
@@ -53,6 +67,8 @@ class EPPConfig:
     gates: Set[str] = field(default_factory=set)
     plugins: List[Tuple[str, str]] = field(default_factory=list)   # (type, name)
     profiles: List[str] = field(default_factory=list)
+    saturation_ref: str = ""    # flowControl.saturationDetector.pluginRef; "" when unset
+    detectors: Dict[str, List[str]] = field(default_factory=dict)   # max-saturation-detector name -> children
     error: str = ""             # why the configuration could not be read
 
     @property
@@ -69,9 +85,32 @@ class EPPConfig:
                 names.add(t)            # created for a plugin that needs it, named by type
         return names
 
+    def concurrency_detectors(self) -> Set[str]:
+        """The names of the concurrency-detectors Flow Control evaluates: the saturation
+        detector, or a child of a max-saturation-detector that is one. Unset, the saturation
+        detector is the default utilization-detector."""
+        types = {n: t for t, n in self.plugins}
+        found: Set[str] = set()
+        todo, seen = [self.saturation_ref], set()
+        while todo:
+            name = todo.pop()
+            if not name or name in seen:
+                continue
+            seen.add(name)
+            if types.get(name) == CONCURRENCY_DETECTOR:
+                found.add(name)
+            elif types.get(name) == COMPOSITE_DETECTOR:
+                todo.extend(self.detectors.get(name, []))
+        return found
+
 
 def _version(image: str) -> Optional[Tuple[int, int, int]]:
     m = re.search(r":v?(\d+)\.(\d+)\.(\d+)(?:$|[-+@])", image)
+    return tuple(int(x) for x in m.groups()) if m else None
+
+
+def _since(release: str) -> Optional[Tuple[int, int, int]]:
+    m = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", release)
     return tuple(int(x) for x in m.groups()) if m else None
 
 
@@ -116,7 +155,18 @@ def parse(text: str, cfg: EPPConfig) -> None:
     cfg.gates |= _gates(gates)
     for p in doc.get("plugins") or []:
         if isinstance(p, dict) and p.get("type"):
-            cfg.plugins.append((str(p["type"]), str(p.get("name") or p["type"])))
+            name = str(p.get("name") or p["type"])
+            cfg.plugins.append((str(p["type"]), name))
+            params = p.get("parameters")
+            if p["type"] == COMPOSITE_DETECTOR and isinstance(params, dict):
+                kids = params.get("detectors")
+                if isinstance(kids, str):       # an inline list the subset keeps as text
+                    kids = [k.strip() for k in kids.strip("[]").split(",")]
+                cfg.detectors[name] = [str(k) for k in kids or [] if k]
+    fc = doc.get("flowControl")
+    sd = fc.get("saturationDetector") if isinstance(fc, dict) else None
+    if isinstance(sd, dict) and sd.get("pluginRef"):
+        cfg.saturation_ref = str(sd["pluginRef"])
     cfg.profiles = [str(p.get("name")) for p in doc.get("schedulingProfiles") or []
                     if isinstance(p, dict) and p.get("name")]
 
@@ -231,17 +281,34 @@ def requirement(cfg: EPPConfig, metric: str, matchers: str) -> Optional[Tuple[bo
             name = "prefix_prompt_tokens"
     labels = _labels(matchers)
     v = cfg.version
+    entry = metrics.CATALOG.get(metrics.base(metric))
+    since = _since(entry.since) if entry else None
+    if v and since and v < since:
+        return False, (f"needs llm-d-router {entry.since} or later; the EPP runs "
+                       f"{cfg.image}"), "Upgrade the EPP image."
+    if name == "flow_control_detector_capacity":
+        if not cfg.flow_control:
+            return _flow_control_off(cfg)
+        have = cfg.concurrency_detectors()
+        want = labels.get("detector")
+        if not have:
+            return False, ("needs a concurrency-detector that Flow Control evaluates, and "
+                           f"the EPP's saturation detector is "
+                           f"{cfg.saturation_ref or 'the default utilization-detector'}"), (
+                f"Add a `concurrency-detector` plugin under plugins in {cfg.source}, and set "
+                f"flowControl.saturationDetector.pluginRef to it, or to a "
+                f"max-saturation-detector that lists it in `detectors`.")
+        if want and want not in have:
+            return False, (f"selects detector=\"{want}\", and the concurrency-detector Flow "
+                           f"Control evaluates is named {', '.join(sorted(have))}"), (
+                "Name the plugin to match, or change the template's selector with --set.")
+        return True, (f"Flow Control evaluates a concurrency-detector "
+                      f"({', '.join(sorted(have))})"), ""
     if name.startswith("flow_control_"):
         if cfg.flow_control:
             return True, "the EPP enables Flow Control (the flowControl feature gate)", ""
-        return False, ("needs Flow Control, and the EPP does not enable it: the flowControl "
-                       "feature gate is off"), (
-            f"Add `- flowControl` under featureGates in {cfg.source}, or "
-            f"--feature-gates=flowControl to the EPP's flags.")
+        return _flow_control_off(cfg)
     if name in ("inflight_requests", "inflight_tokens"):
-        if v and v < (0, 10, 0):
-            return False, f"needs llm-d-router v0.10.0 or later; the EPP runs {cfg.image}", \
-                "Upgrade the EPP image."
         have = cfg.producers("inflight-load-producer")
         want = labels.get("producer_name")
         if not have:
@@ -253,9 +320,6 @@ def requirement(cfg: EPPConfig, metric: str, matchers: str) -> Optional[Tuple[bo
                 "Name the plugin to match, or change the template's selector with --set.")
         return True, f"the EPP runs an in-flight producer ({', '.join(sorted(have))})", ""
     if name == "prefix_prompt_tokens":
-        if v and v < (1, 0, 0):
-            return False, f"needs llm-d-router v1.0.0 or later; the EPP runs {cfg.image}", \
-                "Upgrade the EPP image."
         have = cfg.producers("prefix")
         want = labels.get("plugin_name")
         if not have:
@@ -273,4 +337,13 @@ def requirement(cfg: EPPConfig, metric: str, matchers: str) -> Optional[Tuple[bo
         return True, f"the EPP runs a prefix cache producer ({', '.join(sorted(have))})", ""
     if name in ("request_total", "request_running", "request_error_total"):
         return True, "the EPP always emits it", ""
+    if v and since:
+        return True, f"the EPP runs {cfg.image}, which emits it without configuration", ""
     return None
+
+
+def _flow_control_off(cfg: EPPConfig) -> Tuple[bool, str, str]:
+    return False, ("needs Flow Control, and the EPP does not enable it: the flowControl "
+                   "feature gate is off"), (
+        f"Add `- flowControl` under featureGates in {cfg.source}, or "
+        f"--feature-gates=flowControl to the EPP's flags.")

@@ -531,7 +531,7 @@ Producers, at llm-d-router `v1.0.0`, `v1.1.0` and `main` (`26871a0e`):
 | `flow_control_*` (queue, saturation, `requests_total`) | the `flowControl` feature gate (default off) | `inference_pool` |
 | `flow_control_stale_endpoints` | `utilization-detector`; with the gate off, only when a request with priority < 0 arrives | `detector` |
 | `flow_control_detector_saturation` | `max-saturation-detector` | `detector` |
-| `fairness_id_resolved_total`, `request_outcome_total` | `main` only, always | none |
+| `fairness_id_resolved_total`, `request_outcome_total` | v1.1.0 and later, always | none |
 
 Parameters that change what a trigger reads:
 
