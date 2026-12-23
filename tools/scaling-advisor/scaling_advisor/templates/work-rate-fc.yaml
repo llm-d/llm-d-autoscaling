@@ -1,0 +1,176 @@
+# Scaling advisor template: work-rate-fc (work-rate with Flow Control on).
+#
+# work-rate.yaml assumes Flow Control is off, so that the EPP dispatches each request when it
+# arrives. With the flowControl feature gate on, llm_d_epp_request_total counts at dispatch
+# and flattens at what the pool serves (trap T8), and vllm:num_requests_waiting is bounded
+# while the backlog sits in the EPP's queue (trap T20). This template counts the offered rate
+# where Flow Control sees it:
+#
+#   lambda_offered = rate(llm_d_epp_flow_control_requests_total)    all outcomes: dispatched,
+#                                                                    rejected, evicted
+#                  + growth of llm_d_epp_flow_control_queue_size     requests still queued
+#
+# The first term is counted when a request EXITS Flow Control, so a request queued now is
+# invisible until it leaves, up to the TTL later, and a scale from zero can deadlock. By
+# conservation, arrivals = exits + growth of the queue, so the queue's growth over the minute
+# (summed over the EPP replicas) is added, as delta() / 60, over the same samples as the rate,
+# like flowrate.py. The growth is not clamped: a draining queue's negative growth cancels the
+# second count of the requests it releases, and clamping it would read high after every
+# backlog. Only the sum is clamped at 0, which guards rounding and an EPP restart.
+#
+# Each mean length is clamped at maxModelLen, so requests vLLM admitted and the client then
+# aborted (the router's TTL at or above the client's timeout) cannot inflate it past what a
+# request can hold. Set the router's flowControl.defaultRequestTTL below the clients' timeout.
+# The idle-edge denominators, the pod-pinned vLLM selector and the EPP `up` guard with
+# `fallback` are work-rate.yaml's (see there).
+#
+# The rest is work-rate.yaml's: nu = lambda_offered x (L_p + c x L_out) at 0.7 x the knee, with
+# its behavior. The knee must be measured WITH Flow Control on: the GPU plant's
+# nu_max is 21,339 work tokens/s (Qwen3-8B, one H100, mix 8192:128, Flow Control on; 20,884
+# with it off), because queueing in the router moves where TTFT crosses 1 s. Needs the
+# flowControl feature gate; the advisor's `check` reports its absence.
+
+name: work-rate-fc
+description: work-rate with Flow Control on. The offered work rate counts the requests Flow Control finalizes plus the growth of its queue, times the mean prompt plus 3.3 times the mean output tokens, at 0.7 of one replica's knee. Needs Flow Control.
+source: work-rate.yaml; this repo's optimized-baseline/npd-fcon scenario
+# The model this template's calibrated constants (work.knee) were measured on; the advisor
+# warns when the model it runs against is another.
+model: Qwen3-8B
+calibration:
+  - parameter: work.knee
+    how: The work tokens per second one replica serves when 95 percent of requests still meet the 1 s TTFT, measured with Flow Control on (TTFT then includes the wait in the router's queue). A staircase of constant offered rates on one replica (the knee workload); the highest stage that holds is nu_max.
+  - parameter: prompt.default
+    how: The mean prompt tokens per request of the workload, used only while vLLM reports no finished requests.
+  - parameter: output.default
+    how: The mean output tokens per request of the workload, used only while vLLM reports no finished requests.
+
+parameters:
+  minReplicas: 1
+  maxReplicas: 6
+  # Work tokens/s one replica serves at its knee: nu_max, the highest constant offered
+  # work rate at which 95 percent of requests still see a TTFT under 1 s. NEVER an
+  # operating point. The default is 21339, measured with Flow Control on (Qwen3-8B, one H100, mix 8192:128).
+  work.knee: 21339
+  # Share of the knee each replica is sized to.
+  work.target: 0.7
+  # The served model's --max-model-len: each mean length in the trigger is clamped at it, so a
+  # burst of requests vLLM admitted and the client then aborted cannot inflate a mean past it.
+  maxModelLen: 32768
+  # Decode weight c of the work rate: a prompt token costs 1, an output token c.
+  work.decodeWeight: 3.3
+  # Mean prompt and output tokens per request, used only while the vLLM series that give
+  # the running means are absent (no pods, or idle longer than the window). Per-workload.
+  prompt.default: 8192
+  output.default: 128
+  scaleUpWindow: 0
+  scaleUpPods: 1
+  scaleUpPeriod: 180
+  scaleDownWindow: 300
+  scaleDownPods: 1
+  scaleDownPeriod: 300
+  pollingInterval: 30
+  # SLOs for the dashboard's attainment, seconds, met by this share of requests. They do
+  # not drive scaling. slo.ttft is the knee's criterion.
+  slo.ttft: 1
+  slo.queue: 0.5
+  slo.itl: 0.05
+  slo.attainment: 0.95
+
+scalers:
+  - name: pool
+    role: decode
+    minReplicaCount: ${minReplicas}
+    maxReplicaCount: ${maxReplicas}
+    pollingInterval: ${pollingInterval}
+    fallback:
+      failureThreshold: 3
+      replicas: 1
+      behavior: currentReplicas
+    advanced:
+      horizontalPodAutoscalerConfig:
+        behavior:
+          scaleUp:
+            stabilizationWindowSeconds: ${scaleUpWindow}
+            policies:
+              - type: Pods
+                value: ${scaleUpPods}
+                periodSeconds: ${scaleUpPeriod}
+          scaleDown:
+            stabilizationWindowSeconds: ${scaleDownWindow}
+            policies:
+              - type: Pods
+                value: ${scaleDownPods}
+                periodSeconds: ${scaleDownPeriod}
+    triggers:
+      - name: work
+        type: prometheus
+        metricType: AverageValue
+        says: the offered work rate
+        explain: Requests per second arriving at the EPP, counted as the requests Flow Control finalizes (dispatched, rejected or evicted) plus the growth of its queue, times the mean work per request, a prompt token counting 1 and an output token the decode weight. Each replica is sized to a share of its knee. The queue's growth makes a request count when it arrives, not when it leaves.
+        metadata:
+          query: |
+            (clamp_min((sum(rate(llm_d_epp_flow_control_requests_total{${epp.selector}}[1m])) or vector(0)) + ((sum(delta(llm_d_epp_flow_control_queue_size{${epp.selector}}[1m])) / 60) or vector(0)), 0) * (clamp_max(((sum(rate(vllm:prefix_cache_queries_total{${decode.selector}}[1m])) / (sum(rate(vllm:request_success_total{${decode.selector}}[1m])) > 0)) or vector(${prompt.default})), ${maxModelLen}) + ${work.decodeWeight} * clamp_max(((sum(rate(vllm:generation_tokens_total{${decode.selector}}[1m])) / (sum(rate(vllm:request_success_total{${decode.selector}}[1m])) > 0)) or vector(${output.default})), ${maxModelLen}))) and on() (max(up{${epp.selector}}) == 1)
+          threshold: ${work.target} * ${work.knee}
+          activationThreshold: "0"
+          ignoreNullValues: "false"
+    observe:
+      - name: served
+        says: the work the model servers finish
+        explain: The same work rate, counted on the model servers (prompt tokens plus the decode weight times output tokens, per second). Below the offered rate, the pool is behind.
+        query: |
+          (sum(rate(vllm:prefix_cache_queries_total{${decode.selector}}[1m])) + ${work.decodeWeight} * sum(rate(vllm:generation_tokens_total{${decode.selector}}[1m]))) or vector(0)
+    # Work arriving faster than it is served queues; the SLO is at risk once that queue takes
+    # longer than the TTFT SLO to clear.
+    flow:
+      incoming: work
+      outgoing: served
+      wait: ${slo.ttft}
+    tuning:
+      capacity:
+        parameter: work.knee
+        load: work
+        scale: ${work.target}
+        unit: work tokens/s
+        slo: ttft
+
+slos:
+  attainment: ${slo.attainment}
+  metrics:
+    # The SLO the work-rate threshold is calibrated against: the share of requests whose
+    # time to first token is under slo.ttft (the knee's A = 0.95 at 1 s). With Flow Control
+    # on, vLLM's own TTFT excludes the wait in the router's queue (trap T10), so it is the
+    # EPP's, measured from when the EPP received the request.
+    - name: ttft
+      says: time to first token
+      role: decode
+      histogram: llm_d_epp_request_ttft_seconds
+      selector: ${epp.selector}
+      threshold: ${slo.ttft}
+    - name: prompt
+      kind: distribution
+      says: prompt length
+      unit: tokens
+      role: decode
+      histogram: vllm:request_prompt_tokens
+      selector: ${decode.selector}
+    - name: itl
+      says: inter-token latency
+      role: decode
+      histogram: vllm:inter_token_latency_seconds
+      selector: ${decode.selector}
+      threshold: ${slo.itl}
+    - name: queue
+      says: queueing
+      role: decode
+      histogram: vllm:request_queue_time_seconds
+      selector: ${decode.selector}
+      threshold: ${slo.queue}
+    # Only with Flow Control on: the time from enqueue to dispatch, or to rejection. The
+    # engine's TTFT does not include it.
+    - name: queue-flow-control
+      says: Flow Control queueing
+      role: decode
+      optional: true
+      histogram: llm_d_epp_flow_control_request_queue_duration_seconds
+      selector: ${epp.selector}
+      threshold: ${slo.queue}

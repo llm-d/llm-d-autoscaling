@@ -1,0 +1,58 @@
+{
+ "run": "agentic",
+ "epoch0": 1767225600.0,
+ "first_arrival_s": 44.44817,
+ "horizon_s": 4151.0,
+ "lead_in_s": 0.0,
+ "ready_at_load_start": {
+  "pool": 1
+ },
+ "arm": {
+  "pin": null,
+  "static": null,
+  "start": {
+   "pool": 1
+  }
+ },
+ "lab": "/work/src/blis-signal-lab",
+ "lab_commit": "25f2dfb6259853e784ee9e85911c8e4fa63770c6",
+ "scenario": "qwen3-14b-h100-bf16-vllm-tp1.yaml",
+ "seed": null,
+ "memory": {
+  "available_at_start_gib": 1777.78,
+  "reserve_gib": 4.0,
+  "max_rss_gib": 40.0,
+  "peak_rss_gib": 0.49,
+  "killed": null
+ },
+ "fates": {
+  "generated": 1120,
+  "completed": 1120,
+  "timed_out": 0,
+  "in_flight_at_horizon": 0,
+  "queued_at_horizon": 0,
+  "not_started": 0,
+  "length_capped": 0
+ },
+ "hpa_log_sha256": {
+  "signals-hpa.csv": "681ffcf553ba2ee041c04d403aa4f1852e013adc6a18a49e0e8c3d99e989351b"
+ },
+ "schedule": {
+  "what": "agentic: 0.124 then 0.372 req/s = 0.1 and 0.3 x C x mean ISL of the blend (17822 prompt tok/s) / estimated mean prompt 14364",
+  "seed": 106,
+  "duration_s": 3840,
+  "timeout_s": 311,
+  "drain_s": 311,
+  "phases": [
+   {
+    "seconds": 1280,
+    "rate": 0.124
+   },
+   {
+    "seconds": 2560,
+    "rate": 0.372
+   }
+  ],
+  "mean_prompt_estimate": 14364.0
+ }
+}

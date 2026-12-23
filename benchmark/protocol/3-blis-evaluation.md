@@ -37,10 +37,8 @@ summary links them, and a run that shows a failure they predicted says so.
 ## 3.2 What the simulator models
 
 From the fork's `autoscaling-kit/README.md` and code at `25f2dfb`, and
-`llm-d-autoscaling-research`'s description of the fork
-(`findings/raw/blis-signal-lab/blis-signal-lab.md`) and sanity check
-(`findings/derived/blis-signal-lab/blis-signal-lab-sanity.md`), which
-cover the HPA at `727e998`.
+earlier descriptions and sanity checks of the fork, which cover the HPA at
+`727e998`.
 
 **What it models as KEDA and Kubernetes do.**
 
@@ -78,7 +76,7 @@ cover the HPA at `727e998`.
 |---|---|
 | a signal is a linear sum of terms (`coef × function(aggregation(metric))`) over the recorder's metrics, not PromQL; counters and latencies are pool-wide (except `prefill_prompt_tokens`), only per-pod gauges and pod counts take a `role` | each trigger is translated by hand (§3.4); a product or ratio of series is exact only through a formula, and a role-filtered counter is approximated |
 | `rate()` is the slope between the first and last scrape in the window, with no extrapolation; quantiles are exact over the window's samples, and TTFT counts from gateway arrival | a trigger near its threshold can propose differently from Prometheus's value |
-| scrapes and syncs fall on the same instants unless `sync_offset_s` is set | the dead time after a load change is the shortest the scrape and sync phases allow; research E2 puts the cluster's median at `S/2 + H/2 + 0.5 s` |
+| scrapes and syncs fall on the same instants unless `sync_offset_s` is set | the dead time after a load change is the shortest the scrape and sync phases allow; a measurement on a cluster puts the median at `S/2 + H/2 + 0.5 s` |
 | at 0 pods the router rejects every request until a pod is Ready; llm-d with flow control holds them for `noEndpointRequestTTL` (60 s) | in a scale from zero (run 7, and any active run with `minReplicaCount: 0`) every request of the cold start fails as `routing_rejected` |
 | no pool starts at 0 pods | `blis_run.py` shifts the load by a quiet lead-in so KEDA scales the pool to zero first (§3.3) |
 | a single pool has unlimited GPUs (no `node_pools`) | a single pool is never Pending for lack of a GPU; `maxReplicaCount` is its only cap |
@@ -121,7 +119,7 @@ otherwise 120 s, and record its source. The §2 lengths of the run set use it.
 (`plan/<stack>/18_podmonitor.yaml`), and the HPA syncs every 15 s.
 `metrics_delay_s` is what the plant adds beyond those two loops: a recording
 rule's evaluation interval when a trigger reads one, or the plant's measured
-delay. It is 0 when the triggers query raw series, as research E2 found (the
+delay. It is 0 when the triggers query raw series, as measured on a cluster (the
 query itself takes about 0.5 s). Record the value and its source.
 
 **The arms**, per pool:

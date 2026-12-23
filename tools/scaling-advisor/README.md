@@ -325,7 +325,7 @@ cluster.
 
 ### Prometheus
 
-Prometheus access comes from `tools/cv` in llm-d-autoscaling-research. On first use the
+On first use the
 tool looks for a query endpoint: Prometheus Operator CRs, Prometheus, Thanos,
 VictoriaMetrics or Grafana Mimir Services, and OpenShift Routes. If it finds more than one, it asks which to
 use, then saves the choice per kube context in `~/.config/llm-d-scaling-advisor/config.json`.
@@ -425,8 +425,11 @@ parameter values count, and a template with `epp.prefixProducer` is checked with
 prefix producer, which the form then says to set. The template list marks those whose
 requirements fail, with what is missing in the tooltip and under the list, and recommends the
 first that meets them, in this order: with Flow Control on, `uncached-concurrency-fc` then
-`token-aware-pd` for P/D, `queue`, `saturation`, `inflight` then `token-aware` otherwise; with
-it off, `uncached-concurrency` then `token-aware-pd`, and `inflight` then `token-aware`. A
+`token-aware-pd` for P/D, `work-rate-fc`, `queue`, `saturation`, `inflight` then `token-aware`
+otherwise; with it off, `uncached-concurrency` then `token-aware-pd`, and `work-rate`,
+`inflight` then `token-aware`. For one pool the work-rate templates come first: the offered
+work rate was the flattest demand signal across request mixes in GPU measurements, at the price of
+a knee measured on the plant. A
 caveat follows when an EPP's configuration cannot be read, or its request counts are not
 client requests, as behind a Coordinator that sends every phase through one EPP. Changing the
 cluster, namespace or model by hand leaves the context, and the page reads the cluster's
@@ -459,7 +462,10 @@ carries it. The other unlabelled role workloads that a pool picks form a model n
 that pool, and a note says so. Then each InferencePool goes to every model whose pods its
 selector picks, so a model may sit behind several pools: one per role behind a
 Coordinator, or several pool and EPP pairs. A model no pool picks is listed too, with a
-note: its EPP signals read nothing.
+note: its EPP signals read nothing. A selector is matched against the labels of the pods
+the workload's template makes; for a LeaderWorkerSet, those of its leader pods, which also
+carry the labels the controller adds to every leader (`leaderworkerset.sigs.k8s.io/name`, and
+`worker-index: "0"`) but not the per-group ones (`group-index`, `group-key`).
 
 `scaling-advisor discover` prints one block per model: `Model <name>  in <namespace>,` and
 its workloads (`Deployments`, `LeaderWorkerSets` or `DisaggregatedSet <name>`), a `pool` line
@@ -618,6 +624,8 @@ first. For example `--set keda.decode.fallback.failureThreshold=5`.
 | [`saturation`](scaling_advisor/templates/saturation.yaml) | The same guide, saturation overlay | The model servers to keep the pool's saturation level at 0.7 (a `Value` target; with several pools in front of the model, `pools` selects them all and the most saturated decides), and on running requests (16 per replica). Needs Flow Control |
 | [`token-aware`](scaling_advisor/templates/token-aware.yaml) | llm-d's Token-Aware Autoscaling guide, P+D co-located overlay | The model servers on seconds of prefill backlog (in-flight tokens over a calibrated 15,928 tokens/s, 1.5 s per replica) and pods' worth of KV cache (0.8 per replica) |
 | [`token-aware-pd`](scaling_advisor/templates/token-aware-pd.yaml) | The same guide, P/D overlay | Prefill on seconds of prefill backlog (33,821 tokens/s, 1.5 s per replica); decode on pods' worth of KV cache (0.8 per replica) |
+| [`work-rate`](scaling_advisor/templates/work-rate.yaml) | This repo's `optimized-baseline/npd-fcoff` scenario | The model servers on the offered work rate (requests per second at the EPP times the mean prompt plus 3.3 times the mean output tokens) at 0.7 of one replica's knee. Flow Control off |
+| [`work-rate-fc`](scaling_advisor/templates/work-rate-fc.yaml) | `work-rate`, and the `optimized-baseline/npd-fcon` scenario | The same work rate, with the arrivals counted as the requests Flow Control finalizes plus the growth of its queue. Needs Flow Control |
 | [`uncached-concurrency`](scaling_advisor/templates/uncached-concurrency.yaml) | This repo's `pd-disaggregation/uncached-concurrency` scenario | Prefill on uncached prompt work; decode on requests in progress, guarded by output demand, KV cache and ITL. Flow Control off |
 | [`uncached-concurrency-fc`](scaling_advisor/templates/uncached-concurrency-fc.yaml) | `uncached-concurrency`, with Flow Control on | The same signals, plus the requests Flow Control holds back, counted toward the most saturated stage. Needs Flow Control |
 
@@ -682,6 +690,21 @@ tokens/s per group) comes from the router's prefill cost model, not a measuremen
 Calibration panel sums each group's pods before taking the most computed.
 `decode.concurrency` (64 per group) is 0.8 of the router's cap of 20 per engine. `slo.itl`
 (0.1 s) is a placeholder. Calibrate them before using the bounds.
+
+[`work-rate`](scaling_advisor/templates/work-rate.yaml) and
+[`work-rate-fc`](scaling_advisor/templates/work-rate-fc.yaml) scale one pool on
+nu = lambda x (L_p + c x L_out), work tokens/s, with `AverageValue` and a threshold of
+`work.target` x `work.knee`. The defaults are the GPU plant's (Qwen3-8B, one H100,
+mix 8192:128): `work.knee` 20884 with Flow Control off, 21339 with it on, so measure it on
+the service, with Flow Control as it will run. `work.target` is 0.7, `work.decodeWeight` (c)
+3.3, `prompt.default` and `output.default` (8192 and 128) the lengths used while vLLM has no
+finished requests, and the behavior is one pod per 180 s up with no window, one per 300 s down
+after 300 s. Arrivals come from the EPP, not from vLLM's completions, which saturate at supply.
+With Flow Control off they are `llm_d_epp_request_total` plus the `ServiceUnavailable` errors;
+with it on, `llm_d_epp_flow_control_requests_total`, which counts a request when it leaves
+Flow Control, plus the growth of `llm_d_epp_flow_control_queue_size` (`deriv()`, floored at 0,
+so a request counts when it queues and the scale from zero cannot deadlock behind the TTL).
+Neither reads a vLLM queue signal.
 
 ## What it replays
 

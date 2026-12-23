@@ -1,0 +1,67 @@
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: qwen-qwe-0ea5a190-wen3-14b-npd-fcoff
+  namespace: bench
+  annotations:
+    llm-d.ai/managed: "true"
+    llm-d.ai/model-id: "Qwen/Qwen3-14B"
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: qwen-qwe-0ea5a190-wen3-14b-decode
+  minReplicaCount: 1
+  maxReplicaCount: 6
+  triggers:
+  - type: prometheus
+    name: epp-offered-work-rate
+    metricType: AverageValue
+    authenticationRef:
+      name: keda-prometheus-auth
+    metadata:
+      serverAddress: "https://thanos-querier.openshift-monitoring.svc.cluster.local:9091"
+      authModes: bearer
+      query: |
+        (
+          (
+            (sum(rate(llm_d_epp_request_total{namespace="bench"}[1m])) or vector(0))
+            + (sum(rate(llm_d_epp_request_error_total{namespace="bench",
+                                                     error_code="ServiceUnavailable"}[1m])) or vector(0))
+          )
+          *
+          (
+            ((sum(rate(vllm:prefix_cache_queries_total{namespace="bench",pod=~"qwen-qwe-0ea5a190-wen3-14b-decode-[0-9a-z]+-[0-9a-z]{5}"}[1m]))
+              / (sum(rate(vllm:request_success_total{namespace="bench",pod=~"qwen-qwe-0ea5a190-wen3-14b-decode-[0-9a-z]+-[0-9a-z]{5}"}[1m])) > 0)
+             ) or vector(8192))
+            + 3.3 *
+            ((sum(rate(vllm:generation_tokens_total{namespace="bench",pod=~"qwen-qwe-0ea5a190-wen3-14b-decode-[0-9a-z]+-[0-9a-z]{5}"}[1m]))
+              / (sum(rate(vllm:request_success_total{namespace="bench",pod=~"qwen-qwe-0ea5a190-wen3-14b-decode-[0-9a-z]+-[0-9a-z]{5}"}[1m])) > 0)
+             ) or vector(128))
+          )
+        )
+        and on()
+        (max(up{namespace="bench",job="qwen-qwe-0ea5a190-wen3-14b-router-epp"}) == 1)
+      threshold: "14619"
+      activationThreshold: "0"
+      ignoreNullValues: "false"
+  fallback:
+    failureThreshold: 3
+    replicas: 1
+    behavior: currentReplicas
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          policies:
+          - periodSeconds: 300
+            type: Pods
+            value: 1
+          stabilizationWindowSeconds: 300
+        scaleUp:
+          policies:
+          - periodSeconds: 180
+            type: Pods
+            value: 1
+          stabilizationWindowSeconds: 0

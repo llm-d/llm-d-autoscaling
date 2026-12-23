@@ -1,0 +1,9 @@
+mixshift: 7593 requests in the records; schedule aligned by blis-run.json (first request at offset 0.188 s)
+| stage | s | set req/s | offered req/s | λ_in tok/s | λ_out tok/s | sent | errors | A | TTFT p50/p90/p99 s | TPOT p50/p90/p99 ms | Ready | need | requested replica-s | Ready replica-s |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1280 | 1.977 | 1.977 | 16,198 | 506 | 2,531 | 0 | 100.0 % | 0.40/0.70/0.98 | 19.7/21.5/23.3 | 5–5 | 2 | 6,400 | 6,400 |
+| 2 | 1280 | 1.977 | 1.977 | 4,050 | 4,050 | 2,531 | 0 | 100.0 % | 0.15/0.20/0.23 | 21.7/22.5/23.2 | 5–5 | 3 | 6,400 | 6,400 |
+| 3 | 1280 | 1.977 | 1.977 | 506 | 8,099 | 2,531 | 0 | 100.0 % | 0.10/0.11/0.12 | 25.8/29.4/31.2 | 5–5 | 3 | 6,400 | 6,400 |
+
+run: 7,593 sent, A 100.0 %, errors 0, requested 19,200 replica-s = 19,200 GPU-s at 1 GPU per replica
+placement: 0 request(s) before the first stage, 0 after the last; stages more than 3 sd off their set rate: none: ok

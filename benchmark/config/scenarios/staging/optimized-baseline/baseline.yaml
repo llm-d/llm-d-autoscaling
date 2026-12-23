@@ -1,16 +1,15 @@
 # OPTIMIZED BASELINE (single Deployment, no P/D) — KEDA experiment: baseline
 # (BACKEND-AGNOSTIC)
 #
-# Control for npd-fcoff.yaml (this dir): the research benchmark's static-replica
-# baseline (llm-d-autoscaling-research task 0426, raw/baseline-mix — "same
-# workload, Deployment pinned at the autoscaled peak"). The repo has no
+# Control for npd-fcoff.yaml (this dir): the static-replica
+# baseline ("same workload, Deployment pinned at the autoscaled peak"). The repo has no
 # recommended guide for this topology yet, so the control is a fixed fleet
 # rather than a copy of a guide's strategy.
 #
 # WHAT IT CHANGES vs npd-fcoff.yaml: only `keda:` — minReplicas and maxReplicas
 # are both npdFcoff.staticReplicas, so the HPA holds the Deployment there. The
 # trigger is kept verbatim so the run still records the trigger value (the
-# research baseline compares GPU-seconds and SLO attainment against the
+# baseline compares GPU-seconds and SLO attainment against the
 # autoscaled run on the same workload). Pin a different size with
 #   --set npdFcoff.staticReplicas=<n>
 # Everything else — and the rationale for every constant — is in
@@ -26,7 +25,7 @@ scenario:
     # =========================================================================
     npdFcoff:
       # Work tok/s per replica: 0.70 x nu_max, nu_max = 20,884 work tok/s
-      # (research raw/knee: C_P = 2.42 req/s of 8192:128 x 8,614.4 work tok/req).
+      # (GPU knee run: C_P = 2.42 req/s of 8192:128 x 8,614.4 work tok/req).
       thresholdWork: "14619"
       # Decode-token weight c of nu = lambda * (L_p + c * L_out). A property of
       # the model/hardware (signal-catalog §1.5 fit), not of the workload.
@@ -37,7 +36,7 @@ scenario:
       loutDef: "128"
       minReplicas: 1
       maxReplicas: 6
-      # Replica count this control pins (the research static baseline used the
+      # Replica count this control pins (the static baseline of the GPU evaluation used the
       # autoscaled peak, 4).
       staticReplicas: 4
 
@@ -76,7 +75,7 @@ scenario:
       shortName: qwen3-8b
       path: models/Qwen/Qwen3-8B
       huggingfaceId: Qwen/Qwen3-8B
-      maxModelLen: 32768          # research plant: the agentic workload needs > 8k contexts
+      maxModelLen: 32768          # GPU plant: the agentic workload needs > 8k contexts
       size: 20Gi
 
     # =========================================================================
@@ -91,14 +90,14 @@ scenario:
       gateway:
         className: epponly
 
-      # No routing sidecar: it only matters for P/D, and the research plant has
+      # No routing sidecar: it only matters for P/D, and the GPU plant has
       # none (vLLM binds the service port directly).
       routing:
         proxy:
           enabled: false
 
       # EPP router — the chart's default plugin set (queue, kv-cache-utilization
-      # and prefix-cache scorers), as on the research plant. No `featureGates`
+      # and prefix-cache scorers), as on the GPU plant. No `featureGates`
       # block: flow control stays OFF, so overload surfaces as queueing in vLLM
       # (and client timeouts), not as EPP 429s. 503s (D15) only occur when the
       # pool has no ready endpoint.
@@ -121,7 +120,7 @@ scenario:
               cpu: "500m"
               memory: 512Mi
         monitoring:
-          # EPP ServiceMonitor; 5 s like the research plant's Prometheus, so the
+          # EPP ServiceMonitor; 5 s like the GPU plant's Prometheus, so the
           # trigger's 1 m rate windows hold ~12 samples.
           interval: "5s"
           prometheus:
@@ -174,12 +173,12 @@ scenario:
 
     # =========================================================================
     # SCALING STRATEGY (KEDA) — static fleet; npd-fcoff trigger kept for the record.
-    # Query, threshold, activation and behavior are the research law's; only
+    # Query, threshold, activation and behavior are the work-rate law's; only
     # its envsubst variables are mapped to config references:
     #   ${NS} -> ${namespace.name}   ${C_W} -> ${npdFcoff.cW}
     #   ${LP_DEF} -> ${npdFcoff.lpDef}   ${LOUT_DEF} -> ${npdFcoff.loutDef}
     #   ${THRESHOLD_WORK} -> ${npdFcoff.thresholdWork}
-    # pollingInterval is left unset (KEDA default 30 s), as in the research SO.
+    # pollingInterval is left unset (KEDA default 30 s), as in the GPU-evaluated ScaledObject.
     # =========================================================================
     keda:
       enabled: true

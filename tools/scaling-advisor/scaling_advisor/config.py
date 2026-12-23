@@ -1,6 +1,4 @@
 """The saved Prometheus choice, one per kube context, and the saved contexts.
-
-Adapted from llm-d-autoscaling-research tools/cv.
 """
 from __future__ import annotations
 

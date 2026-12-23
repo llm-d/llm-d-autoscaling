@@ -6,18 +6,16 @@ Step 1 of the [evaluation protocol](../../README.md), produced with the
 `12_router-values.yaml`, `13_ms-values.yaml` and `18_podmonitor.yaml` are from
 the rendered plan (namespace `ssa-0551`, a placeholder).
 
-The ScaledObjects come from llm-d-autoscaling-research task 0545
-(`experiments/pd-scaledobjects-glm53/manifests/`, findings
-`findings/derived/system/pd/pd-scaledobjects-glm53.md`), with the model
-switched from GLM-5.3 to DeepSeek-V2-Lite. The task owner fixed the metrics,
+The ScaledObjects are a recommended set written for GLM-5.3 (the reference),
+with the model switched to DeepSeek-V2-Lite. The reference fixed the metrics,
 formulas and behavior; this analysis changed only label selectors and the
 ScaledObject names (see Label fixes).
 
 **Revision (2e607e4a).** The first version of this verdict (`d21170d0`)
-analyzed task 0545's GLM-5.3 TP8 H200 constants. Commit `2e607e4a` replaced
+analyzed the reference's GLM-5.3 TP8 H200 constants. Commit `2e607e4a` replaced
 them with DeepSeek-V2-Lite H100 values taken from the step 3 blis knees
 ([`uncached-concurrency-step3.md`](uncached-concurrency-step3.md),
-"Calibration"), with task 0545's rules: prefill divisor 10850 → 37540
+"Calibration"), with the reference's rules: prefill divisor 10850 → 37540
 (0.7 × 53,628 tok/s), `conc / 4` → `conc / 510` (1.3 × 392), 0.39 → 8.4
 (1.3 × 6.461 req/s), 700 → 2133 (the blend's mean OSL, both places), ITL SLO
 0.075 → 0.05. Metrics, labels and behavior are unchanged. P3, the decode
@@ -71,7 +69,7 @@ vLLM v0.31.0 is enough: every vLLM series read here is in v0.31.0 with the same
 labels and write points. `git diff v0.31.0 v0.32.0 -- vllm/v1/metrics/{loggers,stats}.py`
 adds only `num_requests_kv_fetch_by_stage`, `watermark_requests`,
 `prompt_tokens_cached_by_source` and `admission_rejections`, none of which is
-read. The "vLLM ≥ 0.32" in task 0545 reflects that catalog's version window, not
+read. The reference's "vLLM ≥ 0.32" reflects that catalog's version window, not
 a dependency of these queries. No `images.vllm.tag` change is needed.
 
 ## Label fixes made in the scenario
@@ -154,7 +152,7 @@ sum(rate(llm_d_epp_prefix_prompt_tokens_sum{namespace="ssa-0551",job="deepseek-8
 | P5 bounds | pass | not capped (arrivals are counted, not service), not integrating; at 2× capacity it asks 2× | source |
 | P6 defined at zero | pass | `minReplicaCount: 2`. With no prefill pod, `PredictionTarget` attributes requests to `decode` (E `metrics.go#L185-L187`), so this selector would read nothing and the scaler errors, not 0 | source |
 | P7 fails visibly | pass | no `or vector(0)`, `ignoreNullValues: "false"`. Lost EPP series → error → fallback holds `max(N, 2)`. Side effect: the histogram series only appears with the first request, so after every EPP start the prefill ScaledObject errors until traffic arrives, and fallback holds the current size (PF2) | config, source |
-| P8 lag and noise | fail (by design) | lag `10 + 30 + 15 = 55 s` (EPP scrape, ½ of `[1m]`, polling), plus the 900 s scale-up stabilization: ≈ 955 s against a cold start of a few minutes (measure). Task 0545 chose 900 s to absorb a GLM agentic session-cache fill (≈ 650 s there). The run set's random prompts have no such fill. Noise: `1/√(q × 60)`, 13 % at q = 1 req/s, 6 % at 5 req/s; the scale-up window takes the minimum over 900 s, so noise does not trigger scale-up | config |
+| P8 lag and noise | fail (by design) | lag `10 + 30 + 15 = 55 s` (EPP scrape, ½ of `[1m]`, polling), plus the 900 s scale-up stabilization: ≈ 955 s against a cold start of a few minutes (measure). The reference chose 900 s to absorb a GLM agentic session-cache fill (≈ 650 s there). The run set's random prompts have no such fill. Noise: `1/√(q × 60)`, 13 % at q = 1 req/s, 6 % at 5 req/s; the scale-up window takes the minimum over 900 s, so noise does not trigger scale-up | config |
 | P9 measures what it claims | pass, with the estimate | arrival-side prompt tokens of requests routed to prefill; T8 (counted after scheduling) is harmless with the gate off and `minReplicas: 2`. The count is an estimate (P3) | source |
 | P10 selects its own pool | pass (after fix) | N1: `job` pins this stack's EPP. N2: `namespace`. N3: `endpoint_role="prefill"`. N4: one ServiceMonitor, and `29_epp-keda-saturation-epp-monitoring.yaml` renders empty. Step 2 confirms `count by (job, plugin_name, endpoint_role, modality)` returns one series | config |
 | P11 router configuration | pass | `approx-prefix-cache-producer` is listed explicitly (`12_router-values.yaml:32`), one instance, so `plugin_name` = its type. The prompt tokens come from the loader's `estimate` `token-producer` (T18), hence P3's `e`. No parameter changes the count. The `utilization-detector` filter (T19) does not touch it | source |
@@ -407,7 +405,7 @@ or vector(0)
 
 | Property | Result | Evidence | Tag |
 |---|---|---|---|
-| P1 proportional | fail (role mismatch) | flat until the batch is compute- or KV-bound, then steep. As a veto it would only hold the count; here it adds pods. Kept because ITL above its SLO is always a decode shortage (task 0545 §2). In blis the knee's ITL p90 is 0.029 s (run 1d), so the term reads `0.029 / 0.05 = 0.58` per pod; it adds a pod past `0.05 × 1.1 = 0.055 s`, above every stage-4 TPOT p90 of runs 1a–1d (30.7–42.6 ms, at 1.22–1.25 × μ_SLO). It fires only in deeper overload or under preemption (PF8) | source, sim |
+| P1 proportional | fail (role mismatch) | flat until the batch is compute- or KV-bound, then steep. As a veto it would only hold the count; here it adds pods. Kept because ITL above its SLO is always a decode shortage (the reference's analysis). In blis the knee's ITL p90 is 0.029 s (run 1d), so the term reads `0.029 / 0.05 = 0.58` per pod; it adds a pod past `0.05 × 1.1 = 0.055 s`, above every stage-4 TPOT p90 of runs 1a–1d (30.7–42.6 ms, at 1.22–1.25 × μ_SLO). It fires only in deeper overload or under preemption (PF8) | source, sim |
 | P4 metric type | pass | `pods × quantile` is the `Value` rule; composite `AverageValue` | config |
 | P5 bounds | pass | not capped; `maxReplicaCount: 6` bounds it | config |
 | P8 lag | pass | `15 + 60 + 15 = 90 s` | config |
@@ -447,7 +445,7 @@ while ITL stays at 0.07. A veto would have held at 3.
   after load drops: the 5 m `gen/ok` windows and the 2 m ITL window decay within
   the 300 s window. Scale-in aborts in-flight decode requests: the overlay sets
   no `--shutdown-timeout`, and the default is 0 (V `vllm/config/vllm.py#L458`).
-  Task 0545 lists decode drain as a prerequisite (PF9).
+  The reference lists decode drain as a prerequisite (PF9).
 - **`scalingModifiers.formula`:** both formulas take a `max` of proportional
   terms and guards, with no `min` and no weighted sum. The ternaries are
   division guards; each branch passes on its range. The `lam × 2133` branch only
@@ -489,7 +487,7 @@ pools hold at 2. Under the run set:
   `minReplicaCount` plus the KV guard size the pool.
 - **At constant load** neither pool oscillates: both drivers hold their totals
   as pods are added. The KV guard decides near the knee, and KV as a sizing
-  signal can cycle (task 0545 §2, D5a), which step 3/5 must check.
+  signal can cycle (the reference's analysis), which step 3/5 must check.
 
 ## Predicted failures for step 2
 
@@ -536,9 +534,9 @@ confirmed by step 5.
 |---|---|---|
 | prefill driver, P3 (10850) | **applied in `2e607e4a`**: `/ 37540` (0.7 × the blis blend knee) | prefill at 0.70–0.75 of its knee in blis; confirm in step 5 |
 | `offered`, P3 (estimate) | `router.tokenizer.enabled: true` with a `vllm` `token-producer`, so `TokenizedRequest` holds engine tokens; or divide by `e` from item 2 | numerator and divisor in the same tokens |
-| `conc`, `lam`, P3 (target 1.3 × the μ_SLO knee) | task 0545's 1.3 rule assumed a knee below the SLO edge; with this protocol's μ_SLO, use 0.7 × it as prefill does: `conc / 274` and `/ (4.52 * 2133)` (0.7 × 392, 0.7 × 6.461), keeping one operating point for both | decode at 0.7 of its knee, 43 % headroom; the cross-over stays at the same per-token residency |
+| `conc`, `lam`, P3 (target 1.3 × the μ_SLO knee) | the reference's 1.3 rule assumed a knee below the SLO edge; with this protocol's μ_SLO, use 0.7 × it as prefill does: `conc / 274` and `/ (4.52 * 2133)` (0.7 × 392, 0.7 × 6.461), keeping one operating point for both | decode at 0.7 of its knee, 43 % headroom; the cross-over stays at the same per-token residency |
 | `conc`, `lam`, P3 (mix, V ≈ 3) | none within this formula; the KV guard covers 8192:256. A per-mix capacity (output tokens weighted by context) would be a metric change | — |
-| `offered`, P8 (900 s) | the scenario's CALIBRATE: for random prompts (no session-cache fill) 120–300 s, as task 0545 §2.1 advises where caches do not hold a shared working set; keep 900 s for the agentic run's design | prefill follows staircase stages within one cold start |
+| `offered`, P8 (900 s) | the scenario's CALIBRATE: for random prompts (no session-cache fill) 120–300 s, as the reference advises where caches do not hold a shared working set; keep 900 s for the agentic run's design | prefill follows staircase stages within one cold start |
 | `itl`, P1 (role) | keep as a guard with the SLO well above the ITL floor (item 5), or make it a veto: `min(pods × itl / 0.05, pods)` inside the `max` | it can no longer ratchet the pool on a cause more pods do not fix |
-| decode scale-in (PF9) | add `--shutdown-timeout 45` to the decode vLLM command and `terminationGracePeriodSeconds` above it (task 0545 §1.3) | scale-in drains instead of aborting |
+| decode scale-in (PF9) | add `--shutdown-timeout 45` to the decode vLLM command and `terminationGracePeriodSeconds` above it (as the reference advises) | scale-in drains instead of aborting |
 | `offered`, `lam`, P10 (N1); all vLLM triggers, P10 (N1); names, T17 | **applied**: see Label fixes | each selector reads this stack only |

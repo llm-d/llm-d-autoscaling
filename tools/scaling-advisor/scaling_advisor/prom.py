@@ -11,8 +11,6 @@ Two ways in:
 Grafana Mimir serves the Prometheus API under a prefix (/prometheus by default) and, with
 multi-tenancy on (its default), answers only a query whose X-Scope-OrgID header names the
 tenant.
-
-Adapted from llm-d-autoscaling-research tools/cv.
 """
 from __future__ import annotations
 

@@ -1,0 +1,70 @@
+{
+ "run": "scale-down",
+ "epoch0": 1767225600.0,
+ "first_arrival_s": 0.330654,
+ "horizon_s": 4549.0,
+ "lead_in_s": 0.0,
+ "ready_at_load_start": {
+  "pool": 1
+ },
+ "arm": {
+  "pin": null,
+  "static": null,
+  "start": {
+   "pool": 1
+  }
+ },
+ "lab": "/work/src/blis-signal-lab",
+ "lab_commit": "25f2dfb6259853e784ee9e85911c8e4fa63770c6",
+ "scenario": "qwen3-14b-h100-bf16-vllm-tp1.yaml",
+ "seed": null,
+ "memory": {
+  "available_at_start_gib": 1777.89,
+  "reserve_gib": 4.0,
+  "max_rss_gib": 40.0,
+  "peak_rss_gib": 6.58,
+  "killed": null
+ },
+ "fates": {
+  "generated": 11106,
+  "completed": 11106,
+  "timed_out": 0,
+  "in_flight_at_horizon": 0,
+  "queued_at_horizon": 0,
+  "not_started": 0,
+  "length_capped": 0
+ },
+ "hpa_log_sha256": {
+  "signals-hpa.csv": "46b2d832107876c84d1b6b33c15cfec3a721a6ed8f058bb0ac715d3989262490"
+ },
+ "schedule": {
+  "what": "scale-down, blend: 1178 s at 0.9 x C = 4.801 req/s, then 1020 s steps at 0.6, 0.3, 0.1 x C; needs 6, 4, 2, 1 replicas",
+  "seed": 110,
+  "duration_s": 4238,
+  "expected_requests": 11096,
+  "timeout_s": 311,
+  "drain_s": 311,
+  "phases": [
+   {
+    "seconds": 1178,
+    "rate": 4.8006,
+    "mix": "8192:256,2048:2048,256:4096"
+   },
+   {
+    "seconds": 1020,
+    "rate": 3.2004,
+    "mix": "8192:256,2048:2048,256:4096"
+   },
+   {
+    "seconds": 1020,
+    "rate": 1.6002,
+    "mix": "8192:256,2048:2048,256:4096"
+   },
+   {
+    "seconds": 1020,
+    "rate": 0.5334,
+    "mix": "8192:256,2048:2048,256:4096"
+   }
+  ]
+ }
+}

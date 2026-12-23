@@ -25,8 +25,10 @@ the setting is reported.
 The recommendation is the first template in PREFER that meets its requirements. The order
 follows Flow Control: with it on, the EPP counts requests when it dispatches them and holds
 the rest in its queue, so a template should read that queue (uncached-concurrency-fc,
-queue); with it off, the counts at dispatch are the arrivals (uncached-concurrency,
-inflight). The routing decides whether the EPP's request counts are
+work-rate-fc, queue); with it off, the counts at dispatch are the arrivals
+(uncached-concurrency, work-rate, inflight). For one pool the offered work rate comes first:
+GPU measurements found it a flatter signal than a queue or in-flight count across request mixes, at
+the price of a calibrated knee. The routing decides whether the EPP's request counts are
 client requests: behind a proxy, or a Coordinator with one EPP per role, the EPP the
 templates read places each request once; behind a Coordinator with one EPP for every role,
 it places each phase.
@@ -43,8 +45,8 @@ from .kube import Kube, KubectlError
 # Control on).
 PREFER = {(True, True): ("uncached-concurrency-fc", "token-aware-pd"),
           (True, False): ("uncached-concurrency", "token-aware-pd"),
-          (False, True): ("queue", "saturation", "inflight", "token-aware"),
-          (False, False): ("inflight", "token-aware")}
+          (False, True): ("work-rate-fc", "queue", "saturation", "inflight", "token-aware"),
+          (False, False): ("work-rate", "inflight", "token-aware")}
 PREFIX_PARAMETER = "epp.prefixProducer"
 
 

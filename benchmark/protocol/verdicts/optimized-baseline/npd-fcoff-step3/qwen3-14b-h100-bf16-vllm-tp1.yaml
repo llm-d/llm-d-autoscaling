@@ -1,0 +1,45 @@
+# Qwen3-14B on one H100 per replica for the npd-fcoff step 3 evaluation, written for it:
+# no vendored aisimulate scenario serves qwen3-14b. Written from the vendored
+# llama-3.1-70b-instruct-h100-fp8-vllm-tp2.yaml (the same Scenario/Deployment
+# shape, vLLM 0.32.0, the kernel's coefficient list), with the backend overlay's
+# engine settings (benchmark/config/cluster-configs/ocp/vllm-npd.yaml): TP1, one
+# GPU per replica, bf16 weights (the overlay passes no quantization),
+# --max-num-seqs 128, --gpu-memory-utilization 0.90, --max-model-len 32768; the
+# rest (prefix caching, chunked prefill, batched tokens) as vLLM 0.32.0
+# resolves it. block_size 16 is stated because blis's oracle does not resolve a
+# default for qwen3-14b on H100 with KV dtype auto (blis-vllm#68); 16 is vLLM's
+# CUDA default, which the overlay leaves unset. The overlay runs vLLM 0.31.0. One node of 8 GPUs holds 8
+# replicas, above maxReplicaCount 6. Router: the rendered EPP config, flow control OFF (router/default-plugins.yaml).
+kind: Scenario
+name: qwen3-14b-h100-bf16-vllm-tp1
+engine:
+  kind: vllm
+  version: "0.32.0"
+
+model: qwen3-14b
+coefficients: [cost-model-primitives, cost-model-collectives, cost-model-host-overheads, cost-model-attention, cost-model-recurrent, cost-model-memory]
+
+cluster:
+  hardware: h100
+  nodes: 1
+  gpus_per_node: 8
+---
+kind: Deployment
+name: qwen3-14b-h100-bf16-vllm-tp1
+
+pools:
+  - role: colocated
+    nodes: 1
+    parallel:
+      tp: 1
+      pp: 1
+      dp: 1
+      enable_expert_parallel: false
+    engine:
+      block_size: 16
+      max_num_seqs: 128
+      gpu_memory_utilization: 0.9
+      max_model_len: 32768
+
+router:
+  endpoint_picker_config: router/default-plugins.yaml

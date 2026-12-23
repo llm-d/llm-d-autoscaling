@@ -272,6 +272,43 @@ class Guides(unittest.TestCase):
                            {k: [v] * n for k, v in reads.items()}, [2] * n)
         self.assertEqual(engine.decide(sc, h).now.ask, 3)
 
+    def test_work_rate_constants(self):
+        for name, knee in (("work-rate", 20884), ("work-rate-fc", 21339)):
+            t, s = self.build(name)
+            p = s["pool"]
+            self.assertEqual((p.role, p.min_replicas, p.max_replicas), ("decode", 1, 6), name)
+            work = p.triggers[0]
+            self.assertEqual((work.name, work.metric_type), ("work", "AverageValue"), name)
+            self.assertAlmostEqual(work.threshold, 0.7 * knee, msg=name)
+            self.assertEqual((p.scale_up.window, p.scale_up.policies[0].type,
+                              p.scale_up.policies[0].period), (0, "Pods", 180), name)
+            self.assertEqual((p.scale_down.window, p.scale_down.policies[0].period),
+                             (300, 300), name)
+            # Each `or vector()` is parenthesized, and no vLLM queue signal is read.
+            self.assertNotIn("num_requests_waiting", work.query)
+            self.assertIn("or vector(8192))", work.query)
+            self.assertIn("or vector(128))", work.query)
+        off = self.build("work-rate")[1]["pool"].triggers[0].query
+        on = self.build("work-rate-fc")[1]["pool"].triggers[0].query
+        self.assertIn("llm_d_epp_request_total", off)
+        self.assertIn('error_code="ServiceUnavailable"', off)
+        self.assertNotIn("flow_control", off)
+        self.assertNotIn("llm_d_epp_request_total", on)
+        self.assertIn("llm_d_epp_flow_control_requests_total", on)
+        self.assertIn("delta(llm_d_epp_flow_control_queue_size", on)
+        self.assertNotIn("deriv(", on)
+        self.assertIn("clamp_min((sum(rate(llm_d_epp_flow_control_requests_total", on)
+        for q in (off, on):
+            self.assertIn("and on() (max(up{", q)
+            self.assertNotIn("0.001", q)
+            self.assertIn("> 0)", q)
+        self.assertEqual(on.count("clamp_max("), 2)
+        for name in ("work-rate", "work-rate-fc"):
+            p = self.build(name)[1]["pool"]
+            self.assertEqual((p.fallback_failures, p.fallback_replicas, p.fallback_behavior),
+                             (3, 1, "currentReplicas"), name)
+            self.assertFalse(p.triggers[0].ignore_null, name)
+
     def test_flow_control_slo_is_optional(self):
         # The EPP deletes its Flow Control series after 5 idle minutes, so a missing
         # queue-duration histogram is no data yet, not a missed SLO.
@@ -1281,6 +1318,84 @@ class Models(unittest.TestCase):
             coordinator.find = old
         self.assertIn("the template scales a prefill role", str(e.exception))
         self.assertNotIn("--set", str(e.exception))
+
+class LeaderPods(unittest.TestCase):
+    """A pool picks a LeaderWorkerSet's leader pods, which carry the labels the controller adds
+    (its name and worker index 0) as well as the template's."""
+
+    NS = "serving"
+
+    def lws(self, name="big-g3"):
+        tpl = {"metadata": {"labels": {"llm-d.ai/model": "big", "llm-d.ai/role": "both",
+                                       "app.kubernetes.io/part-of": "big"}},
+               "spec": {"containers": [{"name": "vllm", "resources": {
+                   "limits": {"nvidia.com/gpu": "8"}}}]}}
+        return {"metadata": {"name": name, "namespace": self.NS},
+                "spec": {"replicas": 2, "leaderWorkerTemplate": {"size": 2, "workerTemplate": tpl}},
+                "status": {"readyReplicas": 2}}
+
+    def pool(self, **selector):
+        return {"namespace": self.NS, "name": "big-g3", "epp": "big-g3-epp",
+                "epp_deployment": "big-g3-epp",
+                "selector": {"llm-d.ai/model": "big", **selector}}
+
+    def models(self, pool):
+        old = coordinator.find
+        coordinator.find = lambda kube, ns, deployments=None: []
+        try:
+            return discover._models_in(None, self.NS, [discover._lws(self.lws())], [pool])
+        finally:
+            coordinator.find = old
+
+    def test_a_pool_selecting_the_leader_picks_the_set(self):
+        pool = self.pool(**{"leaderworkerset.sigs.k8s.io/worker-index": "0",
+                            "app.kubernetes.io/part-of": "big"})
+        [m] = self.models(pool)
+        self.assertEqual([p["name"] for p in m["pools"]], ["big-g3"])
+        self.assertEqual(m["roles"], {"both": ["big-g3"]})
+
+    def test_the_set_name_label_picks_only_that_set(self):
+        self.assertEqual(len(self.models(self.pool(
+            **{"leaderworkerset.sigs.k8s.io/name": "big-g3"}))[0]["pools"]), 1)
+        self.assertEqual(self.models(self.pool(
+            **{"leaderworkerset.sigs.k8s.io/name": "big-g4"}))[0]["pools"], [])
+
+    def test_labels_of_one_group_or_worker_pick_nothing(self):
+        for k, v in (("leaderworkerset.sigs.k8s.io/group-index", "0"),
+                     ("leaderworkerset.sigs.k8s.io/group-key", "abc"),
+                     ("leaderworkerset.sigs.k8s.io/worker-index", "1")):
+            self.assertEqual(self.models(self.pool(**{k: v}))[0]["pools"], [], k)
+
+    def test_the_labels_stay_out_of_the_template_labels(self):
+        w = discover._lws(self.lws())
+        self.assertNotIn("leaderworkerset.sigs.k8s.io/worker-index", w.labels)
+        self.assertEqual(discover.Workload("Deployment", "d", {"a": "b"}, 1, 1, 0)
+                         .selectable_labels(), {"a": "b"})
+
+    def test_the_model_resolves_with_its_pool_and_instantiates(self):
+        pool = self.pool(**{"leaderworkerset.sigs.k8s.io/worker-index": "0"})
+        [m] = self.models(pool)
+
+        class Kube:
+            def json(self, args, timeout=None):
+                return {"items": [self.lws] if args[1] == discover.LWS else []}
+
+        Kube.lws = self.lws()
+        old = coordinator.find
+        coordinator.find = lambda kube, ns, deployments=None: []
+        try:
+            st = discover.model(Kube(), None, m, ["decode"])
+        finally:
+            coordinator.find = old
+        self.assertEqual([e.pool for e in st.epps], ["big-g3"])
+        v = st.values()
+        self.assertEqual(v["pool"], "big-g3")
+        self.assertEqual(v["decode.selector"],
+                         'namespace="serving",pod=~"big-g3-[0-9]+(-[0-9]+)?"')
+        self.assertEqual((v["decode.size"], st.roles["decode"].kind), ("2", "LeaderWorkerSet"))
+        [sc] = template.instantiate(template.load("work-rate"), v)
+        self.assertIn('job="big-g3-epp"', sc.triggers[0].query)
+
 
 if __name__ == "__main__":
     unittest.main()

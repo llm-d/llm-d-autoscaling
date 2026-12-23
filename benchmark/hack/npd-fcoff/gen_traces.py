@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Generate the npd-fcoff request traces replayed by inference-perf.
 
-The research benchmark (llm-d-autoscaling-research task 0426) drove load with
-its own open-loop Poisson client, loadgen.py, from two specs:
+The reference GPU benchmark drove load with its own open-loop Poisson client
+from two specs:
 
   --schedule "0:4.9,600:23.22"            piecewise-constant arrival rate (req/s)
   --mix "0=8192:128:1;600=128:512:1"      time-varying prompt:output:weight mix
@@ -10,9 +10,9 @@ its own open-loop Poisson client, loadgen.py, from two specs:
 inference-perf can replay a request trace (load.type: trace_replay with the
 AzurePublicDataset CSV format): every row is one request's send time, prompt
 length and output length. This script turns a (schedule, mix, duration, seed)
-into such a trace with loadgen.py's own sampling code — the same RNG, the same
+into such a trace with the reference client's sampling code — the same RNG, the same
 call order (one expovariate per arrival, then one random() for the mix draw) —
-so a given seed reproduces the research client's arrival times and lengths.
+so a given seed reproduces the reference client's arrival times and lengths.
 
 usage:
   gen_traces.py --out-dir DIR [--set kind|gpu|all] [NAME ...]
@@ -25,39 +25,39 @@ import random
 import sys
 from pathlib import Path
 
-# name -> research run it reproduces, schedule, mix, duration (s), seed.
-# GPU rows are the task-0426 runs verbatim (raw/<run>/run.json). kind rows use
-# the research kind plant's shapes (experiments/epp-input-rate/kind), sized for
+# name -> reference run it reproduces, schedule, mix, duration (s), seed.
+# GPU rows are the reference runs verbatim. kind rows use
+# the reference kind plant's shapes, sized for
 # the simulated replica's capacity; see benchmark/config/workloads/npd-fcoff/README.md.
 WORKLOADS = {
     # --- GPU plant (Qwen3-8B, 1x H100 per replica) ---------------------------
-    "gpu-knee": dict(source="raw/knee", schedule="0:1.0,300:2.0,600:3.0,900:4.0,1200:5.0,1500:6.0",
+    "gpu-knee": dict(source="knee", schedule="0:1.0,300:2.0,600:3.0,900:4.0,1200:5.0,1500:6.0",
                      mix="8192:128:1", duration=1800, seed=1),
-    "gpu-stair": dict(source="raw/synth-stair-r3", schedule="0:0.8,300:1.6,600:2.4,900:3.2,1200:4.0",
+    "gpu-stair": dict(source="staircase", schedule="0:0.8,300:1.6,600:2.4,900:3.2,1200:4.0",
                       mix="8192:128:1", duration=1500, seed=5),
-    "gpu-mixshift": dict(source="raw/synth-mix + raw/baseline-mix", schedule="0:4.9,600:23.22",
+    "gpu-mixshift": dict(source="mix-shift + static baseline", schedule="0:4.9,600:23.22",
                          mix="0=8192:128:1;600=128:512:1", duration=1200, seed=4),
-    "gpu-overload": dict(source="raw/synth-over", schedule="0:2.9,600:6.0",
+    "gpu-overload": dict(source="overload", schedule="0:2.9,600:6.0",
                          mix="8192:128:1", duration=1200, seed=6),
-    "gpu-overload-hard": dict(source="raw/synth-over2", schedule="0:2.9,600:16.0",
+    "gpu-overload-hard": dict(source="hard overload", schedule="0:2.9,600:16.0",
                               mix="8192:128:1", duration=1200, seed=7),
-    "gpu-bootstrap": dict(source="kind raw/npd-fcoff-r1 bootstrap phase", schedule="0:1.0",
+    "gpu-bootstrap": dict(source="kind bootstrap phase", schedule="0:1.0",
                           mix="8192:128:1", duration=600, seed=2),
     # --- kind plant (vLLM CPU + SimulatedForCausalLM) ------------------------
     "kind-stair": dict(source="kind sync check, staircase form", schedule="0:1.0,300:2.0,600:3.0",
                        mix="8192:128:1", duration=900, seed=5),
-    "kind-mixshift": dict(source="kind raw/ms2", schedule="0:2.0,600:9.4773",
+    "kind-mixshift": dict(source="kind mix-shift", schedule="0:2.0,600:9.4773",
                           mix="0=8192:128:1;600=128:512:1", duration=1200, seed=4),
-    "kind-overload": dict(source="raw/synth-over2 shape", schedule="0:2.0,300:12.0",
+    "kind-overload": dict(source="hard overload shape", schedule="0:2.0,300:12.0",
                           mix="8192:128:1", duration=900, seed=7),
-    "kind-bootstrap": dict(source="kind raw/npd-fcoff-r1 bootstrap phase", schedule="0:1.0",
+    "kind-bootstrap": dict(source="kind bootstrap phase", schedule="0:1.0",
                            mix="8192:128:1", duration=420, seed=2),
 }
 
 EPOCH = datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc)
 
 
-# --- loadgen.py's sampling, unchanged -------------------------------------
+# --- the reference client's sampling, unchanged -------------------------------------
 def parse_schedule(spec):
     segs = sorted((float(t), float(r)) for t, r in (p.split(":") for p in spec.split(",")))
     if segs[0][0] != 0:

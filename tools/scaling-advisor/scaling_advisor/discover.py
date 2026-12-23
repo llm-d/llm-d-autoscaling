@@ -31,6 +31,10 @@ POOL_RESOURCES = ("inferencepools.inference.networking.k8s.io",
 ROLE_LABELS = ("llm-d.ai/role", "llm-d.ai/llm-d-role", "disaggregatedset.x-k8s.io/role")
 MODEL_LABEL = "llm-d.ai/model"     # the model a workload's pods run
 LWS = "leaderworkersets.leaderworkerset.x-k8s.io"
+# The labels the LeaderWorkerSet controller adds to every leader pod, whatever its group: the
+# set's name and worker index 0 (the group-index and group-key labels differ per group).
+LWS_NAME_LABEL = "leaderworkerset.sigs.k8s.io/name"
+LWS_WORKER_INDEX_LABEL = "leaderworkerset.sigs.k8s.io/worker-index"
 # Labels a scrape may stamp with the role: the benchmark PodMonitors' `role`, and the pod
 # label `llm-d.ai/role` as Prometheus names it.
 METRIC_ROLE_LABELS = ("role", "llm_d_ai_role")
@@ -130,6 +134,12 @@ class Workload:
     owner: str = ""
     identity: str = ""     # a LeaderWorkerSet's groupIdentity: "Hash", or "" for Ordinal
     proxy: str = ""        # the routing proxy container its pods run, if any
+    added_labels: Dict[str, str] = field(default_factory=dict)   # labels a controller adds to
+    # the pods a pool selects, which its template does not carry
+
+    def selectable_labels(self) -> Dict[str, str]:
+        """The labels a pool's selector is matched against: those of the pods it picks."""
+        return {**self.labels, **self.added_labels}
 
 
 def gpus_per_pod(deployment: dict) -> int:
@@ -291,6 +301,8 @@ def _lws(w: dict) -> Workload:
                     + (size - 1) * _pod_gpus(worker.get("spec") or {}),
                     size=size, owner=owner,
                     proxy=routing_proxy(leader.get("spec") or {}),
+                    added_labels={LWS_NAME_LABEL: w["metadata"]["name"],
+                                  LWS_WORKER_INDEX_LABEL: "0"},
                     identity=str((w.get("spec") or {}).get("groupIdentity") or "")
                     .replace("Ordinal", ""))
 
@@ -656,14 +668,14 @@ def _models_in(kube: Kube, ns: str, ws: List[Workload], pools: List[dict]) -> Li
     # Unlabelled workloads: one model per pool that picks them, named after the pool.
     loose = [w for w in roled if not any(w in m["members"] for m in out)]
     for p in pools:
-        members = [w for w in loose if _picks(p.get("selector") or {}, w.labels)]
+        members = [w for w in loose if _picks(p.get("selector") or {}, w.selectable_labels())]
         if members and not any(m["name"] == p["name"] for m in out):
             out.append({"namespace": ns, "name": p["name"], "label": False, "members": members,
                         "pools": [], "notes": [f"its pods carry no {MODEL_LABEL} label, so the "
                                                f"model is named after InferencePool {p['name']}, "
                                                f"which picks them"]})
     for p in pools:
-        mine = [m for m in out if any(_picks(p.get("selector") or {}, w.labels)
+        mine = [m for m in out if any(_picks(p.get("selector") or {}, w.selectable_labels())
                                       for w in m["members"])]
         if p.get("guessed") and len(out) == 1:
             mine = out

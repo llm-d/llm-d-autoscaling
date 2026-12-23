@@ -122,16 +122,15 @@ Notes on the run set:
 - **Knee stages.** The knee is a cliff: on one H100, A fell from 0.90 to
   0.03 within one +33 % stage (`npd-fcoff`'s knee, 8192:128), and between
   the last passing and the first failing rate, 4 to 8 % apart, P90 TTFT or
-  ITL jumped past its limit for three mixes (research C1). One failing
+  ITL jumped past its limit for three mixes (measured on one H100). One failing
   stage therefore brackets μ_SLO, and a stage past it only adds timeouts
   and drain time: the `npd-fcoff` knee's six stages, 1 to 6 req/s, spent
   their last three (15 of 30 min) at A ≤ 0.025. The four stages cover an
   estimate from 20 % below to 67 % above μ_SLO; an estimate from short stages tends to
   be high (next note). The stages are not shorter than 300 s, because
   short stages overestimate the capacity of KV-bound mixes: a replica
-  that passed 4 minutes at a rate tipped after about 7.5 minutes (research
-  E6), and long-out passed 120 s at 10 req/s but failed 180 s at 10.5
-  (C1). For a decode-heavy mix even 300 s is under two request lifetimes
+  that passed 4 minutes at a rate tipped after about 7.5 minutes, and long-out passed 120 s at 10 req/s but failed
+  180 s at 10.5. For a decode-heavy mix even 300 s is under two request lifetimes
   at the TPOT limit, so its μ_SLO is an upper bound; the report says so.
 - **The blend's estimate** comes from the per-mix knees, so the blend's
   knee runs last. It is the rate the blend would reach if the mixes did
@@ -163,7 +162,7 @@ Notes on the run set:
   sessions lack); the report states it.
 - **The static baseline** may instead be the guide's `baseline.yaml` static
   fleet, if its replica count equals run 3's peak.
-- **Why overload is relative to C.** The research campaign behind
+- **Why overload is relative to C.** The campaign behind
   `npd-fcoff` (Qwen3-8B, one H100 per replica, one 8192:128 mix,
   `maxReplicaCount` 6) measured μ_SLO = 2.42 req/s, so C = 14.5 req/s for that
   mix. Its 2.5× and 6.6× of one replica (6.0 and 16.0 req/s) were 0.41 × C and

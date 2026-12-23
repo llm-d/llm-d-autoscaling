@@ -1,0 +1,11 @@
+knee-8192x256: 1205 requests in the records; schedule aligned by blis-run.json (first request at offset 0.478 s)
+| stage | s | set req/s | offered req/s | λ_in tok/s | λ_out tok/s | sent | errors | A | TTFT p50/p90/p99 s | TPOT p50/p90/p99 ms | Ready | need | requested replica-s | Ready replica-s |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 300 | 0.660 | 0.660 | 5,407 | 169 | 198 | 0 | 100.0 % | 0.41/0.66/1.03 | 26.0/31.6/34.2 | 1–1 | – | 300 | 300 |
+| 2 | 300 | 0.880 | 0.880 | 7,209 | 225 | 264 | 0 | 100.0 % | 0.42/0.75/1.03 | 29.3/36.7/41.2 | 1–1 | – | 300 | 300 |
+| 3 | 300 | 1.100 | 1.100 | 9,011 | 282 | 330 | 0 | 91.2 % | 0.43/0.87/1.30 | 34.7/49.1/59.0 | 1–1 | – | 300 | 300 |
+| 4 | 300 | 1.375 | 1.377 | 11,278 | 352 | 413 | 0 | 62.7 % | 0.48/1.09/1.44 | 46.9/58.2/62.7 | 1–1 | – | 300 | 300 |
+
+run: 1,205 sent, A 84.8 %, errors 0, requested 1,200 replica-s = 1,200 GPU-s at 1 GPU per replica
+placement: 0 request(s) before the first stage, 0 after the last; stages more than 3 sd off their set rate: none: ok
+knee: μ_SLO = 1.005 req/s (A crosses 0.95 between stages 2 and 3)

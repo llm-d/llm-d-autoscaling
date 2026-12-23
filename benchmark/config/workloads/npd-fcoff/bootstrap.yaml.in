@@ -1,4 +1,4 @@
-# COLD START / BOOTSTRAP — research kind raw/npd-fcoff-r1 bootstrap phase.
+# COLD START / BOOTSTRAP — reference kind bootstrap phase.
 # Deployment at 0, ScaledObject minReplicas 0 (--set npdFcoff.minReplicas=0),
 # fresh 1 req/s client at 8192:128. Expected: D1 + D15 counts the requests the
 # empty pool rejects (EPP 503 ServiceUnavailable), the trigger reads
@@ -9,7 +9,7 @@
 # Run with --workload-file-path <this file> --dataset <trace .csv>; see README.md.
 load:
   # Open-loop replay of a generated trace (benchmark/hack/npd-fcoff/gen_traces.py):
-  # arrival times and prompt:output lengths are the research loadgen.py's, by
+  # arrival times and prompt:output lengths are the reference client's, by
   # construction, for the same schedule/mix/seed. One stage; `rate` is unused by
   # trace_replay and `duration` only bounds the stage.
   type: trace_replay
@@ -19,10 +19,10 @@ load:
   stages:
     - rate: 1
       duration: 600
-  # research client timeout (--timeout 60): a stuck request becomes a failure
+  # reference client timeout (--timeout 60): a stuck request becomes a failure
   # instead of an unbounded backlog. 60 s is also the A = 0 floor of the knee.
   request_timeout: 60
-  # research drain (--drain 240): in-flight requests get 240 s after the last
+  # reference drain (--drain 240): in-flight requests get 240 s after the last
   # arrival before they are cancelled.
   stage_teardown_grace_seconds: 240
   # Pinned: the default is the host cpu_count (cgroup-unaware). The worst
@@ -43,7 +43,7 @@ tokenizer:
 data:
   type: random
   # Prompt/output lengths come from the trace rows; random token ids, so every
-  # prompt token is uncached prefill work (loadgen.py's prompts were random too).
+  # prompt token is uncached prefill work (the reference prompts were random too).
   trace:
     file: REPLACE_ENV_LLMDBENCH_RUN_DATASET_DIR/REPLACE_ENV_LLMDBENCH_RUN_DATASET_FILE
     format: AzurePublicDataset
@@ -59,7 +59,7 @@ report:
       info: true
       response_chunks: false
       computed_metrics: true
-  # A = fraction of requests with TTFT <= 1 s — the research benchmark's
+  # A = fraction of requests with TTFT <= 1 s — the reference benchmark's
   # attainment definition (knee = A 0.95 crossing).
   goodput:
     constraints:
