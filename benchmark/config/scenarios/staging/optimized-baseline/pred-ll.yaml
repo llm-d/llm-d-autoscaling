@@ -68,6 +68,8 @@ scenario:
       router:
         epp:
           replicas: 1
+          flags:
+            allow-experimental-plugins: true  # predictive-autoscaler-producer is StabilityAlpha
           pluginsConfigFile: "pred-ll-config.yaml"
           pluginsCustomConfig:
             pred-ll-config.yaml: |
