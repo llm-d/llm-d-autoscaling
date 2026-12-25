@@ -7,6 +7,7 @@ import stat
 import sys
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -260,6 +261,44 @@ class Guides(unittest.TestCase):
         h = history(sc, lambda name, i, n: 0.75 if name == "saturation" else 0,
                     lambda i, n: 2)
         self.assertEqual(engine.decide(sc, h).final, 2)   # within the 10 % tolerance
+
+    def test_value_target_multiplies_the_ready_replicas(self):
+        # The HPA sizes a Value target to metric / target times the Ready pods: of 4
+        # replicas, the 2 still starting do not count.
+        _, s = self.build("saturation")
+        sc = s["pool"]
+
+        def at(sat, ready):
+            h = history(sc, lambda name, i, n: sat if name == "saturation" else 0,
+                        lambda i, n: 4)
+            h.ready = [ready] * len(h.times)
+            return engine.decide(sc, h)
+
+        d = at(1.05, 2)
+        self.assertEqual((d.now.ask, d.now.recommendation), (3, 3))   # 1.5 x 2, not x 4
+        self.assertAlmostEqual(d.now.needs[0], 3.0)
+        d = at(1.05, 4)
+        self.assertEqual(d.now.ask, 6)
+        # The tolerance is on metric / target alone: 0.75 / 0.7 is within 10 %, and the
+        # explanation says the pool runs a little above its target.
+        d = at(0.75, 2)
+        self.assertEqual((d.now.recommendation, d.final), (4, 4))
+        self.assertTrue(d.now.held)
+        self.assertIn("needs a little more than the current 4", explain.explain(d).reasons[0])
+        # A point without a Ready count uses the requested replicas.
+        d = at(1.05, None)
+        self.assertEqual(d.now.ask, 6)
+
+    def test_value_target_activates_on_its_own_value(self):
+        # KEDA compares a trigger's value with activationThreshold, whatever its metric
+        # type, so a Value trigger above it wakes a pool scaled to zero.
+        _, s = self.build("saturation")
+        sc = replace(s["pool"], min_replicas=0)
+        h = history(sc, lambda name, i, n: 0.5 if name == "saturation" else 0,
+                    lambda i, n: 0)
+        d = engine.decide(sc, h)
+        self.assertTrue(d.now.active)
+        self.assertEqual(d.final, 1)
 
     def test_observed_signals_do_not_scale(self):
         _, s = self.build("inflight")
