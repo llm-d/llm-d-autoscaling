@@ -101,7 +101,7 @@ scenario:
           pluginsConfigFile: "hybrid-pred-config.yaml"
           pluginsCustomConfig:
             hybrid-pred-config.yaml: |
-              apiVersion: llm-d.ai/v1alpha1
+              apiVersion: llm-d.ai/v1
               kind: EndpointPickerConfig
               featureGates:
               - flowControl
