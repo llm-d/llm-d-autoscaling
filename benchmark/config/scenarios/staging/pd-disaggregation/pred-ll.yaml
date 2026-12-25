@@ -72,7 +72,7 @@ scenario:
           pluginsConfigFile: "pd-pred-ll-config.yaml"
           pluginsCustomConfig:
             pd-pred-ll-config.yaml: |
-              apiVersion: llm-d.ai/v1alpha1
+              apiVersion: llm-d.ai/v1
               kind: EndpointPickerConfig
               featureGates:
               - flowControl
