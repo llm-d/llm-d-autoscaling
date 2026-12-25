@@ -338,7 +338,14 @@ Plugin parameters also change what a series reads, including vLLM's own:
   more than 8 requests in flight: `vllm:num_requests_running` is capped at 8
   (P5) and `vllm:num_requests_waiting` stays near 0 under any overload (KV
   preemption aside), while the backlog moves to `flow_control_queue_size`
-  (traps T4, T20).
+  (traps T4, T20). The symmetric failure happens when `maxConcurrency` is set
+  well above the engine's live KV-limited serving width plateau `P` (for
+  example copied from `--max-num-seqs` or left at the default 100): saturation
+  stays below priority band ceilings, EPP queues remain 0, backlog spills back
+  into FCFS `vllm:num_requests_waiting`, and priority separation collapses with
+  zero errors ([calibration verdict](verdicts/keda-epp/maxconcurrency-calibration.md)).
+  Setting `maxConcurrency` to the measured plateau `P` keeps waiting at 0 while
+  preserving active batch width and priority ordering.
 
 Take a pool scaled by `sum(vllm:num_requests_waiting)` with target 4,
 behind an EPP with flow control and `concurrency-detector` at
