@@ -1,27 +1,24 @@
-# Calibration study: concurrency-detector maxConcurrency vs serving plateau
+# Calibrating maxConcurrency for keda-epp
 
-Empirical follow-up to `llm-d/llm-d-autoscaling#1668` for
+Follow-up to [#1668](https://github.com/llm-d/llm-d-autoscaling/issues/1668) for
 [trap T20](../../traps.md), [step 1 P11](../../1-static-signal-analysis.md),
-and the [per-trigger guide](../../1-per-trigger-how-to.md). It isolates a
-single parameter (`maxConcurrency` in `concurrency-detector` with the
-`flowControl` gate enabled) across three values relative to a measured
-KV-limited serving width plateau `P`.
+and the [per-trigger guide](../../1-per-trigger-how-to.md). It compares three
+values of `maxConcurrency` in `concurrency-detector` (with the `flowControl`
+gate enabled) against a measured KV-limited serving width plateau `P = 17`.
+Priority classes are premium, standard, and best-effort (`P/S/B`). Latency and
+queue-delay figures cover HTTP 200 responses only.
 
 ## Summary
 
-Setting `maxConcurrency` equal to vLLM's `--max-num-seqs` (128) when the live
-serving width plateau is 17 silently disables priority flow control with zero
-errors: peak saturation stops at 0.23 (below the 0.30 best-effort ceiling), EPP
-queues stay at 0, backlog shifts into vLLM's FCFS waiting queue (max 13), and
-premium TTFT p50 degrades 5.4x (from 2.73-2.75 s to 14.83 s), matching
-best-effort (14.87 s). Setting `maxConcurrency` below the plateau (`6 = floor(0.4 * P)`)
-restores strict priority ordering (2.73 / 3.28 / 148.65 s) and keeps
-`vllm:num_requests_waiting` at 0, but caps active batch width at 5 (28.8% KV
-utilization), lowers throughput to 0.214 req/s, and triggers 1 best-effort TTL
-eviction (HTTP 429). Matching `maxConcurrency` to the measured plateau (`17 = P`)
-keeps `vllm:num_requests_waiting` at 0, raises active width to 12 (69.3% KV
-utilization) and throughput to 0.259 req/s with 0 drops, and preserves priority
-separation (2.75 / 2.74 / 97.90 s).
+In `requests` mode the detector compares `(EPP in-flight requests + pending
+dispatches) / sum of eligible per-endpoint request capacities` with each band
+ceiling (`0.95` premium, `0.70` standard, `0.30` best-effort) and gates a band
+when the ratio is at or above its ceiling. At 128, saturation peaked at 0.234,
+below the 0.30 best-effort ceiling, while up to 13 requests waited in vLLM. At
+17, best-effort queued in EPP and premium TTFT p50 was 2.75 s versus 14.83 s.
+At 6, best-effort TTFT p50 was 148.65 s, active width was 5 (28.8% KV
+utilization), throughput was 0.214 req/s, and one best-effort request hit its
+TTL (HTTP 429).
 
 ## Setup
 
@@ -30,18 +27,17 @@ separation (2.75 / 2.74 / 97.90 s).
 | GPU | 1x NVIDIA Tesla T4 (15360 MiB), driver 580.82.07, CUDA 13.0 |
 | Model | `Qwen/Qwen2.5-1.5B-Instruct`, `--dtype float16` |
 | vLLM | `0.35.0` |
-| Envoy | `1.33.0` (`b0f43d67aa25c1b03c97186a200cc187f4c22db3`), `ext_proc` plaintext to EPP `:9002`, listener `127.0.0.1:18080`, admin `127.0.0.1:19000` |
+| Envoy | `1.33.0` (`b0f43d67aa25c1b03c97186a200cc187f4c22db3`), `ext_proc` plaintext to EPP `:9002`, admin `127.0.0.1:19000` (harness config); the listener port is not recorded in the archived results (harness default `8080`) |
 | EPP | `llm-d/llm-d-router` tag `v1.1.0` (`16d145f3078621f2ed4a7b795259be4692c58505`), standalone `file-discovery`, `--metrics-endpoint-auth=false --secure-serving=false --tracing=false` |
 | vLLM flags | `--block-size 16 --num-gpu-blocks-override 4160 --max-model-len 4096 --max-num-seqs 128 --max-num-batched-tokens 2048 --gpu-memory-utilization 0.85 --no-enable-prefix-caching` |
-| KV pool | 4,160 blocks x 16 tokens = 66,560 tokens (verified from `vllm` startup logs: `num_gpu_blocks=4160`, `block_size=16`, `enable_prefix_caching=False`, `GPU KV cache size: 66,560 tokens`) |
-| Workload | Open-loop 3-class streaming `/v1/completions`, `prompt_words=3072` (measured mean 3,659.8 prompt tokens), `max_tokens=256`, `temperature=0.0`, `ignore_eos=true`, `stream_options.include_usage=true` |
+| KV pool | vLLM logged `num_gpu_blocks_override=4160` (66,560 KV tokens; `block_size=16`, `enable_prefix_caching=False`) |
+| Workload | Open-loop 3-class streaming `/v1/completions`, `prompt_words=3072`, `max_tokens=256`, `temperature=0.0`, `ignore_eos=true`, `stream_options.include_usage=true`. Mean prompt tokens for HTTP 200 responses were 3,659.8 in calibration, 3,660.8 in Arm A, and 3,660.6 in Arms B and C. |
 | Priority bands | `priority-holdback-policy` (`domain: explicit`) with `100` (`premium`, ceiling `0.95`), `50` (`standard`, ceiling `0.70`), `10` (`best-effort`, ceiling `0.30`); explicit `flowControl.maxRequests: "1500"`, `maxBytes: "2Gi"`, per-band `maxRequests: "500"`, `maxBytes: "1Gi"`, `defaultRequestTTL: "180s"` |
 | Detector config | `concurrency-detector`, `concurrencyMode: requests`, `headroom: 0.0`, `failOpen: true`; only `maxConcurrency` changed across arms |
-| Arm timing | 180 s arrival window + 180 s drain timeout (240 s client timeout, 600 s Envoy timeout); EPP restarted and vLLM drained to 0 running / 0 waiting between arms |
+| Arm timing | 180 s arrival window; drain timeout 180 s per `runs/run-notes.md` (harness default 60 s); observed last completion after last send: Arm A 121.5 s, Arm B 51.1 s, Arm C 72.8 s; 240 s client timeout, 600 s Envoy timeout; `drain_incomplete=0` in all arms; EPP restarted and vLLM drained to 0 running / 0 waiting between arms |
 
-Note on hardware and dtype: the run executed on 1x NVIDIA Tesla T4 (15360 MiB)
-with `--dtype float16` (T4 has no native bfloat16). All three arms shared the
-same warm vLLM process.
+All arms used the same warm vLLM process.
+The run drove Envoy, EPP, and vLLM directly; KEDA was not part of the experiment.
 
 ## Step 0 calibration
 
@@ -53,13 +49,12 @@ last completion across 75 HTTP 200 requests). It measured the saturated
 and `kv_cache_usage_perc >= 0.80`, `elapsed 40-266 s`, `dt=226.00 s`):
 
 - Measured mean prompt length: 3,659.8 tokens (`completion_tokens`: 256.0).
-- Block math check: each sequence occupies `ceil(3660 / 16) = 229` blocks at
-  prompt start and `ceil((3660 + 256) / 16) = ceil(3916 / 16) = 245` blocks at
-  completion. That allows `floor(4160 / 245) = 16` concurrent sequences at full
-  length and `floor(4160 / 237) = 17` at the mid-decode average (`237` blocks),
-  matching the steady-state plateau `P = 17` and explaining why Step 0 hit 4 KV
-  preemptions (`vllm:num_preemptions_total: 0 -> 4`) when 17 concurrent
-  sequences approached completion together.
+- A representative 3,660-token prompt needs 229 blocks after prefill and 245 at
+  full length. That allows `floor(4160 / 245) = 16` concurrent sequences at
+  full length and `floor(4160 / 237) = 17` at the mid-decode average (237
+  blocks), matching the steady-state plateau `P = 17`.
+- At 52, 113, 176, and 237 s, preemptions rose by one as running requests
+  fell from 18 to 17 (`vllm:num_preemptions_total: 0 -> 4`).
 - Measured plateau `P`: `17` (median `17.0`, `running_max=18`,
   `waiting_max=62`, `kv_cache_max=0.9998`, gate `[12, 28]` passed).
 - Saturated completion rate `r_sat`: `0.2566 req/s` (`58` completions across the
@@ -75,7 +70,9 @@ and `kv_cache_usage_perc >= 0.80`, `elapsed 40-266 s`, `dt=226.00 s`):
 All 65 scheduled requests completed or were explicitly rejected in every arm
 (`drain_incomplete=0`). Open-loop pacing stayed tight (`schedule_delay` p99
 2.5-3.8 ms). Arms A, B, and C each had 0 KV preemptions (`delta = 0`) and 0
-Prometheus scrape errors.
+Prometheus scrape errors. Throughput counts HTTP 200 completions from first
+send to last completion, including drain; the Step 0 steady-state rate above
+uses saturated ticks only.
 
 | Arm | `maxConcurrency` | Sat min/max | EPP Q max (P/S/B) | vLLM run max | vLLM wait max | KV max | Throughput (req/s) | TTFT p50 P/S/B (s) | Sched p99 (ms) | 200/429/err |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -101,40 +98,55 @@ Per-class latency and flow-control queue breakdown:
 
 1. **High `maxConcurrency` fails silently (Arm B).** Both
    `llm_d_epp_request_running` and `llm_d_epp_inflight_requests` reached 30
-   (`17` running plus `13` waiting in vLLM). Divided by `maxConcurrency: 128`,
-   saturation peaked at `30 / 128 = 0.234`, below even the `0.30` best-effort
-   ceiling. Every request bypassed EPP queues (`x-llm-d-flow-queue-duration-ms`
-   was `0` on all 65 responses) and entered vLLM's FCFS queue. Premium,
-   standard, and best-effort shared indistinguishable E2E p50 (70.83 / 71.00 /
-   71.34 s) and TTFT p50 (14.83 / 19.64 / 14.87 s) with HTTP 200 on every
-   request. The standard linear-interpolated p50 (`19.64 s`, `n=22`) straddles
-   `[14.78 s, 24.49 s]` (nearest-rank p50 is `14.78 s`, matching premium
-   `14.83 s` and best-effort `14.87 s`).
-2. **Matching `maxConcurrency` to the plateau `P` preserves priority without
-   over-throttling (Arm C vs Arm A).** Arm C held `vllm:num_requests_waiting`
+   (17 running plus 13 waiting in vLLM). Divided by `maxConcurrency: 128`,
+   saturation peaked at `30 / 128 = 0.234`, below the `0.30` best-effort
+   ceiling. All 65 requests passed through EPP with less than 1 ms of queue
+   time each and returned HTTP 200: `processor.go:282-283` always enqueues,
+   `response.go:584` truncates sub-millisecond headers, and
+   `arm_b/metrics.jsonl:232` recorded 65 dispatches totaling `4.87 ms`. Premium
+   and best-effort had similar TTFT medians (14.83 s and 14.87 s; standard was
+   19.64 s). E2E p50 was 70.83 s, 71.00 s, and 71.34 s for premium, standard,
+   and best-effort.
+2. **Arm C (`maxConcurrency = P`) kept priority separation with higher active
+   width than Arm A in this run.** Arm C held `vllm:num_requests_waiting`
    at 0 while reaching `vllm:num_requests_running` max 12 (KV max 0.693 vs
-   Arm A's 0.288) and throughput 0.259 req/s (21% higher than Arm A's 0.214
-   req/s and matching Step 0's `r_sat = 0.257 req/s`). Arm C's best-effort
-   TTFT p50 dropped from 148.65 s to 97.90 s with 0 TTL evictions (Arm A had 1
-   best-effort 429, `rejected-ttl-expired`, `EvictedTTL`). In Arm C,
+   Arm A's 0.288) and throughput 0.259 req/s, versus Arm A's 0.214 req/s and
+   Step 0's `r_sat = 0.257 req/s`. The arms had unequal observation windows
+   (first send to last completion: Arm A 299.62 s, Arm B 229.26 s, Arm C
+   250.88 s), so throughput differences describe these runs rather than a
+   controlled comparison. Arm C's best-effort TTFT p50 was 97.90 s versus
+   148.65 s in Arm A, with 0 TTL evictions (Arm A had 1 best-effort 429,
+   `rejected-ttl-expired`, `EvictedTTL`). In Arm C,
    `vllm:num_requests_running` reached 12 during a 5 s initial transient
-   (`t=37-41 s`: 2 pre-gate best-effort plus 10 premium/standard requests)
-   before settling in 6-10 (median 7), because the combined arrival rate of
-   premium and standard (`2/3 * 0.359 = 0.240 req/s`) stayed below `r_sat`
-   (`0.257 req/s`). Gating best-effort above `0.30` saturation kept the
-   settled pool (6 to 10 running, median 7) below the `0.70` standard ceiling
-   after the initial `12 / 17` (`0.71`) transient, with negligible queueing for
-   premium and standard (0 ms p50, 2 ms max queue delay); their TTFT p50
-   difference (`2.75 s` vs `2.74 s`, `0.016 s` unrounded) is unqueued noise.
+   (`t=37-41 s`: running reached 12 while 2 to 3 best-effort requests were
+   queued in EPP).
+   From 42 to 180 s, 6 to 10 requests ran concurrently (median 8 during
+   sustained load; 7 including drain), consistent with the combined arrival
+   rate of premium and standard (`2/3 * 0.3593 = 0.2395 req/s`) staying below
+   `r_sat` (`0.257 req/s`). After the initial `12 / 17` (`0.71`) transient,
+   the best-effort band was gated at the `0.30` ceiling and the settled pool
+   stayed below the `0.70` standard ceiling, with negligible queueing for
+   premium and standard (0 ms p50, 2 ms max queue delay). Premium and standard
+   TTFT medians differed by 16 ms. These results are from one run on one pod
+   with this workload, not a general optimality result.
 3. **`SetLiveRequestCapacity` across router versions.** In `llm-d-router`
-   `v1.1.0` (`16d145f30`), `SetLiveRequestCapacity` is absent. On `main` since
-   PR `#5564` (`eeb0d6bd2`, 2026-12-20), it dynamically couples implicit queue
-   capacity to live intake capacity. This experiment set explicit
+   `v1.1.0` (`16d145f30`), the measured version, `SetLiveRequestCapacity` is
+   absent. On `main` since PR `#5564` (`eeb0d6bd2`, 2026-12-20), it dynamically
+   couples implicit queue capacity to live intake capacity; this run did not
+   measure that behavior. This experiment set explicit
    `flowControl.maxRequests: "1500"` and per-band `maxRequests: "500"` so queue
    capacity did not confound the comparison, and future reproductions on
    post-`v1.1.0` builds should do the same.
 4. **Consequence for metric traps and Step 1 analysis.** Under
-   `concurrency-detector`, both `vllm:num_requests_waiting` (T4) and priority
-   enforcement (T20) depend on `maxConcurrency` being calibrated against the
-   engine's measured KV-limited serving width plateau `P` for the target traffic
-   mix, not `--max-num-seqs` or the default `100`.
+   `concurrency-detector`, `vllm:num_requests_waiting` (T4) and priority
+   enforcement (T20) depend on the saturation ratio reaching each band's
+   ceiling. In `requests` mode that ratio is `(EPP in-flight requests + pending
+   dispatches) / sum of eligible per-endpoint request capacities` (an endpoint
+   override or the pool-level `maxConcurrency`), and the processor gates a band
+   when the ratio is at or above its ceiling (pinned `v1.1.0` `16d145f30`:
+   `detector.go:145-155,256-288,333-372`, `processor.go:538-586`); `hybrid`
+   mode takes the maximum of the per-endpoint mean, the aggregate request ratio
+   including pending dispatches, and the aggregate token ratio. Use the
+   measured running plateau `P` under representative sequence lengths as the
+   starting point for `maxConcurrency`, not `--max-num-seqs` or the default
+   `100`, and verify both EPP and vLLM queues under sustained load.
