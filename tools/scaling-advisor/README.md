@@ -675,9 +675,10 @@ need when its stage's `llm_d_epp_flow_control_pool_saturation` is the higher one
 least `flowControl.minCeiling`: as requests for decode, and as prompt work over
 `prefill.drain` seconds for prefill. Prompts that mostly hit the prefix cache are little
 prompt work but still fill a prefill concurrency guard, so prefill also asks for the
-replicas that bring its saturation back to `flowControl.minCeiling`. It reads
-`prefill.epp.selector`, whose pool must hold both roles: a single P/D EPP, or a
-Coordinator's prefill EPP.
+replicas that bring its saturation back to `flowControl.minCeiling`. That need does not
+count while `llm_d_epp_flow_control_stale_endpoints` is above 0, because a pod without
+fresh metrics reads as saturated. The template reads `prefill.epp.selector`, whose pool must
+hold both roles: a single P/D EPP, or a Coordinator's prefill EPP.
 
 Its defaults are for GLM-5.3 on H100 behind the Coordinator, in 4-pod groups of 8 GPUs per
 pod, with `epp.prefixProducer` `prefill-prefix-producer`. `prefill.knee` (63,500 computed

@@ -90,6 +90,11 @@ CATALOG: Dict[str, Metric] = {
         "above 1 is oversubscription. The stage label (prefill, decode, effective), since "
         "v0.11.0, splits it by P/D stage.",
         "the flowControl feature gate"),
+    "llm_d_epp_flow_control_stale_endpoints": Metric(
+        EPP, "gauge", "v0.10.0",
+        "The endpoints whose metrics are missing or stale. By default each counts as fully "
+        "saturated in the pool's saturation.",
+        "a utilization-detector"),
     "llm_d_epp_inflight_requests": Metric(
         EPP, "gauge", "v0.10.0",
         "The requests in flight on each endpoint, as the in-flight load producer tracks "

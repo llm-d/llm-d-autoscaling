@@ -16,7 +16,9 @@
 #
 # Prompt work misses a prefill stage that is full of requests instead of tokens: a
 # concurrency-detector counts requests, and prompts that hit the prefix cache still hold a
-# slot. So prefill also keeps its saturation at the point where holding starts.
+# slot. So prefill also keeps its saturation at the point where holding starts. A
+# utilization-detector counts a pod without fresh metrics as saturated (trap T9), so that
+# need waits while the EPP reports stale endpoints.
 #
 # The signals read prefill.epp.selector: the model's one EPP, or behind the llm-d router
 # Coordinator with an EPP per role, the prefill EPP. That EPP's pool must hold both roles, as
@@ -137,7 +139,7 @@ scalers:
       scalingModifiers:
         target: "1"
         metricType: AverageValue
-        formula: "max((done > 0 ? offered * comp / done : offered) / (${prefill.target} * ${prefill.knee}), comp / (${prefill.target} * ${prefill.knee}), satp >= satd && satp >= ${flowControl.minCeiling} ? (done > 0 ? comp / done : 1) * (offered + queued * plen / ${prefill.drain}) / (${prefill.target} * ${prefill.knee}) : 0, pods * satp / ${flowControl.minCeiling})"
+        formula: "max((done > 0 ? offered * comp / done : offered) / (${prefill.target} * ${prefill.knee}), comp / (${prefill.target} * ${prefill.knee}), satp >= satd && satp >= ${flowControl.minCeiling} ? (done > 0 ? comp / done : 1) * (offered + queued * plen / ${prefill.drain}) / (${prefill.target} * ${prefill.knee}) : 0, stale > 0 ? 0 : pods * satp / ${flowControl.minCeiling})"
         terms:
           - the uncached prompt work the router sends it
           - the prompt work its pods already compute
@@ -233,6 +235,17 @@ scalers:
         metadata:
           query: |
             (count(count by (pod) (vllm:num_requests_running{${prefill.selector}})) / ${prefill.size}) or vector(0)
+          threshold: "1"
+          activationThreshold: "0"
+      # stale_endpoints has no pool label (trap T15), so prefill.epp.selector may not match
+      # it. The join finds it by the job of the EPP that the selector picks.
+      - name: stale
+        type: prometheus
+        says: the pods without fresh metrics
+        explain: The pods whose metrics the EPP finds missing or too old. Its utilization detector counts each as saturated, so the prefill stage's saturation says nothing about load while there are any.
+        metadata:
+          query: |
+            max(llm_d_epp_flow_control_stale_endpoints and on (namespace, job) llm_d_epp_flow_control_pool_saturation{${prefill.epp.selector}}) or vector(0)
           threshold: "1"
           activationThreshold: "0"
 
