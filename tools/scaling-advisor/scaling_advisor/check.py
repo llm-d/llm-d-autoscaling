@@ -33,6 +33,12 @@ OK, WARN, FAIL = "ok", "warn", "fail"
 
 # What a missing metric usually means, by name.
 HINTS = [
+    ("llm_d_epp_request_cached_tokens", "vLLM needs --enable-prompt-tokens-details for the EPP "
+                                        "to record cached tokens (and usage in every response)."),
+    ("llm_d_epp_request_input_tokens", "The EPP records tokens only from responses that carry "
+                                       "usage: set requestHandler.requestStreamUsage: true."),
+    ("llm_d_epp_request_output_tokens", "The EPP records tokens only from responses that carry "
+                                        "usage: set requestHandler.requestStreamUsage: true."),
     ("llm_d_epp_flow_control_", "The EPP needs Flow Control enabled."),
     ("llm_d_epp_inflight_", "The EPP needs the inflight-load-producer plugin."),
     ("llm_d_epp_prefix_", "The EPP needs a prefix producer plugin (llm-d-router v1.0.0 or "
@@ -134,7 +140,18 @@ def _metrics(rep: Report, area: str, p: prom.Prom, query: str, namespace: str,
             rep.add(area, WARN, f"Cannot look up {metric}: {str(e).splitlines()[0][:120]}.")
             continue
         if emitted and not anywhere:
-            if "pool_saturation" in metric:
+            if eppconfig.reads_usage(metric):
+                inputs = _count(p, f'llm_d_epp_request_input_tokens_count{{namespace="{namespace}"}}')
+                if metric.startswith("llm_d_epp_request_cached_tokens") and inputs:
+                    rep.add(area, WARN,
+                            f"No series of {metric} in {namespace}, though the EPP records "
+                            f"input tokens: no response's usage carries prompt_tokens_details, "
+                            f"so the query counts every prompt token as computed.",
+                            _hint(metric))
+                else:
+                    rep.add(area, OK, f"No series of {metric} yet: the EPP records it when a "
+                                      f"response ends, if its usage has the count.")
+            elif "pool_saturation" in metric:
                 rep.add(area, severity, f"No series of {metric} in {namespace}, though the EPP "
                                         f"enables Flow Control and writes it even at idle.",
                         _hint("llm_d_epp_"))
@@ -272,6 +289,10 @@ def _epp_config(rep: Report, kube: Kube, st: discover.Model, service: str,
                 else:
                     rep.add("epp", FAIL if keda else WARN, f"{sc.name} {tr.name}: {metric} "
                                                          f"{why}.", fix)
+                if emitted and eppconfig.reads_usage(metric) and ("usage", sc.name) not in seen:
+                    seen.add(("usage", sc.name))
+                    on, why, fix = eppconfig.usage_note(cfg)
+                    rep.add("epp", OK if on else WARN, f"{sc.name}: {why}.", fix)
                 if emitted and metric.startswith("llm_d_epp_inflight_") and cfg.version \
                         and cfg.version <= (1, 0, 0) and ("inflight", sc.name) not in seen:
                     seen.add(("inflight", sc.name))

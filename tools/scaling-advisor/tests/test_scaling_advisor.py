@@ -286,25 +286,22 @@ class Guides(unittest.TestCase):
                               p.scale_up.policies[0].period), (0, "Pods", 180), name)
             self.assertEqual((p.scale_down.window, p.scale_down.policies[0].period),
                              (300, 300), name)
-            # Each `or vector()` is parenthesized, and no vLLM queue signal is read.
-            self.assertNotIn("num_requests_waiting", work.query)
-            self.assertIn("or vector(8192))", work.query)
-            self.assertIn("or vector(128))", work.query)
+            # The defaults are parenthesized in one `or vector()`; no vLLM series, no clamp.
+            self.assertIn("or vector(8192 + 3.3 * 128))", work.query)
+            self.assertNotIn("vllm:", work.query)
+            self.assertNotIn("clamp", work.query)
+            self.assertNotIn("0.001", work.query)
+            self.assertIn("and on() (max(up{", work.query)
+            self.assertIn("> 0)", work.query)
         off = self.build("work-rate")[1]["pool"].triggers[0].query
         on = self.build("work-rate-fc")[1]["pool"].triggers[0].query
-        self.assertIn("llm_d_epp_request_total", off)
-        self.assertIn('error_code="ServiceUnavailable"', off)
-        self.assertNotIn("flow_control", off)
-        self.assertNotIn("llm_d_epp_request_total", on)
-        self.assertIn("llm_d_epp_flow_control_requests_total", on)
-        self.assertIn("delta(llm_d_epp_flow_control_queue_size", on)
-        self.assertNotIn("deriv(", on)
-        self.assertIn("clamp_min((sum(rate(llm_d_epp_flow_control_requests_total", on)
+        # The offered rate is the arrival counter, whatever Flow Control does: one query.
+        self.assertEqual(on, off)
+        self.assertIn("llm_d_epp_fairness_id_resolved_total", off)
         for q in (off, on):
-            self.assertIn("and on() (max(up{", q)
-            self.assertNotIn("0.001", q)
-            self.assertIn("> 0)", q)
-        self.assertEqual(on.count("clamp_max("), 2)
+            self.assertNotIn("llm_d_epp_request_total", q)
+            self.assertNotIn("flow_control", q)
+            self.assertNotIn("delta(", q)
         for name in ("work-rate", "work-rate-fc"):
             p = self.build(name)[1]["pool"]
             self.assertEqual((p.fallback_failures, p.fallback_replicas, p.fallback_behavior),
@@ -313,8 +310,7 @@ class Guides(unittest.TestCase):
 
     def test_work_rate_parameters_and_calibration(self):
         common = {"work.target": "0.7", "work.decodeWeight": "3.3", "work.cachedWeight": "0",
-                  "work.cachedSources": "local_cache_hit|external_kv_transfer",
-                  "maxModelLen": "32768", "rate.window": "1m", "lengths.window": "1m",
+                  "rate.window": "1m", "lengths.window": "1m",
                   "prompt.default": "8192", "output.default": "128", "guard.enabled": "1"}
         guard = {"work-rate": {"guard.waiting": "5", "guard.kv": "0.8"},
                  "work-rate-fc": {"guard.queue": "5", "guard.saturation": "1"}}
@@ -323,17 +319,22 @@ class Guides(unittest.TestCase):
             want = {**common, **guard[name], "work.knee": knee}
             for k, v in want.items():
                 self.assertEqual(t.parameters.get(k), v, (name, k))
+            # No longer read: the cached sources and the model length came from vLLM.
+            for k in ("work.cachedSources", "maxModelLen"):
+                self.assertNotIn(k, t.parameters, (name, k))
+                self.assertNotIn(k, {c.parameter for c in t.calibration}, (name, k))
             docs = t.parameter_docs()
             hows = {c.parameter: c.how for c in t.calibration}
             # Every tunable parameter says what it is, and how to fit it unless it is a plain switch
             for k in want:
                 self.assertTrue(docs.get(k), (name, k))
             for k in ("work.knee", "work.decodeWeight", "work.cachedWeight", "lengths.window",
-                      "maxModelLen", "prompt.default", "output.default", *guard[name]):
+                      "prompt.default", "output.default", *guard[name]):
                 self.assertTrue(hows.get(k), (name, k))
             self.assertIn("ONE PLANT'S", docs["work.knee"], name)
-            self.assertEqual(sorted(t.needs()), ["decode.ready", "decode.requested",
-                                                  "decode.selector", "epp.selector"], name)
+            # The hold's Ready count is the EPP's, so no ready query is needed
+            self.assertEqual(sorted(t.needs()), ["decode.requested", "decode.selector",
+                                                  "epp.selector"], name)
 
     def test_flow_control_slo_is_optional(self):
         # The EPP deletes its Flow Control series after 5 idle minutes, so a missing
@@ -1421,12 +1422,14 @@ class LeaderPods(unittest.TestCase):
         self.assertEqual((v["decode.size"], st.roles["decode"].kind), ("2", "LeaderWorkerSet"))
         [sc] = template.instantiate(template.load("work-rate"), v)
         self.assertIn('job="big-g3-epp"', sc.triggers[0].query)
+        # the trigger reads the router alone: no pod selector reaches it
+        self.assertNotIn("big-g3-[0-9]+", sc.triggers[0].query)
 
 
 PROMTOOL = os.environ.get("PROMTOOL") or shutil.which("promtool")
 WORK_EPP = 'namespace="llm-d",job="m-epp"'
-WORK_POD = 'namespace="llm-d",pod="m-decode-7d9f-abcde"'
 WORK_DECODE = 'namespace="llm-d",pod=~"m-decode-[0-9a-z]+-[0-9a-z]{5}"'
+WORK_DEFAULT = 8192 + 3.3 * 128
 
 
 class WorkRate(unittest.TestCase):
@@ -1435,7 +1438,6 @@ class WorkRate(unittest.TestCase):
     def build(self, name, **values):
         t = template.load(name)
         v = {"epp.selector": WORK_EPP, "decode.selector": WORK_DECODE,
-             "decode.ready": discover.replica_queries("llm-d", "m-decode")["ready"],
              "decode.requested": discover.replica_queries("llm-d", "m-decode")["requested"]}
         v.update(values)
         [sc] = template.instantiate(t, v)
@@ -1445,34 +1447,40 @@ class WorkRate(unittest.TestCase):
         for name in ("work-rate", "work-rate-fc"):
             tr, sc = self.build(name)
             q = tr["work"].query
-            self.assertIn('source!~"local_cache_hit|external_kv_transfer"', q, name)
-            self.assertIn("0 * (sum(rate(vllm:prompt_tokens_by_source_total", q, name)
-            self.assertIn("3.3 * clamp_max(", q, name)
-            self.assertIn("[1m]", q)
+            self.assertIn("llm_d_epp_fairness_id_resolved_total{%s}[1m]" % WORK_EPP, q, name)
+            self.assertIn("(1 - 0) * (sum(rate(llm_d_epp_request_cached_tokens_sum{%s}[1m]))"
+                          % WORK_EPP, q, name)
+            self.assertIn("3.3 * (sum(rate(llm_d_epp_request_output_tokens_sum{%s}[1m]))"
+                          % WORK_EPP, q, name)
+            self.assertIn("/ (sum(rate(llm_d_epp_request_input_tokens_count{%s}[1m])) > 0)"
+                          % WORK_EPP, q, name)
+            self.assertIn("or vector(8192 + 3.3 * 128)", q, name)
             self.assertNotIn("${", q)
+            # nothing of the model servers: no vLLM series, no pod selector, no clamp
+            for gone in ("vllm:", "pod=~", "clamp", "source"):
+                self.assertNotIn(gone, q, (name, gone))
+                self.assertNotIn(gone, tr["served"].query, (name, gone))
             self.assertEqual([t.name for t in sc.triggers], ["work", "hold"], name)
 
     def test_cached_weight_one_is_the_full_prompt(self):
         for name in ("work-rate", "work-rate-fc"):
             tr, _ = self.build(name, **{"work.cachedWeight": "1"})
-            q = tr["work"].query
-            self.assertIn("1 * (sum(rate(vllm:prompt_tokens_by_source_total", q, name)
-            # the fallback without prompt_tokens_by_source: queries less nothing
-            self.assertIn("- (1 - 1) * ((sum(rate(vllm:prefix_cache_hits_total", q, name)
+            self.assertIn("- (1 - 1) * (sum(rate(llm_d_epp_request_cached_tokens_sum", tr["work"].query)
+            self.assertIn("- (1 - 1) * (sum(rate(llm_d_epp_request_cached_tokens_sum",
+                          tr["served"].query)
 
     def test_windows_land_in_the_query(self):
-        tr, _ = self.build("work-rate", **{"rate.window": "2m", "lengths.window": "15m"})
-        q = tr["work"].query
-        self.assertIn("llm_d_epp_request_total{%s}[2m]" % WORK_EPP, q)
-        self.assertIn("vllm:request_success_total{%s}[15m]" % WORK_DECODE, q)
-        self.assertIn("vllm:generation_tokens_total{%s}[15m]" % WORK_DECODE, q)
-        self.assertNotIn("[1m]", q)
-        tr, _ = self.build("work-rate-fc", **{"rate.window": "5m", "lengths.window": "10m"})
-        q = tr["work"].query
-        self.assertIn("delta(llm_d_epp_flow_control_queue_size{%s}[5m])) / 300)" % WORK_EPP, q)
-        self.assertIn("llm_d_epp_flow_control_requests_total{%s}[5m]" % WORK_EPP, q)
-        self.assertIn("[10m]", q)
-        self.assertIn("[5m]", tr["served"].query)
+        for name in ("work-rate", "work-rate-fc"):
+            tr, _ = self.build(name, **{"rate.window": "2m", "lengths.window": "15m"})
+            q = tr["work"].query
+            self.assertIn("llm_d_epp_fairness_id_resolved_total{%s}[2m]" % WORK_EPP, q, name)
+            for metric in ("input_tokens_sum", "input_tokens_count", "cached_tokens_sum",
+                           "output_tokens_sum"):
+                self.assertIn("llm_d_epp_request_%s{%s}[15m]" % (metric, WORK_EPP), q, name)
+            self.assertNotIn("[1m]", q)
+            # the served work is a rate, over the arrival window
+            self.assertIn("llm_d_epp_request_input_tokens_sum{%s}[2m]" % WORK_EPP,
+                          tr["served"].query, name)
 
     def test_duration_seconds(self):
         self.assertEqual([template.seconds(x) for x in ("90s", "1m", "5m", "1h", "1m30s")],
@@ -1490,26 +1498,29 @@ class WorkRate(unittest.TestCase):
             self.assertFalse(tr["work"].hold)
             self.assertEqual((hold.threshold, hold.metric_type, hold.ignore_null),
                              (1.0, "AverageValue", True), name)
-            # it asks for at most the spec's replicas, itself at most the Ready ones
+            # it asks for the EPP's Ready endpoints, at most the spec's replicas
             self.assertTrue(hold.query.startswith(
-                "(clamp_max(max(kube_deployment_status_replicas_ready{"), name)
-            self.assertIn("scalar(max(kube_deployment_spec_replicas{", hold.query)
+                "(clamp_max(max(llm_d_epp_ready_endpoints{%s}), scalar(max(kube_deployment_spec_"
+                "replicas{" % WORK_EPP), name)
+            self.assertNotIn("kube_deployment_status_replicas_ready", hold.query)
+            self.assertNotIn("vllm:", hold.query)
             self.assertNotIn("${", hold.query)
-        self.assertIn("flow_control_queue_size{%s}) > 5" % WORK_EPP,
-                      self.build("work-rate-fc")[0]["hold"].query)
-        self.assertIn('pool_saturation{%s,stage="effective"}) >= 1' % WORK_EPP,
-                      self.build("work-rate-fc")[0]["hold"].query)
+        on = self.build("work-rate-fc")[0]["hold"].query
+        self.assertIn("sum(llm_d_epp_flow_control_queue_size{%s}) > 5" % WORK_EPP, on)
+        self.assertIn('max(llm_d_epp_flow_control_pool_saturation{%s,stage="effective"}) >= 1'
+                      % WORK_EPP, on)
         off = self.build("work-rate")[0]["hold"].query
-        self.assertIn("avg(vllm:num_requests_waiting{%s}) >= 5" % WORK_DECODE, off)
-        self.assertIn("avg(vllm:kv_cache_usage_perc{%s}) >= 0.8" % WORK_DECODE, off)
+        self.assertIn("avg(llm_d_epp_average_queue_size{%s} and (llm_d_epp_ready_endpoints{%s} > 0))"
+                      " >= 5" % (WORK_EPP, WORK_EPP), off)
+        self.assertIn("avg(llm_d_epp_average_kv_cache_utilization{%s} and "
+                      "(llm_d_epp_ready_endpoints{%s} > 0)) >= 0.8" % (WORK_EPP, WORK_EPP), off)
         self.assertNotIn("flow_control", off)
 
-    def test_hold_reads_the_leader_groups_of_a_leaderworkerset(self):
-        q = discover.replica_queries("ns", "big", "LeaderWorkerSet")
-        tr, _ = self.build("work-rate", **{"decode.ready": q["ready"],
-                                           "decode.requested": q["requested"]})
-        self.assertIn("kube_statefulset_status_replicas_ready{namespace=\"ns\",statefulset=\"big\"}",
-                      tr["hold"].query)
+    def test_hold_counts_a_leaderworkerset_by_its_leaders_through_the_epp(self):
+        # discovery's ready query is no longer read: the EPP counts the pods the pool selects
+        tr, _ = self.build("work-rate", **{"decode.requested": discover.replica_queries(
+            "ns", "big", "LeaderWorkerSet")["requested"]})
+        self.assertIn("llm_d_epp_ready_endpoints{", tr["hold"].query)
         self.assertIn("kube_statefulset_replicas{", tr["hold"].query)
 
     def test_a_hold_must_read_no_value_without_stress(self):
@@ -1535,6 +1546,24 @@ class WorkRate(unittest.TestCase):
         quiet = history(sc, lambda n, i, k: 0.0 if n == "work" else 3, lambda i, k: 3)
         self.assertEqual(engine.decide(sc, quiet).final, 3)
 
+    def promtool_check(self, query):
+        if not PROMTOOL:
+            self.skipTest("promtool is not installed (set PROMTOOL)")
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "r.yml"
+            f.write_text("groups:\n- name: g\n  rules:\n  - record: x\n    expr: |\n      %s\n"
+                         % query)
+            r = subprocess.run([PROMTOOL, "check", "rules", str(f)], capture_output=True,
+                               text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_every_query_is_valid_promql(self):
+        for name in ("work-rate", "work-rate-fc"):
+            for cw in ("0", "0.5", "1"):
+                tr, _ = self.build(name, **{"work.cachedWeight": cw})
+                for t in tr.values():
+                    self.promtool_check(t.query)
+
     def promtool(self, series, expr, want, at="10m"):
         """Evaluate `expr` over `series` with promtool's engine and assert it returns `want`
         (a number, or None for no series at all), both to the nearest integer."""
@@ -1559,88 +1588,149 @@ class WorkRate(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def work_series(self, **over):
+        """10 requests/s, each 1,000 prompt tokens of which 900 cached, and 128 output."""
+        pool = 'inference_pool="m",fairness_id="default-flow",source="default"'
         s = {
-            f'llm_d_epp_request_total{{{WORK_EPP}}}': '0+150x80',                  # 10 req/s
+            f'llm_d_epp_fairness_id_resolved_total{{{WORK_EPP},{pool}}}': '0+150x80',
             f'up{{{WORK_EPP}}}': '1x80',
-            f'vllm:request_success_total{{{WORK_POD}}}': '0+150x80',               # 10 req/s
-            f'vllm:generation_tokens_total{{{WORK_POD}}}': '0+19200x80',           # 128 per request
-            f'vllm:prompt_tokens_by_source_total{{{WORK_POD},source="local_compute"}}': '0+15000x80',
-            f'vllm:prompt_tokens_by_source_total{{{WORK_POD},source="local_cache_hit"}}': '0+135000x80',
+            f'llm_d_epp_request_input_tokens_sum{{{WORK_EPP},api_surface="chat_completions"}}':
+                '0+150000x80',
+            f'llm_d_epp_request_input_tokens_count{{{WORK_EPP},api_surface="chat_completions"}}':
+                '0+150x80',
+            f'llm_d_epp_request_cached_tokens_sum{{{WORK_EPP},api_surface="chat_completions"}}':
+                '0+135000x80',
+            f'llm_d_epp_request_output_tokens_sum{{{WORK_EPP},api_surface="chat_completions"}}':
+                '0+19200x80',
         }
         s.update(over)
         return s
 
     def test_work_term_counts_computed_tokens_and_cachedweight_restores_the_prompt(self):
         c = 3.3 * 128
-        for cw, prompt in (("0", 100), ("1", 1000), ("0.5", 550)):
-            tr, _ = self.build("work-rate", **{"work.cachedWeight": cw})
-            self.promtool(self.work_series(), tr["work"].query, 10 * (prompt + c))
-            self.promtool(self.work_series(), tr["served"].query, 10 * (prompt + c))
-        # the same on a Flow Control EPP, whose arrivals are its finalized requests
-        fc = {k: v for k, v in self.work_series().items() if "request_total" not in k}
-        fc[f'llm_d_epp_flow_control_requests_total{{{WORK_EPP},outcome="Dispatched"}}'] = '0+150x80'
-        tr, _ = self.build("work-rate-fc")
-        self.promtool(fc, tr["work"].query, 10 * (100 + c))
-        # a queue growing by 30 requests a minute adds 0.5 request/s
-        fc[f'llm_d_epp_flow_control_queue_size{{{WORK_EPP}}}'] = '0+7.5x80'
-        self.promtool(fc, tr["work"].query, 10.5 * (100 + c))
+        for name in ("work-rate", "work-rate-fc"):
+            for cw, prompt in (("0", 100), ("1", 1000), ("0.5", 550)):
+                tr, _ = self.build(name, **{"work.cachedWeight": cw})
+                self.promtool(self.work_series(), tr["work"].query, 10 * (prompt + c))
+                self.promtool(self.work_series(), tr["served"].query, 10 * (prompt + c))
 
-    def test_work_term_falls_back_without_the_source_series(self):
-        legacy = {k: v for k, v in self.work_series().items() if "by_source" not in k}
-        legacy.update({
-            f'vllm:prefix_cache_queries_total{{{WORK_POD}}}': '0+150000x80',       # 10,000/s
-            f'vllm:prefix_cache_hits_total{{{WORK_POD}}}': '0+135000x80'})         # 9,000/s
+    def test_the_arrival_rate_is_the_fairness_counter_over_every_fairness_id_and_replica(self):
+        # two EPP replicas, each counting its share of the requests; two fairness IDs
+        series = {k: v for k, v in self.work_series().items() if "fairness_id" not in k}
+        for pod, fid in (("a", "x"), ("a", "y"), ("b", "x")):
+            series[f'llm_d_epp_fairness_id_resolved_total{{{WORK_EPP},pod="{pod}",'
+                   f'fairness_id="{fid}",source="header",inference_pool="m"}}'] = '0+50x80'
+        tr, _ = self.build("work-rate")
+        self.promtool(series, tr["work"].query, 10 * (100 + 3.3 * 128))
+        # the request counter, which flattens at what the pool serves, is not read
+        series[f'llm_d_epp_request_total{{{WORK_EPP}}}'] = '0+15x80'
+        self.promtool(series, tr["work"].query, 10 * (100 + 3.3 * 128))
+
+    def test_a_requests_first_sample_is_lost(self):
+        # A fairness ID's series is created by its first request, at 1: rate() needs a second
+        # sample, so the first request is not counted (a cold start sees it one scrape late).
+        series = {k: v for k, v in self.work_series().items() if "fairness_id" not in k}
+        series[f'llm_d_epp_fairness_id_resolved_total{{{WORK_EPP},fairness_id="a"}}'] = \
+            '_x38 1x3'
+        tr, _ = self.build("work-rate")
+        self.promtool(series, tr["work"].query, 0)
+
+    def test_without_the_cached_histogram_every_prompt_token_counts_as_computed(self):
+        # vLLM without --enable-prompt-tokens-details: the EPP records no cached tokens
+        nocache = {k: v for k, v in self.work_series().items() if "cached" not in k}
         c = 3.3 * 128
-        for cw, prompt in (("0", 100), ("1", 1000)):
-            tr, _ = self.build("work-rate", **{"work.cachedWeight": cw})
-            self.promtool(legacy, tr["work"].query, 10 * (prompt + c))
-            self.promtool(legacy, tr["served"].query, 10 * (prompt + c))
-        # a connector's external hits count as cached too
-        legacy[f'vllm:external_prefix_cache_hits_total{{{WORK_POD}}}'] = '0+9000x80'
-        legacy[f'vllm:prefix_cache_queries_total{{{WORK_POD}}}'] = '0+159000x80'
-        tr, _ = self.build("work-rate")
-        self.promtool(legacy, tr["work"].query, 10 * (100 + c))
+        for name in ("work-rate", "work-rate-fc"):
+            for cw in ("0", "1"):
+                tr, _ = self.build(name, **{"work.cachedWeight": cw})
+                self.promtool(nocache, tr["work"].query, 10 * (1000 + c))
+                self.promtool(nocache, tr["served"].query, 10 * (1000 + c))
 
-    def test_means_are_clamped_and_default_when_idle(self):
-        tr, _ = self.build("work-rate", maxModelLen="50")
-        self.promtool(self.work_series(), tr["work"].query, 10 * (50 + 3.3 * 50))
-        idle = {k: v for k, v in self.work_series().items() if "success" not in k}
+    def test_the_means_default_when_no_request_completed_with_usage(self):
+        # requests arrive, but no response has reported usage: the means are the defaults
+        nousage = {k: v for k, v in self.work_series().items() if "request_input" not in k
+                   and "request_cached" not in k and "request_output" not in k}
+        tr, _ = self.build("work-rate", **{"prompt.default": "2000", "output.default": "100"})
+        self.promtool(nousage, tr["work"].query, 10 * (2000 + 3.3 * 100))
         tr, _ = self.build("work-rate")
-        self.promtool(idle, tr["work"].query, 10 * (8192 + 3.3 * 128))
+        self.promtool(nousage, tr["work"].query, 10 * WORK_DEFAULT)
+        # idle: no arrivals, so no work whatever the means are
+        idle = {k: v for k, v in nousage.items() if "fairness" not in k}
+        self.promtool(idle, tr["work"].query, 0)
         # the EPP gone: the trigger reads nothing, so KEDA's fallback holds the size
-        noepp = {k: v for k, v in self.work_series().items() if "llm_d_epp" not in k and "up{" not in k}
+        noepp = {k: v for k, v in self.work_series().items() if "llm_d_epp" not in k
+                 and "up{" not in k}
         self.promtool(noepp, tr["work"].query, None)
 
-    def hold_series(self, ready="3x80", spec="3x80", **extra):
-        s = {'kube_deployment_status_replicas_ready{namespace="llm-d",deployment="m-decode"}': ready,
+    def test_a_response_without_usage_is_not_a_zero_in_the_mean(self):
+        # The EPP records tokens only above 0, so a request without usage adds to neither _sum
+        # nor _count: 10 requests/s arrive, 5 report usage (1,000 prompt, 128 output each); the
+        # mean stays 1,000 and 128, and the offered rate counts all 10.
+        series = self.work_series(**{
+            f'llm_d_epp_request_input_tokens_sum{{{WORK_EPP}}}': '0+75000x80',
+            f'llm_d_epp_request_input_tokens_count{{{WORK_EPP}}}': '0+75x80',
+            f'llm_d_epp_request_output_tokens_sum{{{WORK_EPP}}}': '0+9600x80',
+            f'llm_d_epp_request_cached_tokens_sum{{{WORK_EPP}}}': '0+67500x80'})
+        for k in [k for k in series if "chat_completions" in k]:
+            del series[k]
+        tr, _ = self.build("work-rate", **{"work.cachedWeight": "1"})
+        self.promtool(series, tr["work"].query, 10 * (1000 + 3.3 * 128))
+
+    def hold_series(self, ready="3x80", spec="3x80", pod="epp-a", **extra):
+        s = {f'llm_d_epp_ready_endpoints{{{WORK_EPP},pod="{pod}",name="m"}}': ready,
              'kube_deployment_spec_replicas{namespace="llm-d",deployment="m-decode"}': spec}
         s.update(extra)
         return s
 
+    def gauge(self, name, pod="epp-a"):
+        return f'llm_d_epp_{name}{{{WORK_EPP},pod="{pod}",name="m"}}'
+
     def test_the_hold_off_flow_control(self):
-        wait = f'vllm:num_requests_waiting{{{WORK_POD}}}'
-        kv = f'vllm:kv_cache_usage_perc{{{WORK_POD}}}'
+        wait = self.gauge("average_queue_size")
+        kv = self.gauge("average_kv_cache_utilization")
         q = self.build("work-rate")[0]["hold"].query
         off = self.build("work-rate", **{"guard.enabled": "0"})[0]["hold"].query
+        # empty without stress, the EPP's Ready count at either limit
         for extra, want in (({wait: "0x80", kv: "0.3x80"}, None),           # normal operation
                             ({wait: "4x80", kv: "0.79x80"}, None),          # just below both
                             ({wait: "5x80", kv: "0.3x80"}, 3),              # waiting at the limit
                             ({wait: "0x80", kv: "0.8x80"}, 3)):             # KV at the limit
             self.promtool(self.hold_series(**extra), q, want)
         stressed = {wait: "6x80", kv: "0.9x80"}
-        # a rollout surge (4 Ready for a spec of 3) and a pod not yet Ready (2 of 3)
+        # capped at the spec: a rollout surge (4 endpoints for a spec of 3)
         self.promtool(self.hold_series(ready="4x80", spec="3x80", **stressed), q, 3)
+        # and a pod the EPP does not see Ready (2 of 3)
         self.promtool(self.hold_series(ready="2x80", spec="3x80", **stressed), q, 2)
-        # no kube-state-metrics: no value, never 0, so KEDA reads 0 and the driver decides
-        self.promtool(stressed, q, None)
+        # no EPP series: no value, never 0, so KEDA reads 0 and the driver decides
+        self.promtool({k: v for k, v in self.hold_series(**stressed).items()
+                       if "ready_endpoints" not in k}, q, None)
         # turned off
         self.promtool(self.hold_series(**stressed), off, None)
+
+    def test_the_hold_ignores_a_mean_the_epp_stopped_refreshing(self):
+        # Through llm-d-router v1.1.0 the means keep their last value when no endpoint has
+        # fresh metrics, while ready_endpoints drops to 0.
+        q = self.build("work-rate")[0]["hold"].query
+        wait_a, wait_b = self.gauge("average_queue_size"), self.gauge("average_queue_size", "epp-b")
+        kv_a, kv_b = (self.gauge("average_kv_cache_utilization"),
+                      self.gauge("average_kv_cache_utilization", "epp-b"))
+        # one replica of two lost its endpoints and froze at 9 waiting and 0.95 KV; the other
+        # sees 3 Ready endpoints and an idle pool
+        series = self.hold_series(ready="0x80", **{
+            wait_a: "9x80", kv_a: "0.95x80", wait_b: "0x80", kv_b: "0.2x80",
+            self.gauge("ready_endpoints", "epp-b"): "3x80"})
+        self.promtool(series, q, None)
+        # both see the pool full: the hold asks for the pool once, not for each replica
+        both = self.hold_series(**{
+            wait_a: "6x80", kv_a: "0.5x80", wait_b: "6x80", kv_b: "0.5x80",
+            self.gauge("ready_endpoints", "epp-b"): "3x80"})
+        self.promtool(both, q, 3)
+        # the only replica lost its endpoints: no stress to see, so no value (KEDA reads 0)
+        self.promtool(self.hold_series(ready="0x80", **{wait_a: "9x80", kv_a: "0.95x80"}), q, None)
 
     def test_the_hold_with_flow_control(self):
         queue = f'llm_d_epp_flow_control_queue_size{{{WORK_EPP},fairness_id="a"}}'
         queue2 = f'llm_d_epp_flow_control_queue_size{{{WORK_EPP},fairness_id="b"}}'
-        sat = f'llm_d_epp_flow_control_pool_saturation{{{WORK_EPP},stage="effective"}}'
-        sat_stage = f'llm_d_epp_flow_control_pool_saturation{{{WORK_EPP},stage="decode"}}'
+        sat = f'llm_d_epp_flow_control_pool_saturation{{{WORK_EPP},inference_pool="m",stage="effective"}}'
+        sat_stage = f'llm_d_epp_flow_control_pool_saturation{{{WORK_EPP},inference_pool="m",stage="decode"}}'
         q = self.build("work-rate-fc")[0]["hold"].query
         off = self.build("work-rate-fc", **{"guard.enabled": "0"})[0]["hold"].query
         for extra, want in (({queue: "0x80", sat: "0.5x80"}, None),
@@ -1650,8 +1740,19 @@ class WorkRate(unittest.TestCase):
                             ({queue: "0x80", sat: "0.2x80", sat_stage: "2x80"}, None)):  # only `effective`
             self.promtool(self.hold_series(**extra), q, want)
             self.promtool(self.hold_series(**extra), off, None)
-        # never more than the spec's replicas
+        # capped at the spec: never more than it asks for
         self.promtool({**self.hold_series(ready="5x80", spec="3x80"), queue: "9x80"}, q, 3)
+        # the EPP's Ready count, not kube-state-metrics': 2 Ready of a spec of 3
+        self.promtool({**self.hold_series(ready="2x80"), sat: "1.2x80"}, q, 2)
+        # two EPP replicas each see the whole pool: its size once, not twice
+        self.promtool({**self.hold_series(),
+                       self.gauge("ready_endpoints", "epp-b"): "3x80",
+                       sat: "1x80",
+                       sat.replace("{", '{pod="epp-b",', 1): "1.1x80"}, q, 3)
+        # the queue is a per-replica stock: replicas add
+        self.promtool({**self.hold_series(),
+                       self.gauge("ready_endpoints", "epp-b"): "3x80",
+                       queue: "3x80", queue.replace("{", '{pod="epp-b",', 1): "3x80"}, q, 3)
 
 
 if __name__ == "__main__":

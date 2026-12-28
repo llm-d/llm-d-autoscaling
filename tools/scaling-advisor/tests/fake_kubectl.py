@@ -270,6 +270,7 @@ def trigger(expr):
              ("prefix_prompt_tokens_sum", "offered"), ("prefix_prompt_tokens_count", "offered"),
              ("local_compute", "comp"),
              ("prompt_tokens_total", "done"), ("num_requests_waiting", "conc"),
+             ("fairness_id_resolved_total", "lam"),
              ("llm_d_epp_request_total", "lam"), ("flow_control_requests_total", "lam"),
              ("generation_tokens_total", "gen"),
              ("request_success_total", "ok"), ("kv_cache_usage_perc", "kv"),

@@ -140,9 +140,51 @@ CATALOG: Dict[str, Metric] = {
         "scheduling profile named prefill"),
     "llm_d_epp_fairness_id_resolved_total": Metric(
         EPP, "counter", "v1.1.0",
-        "The requests the EPP resolved a fairness ID for, by fairness_id and source, counted "
-        "on arrival just before admission, with Flow Control on or off. Unlike request_total, "
-        "it includes requests the EPP then sheds."),
+        "The requests the EPP resolved a fairness ID for, by fairness_id, source and "
+        "inference_pool, counted on arrival just before admission, with Flow Control on or off. "
+        "Unlike request_total, it includes requests the EPP then sheds or Flow Control rejects "
+        "or evicts. A retry counts again, and so does each phase behind a Coordinator. It "
+        "misses a body the EPP rejects first (413, 408, request-body-budget 429, parse error). "
+        "A fairness ID's series starts at its first request, so rate() skips that one."),
+    "llm_d_epp_request_input_tokens": Metric(
+        EPP, "histogram", "v0.9.0",
+        "The prompt tokens of each request the EPP saw complete, observed once when the response "
+        "ends, from the `usage` the model server reports. A response without usage adds "
+        "nothing (it is not counted as 0), so a mean over _sum and _count covers only the "
+        "requests that reported usage.",
+        "usage in every response: requestHandler.requestStreamUsage (v1.1.0), or clients that "
+        "send stream_options.include_usage, or vLLM --enable-force-include-usage"),
+    "llm_d_epp_request_cached_tokens": Metric(
+        EPP, "histogram", "v0.9.0",
+        "The prompt tokens the model server reports as cached for each completed request: its "
+        "prefix-cache hits plus, in vLLM, the tokens a KV connector or an offload tier "
+        "supplied. Observed only when usage carries prompt_tokens_details, so it has no series "
+        "without vLLM --enable-prompt-tokens-details.",
+        "vLLM --enable-prompt-tokens-details, and usage in every response"),
+    "llm_d_epp_request_output_tokens": Metric(
+        EPP, "histogram", "v0.9.0",
+        "The output tokens of each request the EPP saw complete, from the `usage` the model "
+        "server reports. A response without usage adds nothing.",
+        "usage in every response: requestHandler.requestStreamUsage (v1.1.0), or clients that "
+        "send stream_options.include_usage, or vLLM --enable-force-include-usage"),
+    "llm_d_epp_ready_endpoints": Metric(
+        EPP, "gauge", "v0.9.0",
+        "The endpoints the EPP sees Ready with fresh metrics (under 2 s old), by pool name: "
+        "the Ready pods the InferencePool selects, times its target ports and data-parallel "
+        "ranks. A LeaderWorkerSet's leaders are the pods, so it counts groups. Written every 5 s; "
+        "0 when no endpoint has fresh metrics. Each EPP replica reports the whole pool."),
+    "llm_d_epp_average_queue_size": Metric(
+        EPP, "gauge", "v0.9.0",
+        "The mean requests waiting in the model servers' queues, over the endpoints with fresh "
+        "metrics, by pool name. Written every 5 s. Through v1.1.0 it keeps its last value when no "
+        "endpoint has fresh metrics (the pool's ready_endpoints is then 0). Each EPP replica "
+        "reports the whole pool."),
+    "llm_d_epp_average_kv_cache_utilization": Metric(
+        EPP, "gauge", "v0.9.0",
+        "The mean KV-cache usage of the model servers, from 0 to 1, over the endpoints with "
+        "fresh metrics, by pool name. Written every 5 s. Through v1.1.0 it keeps its last value "
+        "when no endpoint has fresh metrics (the pool's ready_endpoints is then 0). Each EPP "
+        "replica reports the whole pool."),
     "llm_d_epp_request_outcome_total": Metric(
         EPP, "counter", "v1.1.0",
         "The requests the EPP finished, by outcome (completed, rejected, evicted, cancelled "

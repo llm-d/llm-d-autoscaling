@@ -1,5 +1,5 @@
 # STEP 3 (blis) VARIANT of npd-fcoff.yaml (this dir), serving Qwen/Qwen3-14B.
-# Scaling advisor: its work-rate templates count computed prompt tokens by default (cachedWeight 0); cachedWeight: 1 matches this scenario.
+# Scaling advisor: its work-rate templates count computed prompt tokens by default (cachedWeight 0; cachedWeight: 1 matches this scenario) and read EPP token histograms (llm-d-router v1.1.0 or later) instead of vLLM series.
 #
 # Why: blis-signal-lab 25f2dfb (catalog blis-substrate v0.14.0) has no entry for
 # Qwen/Qwen3-8B, so the step 3 evaluation cannot price npd-fcoff.yaml's plant. By the

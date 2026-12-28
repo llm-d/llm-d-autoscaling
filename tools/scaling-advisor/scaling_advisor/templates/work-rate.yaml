@@ -1,4 +1,4 @@
-# Scaling advisor template: work-rate (KEDA + EPP and vLLM metrics, offered work rate).
+# Scaling advisor template: work-rate (KEDA + llm-d-router EPP metrics, offered work rate).
 #
 # The npd-fcoff law of this repo's optimized-baseline scenario
 # (benchmark/config/scenarios/staging/optimized-baseline/npd-fcoff.yaml), for a single pool:
@@ -6,71 +6,90 @@
 #
 #   nu = lambda_offered x (L_p + c x L_out)         work tokens/s
 #
-# at 0.7 x the knee of one replica (AverageValue: replicas = ceil(nu / threshold)). With Flow
-# Control off the EPP dispatches a request when it arrives, so lambda_offered is counted at the
-# EPP, not from vLLM's completions, which saturate at supply:
-#   lambda_offered = rate(llm_d_epp_request_total)                        admitted
-#                  + rate(llm_d_epp_request_error_total{ServiceUnavailable})   shed, no endpoint
-# over rate.window. Neither term counts a request the router rejects before scheduling (413, 408,
-# request-body budget 429; llm-d-router v1.1.0, trap T21): those appear only in
-# request_error_total. Each term has its own `or vector(0)`: `sum(A) + sum(B)` with B absent is
-# empty.
+# at 0.7 x the knee of one replica (AverageValue: replicas = ceil(nu / threshold)). Every series
+# the triggers read is the EPP's, from llm-d-router v1.1.0 or later; no vLLM series is read, so
+# the trigger needs no pod selector. (The SLO histograms at the end are dashboard-only and still
+# come from the model servers.)
 #
-# L_p and L_out are running means over lengths.window (see below), with the calibrated lengths
-# as the fallback when those series are absent, or when no request finished in the window (the
-# denominator is `(sum(rate(request_success)) > 0)`, empty at zero, not clamped to a tiny
-# number that would turn a few requests into a 1,000x length). Wrap each `or vector()` in
-# parentheses.
+#   lambda_offered = rate(llm_d_epp_fairness_id_resolved_total) over rate.window, summed over
+#                    the EPP replicas.
+# The EPP counts it when it resolves a request's fairness ID, before admission, with Flow
+# Control on or off. It therefore includes a request the EPP then sheds (no endpoint, Flow
+# Control capacity or TTL), and it does not flatten at what the pool serves, as
+# llm_d_epp_request_total (counted after scheduling) does. It counts HTTP requests: a client
+# retry counts again, and behind a Coordinator each phase does. It misses what the router
+# rejects first: a body over the size limit (413), a body not received in time (408), a
+# request-body-budget 429 and a body it cannot parse (trap T21). A fairness ID's series is
+# created by its first request, at 1, and rate() ignores that first sample, so a cold start
+# sees its load one request late. `or vector(0)` makes an EPP that has seen no request read 0.
 #
-# Work per request counts the prompt tokens the model server COMPUTED, not those it found in
-# a cache. vLLM's prefix_cache_queries_total counts every prompt token, hit or not, so at a
-# high hit ratio the old term (queries per finished request) measured tokens the GPU never
-# touched, and fell when the hit ratio fell while the work rose. The term is now
+# L_p and L_out are means over lengths.window of the EPP's per-request token histograms. The
+# EPP observes them once, when a response ends, from the `usage` the model server reports:
+# llm_d_epp_request_input_tokens (the prompt), request_cached_tokens (the prompt tokens vLLM
+# reports as cached) and request_output_tokens. Work per request is
 #
-#   L_p = (computed + work.cachedWeight x cached prompt tokens) / finished requests
+#   (sum input - (1 - work.cachedWeight) x sum cached + c x sum output) / count of input
 #
-# from vllm:prompt_tokens_by_source_total (vLLM v0.16.0 and later): `local_compute` is the
-# computed share, `local_cache_hit` and `external_kv_transfer` (a KV connector or an offload
-# tier) the cached one, work.cachedSources. It is counted when a prefill finishes, which
-# includes requests that skip the cache and servers with prefix caching off, and it is a
-# per-request mean over one window, so its completion-side timing does not matter: the arrival
-# rate comes from the EPP. Without that series (an older vLLM) it falls back to
-# prefix_cache_queries_total less (1 - cachedWeight) x (prefix_cache_hits_total +
-# external_prefix_cache_hits_total, the latter from v0.12.0), which is the same count except
-# that it misses requests that skip the cache and reads 0 with prefix caching off. At
-# work.cachedWeight 1 both reduce to every prompt token, the term this template had before.
+# so, with cachedWeight 0, it counts the prompt tokens the model server COMPUTED. At
+# cachedWeight 1 it is the whole prompt, the term the scenarios npd-fcon* and npd-fcoff* carry.
+# vLLM's cached_tokens is the local prefix-cache hits plus the tokens a KV connector or an
+# offload tier supplied, so cachedWeight prices both at one weight; raise it if a transferred
+# token costs more than a cache hit. The ratio's numerator and denominator are observed
+# together, so a request the client aborts adds to neither, and no mean can exceed the
+# longest request the server accepts (--max-model-len): there is no clamp. When no request
+# completed in the window the denominator is empty (`> 0`), and the means fall back to
+# prompt.default and output.default. Wrap each `or vector()` in parentheses.
 #
-# Both means are clamped at maxModelLen, and read over lengths.window, which must be long
-# enough that several requests finish in it: with few long requests a one-minute mean
-# jumps several-fold. Prompt tokens are counted at the first token and requests at their end,
-# so the window should also be much longer than a request takes.
+# Requirements, all of which the advisor's `check` reports:
+#   - llm-d-router v1.1.0 or later (llm_d_epp_fairness_id_resolved_total).
+#   - usage in EVERY response. A response without it adds no observation: the EPP records
+#     input and output tokens only when above 0, and cached tokens only when usage carries
+#     prompt_tokens_details. Nothing is observed as 0, so the means stay unbiased for the
+#     requests that report, but they miss the others. vLLM sends usage in a stream only when
+#     the client sets stream_options.include_usage or the server runs with
+#     --enable-force-include-usage; set `requestHandler.requestStreamUsage: true` in the EPP's
+#     configuration, which adds it for the clients that do not.
+#   - vLLM --enable-prompt-tokens-details for cached tokens. Without it the cached histogram
+#     has no series, and the query counts every prompt token as computed (`or vector(0)`):
+#     it over-states the work wherever prompts hit the cache.
+#
+# Both means are over lengths.window, which must be long enough that several requests finish
+# in it: with few long requests a one-minute mean jumps several-fold. A request enters the
+# mean when it ends, so a change of mix shows up one request duration late.
 #
 # The `hold` trigger is a scale-in veto (benchmark/protocol/1-static-signal-analysis.md §1.3),
-# not a driver. While the pool looks stressed it asks for the replicas that are Ready now, so
-# the HPA does not remove one while requests queue; otherwise its query is empty and KEDA
-# reads 0, which cannot beat the work rate. It never asks for more than the Ready count (nor
-# than the spec's), so it cannot grow the pool. Stressed means the mean requests waiting per model server reaches
-# guard.waiting, or the mean KV-cache usage reaches guard.kv. The router's saturation filter
-# stops sending to a pod at 5 waiting or 0.8 KV (trap T19), so with Flow Control off both means
-# reach those values only once every pod is full: the defaults are the router's own limits.
-# guard.enabled 0 removes it. Its Ready count is kube-state-metrics' (kube_deployment_ or
-# kube_statefulset_status_replicas_ready, which counts a LeaderWorkerSet's groups), never the
-# spec's, so a pod that is still starting is not counted, and is capped at the spec's replicas,
-# so a rollout surge (more Ready pods than the spec asks for) cannot make it grow the pool; a
-# missing spec series makes it NaN, which KEDA reads as no value. When a pod fails to become
-# Ready, the hold asks for fewer than the pool's size and the work rate decides, as it would
-# without it.
+# not a driver. While the pool looks stressed it asks for the endpoints the EPP sees Ready
+# now, so the HPA does not remove one while requests queue; otherwise its query is empty and
+# KEDA reads 0, which cannot beat the work rate. It never asks for more than the spec's
+# replicas, so it cannot grow the pool, and a rollout surge cannot make it. Stressed means the
+# EPP's mean requests waiting per model server (llm_d_epp_average_queue_size) reaches
+# guard.waiting, or its mean KV-cache usage (llm_d_epp_average_kv_cache_utilization) reaches
+# guard.kv. The router's saturation filter stops sending to a pod at 5 waiting or 0.8 KV (trap
+# T19), so with Flow Control off both means reach those values only once every pod is full:
+# the defaults are the router's own limits. guard.enabled 0 removes it. The EPP writes these
+# gauges every 5 s, from the endpoints whose metrics are under 2 s old. Its Ready count is
+# llm_d_epp_ready_endpoints: the Ready pods the InferencePool selects (a LeaderWorkerSet's
+# leaders, so groups) with fresh metrics, times target ports and data-parallel ranks, so a pool
+# of several ports or ranks reads high, and the spec's cap bounds it. The spec's replicas come
+# from kube-state-metrics; a missing spec series makes the hold NaN, which KEDA reads as no
+# value. All three pool gauges are the pool as each EPP replica sees it: `max` for the Ready
+# count, `avg` for the means. Through v1.1.0 the means keep their last value when no endpoint
+# has fresh metrics (llm-d-router#5404, after v1.1.0), while ready_endpoints drops to 0. A
+# stale replica's mean would pull the average of the others, so each mean is kept only for the
+# replicas whose own ready_endpoints is above 0. When every endpoint is stale the hold asks for
+# 0, which is no hold. A pod that is not Ready is not counted, so the hold asks for fewer than
+# the pool's size and the work rate decides, as it would without it.
 # Static analysis: P1-P3 do not apply (it is not proportional by design); P4 AverageValue at
 # threshold 1 passes the count through, as a scalingModifiers target of 1 would; P5 it is
-# bounded by the Ready count; P7 an outage empties it, which reads 0 and is safe while the
-# driver, whose `fallback` fires, keeps running; P9 the waiting and KV gauges are per pod;
-# P10 it is pinned to the model's pods and Deployment; P11 it needs nothing of the router.
+# bounded by the spec's replicas; P7 an outage empties it, which reads 0 and is safe while the
+# driver, whose `fallback` fires, keeps running; P9 the waiting and KV means are the EPP's view
+# of per-pod gauges; P10 it is pinned to the model's EPP and Deployment; P11 it needs nothing
+# of the router beyond v1.1.0.
 #
-# The vLLM series are pinned to the model's pods (${decode.selector}), so a second model in the
-# namespace cannot mix its lengths in. The query ends in `and on() (max(up{EPP}) == 1)` and the
-# trigger sets ignoreNullValues "false": an EPP scrape outage makes it empty, KEDA counts a
-# failed read, and after 3 the `fallback` holds the current size instead of reading 0 and
-# draining the pool. KEDA supports fallback with AverageValue, not with Value.
+# The query ends in `and on() (max(up{EPP}) == 1)` and the trigger sets ignoreNullValues
+# "false": an EPP scrape outage makes it empty, KEDA counts a failed read, and after 3 the
+# `fallback` holds the current size instead of reading 0 and draining the pool. KEDA supports
+# fallback with AverageValue, not with Value.
 #
 # The constants are the GPU plant's: Qwen3-8B bf16, one H100 80GB, vLLM v0.31.0,
 # --max-model-len 32768, mix 8192:128 with every prompt computed: nu_max 20,884 work tokens/s.
@@ -84,7 +103,7 @@
 # `observe`, `flow`, `tuning` and `slos` work.
 
 name: work-rate
-description: The model servers scale on the offered work rate, requests per second counted at the EPP times the mean computed prompt (cached tokens weighted) plus the decode weight times the mean output tokens, at 0.7 of one replica's knee; a hold keeps the Ready replicas while the pool is stressed. Flow Control off.
+description: The model servers scale on the offered work rate, requests per second counted at the EPP times the mean prompt (cached tokens weighted) plus the decode weight times the mean output tokens, from the EPP's own series (llm-d-router v1.1.0 or later), at 0.7 of one replica's knee; a hold keeps the replicas the EPP sees Ready while the pool is stressed. Flow Control off.
 source: this repo's optimized-baseline/npd-fcoff scenario
 # The model this template's calibrated constants (work.knee) were measured on; the advisor
 # warns when the model it runs against is another.
@@ -95,19 +114,17 @@ calibration:
   - parameter: work.decodeWeight
     how: The weight c of an output token against a computed prompt token. Fit it on this model and GPU, not on the default: run knee staircases at two or more output lengths with the same prompt, and take the c for which the work rate at the knee (computed prompt + c x output, per second) is the same in each. About 3.3 on Qwen3-8B with one H100; a long-context model on other hardware fitted near 10.
   - parameter: work.cachedWeight
-    how: 0 counts only the prompt tokens the pod computed, 1 the whole prompt. Keep 0 for a workload whose prompts mostly hit the prefix cache. Raise it only if a cached token costs measurable time (a long context attended over at decode, or KV copied in from a slower tier); fit it as c is fitted, on a workload whose hit ratio differs. Measure the knee with the value you deploy.
+    how: 0 counts only the prompt tokens the pod computed, 1 the whole prompt. Keep 0 for a workload whose prompts mostly hit the prefix cache. Raise it only if a cached token costs measurable time (a long context attended over at decode, or KV copied in from a slower tier, which vLLM also reports as cached); fit it as c is fitted, on a workload whose hit ratio differs. Needs vLLM's --enable-prompt-tokens-details; without it every prompt token counts as computed. Measure the knee with the value you deploy.
   - parameter: lengths.window
     how: The window of the mean prompt and output length. Pick the shortest at which the mean stays within about 20 percent between consecutive polls at steady load: a workload with long requests, few of which finish per minute, needs 5m to 15m. Measure the knee with the value you deploy.
-  - parameter: maxModelLen
-    how: The served model's --max-model-len, read from the model server's arguments. It is not a tuned value.
   - parameter: prompt.default
-    how: The mean computed prompt tokens per request of the workload (prefix-cache hits excluded), used only while vLLM reports no finished requests.
+    how: The mean prompt tokens per request of the workload that count as work (the computed ones, plus the cached ones times work.cachedWeight), used only while the EPP records no completed request with usage.
   - parameter: output.default
-    how: The mean output tokens per request of the workload, used only while vLLM reports no finished requests.
+    how: The mean output tokens per request of the workload, used only while the EPP records no completed request with usage.
   - parameter: guard.waiting
-    how: The mean requests waiting per model server at which the pool is stressed. Read vllm:num_requests_waiting through a knee staircase and take a value the pool reaches only past its knee, never in normal operation (the hold would then block every scale-down).
+    how: The mean requests waiting per model server (llm_d_epp_average_queue_size) at which the pool is stressed. Read it through a knee staircase and take a value the pool reaches only past its knee, never in normal operation (the hold would then block every scale-down).
   - parameter: guard.kv
-    how: The mean KV-cache usage per model server at which the pool is stressed. Take a value the pool reaches only past its knee; below 0.9, so that a full pool can reach it.
+    how: The mean KV-cache usage per model server (llm_d_epp_average_kv_cache_utilization) at which the pool is stressed. Take a value the pool reaches only past its knee; below 0.9, so that a full pool can reach it.
 
 parameters:
   minReplicas: 1
@@ -128,45 +145,38 @@ parameters:
   # c that makes work (prompt + c x output) per replica the same at the knee of two or more
   # workloads with different output lengths; with a single mix it cannot be told from the knee.
   work.decodeWeight: 3.3
-  # Weight of a prompt token the model server did not compute (a prefix-cache hit, or KV
-  # received from another pod): 0 counts only computed tokens, 1 counts the whole prompt, as
-  # this template did before. A cached token is nearly free, so 0 tracks the GPU's work when
-  # most prompts hit the cache; at 1 a falling hit ratio makes the signal FALL while the work
-  # rises. A value between 0 and 1 is the cost of a hit relative to a computed token.
+  # Weight of a prompt token the model server did not compute, as vLLM reports it in usage
+  # (a prefix-cache hit, or KV supplied by a connector or an offload tier): 0 counts only
+  # computed tokens, 1 counts the whole prompt, as this template did before. A cached token is
+  # nearly free, so 0 tracks the GPU's work when most prompts hit the cache; at 1 a falling hit
+  # ratio makes the signal FALL while the work rises. A value between 0 and 1 is the cost of a
+  # hit relative to a computed token. Needs vLLM's --enable-prompt-tokens-details: without it
+  # the EPP has no cached count, and every prompt token counts as computed.
   work.cachedWeight: 0
-  # The `source` values of vllm:prompt_tokens_by_source_total that count as cached (weighted
-  # by work.cachedWeight): local_compute is always computed. Drop external_kv_transfer from
-  # the list to count tokens received from another pod as work of this pool.
-  work.cachedSources: "local_cache_hit|external_kv_transfer"
-  # The served model's --max-model-len, NOT a guess: each mean length in the trigger is clamped
-  # at it, so a burst of requests vLLM admitted and the client then aborted cannot inflate a
-  # mean past what a request can hold. A value below the served one clamps real means, and the
-  # signal collapses to rate x maxModelLen; a value above it only loses the guard.
-  maxModelLen: 32768
   # Window of the arrival rate: how far back the requests per second look.
   rate.window: 1m
-  # Window of the mean-length ratios (computed prompt and output tokens per finished request).
-  # A mean over few finished requests is noisy: when the workload has long requests, so that
+  # Window of the mean-length ratios (prompt, cached and output tokens per completed request).
+  # A mean over few completed requests is noisy: when the workload has long requests, so that
   # few finish per window, a handful of completions moves it by several times. Lengthen it
   # (5m to 15m) until the mean is steady; it adds that much lag to a change of mix.
   lengths.window: 1m
-  # Mean computed prompt tokens per request (prefix-cache hits excluded), used only while the
-  # vLLM series that give the running mean are absent (no pods, or idle longer than the
-  # window). Per-workload.
+  # Mean prompt tokens per request that count as work (computed ones, plus cached ones
+  # times work.cachedWeight), used only while the EPP's token histograms have no completed
+  # request with usage in lengths.window. Per-workload.
   prompt.default: 8192
-  # Mean output tokens per request, used only while the vLLM series that give the running mean
-  # are absent. Per-workload.
+  # Mean output tokens per request, used only while the EPP's token histograms have no
+  # completed request with usage in lengths.window. Per-workload.
   output.default: 128
-  # The scale-in hold (trigger `hold`): while the pool looks stressed it asks for the Ready
-  # replicas, so scale-down waits until it clears; it never asks for more. 1 turns it on, 0
-  # off (the trigger then reads no value). See the template's header.
+  # The scale-in hold (trigger `hold`): while the pool looks stressed it asks for the endpoints
+  # the EPP sees Ready, so scale-down waits until it clears; it never asks for more than the
+  # spec's replicas. 1 turns it on, 0 off (the trigger then reads no value). See the header.
   guard.enabled: 1
-  # Mean requests waiting per model server (vllm:num_requests_waiting) at or above which the
-  # pool counts as stressed. The router's own filter stops sending to a pod at 5 (trap T19),
-  # so the mean reaches 5 only when every pod is full.
+  # Mean requests waiting per model server (llm_d_epp_average_queue_size) at or above which
+  # the pool counts as stressed. The router's own filter stops sending to a pod at 5 (trap
+  # T19), so the mean reaches 5 only when every pod is full.
   guard.waiting: 5
-  # Mean KV-cache usage per model server at or above which the pool counts as stressed. The
-  # router's filter stops at 0.8 (trap T19).
+  # Mean KV-cache usage per model server (llm_d_epp_average_kv_cache_utilization) at or above
+  # which the pool counts as stressed. The router's filter stops at 0.8 (trap T19).
   guard.kv: 0.8
   scaleUpWindow: 0
   scaleUpPods: 1
@@ -212,10 +222,10 @@ scalers:
         type: prometheus
         metricType: AverageValue
         says: the offered work rate
-        explain: Requests per second arriving at the EPP (admitted, plus those it turned away for lack of an endpoint) times the mean work per request: the prompt tokens the model server computed (cached ones weighted by the cached weight) plus the decode weight times the output tokens. Each replica is sized to a share of its knee. It is counted at the router, so it keeps rising when the pool saturates.
+        explain: Requests per second the EPP resolves a fairness ID for (counted on arrival, before admission, so it includes the requests the EPP then sheds) times the mean work per request over the completed ones: the prompt tokens (cached ones weighted by the cached weight) plus the decode weight times the output tokens, from the usage the model servers report. Each replica is sized to a share of its knee. It is counted at the router's front door, so it keeps rising when the pool saturates.
         metadata:
           query: |
-            (((sum(rate(llm_d_epp_request_total{${epp.selector}}[${rate.window}])) or vector(0)) + (sum(rate(llm_d_epp_request_error_total{${epp.selector},error_code="ServiceUnavailable"}[${rate.window}])) or vector(0))) * (clamp_max(((((sum(rate(vllm:prompt_tokens_by_source_total{${decode.selector},source!~"${work.cachedSources}"}[${lengths.window}])) + ${work.cachedWeight} * (sum(rate(vllm:prompt_tokens_by_source_total{${decode.selector},source=~"${work.cachedSources}"}[${lengths.window}])) or vector(0))) or clamp_min(sum(rate(vllm:prefix_cache_queries_total{${decode.selector}}[${lengths.window}])) - (1 - ${work.cachedWeight}) * ((sum(rate(vllm:prefix_cache_hits_total{${decode.selector}}[${lengths.window}])) or vector(0)) + (sum(rate(vllm:external_prefix_cache_hits_total{${decode.selector}}[${lengths.window}])) or vector(0))), 0)) / (sum(rate(vllm:request_success_total{${decode.selector}}[${lengths.window}])) > 0)) or vector(${prompt.default})), ${maxModelLen}) + ${work.decodeWeight} * clamp_max(((sum(rate(vllm:generation_tokens_total{${decode.selector}}[${lengths.window}])) / (sum(rate(vllm:request_success_total{${decode.selector}}[${lengths.window}])) > 0)) or vector(${output.default})), ${maxModelLen}))) and on() (max(up{${epp.selector}}) == 1)
+            ((sum(rate(llm_d_epp_fairness_id_resolved_total{${epp.selector}}[${rate.window}])) or vector(0)) * ((((sum(rate(llm_d_epp_request_input_tokens_sum{${epp.selector}}[${lengths.window}])) - (1 - ${work.cachedWeight}) * (sum(rate(llm_d_epp_request_cached_tokens_sum{${epp.selector}}[${lengths.window}])) or vector(0)) + ${work.decodeWeight} * (sum(rate(llm_d_epp_request_output_tokens_sum{${epp.selector}}[${lengths.window}])) or vector(0))) / (sum(rate(llm_d_epp_request_input_tokens_count{${epp.selector}}[${lengths.window}])) > 0))) or vector(${prompt.default} + ${work.decodeWeight} * ${output.default}))) and on() (max(up{${epp.selector}}) == 1)
           threshold: ${work.target} * ${work.knee}
           activationThreshold: "0"
           ignoreNullValues: "false"
@@ -224,19 +234,19 @@ scalers:
         metricType: AverageValue
         hold: true
         says: the scale-in hold
-        explain: While the mean requests waiting per model server reaches guard.waiting, or the mean KV-cache usage reaches guard.kv, the pool is stressed (with Flow Control off, the router levels both across the pods, so the mean rises only once every pod is full). It asks for the Ready replicas while the pool is stressed, and reads no value otherwise, so it never asks for more than the pool has and never sizes it. Once the stress clears, the work rate decides again.
+        explain: While the EPP's mean requests waiting per model server reaches guard.waiting, or its mean KV-cache usage reaches guard.kv, the pool is stressed (with Flow Control off, the router levels both across the pods, so the mean rises only once every pod is full). It asks for the endpoints the EPP sees Ready, at most the spec's replicas, while the pool is stressed, and reads no value otherwise, so it never asks for more than the pool has and never sizes it. A mean the EPP stopped refreshing, because no endpoint has fresh metrics, does not count. Once the stress clears, the work rate decides again.
         metadata:
           query: |
-            (clamp_max(${decode.ready}, scalar(${decode.requested}))) and on() (vector(${guard.enabled}) == 1) and on() ((avg(vllm:num_requests_waiting{${decode.selector}}) >= ${guard.waiting}) or (avg(vllm:kv_cache_usage_perc{${decode.selector}}) >= ${guard.kv}))
+            (clamp_max(max(llm_d_epp_ready_endpoints{${epp.selector}}), scalar(${decode.requested}))) and on() (vector(${guard.enabled}) == 1) and on() ((avg(llm_d_epp_average_queue_size{${epp.selector}} and (llm_d_epp_ready_endpoints{${epp.selector}} > 0)) >= ${guard.waiting}) or (avg(llm_d_epp_average_kv_cache_utilization{${epp.selector}} and (llm_d_epp_ready_endpoints{${epp.selector}} > 0)) >= ${guard.kv}))
           threshold: 1
           activationThreshold: "0"
           ignoreNullValues: "true"
     observe:
       - name: served
         says: the work the model servers finish
-        explain: The same work rate, counted on the model servers (computed prompt tokens, weighted cached ones, plus the decode weight times output tokens, per second). Below the offered rate, the pool is behind.
+        explain: The same work rate, counted at the EPP when responses end (prompt tokens, weighted cached ones, plus the decode weight times output tokens, per second, from the usage the model servers report). Below the offered rate, the pool is behind.
         query: |
-          (((sum(rate(vllm:prompt_tokens_by_source_total{${decode.selector},source!~"${work.cachedSources}"}[${rate.window}])) + ${work.cachedWeight} * (sum(rate(vllm:prompt_tokens_by_source_total{${decode.selector},source=~"${work.cachedSources}"}[${rate.window}])) or vector(0))) or clamp_min(sum(rate(vllm:prefix_cache_queries_total{${decode.selector}}[${rate.window}])) - (1 - ${work.cachedWeight}) * ((sum(rate(vllm:prefix_cache_hits_total{${decode.selector}}[${rate.window}])) or vector(0)) + (sum(rate(vllm:external_prefix_cache_hits_total{${decode.selector}}[${rate.window}])) or vector(0))), 0)) + ${work.decodeWeight} * sum(rate(vllm:generation_tokens_total{${decode.selector}}[${rate.window}]))) or vector(0)
+          ((sum(rate(llm_d_epp_request_input_tokens_sum{${epp.selector}}[${rate.window}])) - (1 - ${work.cachedWeight}) * (sum(rate(llm_d_epp_request_cached_tokens_sum{${epp.selector}}[${rate.window}])) or vector(0)) + ${work.decodeWeight} * (sum(rate(llm_d_epp_request_output_tokens_sum{${epp.selector}}[${rate.window}])) or vector(0))) or vector(0))
     # Work arriving faster than it is served queues; the SLO is at risk once that queue takes
     # longer than the TTFT SLO to clear.
     flow:

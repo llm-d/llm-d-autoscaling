@@ -30,6 +30,14 @@ What enables each metric family:
                       concurrency-detector only in a scheduling profile (as a filter) does
                       not emit it, and neither does the default utilization-detector.
                       detector is the plugin's name. Since v1.1.0
+  request_input_tokens, request_output_tokens, request_cached_tokens
+                      always registered, but observed when a response ends, and only if its
+                      `usage` has the count: a stream carries usage only if the client sets
+                      stream_options.include_usage, vLLM runs with --enable-force-include-usage,
+                      or the EPP's requestHandler.requestStreamUsage is true (since v1.1.0). The
+                      cached count needs vLLM's --enable-prompt-tokens-details too. `check`
+                      reads requestStreamUsage (usage_note); the vLLM flag it can only infer
+                      from the series
 
 A metric also needs the EPP release the catalog (metrics.py) says first has it, read from the
 image tag: below it, the metric is not emitted whatever the configuration. An image the tag
@@ -67,6 +75,7 @@ class EPPConfig:
     gates: Set[str] = field(default_factory=set)
     plugins: List[Tuple[str, str]] = field(default_factory=list)   # (type, name)
     profiles: List[str] = field(default_factory=list)
+    stream_usage: bool = False  # requestHandler.requestStreamUsage
     saturation_ref: str = ""    # flowControl.saturationDetector.pluginRef; "" when unset
     detectors: Dict[str, List[str]] = field(default_factory=dict)   # max-saturation-detector name -> children
     error: str = ""             # why the configuration could not be read
@@ -163,6 +172,9 @@ def parse(text: str, cfg: EPPConfig) -> None:
                 if isinstance(kids, str):       # an inline list the subset keeps as text
                     kids = [k.strip() for k in kids.strip("[]").split(",")]
                 cfg.detectors[name] = [str(k) for k in kids or [] if k]
+    rh = doc.get("requestHandler")
+    if isinstance(rh, dict):
+        cfg.stream_usage = str(rh.get("requestStreamUsage")).lower() in ("true", "1")
     fc = doc.get("flowControl")
     sd = fc.get("saturationDetector") if isinstance(fc, dict) else None
     if isinstance(sd, dict) and sd.get("pluginRef"):
@@ -335,11 +347,38 @@ def requirement(cfg: EPPConfig, metric: str, matchers: str) -> Optional[Tuple[bo
                 "Use a P/D configuration with a prefill profile, or a template for this "
                 "topology.")
         return True, f"the EPP runs a prefix cache producer ({', '.join(sorted(have))})", ""
+    if reads_usage(metric):
+        return True, ("the EPP records it when a response ends, if the response's usage has "
+                      "the count"), ""
     if name in ("request_total", "request_running", "request_error_total"):
         return True, "the EPP always emits it", ""
     if v and since:
         return True, f"the EPP runs {cfg.image}, which emits it without configuration", ""
     return None
+
+
+TOKEN_HISTOGRAMS = ("llm_d_epp_request_input_tokens", "llm_d_epp_request_output_tokens",
+                    "llm_d_epp_request_cached_tokens")
+
+
+def reads_usage(metric: str) -> bool:
+    """Whether `metric` is one of the EPP's usage-derived token histograms (or its series)."""
+    return metrics.base(metric) in TOKEN_HISTOGRAMS
+
+
+def usage_note(cfg: EPPConfig) -> Tuple[bool, str, str]:
+    """What the EPP's configuration says about usage in the responses its token histograms
+    read: (on, why, fix). Even when it is off the histograms may fill, from clients that ask
+    for usage or a vLLM that forces it; the configuration cannot say."""
+    if cfg.stream_usage:
+        return True, "the EPP adds stream_options.include_usage to streams that lack it " \
+                     "(requestHandler.requestStreamUsage)", ""
+    return False, ("requestHandler.requestStreamUsage is not set, so a stream records token "
+                   "counts only if the client sends stream_options.include_usage or vLLM runs "
+                   "with --enable-force-include-usage; a response without usage adds no "
+                   "observation, and the mean then covers only the requests that report it"), (
+        f"Set `requestHandler.requestStreamUsage: true` in {cfg.source}; it needs llm-d-router "
+        f"v1.1.0 or later.")
 
 
 def _flow_control_off(cfg: EPPConfig) -> Tuple[bool, str, str]:

@@ -26,7 +26,9 @@ The recommendation is the first template in PREFER that meets its requirements. 
 follows Flow Control: with it on, the EPP counts requests when it dispatches them and holds
 the rest in its queue, so a template should read that queue (uncached-concurrency-fc,
 work-rate-fc, queue); with it off, the counts at dispatch are the arrivals
-(uncached-concurrency, work-rate, inflight). For one pool the offered work rate comes first:
+(uncached-concurrency, work-rate, inflight). work-rate and work-rate-fc count arrivals at the
+EPP's front door instead (llm_d_epp_fairness_id_resolved_total, llm-d-router v1.1.0 or
+later), so they differ only in the hold. For one pool the offered work rate comes first:
 GPU measurements found it a flatter signal than a queue or in-flight count across request mixes, at
 the price of a calibrated knee. The routing decides whether the EPP's request counts are
 client requests: behind a proxy, or a Coordinator with one EPP per role, the EPP the

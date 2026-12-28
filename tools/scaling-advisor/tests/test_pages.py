@@ -58,6 +58,27 @@ class TemplatePage(unittest.TestCase):
         offered = t["scalers"][0]["signals"][0]
         self.assertIn("${prefill.epp.selector}", offered["query"])
 
+    def test_work_rate_reads_only_the_routers_series_and_the_catalog_knows_each(self):
+        from scaling_advisor import metrics
+        for name in ("work-rate", "work-rate-fc"):
+            t = pages.template_page(template.load(name))
+            read = {m["name"]: m for m in t["metrics"]}
+            for sig in ("work", "hold", "served"):
+                for m in metrics.in_query(next(
+                        s["query"] for s in t["scalers"][0]["signals"] if s["name"] == sig)):
+                    self.assertTrue(m.startswith(("llm_d_epp_", "up", "kube_")), (name, sig, m))
+                    e = metrics.entry(m)
+                    self.assertTrue(e["component"], (name, m))
+                    if m.startswith("llm_d_epp_"):
+                        self.assertTrue(e["since"] and e["means"], (name, m))
+            self.assertEqual(read["llm_d_epp_fairness_id_resolved_total"]["since"], "v1.1.0")
+            self.assertEqual(read["llm_d_epp_request_input_tokens"]["since"], "v0.9.0")
+            self.assertIn("--enable-prompt-tokens-details",
+                          read["llm_d_epp_request_cached_tokens"]["needs"])
+            self.assertIn("requestStreamUsage", read["llm_d_epp_request_output_tokens"]["needs"])
+        self.assertIn("llm_d_epp_ready_endpoints", {m["name"] for m in pages.template_page(
+            template.load("work-rate"))["metrics"]})
+
     def test_calibration_must_name_a_parameter(self):
         with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False) as f:
             f.write("parameters:\n  a: 1\ncalibration:\n  - parameter: b\n    how: x\n")
