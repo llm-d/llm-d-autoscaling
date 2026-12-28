@@ -83,7 +83,7 @@ scenario:
       # (GPU knee run: C_P = 2.42 req/s of 8192:128 x 8,614.4 work tok/req).
       thresholdWork: "14619"
       # Decode-token weight c of nu = lambda * (L_p + c * L_out). A property of
-      # the model/hardware (signal-catalog §1.5 fit), not of the workload.
+      # the model/hardware, not of the workload.
       cW: "3.3"
       # Mean prompt / output length used only while the vLLM ratio series are
       # absent. A per-workload calibration input (8192:128 is the knee mix).

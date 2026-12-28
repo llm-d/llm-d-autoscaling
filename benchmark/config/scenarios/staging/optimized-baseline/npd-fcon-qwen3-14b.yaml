@@ -132,7 +132,7 @@ scenario:
       # flow control on (GPU plant). CALIBRATE with flow control ON.
       thresholdWork: "14938"
       # Decode-token weight c of nu = lambda * (L_p + c * L_out). A property of
-      # the model/hardware (signal-catalog §1.5 fit), not of the workload.
+      # the model/hardware, not of the workload.
       cW: "3.3"
       # Mean prompt / output length used only while the vLLM ratio series are
       # absent. A per-workload calibration input (8192:128 is the knee mix).
