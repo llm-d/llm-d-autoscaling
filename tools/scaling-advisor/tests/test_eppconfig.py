@@ -117,6 +117,38 @@ class VersionedMetrics(unittest.TestCase):
             emitted, why, _ = eppconfig.requirement(config(text), FAIRNESS, "")
             self.assertTrue(emitted, why)
 
+    def test_the_work_rate_metrics_need_v1_1_0_for_the_arrival_counter_only(self):
+        # an older EPP is rejected with a clear message, on the counter that is new
+        emitted, why, fix = eppconfig.requirement(config(UTILIZATION, "v1.0.0"), FAIRNESS,
+                                                   'namespace="n",job="j"')
+        self.assertFalse(emitted)
+        self.assertIn("needs llm-d-router v1.1.0 or later; the EPP runs " + IMAGE + "v1.0.0", why)
+        self.assertEqual(fix, "Upgrade the EPP image.")
+        # The token histograms and pool gauges exist since v0.9.0: the older EPP is not
+        # rejected on them (the catalog's `since` says so), only on the counter.
+        for m in ("llm_d_epp_request_input_tokens_sum", "llm_d_epp_request_input_tokens_count",
+                  "llm_d_epp_request_cached_tokens_sum", "llm_d_epp_request_output_tokens_sum"):
+            for tag in ("v1.0.0", "v1.1.0"):
+                emitted, why, _ = eppconfig.requirement(config(UTILIZATION, tag), m, "")
+                self.assertTrue(emitted, (m, tag))
+                self.assertIn("if the response's usage has the count", why)
+        for m in ("llm_d_epp_ready_endpoints", "llm_d_epp_average_queue_size",
+                  "llm_d_epp_average_kv_cache_utilization"):
+            self.assertTrue(eppconfig.requirement(config(UTILIZATION, "v1.0.0"), m, "")[0], m)
+
+    def test_stream_usage_is_read_from_the_request_handler(self):
+        self.assertFalse(config(UTILIZATION).stream_usage)
+        on = config("requestHandler:\n  requestStreamUsage: true\n" + UTILIZATION)
+        self.assertTrue(on.stream_usage)
+        off = config("requestHandler:\n  requestStreamUsage: false\n" + UTILIZATION)
+        self.assertFalse(off.stream_usage)
+        ok, why, fix = eppconfig.usage_note(on)
+        self.assertTrue(ok, why)
+        ok, why, fix = eppconfig.usage_note(off)
+        self.assertFalse(ok)
+        self.assertIn("a response without usage adds no observation", why)
+        self.assertIn("requestStreamUsage: true", fix)
+
     def test_every_v1_1_0_metric_is_held_to_its_release(self):
         for metric in ("llm_d_epp_request_outcome_total",
                        "llm_d_epp_request_body_budget_rejections_total"):

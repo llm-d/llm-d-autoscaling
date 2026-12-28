@@ -1,0 +1,13 @@
+[
+  {
+    "role": null,
+    "name": "qwen-qwe-0ea5a190-wen3-14b-npd-fcoff",
+    "target": "qwen-qwe-0ea5a190-wen3-14b-decode",
+    "triggers": [
+      "epp-offered-work-rate"
+    ],
+    "composite": true,
+    "min_replicas": 1,
+    "max_replicas": 6
+  }
+]

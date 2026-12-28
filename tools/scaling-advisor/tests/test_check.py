@@ -208,6 +208,30 @@ class Check(unittest.TestCase):
                       "configuration emits it", out)
         self.assertIn("not compatible", out)
 
+    def test_a_hold_with_no_series_is_expected(self):
+        # work-rate's hold reads no value while the pool is not stressed: not a failure, and
+        # not KEDA reading zero by accident.
+        from scaling_advisor import describe, template
+        t = template.load("work-rate")
+        v = {k: "X" for k in t.needs()}
+        [sc] = template.instantiate(t, v)
+        hold = next(tr for tr in sc.triggers if tr.name == "hold")
+        rep = check.Report()
+
+        class Empty:
+            def query(self, expr, at=None):
+                return []
+
+            def scalar(self, expr, at=None):
+                return 1.0
+
+        check._signal(rep, "signals", Empty(), hold, "ns", keda=True, verdicts={})
+        statuses = [(r.status, r.text) for r in rep.results if "hold:" in r.text]
+        self.assertEqual(statuses[0][0], check.OK, statuses)
+        self.assertIn("as it does while the pool is not stressed", statuses[0][1])
+        self.assertFalse(rep.failed)
+        self.assertTrue(any("never grows it" in line for line in describe.usage(sc, hold)))
+
     def test_role_at_zero_replicas_cannot_be_checked(self):
         # A role scaled to 0 has no pod to export vLLM series: not a template failure, and
         # not the PodMonitor.
@@ -230,6 +254,41 @@ class Check(unittest.TestCase):
         self.assertIn("✓ No series of llm_d_epp_flow_control_queue_size yet: the EPP's "
                       "configuration emits it, and the EPP writes it on the first request, "
                       "then drops it after 5 idle minutes.", out)
+
+    def test_work_rate_needs_llm_d_router_v1_1_0(self):
+        code, out = self.run_(
+            "work-rate", epp_image="ghcr.io/llm-d/llm-d-router-endpoint-picker:v1.0.0")
+        self.assertEqual(code, 1, out)
+        self.assertIn("✗ pool work: llm_d_epp_fairness_id_resolved_total needs llm-d-router "
+                      "v1.1.0 or later; the EPP runs "
+                      "ghcr.io/llm-d/llm-d-router-endpoint-picker:v1.0.0.", out)
+        self.assertIn("Upgrade the EPP image.", out)
+        code, out = self.run_("work-rate")
+        self.assertNotIn("needs llm-d-router v1.1.0 or later; the EPP runs", out)
+
+    def test_work_rate_asks_for_usage_in_every_response(self):
+        for name in ("work-rate", "work-rate-fc"):
+            code, out = self.run_(name, epp_config="featureGates:\n- flowControl\n")
+            self.assertIn("! pool: requestHandler.requestStreamUsage is not set, so a stream "
+                          "records token counts only if the client sends "
+                          "stream_options.include_usage or vLLM runs with "
+                          "--enable-force-include-usage; a response without usage adds no "
+                          "observation", out, name)
+            self.assertIn("Set `requestHandler.requestStreamUsage: true` in key epp.yaml", out, name)
+            # once per scaler, not once per series
+            self.assertEqual(out.count("requestStreamUsage is not set"), 1, name)
+        cfg = "featureGates:\n- flowControl\nrequestHandler:\n  requestStreamUsage: true\n"
+        code, out = self.run_("work-rate-fc", epp_config=cfg)
+        self.assertNotIn("requestStreamUsage is not set", out)
+        self.assertIn("✓ pool: the EPP adds stream_options.include_usage to streams that lack "
+                      "it (requestHandler.requestStreamUsage).", out)
+
+    def test_no_cached_tokens_beside_input_tokens_means_no_prompt_token_details(self):
+        code, out = self.run_("work-rate", missing=["llm_d_epp_request_cached_tokens"])
+        self.assertIn("llm_d_epp_request_cached_tokens_sum in llm-d, though the EPP records "
+                      "input tokens: no response's usage carries prompt_tokens_details, so the "
+                      "query counts every prompt token as computed.", out)
+        self.assertIn("--enable-prompt-tokens-details", out)
 
     def test_scaledobject_in_fallback_fails(self):
         so = [{"metadata": {"name": "so-decode"},

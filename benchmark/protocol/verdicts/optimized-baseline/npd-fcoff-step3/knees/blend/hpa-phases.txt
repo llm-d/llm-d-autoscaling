@@ -1,0 +1,5 @@
+phase 1 0.5124 8192:256,2048:2048,256:4096: composite min 0 max 6717 2nd-half mean 5657 (= 0.39 pods); final 1-1 end 1
+phase 2 0.6832 8192:256,2048:2048,256:4096: composite min 5255 max 9258 2nd-half mean 6824 (= 0.47 pods); final 1-1 end 1
+phase 3 0.854 8192:256,2048:2048,256:4096: composite min 6918 max 10682 2nd-half mean 8733 (= 0.60 pods); final 1-1 end 1
+phase 4 1.0675 8192:256,2048:2048,256:4096: composite min 9652 max 13557 2nd-half mean 11372 (= 0.78 pods); final 1-1 end 1
+events: 

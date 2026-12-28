@@ -1,5 +1,5 @@
-# AGENTIC — research raw/agentic-r2 (task 0426) / scripts/agentic.py (task 0427).
-# The research run replayed AgentX-shaped sessions (context-growth curve scaled
+# AGENTIC — reference agentic run.
+# The reference run replayed AgentX-shaped sessions (context-growth curve scaled
 # 1:8 to fit --max-model-len 32768) through aiperf: shared prefixes via growing
 # per-session history, heavy-tailed outputs, think time, subagent fan-out;
 # 0.5 req/s for 600 s then 1.5 req/s for 1200 s. Measured means: L_p 18.3k,
@@ -12,7 +12,7 @@
 # = full history + new input), with lognormal input/output lengths and a
 # tool-call pause between turns. Requests arrive Poisson at the stage rate and
 # are assigned round-robin to conversation slots; a slot serializes its turns.
-# Deltas from the research workload (see README.md): no subagent fan-out; the
+# Deltas from the reference workload (see README.md): no subagent fan-out; the
 # context-growth curve is distribution-shaped, not AgentX-measured; the 600 s
 # stage boundary drains in-flight requests before the 1.5 req/s stage starts
 # (inference-perf ends a stage only when all its requests finish).

@@ -1,0 +1,88 @@
+{
+ "run": "bursty",
+ "epoch0": 1767225600.0,
+ "first_arrival_s": 1.206606,
+ "horizon_s": 3665.0,
+ "lead_in_s": 0.0,
+ "ready_at_load_start": {
+  "pool": 1
+ },
+ "arm": {
+  "pin": null,
+  "static": null,
+  "start": {
+   "pool": 1
+  }
+ },
+ "lab": "/work/src/blis-signal-lab",
+ "lab_commit": "25f2dfb6259853e784ee9e85911c8e4fa63770c6",
+ "scenario": "qwen3-14b-h100-bf16-vllm-tp1.yaml",
+ "seed": null,
+ "memory": {
+  "available_at_start_gib": 1777.85,
+  "reserve_gib": 4.0,
+  "max_rss_gib": 40.0,
+  "peak_rss_gib": 2.69,
+  "killed": null
+ },
+ "fates": {
+  "generated": 4632,
+  "completed": 4464,
+  "dropped": {
+   "gateway_expired": 168
+  },
+  "timed_out": 0,
+  "in_flight_at_horizon": 0,
+  "queued_at_horizon": 0,
+  "not_started": 0,
+  "length_capped": 0
+ },
+ "hpa_log_sha256": {
+  "signals-hpa.csv": "b494b11c21406ffc51f3bc1aaa6ea5208672fd87d4d6042208ef65e0776be825"
+ },
+ "schedule": {
+  "what": "bursty, blend: 720 s at 0.2 x C = 1.019 req/s, then 3 x (158 s at 0.7 x C = 3.566 req/s, 720 s quiet)",
+  "seed": 108,
+  "duration_s": 3354,
+  "expected_requests": 4624,
+  "timeout_s": 311,
+  "drain_s": 311,
+  "phases": [
+   {
+    "seconds": 720,
+    "rate": 1.0188,
+    "mix": "8192:256,2048:2048,256:4096"
+   },
+   {
+    "seconds": 158,
+    "rate": 3.5658,
+    "mix": "8192:256,2048:2048,256:4096"
+   },
+   {
+    "seconds": 720,
+    "rate": 1.0188,
+    "mix": "8192:256,2048:2048,256:4096"
+   },
+   {
+    "seconds": 158,
+    "rate": 3.5658,
+    "mix": "8192:256,2048:2048,256:4096"
+   },
+   {
+    "seconds": 720,
+    "rate": 1.0188,
+    "mix": "8192:256,2048:2048,256:4096"
+   },
+   {
+    "seconds": 158,
+    "rate": 3.5658,
+    "mix": "8192:256,2048:2048,256:4096"
+   },
+   {
+    "seconds": 720,
+    "rate": 1.0188,
+    "mix": "8192:256,2048:2048,256:4096"
+   }
+  ]
+ }
+}

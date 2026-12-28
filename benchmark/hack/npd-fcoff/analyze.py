@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reduce one npd-fcoff llm-d-benchmark run to the research benchmark's metrics.
+"""Reduce one npd-fcoff llm-d-benchmark run to the reference benchmark's metrics.
 
   analyze.py run   <results_dir> [--trace <trace.csv>] [--prom URL | --kube-context CTX]
                    --namespace NS [--deployment NAME] [--bin 60] [--out run.json]
@@ -9,7 +9,7 @@
 per_request_lifecycle_metrics.json, or the workspace.tar.zst it is packed in),
 e.g. benchmark/results/<session>/results/<experiment-id>_1.
 
-`run` mirrors the research analyze.py for a law-mode run (without --trace, e.g.
+`run` mirrors the reference analysis for a law-mode run (without --trace, e.g.
 the generated agentic workload, the client's offered load is the requests it
 actually sent, with the lengths inference-perf recorded):
   - client side, per schedule segment: offered req/s and work tok/s
@@ -19,10 +19,10 @@ actually sent, with the lengths inference-perf recorded):
     trigger, its components (D1, D15, L_p, L_out), the HPA's desired/current
     replicas, the Deployment's ready replicas, prefix-cache hit rate;
   - the sync check: trigger / client-offered nu per --bin seconds (the
-    research kind validation's "trigger tracks the sent rate" verdict);
+    reference kind validation's "trigger tracks the sent rate" verdict);
   - GPU-seconds = integral of ready replicas over the client window.
 `knee` reduces a fixed-replica staircase to C_P and nu_max (A = 0.95 crossing),
-interpolating between the stages' measured offered rates (the research reduction
+interpolating between the stages' measured offered rates (the reference reduction
 used the nominal ones, so it reads ~3 % higher on the same data).
 
 Per-request timestamps are monotonic (perf_counter) in inference-perf, so the
@@ -169,7 +169,7 @@ def latency_summary(reqs):
         "requests": len(reqs), "ok": len(ok),
         "error_rate": r3((len(reqs) - len(ok)) / len(reqs)) if reqs else None,
         "errors": sorted({q["err"] for q in reqs if q["err"]}),
-        # failed requests count against attainment, as in the research A
+        # failed requests count against attainment, as in the reference A
         "A_ttft_le_1s": r3(sum(1 for q in ok if q["ttft"] is not None and q["ttft"] <= SLO_TTFT) / len(reqs))
         if reqs else None,
         "ttft_s": {f"p{p}": r3(pct([q["ttft"] for q in ok], p)) for p in (50, 90, 99)},
@@ -300,7 +300,7 @@ def cmd_run(a):
         })
 
     # sync check: client-offered nu vs trigger per bin (trigger at bin end + 60 s
-    # of rate-window lag, the research kind validation's convention)
+    # of rate-window lag, the reference kind validation's convention)
     bins = []
     for b0 in range(0, int(duration) - a.bin + 1, a.bin):
         rows = [r for r in trace if b0 <= r[0] < b0 + a.bin]

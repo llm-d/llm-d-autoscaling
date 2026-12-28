@@ -1,8 +1,7 @@
 # BACKEND OVERLAY — real vLLM on GPU, single Deployment (no P/D), OpenShift
 # Apply with: --cluster-config benchmark/config/cluster-configs/ocp/vllm-npd.yaml
 #
-# The npd-fcoff GPU plant of llm-d-autoscaling-research task 0426 (namespace
-# eppirg on pokprod001): Qwen/Qwen3-8B bf16, ONE H100 80GB per replica, vLLM
+# The npd-fcoff GPU plant: Qwen/Qwen3-8B bf16, ONE H100 80GB per replica, vLLM
 # v0.31.0, --max-model-len 32768 (the agentic workload needs > 8k contexts),
 # --max-num-seqs 128. Pair it with
 # scenarios/staging/optimized-baseline/{baseline,npd-fcoff}.yaml, whose
@@ -11,10 +10,10 @@
 # Unlike ocp/vllm.yaml (P/D, NixlConnector), this overlay serves the aggregated
 # path: no KV-transfer config, no routing sidecar, one Deployment.
 #
-# Image: pinned to the research plant's engine, upstream vLLM v0.31.0 by
+# Image: pinned to the plant's engine, upstream vLLM v0.31.0 by
 # digest. `ghcr.io/llm-d/llm-d-cuda` with `tag: auto` resolves to an older
 # llm-d build (0.3.0 at the time of writing), whose knee is not comparable to
-# the research one. The knee is a property of the engine: re-measure it
+# this one. The knee is a property of the engine: re-measure it
 # (knee.yaml.in) whenever this image changes.
 #
 # Merge note: dicts deep-merge, lists replace wholesale. This overlay sets
@@ -51,7 +50,7 @@ extraObjects:
         name: keda-prometheus-auth
         namespace: ${namespace.name}
 
-# GPU scheduling. Uncomment nodeSelector to pin to the research plant's GPU.
+# GPU scheduling. Uncomment nodeSelector to pin to the plant's GPU.
 affinity:
   enabled: false
   # enabled: true

@@ -1,0 +1,1667 @@
+series,t_s,value,source
+offered_in,15.0,3012.2667,"client records, sent per 30 s"
+offered_in,45.0,4846.9333,"client records, sent per 30 s"
+offered_in,75.0,3822.9333,"client records, sent per 30 s"
+offered_in,105.0,2619.7333,"client records, sent per 30 s"
+offered_in,135.0,5017.6,"client records, sent per 30 s"
+offered_in,165.0,3959.4667,"client records, sent per 30 s"
+offered_in,195.0,2841.6,"client records, sent per 30 s"
+offered_in,225.0,3208.5333,"client records, sent per 30 s"
+offered_in,255.0,3259.7333,"client records, sent per 30 s"
+offered_in,285.0,5256.5333,"client records, sent per 30 s"
+offered_in,315.0,12322.1333,"client records, sent per 30 s"
+offered_in,345.0,15368.5333,"client records, sent per 30 s"
+offered_in,375.0,7799.4667,"client records, sent per 30 s"
+offered_in,405.0,5358.9333,"client records, sent per 30 s"
+offered_in,435.0,3114.6667,"client records, sent per 30 s"
+offered_in,465.0,3020.8,"client records, sent per 30 s"
+offered_in,495.0,3515.7333,"client records, sent per 30 s"
+offered_in,525.0,7987.2,"client records, sent per 30 s"
+offered_in,555.0,12356.2667,"client records, sent per 30 s"
+offered_in,585.0,13969.0667,"client records, sent per 30 s"
+offered_in,615.0,6101.3333,"client records, sent per 30 s"
+offered_in,645.0,2858.6667,"client records, sent per 30 s"
+offered_in,675.0,4753.0667,"client records, sent per 30 s"
+offered_in,705.0,3933.8667,"client records, sent per 30 s"
+offered_in,735.0,3080.5333,"client records, sent per 30 s"
+offered_in,765.0,9600.0,"client records, sent per 30 s"
+offered_in,795.0,12595.2,"client records, sent per 30 s"
+offered_in,825.0,14097.0667,"client records, sent per 30 s"
+offered_in,855.0,2491.7333,"client records, sent per 30 s"
+offered_in,885.0,4258.1333,"client records, sent per 30 s"
+offered_in,915.0,4352.0,"client records, sent per 30 s"
+offered_in,945.0,3481.6,"client records, sent per 30 s"
+offered_in,975.0,5990.4,"client records, sent per 30 s"
+offered_in,1005.0,11153.0667,"client records, sent per 30 s"
+offered_in,1035.0,13431.4667,"client records, sent per 30 s"
+offered_in,1065.0,9787.7333,"client records, sent per 30 s"
+offered_in,1095.0,2474.6667,"client records, sent per 30 s"
+offered_in,1125.0,3677.8667,"client records, sent per 30 s"
+offered_in,1155.0,4053.3333,"client records, sent per 30 s"
+offered_in,1185.0,5188.2667,"client records, sent per 30 s"
+offered_in,1215.0,7261.8667,"client records, sent per 30 s"
+offered_in,1245.0,14438.4,"client records, sent per 30 s"
+offered_in,1275.0,12014.9333,"client records, sent per 30 s"
+offered_in,1305.0,4147.2,"client records, sent per 30 s"
+offered_in,1335.0,5009.0667,"client records, sent per 30 s"
+offered_in,1365.0,2688.0,"client records, sent per 30 s"
+offered_in,1395.0,6340.2667,"client records, sent per 30 s"
+offered_in,1425.0,3148.8,"client records, sent per 30 s"
+offered_in,1455.0,10948.2667,"client records, sent per 30 s"
+offered_in,1485.0,13141.3333,"client records, sent per 30 s"
+offered_in,1515.0,11528.5333,"client records, sent per 30 s"
+offered_in,1545.0,3259.7333,"client records, sent per 30 s"
+offered_in,1575.0,4386.1333,"client records, sent per 30 s"
+offered_in,1605.0,3763.2,"client records, sent per 30 s"
+offered_in,1635.0,3328.0,"client records, sent per 30 s"
+offered_in,1665.0,2781.8667,"client records, sent per 30 s"
+offered_in,1695.0,2867.2,"client records, sent per 30 s"
+offered_in,1725.0,5213.8667,"client records, sent per 30 s"
+offered_in,1755.0,4249.6,"client records, sent per 30 s"
+offered_in,1785.0,5674.6667,"client records, sent per 30 s"
+offered_in,1815.0,4369.0667,"client records, sent per 30 s"
+offered_in,1845.0,4923.7333,"client records, sent per 30 s"
+offered_in,1875.0,2756.2667,"client records, sent per 30 s"
+offered_in,1905.0,4104.5333,"client records, sent per 30 s"
+offered_in,1935.0,4241.0667,"client records, sent per 30 s"
+offered_in,1965.0,4437.3333,"client records, sent per 30 s"
+offered_in,1995.0,1612.8,"client records, sent per 30 s"
+offered_in,2025.0,4514.1333,"client records, sent per 30 s"
+offered_in,2055.0,2056.5333,"client records, sent per 30 s"
+offered_in,2085.0,2995.2,"client records, sent per 30 s"
+offered_in,2115.0,3473.0667,"client records, sent per 30 s"
+offered_in,2145.0,3046.4,"client records, sent per 30 s"
+offered_in,2175.0,4113.0667,"client records, sent per 30 s"
+offered_in,2205.0,4471.4667,"client records, sent per 30 s"
+offered_in,2235.0,2312.5333,"client records, sent per 30 s"
+offered_out,15.0,3072.0,"client records, sent per 30 s"
+offered_out,45.0,2167.4667,"client records, sent per 30 s"
+offered_out,75.0,2201.6,"client records, sent per 30 s"
+offered_out,105.0,2176.0,"client records, sent per 30 s"
+offered_out,135.0,2056.5333,"client records, sent per 30 s"
+offered_out,165.0,2073.6,"client records, sent per 30 s"
+offered_out,195.0,2653.8667,"client records, sent per 30 s"
+offered_out,225.0,1851.7333,"client records, sent per 30 s"
+offered_out,255.0,2670.9333,"client records, sent per 30 s"
+offered_out,285.0,2048.0,"client records, sent per 30 s"
+offered_out,315.0,7406.9333,"client records, sent per 30 s"
+offered_out,345.0,7688.5333,"client records, sent per 30 s"
+offered_out,375.0,6860.8,"client records, sent per 30 s"
+offered_out,405.0,2662.4,"client records, sent per 30 s"
+offered_out,435.0,2662.4,"client records, sent per 30 s"
+offered_out,465.0,1920.0,"client records, sent per 30 s"
+offered_out,495.0,2406.4,"client records, sent per 30 s"
+offered_out,525.0,3686.4,"client records, sent per 30 s"
+offered_out,555.0,7953.0667,"client records, sent per 30 s"
+offered_out,585.0,8388.2667,"client records, sent per 30 s"
+offered_out,615.0,4300.8,"client records, sent per 30 s"
+offered_out,645.0,1638.4,"client records, sent per 30 s"
+offered_out,675.0,2449.0667,"client records, sent per 30 s"
+offered_out,705.0,2423.4667,"client records, sent per 30 s"
+offered_out,735.0,2116.2667,"client records, sent per 30 s"
+offered_out,765.0,4881.0667,"client records, sent per 30 s"
+offered_out,795.0,9233.0667,"client records, sent per 30 s"
+offered_out,825.0,7594.6667,"client records, sent per 30 s"
+offered_out,855.0,2176.0,"client records, sent per 30 s"
+offered_out,885.0,2227.2,"client records, sent per 30 s"
+offered_out,915.0,2705.0667,"client records, sent per 30 s"
+offered_out,945.0,2124.8,"client records, sent per 30 s"
+offered_out,975.0,3285.3333,"client records, sent per 30 s"
+offered_out,1005.0,7168.0,"client records, sent per 30 s"
+offered_out,1035.0,8507.7333,"client records, sent per 30 s"
+offered_out,1065.0,5572.2667,"client records, sent per 30 s"
+offered_out,1095.0,878.9333,"client records, sent per 30 s"
+offered_out,1125.0,2952.5333,"client records, sent per 30 s"
+offered_out,1155.0,2022.4,"client records, sent per 30 s"
+offered_out,1185.0,3268.2667,"client records, sent per 30 s"
+offered_out,1215.0,4403.2,"client records, sent per 30 s"
+offered_out,1245.0,8200.5333,"client records, sent per 30 s"
+offered_out,1275.0,8140.8,"client records, sent per 30 s"
+offered_out,1305.0,3029.3333,"client records, sent per 30 s"
+offered_out,1335.0,2184.5333,"client records, sent per 30 s"
+offered_out,1365.0,2244.2667,"client records, sent per 30 s"
+offered_out,1395.0,3234.1333,"client records, sent per 30 s"
+offered_out,1425.0,2184.5333,"client records, sent per 30 s"
+offered_out,1455.0,7227.7333,"client records, sent per 30 s"
+offered_out,1485.0,7697.0667,"client records, sent per 30 s"
+offered_out,1515.0,6766.9333,"client records, sent per 30 s"
+offered_out,1545.0,2670.9333,"client records, sent per 30 s"
+offered_out,1575.0,2227.2,"client records, sent per 30 s"
+offered_out,1605.0,2269.8667,"client records, sent per 30 s"
+offered_out,1635.0,2474.6667,"client records, sent per 30 s"
+offered_out,1665.0,1433.6,"client records, sent per 30 s"
+offered_out,1695.0,3063.4667,"client records, sent per 30 s"
+offered_out,1725.0,2389.3333,"client records, sent per 30 s"
+offered_out,1755.0,2355.2,"client records, sent per 30 s"
+offered_out,1785.0,2065.0667,"client records, sent per 30 s"
+offered_out,1815.0,1954.1333,"client records, sent per 30 s"
+offered_out,1845.0,2636.8,"client records, sent per 30 s"
+offered_out,1875.0,2312.5333,"client records, sent per 30 s"
+offered_out,1905.0,1817.6,"client records, sent per 30 s"
+offered_out,1935.0,1689.6,"client records, sent per 30 s"
+offered_out,1965.0,1757.8667,"client records, sent per 30 s"
+offered_out,1995.0,2483.2,"client records, sent per 30 s"
+offered_out,2025.0,2491.7333,"client records, sent per 30 s"
+offered_out,2055.0,1885.8667,"client records, sent per 30 s"
+offered_out,2085.0,2798.9333,"client records, sent per 30 s"
+offered_out,2115.0,3276.8,"client records, sent per 30 s"
+offered_out,2145.0,2594.1333,"client records, sent per 30 s"
+offered_out,2175.0,1954.1333,"client records, sent per 30 s"
+offered_out,2205.0,2568.5333,"client records, sent per 30 s"
+offered_out,2235.0,1356.8,"client records, sent per 30 s"
+offered_req,15.0,1.1667,"client records, sent per 30 s"
+offered_req,45.0,1.2,"client records, sent per 30 s"
+offered_req,75.0,1.1,"client records, sent per 30 s"
+offered_req,105.0,0.9,"client records, sent per 30 s"
+offered_req,135.0,1.1,"client records, sent per 30 s"
+offered_req,165.0,1.0667,"client records, sent per 30 s"
+offered_req,195.0,1.0667,"client records, sent per 30 s"
+offered_req,225.0,0.9,"client records, sent per 30 s"
+offered_req,255.0,1.1,"client records, sent per 30 s"
+offered_req,285.0,1.2,"client records, sent per 30 s"
+offered_req,315.0,3.4667,"client records, sent per 30 s"
+offered_req,345.0,3.9667,"client records, sent per 30 s"
+offered_req,375.0,2.8,"client records, sent per 30 s"
+offered_req,405.0,1.3667,"client records, sent per 30 s"
+offered_req,435.0,1.1,"client records, sent per 30 s"
+offered_req,465.0,0.8667,"client records, sent per 30 s"
+offered_req,495.0,1.0667,"client records, sent per 30 s"
+offered_req,525.0,1.9667,"client records, sent per 30 s"
+offered_req,555.0,3.6,"client records, sent per 30 s"
+offered_req,585.0,4.0,"client records, sent per 30 s"
+offered_req,615.0,1.9333,"client records, sent per 30 s"
+offered_req,645.0,0.8,"client records, sent per 30 s"
+offered_req,675.0,1.2,"client records, sent per 30 s"
+offered_req,705.0,1.1,"client records, sent per 30 s"
+offered_req,735.0,0.9667,"client records, sent per 30 s"
+offered_req,765.0,2.5,"client records, sent per 30 s"
+offered_req,795.0,4.0333,"client records, sent per 30 s"
+offered_req,825.0,3.7333,"client records, sent per 30 s"
+offered_req,855.0,0.8667,"client records, sent per 30 s"
+offered_req,885.0,1.1,"client records, sent per 30 s"
+offered_req,915.0,1.2333,"client records, sent per 30 s"
+offered_req,945.0,1.0333,"client records, sent per 30 s"
+offered_req,975.0,1.6333,"client records, sent per 30 s"
+offered_req,1005.0,3.2667,"client records, sent per 30 s"
+offered_req,1035.0,3.9667,"client records, sent per 30 s"
+offered_req,1065.0,2.6667,"client records, sent per 30 s"
+offered_req,1095.0,0.5667,"client records, sent per 30 s"
+offered_req,1125.0,1.2333,"client records, sent per 30 s"
+offered_req,1155.0,1.0,"client records, sent per 30 s"
+offered_req,1185.0,1.5,"client records, sent per 30 s"
+offered_req,1215.0,2.1,"client records, sent per 30 s"
+offered_req,1245.0,4.0,"client records, sent per 30 s"
+offered_req,1275.0,3.6333,"client records, sent per 30 s"
+offered_req,1305.0,1.3333,"client records, sent per 30 s"
+offered_req,1335.0,1.1667,"client records, sent per 30 s"
+offered_req,1365.0,0.9333,"client records, sent per 30 s"
+offered_req,1395.0,1.6333,"client records, sent per 30 s"
+offered_req,1425.0,1.0,"client records, sent per 30 s"
+offered_req,1455.0,3.2667,"client records, sent per 30 s"
+offered_req,1485.0,3.6667,"client records, sent per 30 s"
+offered_req,1515.0,3.2333,"client records, sent per 30 s"
+offered_req,1545.0,1.1,"client records, sent per 30 s"
+offered_req,1575.0,1.1333,"client records, sent per 30 s"
+offered_req,1605.0,1.1,"client records, sent per 30 s"
+offered_req,1635.0,1.0333,"client records, sent per 30 s"
+offered_req,1665.0,0.7333,"client records, sent per 30 s"
+offered_req,1695.0,1.1667,"client records, sent per 30 s"
+offered_req,1725.0,1.2667,"client records, sent per 30 s"
+offered_req,1755.0,1.1667,"client records, sent per 30 s"
+offered_req,1785.0,1.2333,"client records, sent per 30 s"
+offered_req,1815.0,1.0667,"client records, sent per 30 s"
+offered_req,1845.0,1.3667,"client records, sent per 30 s"
+offered_req,1875.0,0.9667,"client records, sent per 30 s"
+offered_req,1905.0,0.9667,"client records, sent per 30 s"
+offered_req,1935.0,0.9333,"client records, sent per 30 s"
+offered_req,1965.0,1.0,"client records, sent per 30 s"
+offered_req,1995.0,0.8667,"client records, sent per 30 s"
+offered_req,2025.0,1.2667,"client records, sent per 30 s"
+offered_req,2055.0,0.7667,"client records, sent per 30 s"
+offered_req,2085.0,1.1,"client records, sent per 30 s"
+offered_req,2115.0,1.3333,"client records, sent per 30 s"
+offered_req,2145.0,1.0667,"client records, sent per 30 s"
+offered_req,2175.0,1.0,"client records, sent per 30 s"
+offered_req,2205.0,1.2333,"client records, sent per 30 s"
+offered_req,2235.0,0.6333,"client records, sent per 30 s"
+trigger_composite,-0.65,0.0,Prometheus range query
+trigger_composite,14.35,9036.8,Prometheus range query
+trigger_composite,29.35,10542.9333,Prometheus range query
+trigger_composite,44.35,11647.4311,Prometheus range query
+trigger_composite,59.35,11160.3858,Prometheus range query
+trigger_composite,74.35,10463.9911,Prometheus range query
+trigger_composite,89.35,10263.2727,Prometheus range query
+trigger_composite,104.35,8613.0369,Prometheus range query
+trigger_composite,119.35,8734.2545,Prometheus range query
+trigger_composite,134.35,9180.7135,Prometheus range query
+trigger_composite,149.35,10169.4599,Prometheus range query
+trigger_composite,164.35,11093.8975,Prometheus range query
+trigger_composite,179.35,11193.5747,Prometheus range query
+trigger_composite,194.35,10776.1632,Prometheus range query
+trigger_composite,209.35,12094.0238,Prometheus range query
+trigger_composite,224.35,10485.2184,Prometheus range query
+trigger_composite,239.35,10683.4598,Prometheus range query
+trigger_composite,254.35,11268.5087,Prometheus range query
+trigger_composite,269.35,10950.4927,Prometheus range query
+trigger_composite,284.35,12068.6836,Prometheus range query
+trigger_composite,299.35,11665.2218,Prometheus range query
+trigger_composite,314.35,18138.8887,Prometheus range query
+trigger_composite,329.35,25342.6447,Prometheus range query
+trigger_composite,344.35,31429.0211,Prometheus range query
+trigger_composite,359.35,36162.5378,Prometheus range query
+trigger_composite,374.35,34936.6857,Prometheus range query
+trigger_composite,389.35,31805.4729,Prometheus range query
+trigger_composite,404.35,23904.1689,Prometheus range query
+trigger_composite,419.35,19258.5792,Prometheus range query
+trigger_composite,434.35,12390.9666,Prometheus range query
+trigger_composite,449.35,11464.8824,Prometheus range query
+trigger_composite,464.35,9846.4045,Prometheus range query
+trigger_composite,479.35,9801.931,Prometheus range query
+trigger_composite,494.35,10010.073,Prometheus range query
+trigger_composite,509.35,11415.8677,Prometheus range query
+trigger_composite,524.35,11927.9888,Prometheus range query
+trigger_composite,539.35,17666.89,Prometheus range query
+trigger_composite,554.35,24370.2994,Prometheus range query
+trigger_composite,569.35,32868.6762,Prometheus range query
+trigger_composite,584.35,39632.1662,Prometheus range query
+trigger_composite,599.35,38567.3876,Prometheus range query
+trigger_composite,614.35,37249.3001,Prometheus range query
+trigger_composite,629.35,28654.4873,Prometheus range query
+trigger_composite,644.35,19935.3148,Prometheus range query
+trigger_composite,659.35,12185.2285,Prometheus range query
+trigger_composite,674.35,9572.6526,Prometheus range query
+trigger_composite,689.35,10290.4696,Prometheus range query
+trigger_composite,704.35,13123.4751,Prometheus range query
+trigger_composite,719.35,13965.6628,Prometheus range query
+trigger_composite,734.35,12805.113,Prometheus range query
+trigger_composite,749.35,12045.3205,Prometheus range query
+trigger_composite,764.35,14350.1498,Prometheus range query
+trigger_composite,779.35,19031.2071,Prometheus range query
+trigger_composite,794.35,27495.6694,Prometheus range query
+trigger_composite,809.35,35608.2986,Prometheus range query
+trigger_composite,824.35,35890.56,Prometheus range query
+trigger_composite,839.35,37312.8495,Prometheus range query
+trigger_composite,854.35,28119.5867,Prometheus range query
+trigger_composite,869.35,21540.8485,Prometheus range query
+trigger_composite,884.35,14849.7319,Prometheus range query
+trigger_composite,899.35,10261.4336,Prometheus range query
+trigger_composite,914.35,12795.7686,Prometheus range query
+trigger_composite,929.35,13688.6574,Prometheus range query
+trigger_composite,944.35,15700.41,Prometheus range query
+trigger_composite,959.35,12942.1427,Prometheus range query
+trigger_composite,974.35,12701.5747,Prometheus range query
+trigger_composite,989.35,14362.9159,Prometheus range query
+trigger_composite,1004.35,20604.9413,Prometheus range query
+trigger_composite,1019.35,25881.6,Prometheus range query
+trigger_composite,1034.35,33340.3881,Prometheus range query
+trigger_composite,1049.35,35413.9908,Prometheus range query
+trigger_composite,1064.35,36787.9455,Prometheus range query
+trigger_composite,1079.35,31035.7696,Prometheus range query
+trigger_composite,1094.35,22690.4436,Prometheus range query
+trigger_composite,1109.35,14767.4731,Prometheus range query
+trigger_composite,1124.35,10057.9556,Prometheus range query
+trigger_composite,1139.35,10697.7513,Prometheus range query
+trigger_composite,1154.35,11125.1834,Prometheus range query
+trigger_composite,1169.35,12751.6188,Prometheus range query
+trigger_composite,1184.35,13213.8408,Prometheus range query
+trigger_composite,1199.35,14094.4352,Prometheus range query
+trigger_composite,1214.35,14858.8324,Prometheus range query
+trigger_composite,1229.35,19277.9294,Prometheus range query
+trigger_composite,1244.35,24187.6397,Prometheus range query
+trigger_composite,1259.35,30341.4365,Prometheus range query
+trigger_composite,1274.35,37044.6961,Prometheus range query
+trigger_composite,1289.35,37511.5294,Prometheus range query
+trigger_composite,1304.35,31797.8511,Prometheus range query
+trigger_composite,1319.35,23712.4267,Prometheus range query
+trigger_composite,1334.35,16926.6158,Prometheus range query
+trigger_composite,1349.35,10278.7251,Prometheus range query
+trigger_composite,1364.35,11636.736,Prometheus range query
+trigger_composite,1379.35,12323.6444,Prometheus range query
+trigger_composite,1394.35,13678.1211,Prometheus range query
+trigger_composite,1409.35,15976.6058,Prometheus range query
+trigger_composite,1424.35,13190.4,Prometheus range query
+trigger_composite,1439.35,12847.8713,Prometheus range query
+trigger_composite,1454.35,14803.9555,Prometheus range query
+trigger_composite,1469.35,22810.9581,Prometheus range query
+trigger_composite,1484.35,30273.3479,Prometheus range query
+trigger_composite,1499.35,36417.7842,Prometheus range query
+trigger_composite,1514.35,35820.2071,Prometheus range query
+trigger_composite,1529.35,31984.9988,Prometheus range query
+trigger_composite,1544.35,26429.5758,Prometheus range query
+trigger_composite,1559.35,20426.3898,Prometheus range query
+trigger_composite,1574.35,14607.1605,Prometheus range query
+trigger_composite,1589.35,13373.6626,Prometheus range query
+trigger_composite,1604.35,13404.6396,Prometheus range query
+trigger_composite,1619.35,13131.6853,Prometheus range query
+trigger_composite,1634.35,12516.0775,Prometheus range query
+trigger_composite,1649.35,12172.5016,Prometheus range query
+trigger_composite,1664.35,10267.038,Prometheus range query
+trigger_composite,1679.35,9362.0582,Prometheus range query
+trigger_composite,1694.35,8257.0722,Prometheus range query
+trigger_composite,1709.35,10632.5333,Prometheus range query
+trigger_composite,1724.35,11529.0353,Prometheus range query
+trigger_composite,1739.35,13359.1183,Prometheus range query
+trigger_composite,1754.35,13577.5533,Prometheus range query
+trigger_composite,1769.35,12619.892,Prometheus range query
+trigger_composite,1784.35,11750.7808,Prometheus range query
+trigger_composite,1799.35,12891.1515,Prometheus range query
+trigger_composite,1814.35,13041.0186,Prometheus range query
+trigger_composite,1829.35,12368.5359,Prometheus range query
+trigger_composite,1844.35,10803.9324,Prometheus range query
+trigger_composite,1859.35,13126.9264,Prometheus range query
+trigger_composite,1874.35,11242.7221,Prometheus range query
+trigger_composite,1889.35,10737.4484,Prometheus range query
+trigger_composite,1904.35,9951.15,Prometheus range query
+trigger_composite,1919.35,10135.4305,Prometheus range query
+trigger_composite,1934.35,10155.4794,Prometheus range query
+trigger_composite,1949.35,9977.9885,Prometheus range query
+trigger_composite,1964.35,10296.2361,Prometheus range query
+trigger_composite,1979.35,10476.6171,Prometheus range query
+trigger_composite,1994.35,10425.3525,Prometheus range query
+trigger_composite,2009.35,10399.334,Prometheus range query
+trigger_composite,2024.35,10461.5447,Prometheus range query
+trigger_composite,2039.35,11742.7532,Prometheus range query
+trigger_composite,2054.35,10505.5367,Prometheus range query
+trigger_composite,2069.35,10433.8963,Prometheus range query
+trigger_composite,2084.35,10544.6982,Prometheus range query
+trigger_composite,2099.35,10589.3118,Prometheus range query
+trigger_composite,2114.35,11783.9443,Prometheus range query
+trigger_composite,2129.35,12329.0239,Prometheus range query
+trigger_composite,2144.35,12592.6922,Prometheus range query
+trigger_composite,2159.35,11387.0869,Prometheus range query
+trigger_composite,2174.35,11263.7828,Prometheus range query
+trigger_composite,2189.35,10652.407,Prometheus range query
+trigger_composite,2204.35,11230.4217,Prometheus range query
+trigger_composite,2219.35,12083.2765,Prometheus range query
+trigger_composite,2234.35,12478.5626,Prometheus range query
+trigger_composite,2249.35,9851.0634,Prometheus range query
+trigger_composite,2264.35,6001.6257,Prometheus range query
+trigger_composite,2279.35,3215.8979,Prometheus range query
+trigger_composite,2294.35,871.9993,Prometheus range query
+trigger_composite,2309.35,0.0,Prometheus range query
+trigger_composite,2324.35,0.0,Prometheus range query
+trigger_composite,2339.35,0.0,Prometheus range query
+trigger_composite,2354.35,0.0,Prometheus range query
+trigger_composite,2369.35,0.0,Prometheus range query
+trigger_composite,2384.35,0.0,Prometheus range query
+trigger_composite,2399.35,0.0,Prometheus range query
+trigger_composite,2414.35,0.0,Prometheus range query
+trigger_composite,2429.35,0.0,Prometheus range query
+trigger_composite,2444.35,0.0,Prometheus range query
+trigger_composite,2459.35,0.0,Prometheus range query
+trigger_composite,2474.35,0.0,Prometheus range query
+trigger_composite,2489.35,0.0,Prometheus range query
+trigger_composite,2504.35,0.0,Prometheus range query
+trigger_composite,2519.35,0.0,Prometheus range query
+trigger_composite,2534.35,0.0,Prometheus range query
+trigger_composite,2549.35,0.0,Prometheus range query
+hpa_desired,-0.65,1,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,14.35,2,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,29.35,2,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,44.35,2,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,59.35,2,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,74.35,2,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,89.35,2,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,104.35,2,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,119.35,2,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,134.35,2,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,149.35,2,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,164.35,2,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,179.35,2,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,194.35,2,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,209.35,2,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,224.35,2,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,239.35,2,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,254.35,2,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,269.35,2,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,284.35,2,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,299.35,2,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,314.35,3,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,329.35,3,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,344.35,3,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,359.35,3,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,374.35,3,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,389.35,3,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,404.35,3,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,419.35,3,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,434.35,3,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,449.35,3,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,464.35,3,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,479.35,3,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,494.35,3,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,509.35,3,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,524.35,3,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,539.35,3,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,554.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,569.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,584.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,599.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,614.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,629.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,644.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,659.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,674.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,689.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,704.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,719.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,734.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,749.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,764.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,779.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,794.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,809.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,824.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,839.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,854.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,869.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,884.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,899.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,914.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,929.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,944.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,959.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,974.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,989.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1004.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1019.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1034.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1049.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1064.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1079.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1094.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1109.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1124.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1139.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1154.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1169.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1184.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1199.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1214.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1229.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1244.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1259.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1274.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1289.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1304.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1319.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1334.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1349.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1364.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1379.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1394.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1409.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1424.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1439.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1454.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1469.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1484.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1499.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1514.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1529.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1544.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1559.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1574.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1589.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1604.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1619.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1634.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1649.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1664.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1679.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1694.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1709.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1724.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1739.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1754.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1769.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1784.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1799.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1814.35,6,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1829.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1844.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1859.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1874.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1889.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1904.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1919.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1934.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1949.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1964.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1979.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,1994.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2009.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2024.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2039.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2054.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2069.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2084.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2099.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2114.35,5,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2129.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2144.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2159.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2174.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2189.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2204.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2219.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2234.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2249.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2264.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2279.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2294.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2309.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2324.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2339.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2354.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2369.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2384.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2399.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2414.35,4,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2429.35,3,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2444.35,3,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2459.35,3,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2474.35,3,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2489.35,3,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2504.35,3,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2519.35,3,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2534.35,3,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+hpa_desired,2549.35,3,autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+ready,-0.65,1,replica_status_timeseries.json
+ready,4.35,1,replica_status_timeseries.json
+ready,9.35,1,replica_status_timeseries.json
+ready,14.35,1,replica_status_timeseries.json
+ready,19.35,1,replica_status_timeseries.json
+ready,24.35,1,replica_status_timeseries.json
+ready,29.35,1,replica_status_timeseries.json
+ready,34.35,1,replica_status_timeseries.json
+ready,39.35,1,replica_status_timeseries.json
+ready,44.35,1,replica_status_timeseries.json
+ready,49.35,1,replica_status_timeseries.json
+ready,54.35,1,replica_status_timeseries.json
+ready,59.35,1,replica_status_timeseries.json
+ready,64.35,1,replica_status_timeseries.json
+ready,69.35,1,replica_status_timeseries.json
+ready,74.35,1,replica_status_timeseries.json
+ready,79.35,1,replica_status_timeseries.json
+ready,84.35,1,replica_status_timeseries.json
+ready,89.35,1,replica_status_timeseries.json
+ready,94.35,1,replica_status_timeseries.json
+ready,99.35,1,replica_status_timeseries.json
+ready,104.35,1,replica_status_timeseries.json
+ready,109.35,1,replica_status_timeseries.json
+ready,114.35,1,replica_status_timeseries.json
+ready,119.35,1,replica_status_timeseries.json
+ready,124.35,1,replica_status_timeseries.json
+ready,129.35,1,replica_status_timeseries.json
+ready,134.35,1,replica_status_timeseries.json
+ready,139.35,1,replica_status_timeseries.json
+ready,144.35,2,replica_status_timeseries.json
+ready,149.35,2,replica_status_timeseries.json
+ready,154.35,2,replica_status_timeseries.json
+ready,159.35,2,replica_status_timeseries.json
+ready,164.35,2,replica_status_timeseries.json
+ready,169.35,2,replica_status_timeseries.json
+ready,174.35,2,replica_status_timeseries.json
+ready,179.35,2,replica_status_timeseries.json
+ready,184.35,2,replica_status_timeseries.json
+ready,189.35,2,replica_status_timeseries.json
+ready,194.35,2,replica_status_timeseries.json
+ready,199.35,2,replica_status_timeseries.json
+ready,204.35,2,replica_status_timeseries.json
+ready,209.35,2,replica_status_timeseries.json
+ready,214.35,2,replica_status_timeseries.json
+ready,219.35,2,replica_status_timeseries.json
+ready,224.35,2,replica_status_timeseries.json
+ready,229.35,2,replica_status_timeseries.json
+ready,234.35,2,replica_status_timeseries.json
+ready,239.35,2,replica_status_timeseries.json
+ready,244.35,2,replica_status_timeseries.json
+ready,249.35,2,replica_status_timeseries.json
+ready,254.35,2,replica_status_timeseries.json
+ready,259.35,2,replica_status_timeseries.json
+ready,264.35,2,replica_status_timeseries.json
+ready,269.35,2,replica_status_timeseries.json
+ready,274.35,2,replica_status_timeseries.json
+ready,279.35,2,replica_status_timeseries.json
+ready,284.35,2,replica_status_timeseries.json
+ready,289.35,2,replica_status_timeseries.json
+ready,294.35,2,replica_status_timeseries.json
+ready,299.35,2,replica_status_timeseries.json
+ready,304.35,2,replica_status_timeseries.json
+ready,309.35,2,replica_status_timeseries.json
+ready,314.35,2,replica_status_timeseries.json
+ready,319.35,2,replica_status_timeseries.json
+ready,324.35,2,replica_status_timeseries.json
+ready,329.35,2,replica_status_timeseries.json
+ready,334.35,2,replica_status_timeseries.json
+ready,339.35,2,replica_status_timeseries.json
+ready,344.35,2,replica_status_timeseries.json
+ready,349.35,2,replica_status_timeseries.json
+ready,354.35,2,replica_status_timeseries.json
+ready,359.35,2,replica_status_timeseries.json
+ready,364.35,2,replica_status_timeseries.json
+ready,369.35,2,replica_status_timeseries.json
+ready,374.35,2,replica_status_timeseries.json
+ready,379.35,2,replica_status_timeseries.json
+ready,384.35,2,replica_status_timeseries.json
+ready,389.35,2,replica_status_timeseries.json
+ready,394.35,2,replica_status_timeseries.json
+ready,399.35,2,replica_status_timeseries.json
+ready,404.35,2,replica_status_timeseries.json
+ready,409.35,2,replica_status_timeseries.json
+ready,414.35,2,replica_status_timeseries.json
+ready,419.35,2,replica_status_timeseries.json
+ready,424.35,2,replica_status_timeseries.json
+ready,429.35,2,replica_status_timeseries.json
+ready,434.35,2,replica_status_timeseries.json
+ready,439.35,2,replica_status_timeseries.json
+ready,444.35,3,replica_status_timeseries.json
+ready,449.35,3,replica_status_timeseries.json
+ready,454.35,3,replica_status_timeseries.json
+ready,459.35,3,replica_status_timeseries.json
+ready,464.35,3,replica_status_timeseries.json
+ready,469.35,3,replica_status_timeseries.json
+ready,474.35,3,replica_status_timeseries.json
+ready,479.35,3,replica_status_timeseries.json
+ready,484.35,3,replica_status_timeseries.json
+ready,489.35,3,replica_status_timeseries.json
+ready,494.35,3,replica_status_timeseries.json
+ready,499.35,3,replica_status_timeseries.json
+ready,504.35,3,replica_status_timeseries.json
+ready,509.35,3,replica_status_timeseries.json
+ready,514.35,3,replica_status_timeseries.json
+ready,519.35,3,replica_status_timeseries.json
+ready,524.35,3,replica_status_timeseries.json
+ready,529.35,3,replica_status_timeseries.json
+ready,534.35,3,replica_status_timeseries.json
+ready,539.35,3,replica_status_timeseries.json
+ready,544.35,3,replica_status_timeseries.json
+ready,549.35,3,replica_status_timeseries.json
+ready,554.35,3,replica_status_timeseries.json
+ready,559.35,3,replica_status_timeseries.json
+ready,564.35,3,replica_status_timeseries.json
+ready,569.35,3,replica_status_timeseries.json
+ready,574.35,3,replica_status_timeseries.json
+ready,579.35,3,replica_status_timeseries.json
+ready,584.35,3,replica_status_timeseries.json
+ready,589.35,3,replica_status_timeseries.json
+ready,594.35,3,replica_status_timeseries.json
+ready,599.35,3,replica_status_timeseries.json
+ready,604.35,3,replica_status_timeseries.json
+ready,609.35,3,replica_status_timeseries.json
+ready,614.35,3,replica_status_timeseries.json
+ready,619.35,3,replica_status_timeseries.json
+ready,624.35,3,replica_status_timeseries.json
+ready,629.35,3,replica_status_timeseries.json
+ready,634.35,3,replica_status_timeseries.json
+ready,639.35,3,replica_status_timeseries.json
+ready,644.35,3,replica_status_timeseries.json
+ready,649.35,3,replica_status_timeseries.json
+ready,654.35,3,replica_status_timeseries.json
+ready,659.35,3,replica_status_timeseries.json
+ready,664.35,3,replica_status_timeseries.json
+ready,669.35,3,replica_status_timeseries.json
+ready,674.35,3,replica_status_timeseries.json
+ready,679.35,3,replica_status_timeseries.json
+ready,684.35,4,replica_status_timeseries.json
+ready,689.35,4,replica_status_timeseries.json
+ready,694.35,4,replica_status_timeseries.json
+ready,699.35,4,replica_status_timeseries.json
+ready,704.35,4,replica_status_timeseries.json
+ready,709.35,4,replica_status_timeseries.json
+ready,714.35,4,replica_status_timeseries.json
+ready,719.35,4,replica_status_timeseries.json
+ready,724.35,4,replica_status_timeseries.json
+ready,729.35,4,replica_status_timeseries.json
+ready,734.35,4,replica_status_timeseries.json
+ready,739.35,4,replica_status_timeseries.json
+ready,744.35,4,replica_status_timeseries.json
+ready,749.35,4,replica_status_timeseries.json
+ready,754.35,4,replica_status_timeseries.json
+ready,759.35,4,replica_status_timeseries.json
+ready,764.35,4,replica_status_timeseries.json
+ready,769.35,4,replica_status_timeseries.json
+ready,774.35,4,replica_status_timeseries.json
+ready,779.35,4,replica_status_timeseries.json
+ready,784.35,4,replica_status_timeseries.json
+ready,789.35,4,replica_status_timeseries.json
+ready,794.35,4,replica_status_timeseries.json
+ready,799.35,4,replica_status_timeseries.json
+ready,804.35,4,replica_status_timeseries.json
+ready,809.35,4,replica_status_timeseries.json
+ready,814.35,4,replica_status_timeseries.json
+ready,819.35,4,replica_status_timeseries.json
+ready,824.35,4,replica_status_timeseries.json
+ready,829.35,4,replica_status_timeseries.json
+ready,834.35,4,replica_status_timeseries.json
+ready,839.35,4,replica_status_timeseries.json
+ready,844.35,4,replica_status_timeseries.json
+ready,849.35,4,replica_status_timeseries.json
+ready,854.35,4,replica_status_timeseries.json
+ready,859.35,4,replica_status_timeseries.json
+ready,864.35,4,replica_status_timeseries.json
+ready,869.35,4,replica_status_timeseries.json
+ready,874.35,4,replica_status_timeseries.json
+ready,879.35,4,replica_status_timeseries.json
+ready,884.35,4,replica_status_timeseries.json
+ready,889.35,4,replica_status_timeseries.json
+ready,894.35,4,replica_status_timeseries.json
+ready,899.35,4,replica_status_timeseries.json
+ready,904.35,4,replica_status_timeseries.json
+ready,909.35,4,replica_status_timeseries.json
+ready,914.35,4,replica_status_timeseries.json
+ready,919.35,4,replica_status_timeseries.json
+ready,924.35,4,replica_status_timeseries.json
+ready,929.35,4,replica_status_timeseries.json
+ready,934.35,4,replica_status_timeseries.json
+ready,939.35,5,replica_status_timeseries.json
+ready,944.35,5,replica_status_timeseries.json
+ready,949.35,5,replica_status_timeseries.json
+ready,954.35,5,replica_status_timeseries.json
+ready,959.35,5,replica_status_timeseries.json
+ready,964.35,5,replica_status_timeseries.json
+ready,969.35,5,replica_status_timeseries.json
+ready,974.35,5,replica_status_timeseries.json
+ready,979.35,5,replica_status_timeseries.json
+ready,984.35,5,replica_status_timeseries.json
+ready,989.35,5,replica_status_timeseries.json
+ready,994.35,5,replica_status_timeseries.json
+ready,999.35,5,replica_status_timeseries.json
+ready,1004.35,5,replica_status_timeseries.json
+ready,1009.35,5,replica_status_timeseries.json
+ready,1014.35,5,replica_status_timeseries.json
+ready,1019.35,5,replica_status_timeseries.json
+ready,1024.35,5,replica_status_timeseries.json
+ready,1029.35,5,replica_status_timeseries.json
+ready,1034.35,5,replica_status_timeseries.json
+ready,1039.35,5,replica_status_timeseries.json
+ready,1044.35,5,replica_status_timeseries.json
+ready,1049.35,5,replica_status_timeseries.json
+ready,1054.35,5,replica_status_timeseries.json
+ready,1059.35,5,replica_status_timeseries.json
+ready,1064.35,5,replica_status_timeseries.json
+ready,1069.35,5,replica_status_timeseries.json
+ready,1074.35,5,replica_status_timeseries.json
+ready,1079.35,5,replica_status_timeseries.json
+ready,1084.35,5,replica_status_timeseries.json
+ready,1089.35,5,replica_status_timeseries.json
+ready,1094.35,5,replica_status_timeseries.json
+ready,1099.35,5,replica_status_timeseries.json
+ready,1104.35,5,replica_status_timeseries.json
+ready,1109.35,5,replica_status_timeseries.json
+ready,1114.35,5,replica_status_timeseries.json
+ready,1119.35,5,replica_status_timeseries.json
+ready,1124.35,5,replica_status_timeseries.json
+ready,1129.35,5,replica_status_timeseries.json
+ready,1134.35,5,replica_status_timeseries.json
+ready,1139.35,5,replica_status_timeseries.json
+ready,1144.35,5,replica_status_timeseries.json
+ready,1149.35,5,replica_status_timeseries.json
+ready,1154.35,5,replica_status_timeseries.json
+ready,1159.35,5,replica_status_timeseries.json
+ready,1164.35,5,replica_status_timeseries.json
+ready,1169.35,5,replica_status_timeseries.json
+ready,1174.35,5,replica_status_timeseries.json
+ready,1179.35,6,replica_status_timeseries.json
+ready,1184.35,6,replica_status_timeseries.json
+ready,1189.35,6,replica_status_timeseries.json
+ready,1194.35,6,replica_status_timeseries.json
+ready,1199.35,6,replica_status_timeseries.json
+ready,1204.35,6,replica_status_timeseries.json
+ready,1209.35,6,replica_status_timeseries.json
+ready,1214.35,6,replica_status_timeseries.json
+ready,1219.35,6,replica_status_timeseries.json
+ready,1224.35,6,replica_status_timeseries.json
+ready,1229.35,6,replica_status_timeseries.json
+ready,1234.35,6,replica_status_timeseries.json
+ready,1239.35,6,replica_status_timeseries.json
+ready,1244.35,6,replica_status_timeseries.json
+ready,1249.35,6,replica_status_timeseries.json
+ready,1254.35,6,replica_status_timeseries.json
+ready,1259.35,6,replica_status_timeseries.json
+ready,1264.35,6,replica_status_timeseries.json
+ready,1269.35,6,replica_status_timeseries.json
+ready,1274.35,6,replica_status_timeseries.json
+ready,1279.35,6,replica_status_timeseries.json
+ready,1284.35,6,replica_status_timeseries.json
+ready,1289.35,6,replica_status_timeseries.json
+ready,1294.35,6,replica_status_timeseries.json
+ready,1299.35,6,replica_status_timeseries.json
+ready,1304.35,6,replica_status_timeseries.json
+ready,1309.35,6,replica_status_timeseries.json
+ready,1314.35,6,replica_status_timeseries.json
+ready,1319.35,6,replica_status_timeseries.json
+ready,1324.35,6,replica_status_timeseries.json
+ready,1329.35,6,replica_status_timeseries.json
+ready,1334.35,6,replica_status_timeseries.json
+ready,1339.35,6,replica_status_timeseries.json
+ready,1344.35,6,replica_status_timeseries.json
+ready,1349.35,6,replica_status_timeseries.json
+ready,1354.35,6,replica_status_timeseries.json
+ready,1359.35,6,replica_status_timeseries.json
+ready,1364.35,6,replica_status_timeseries.json
+ready,1369.35,6,replica_status_timeseries.json
+ready,1374.35,6,replica_status_timeseries.json
+ready,1379.35,6,replica_status_timeseries.json
+ready,1384.35,6,replica_status_timeseries.json
+ready,1389.35,6,replica_status_timeseries.json
+ready,1394.35,6,replica_status_timeseries.json
+ready,1399.35,6,replica_status_timeseries.json
+ready,1404.35,6,replica_status_timeseries.json
+ready,1409.35,6,replica_status_timeseries.json
+ready,1414.35,6,replica_status_timeseries.json
+ready,1419.35,6,replica_status_timeseries.json
+ready,1424.35,6,replica_status_timeseries.json
+ready,1429.35,6,replica_status_timeseries.json
+ready,1434.35,6,replica_status_timeseries.json
+ready,1439.35,6,replica_status_timeseries.json
+ready,1444.35,6,replica_status_timeseries.json
+ready,1449.35,6,replica_status_timeseries.json
+ready,1454.35,6,replica_status_timeseries.json
+ready,1459.35,6,replica_status_timeseries.json
+ready,1464.35,6,replica_status_timeseries.json
+ready,1469.35,6,replica_status_timeseries.json
+ready,1474.35,6,replica_status_timeseries.json
+ready,1479.35,6,replica_status_timeseries.json
+ready,1484.35,6,replica_status_timeseries.json
+ready,1489.35,6,replica_status_timeseries.json
+ready,1494.35,6,replica_status_timeseries.json
+ready,1499.35,6,replica_status_timeseries.json
+ready,1504.35,6,replica_status_timeseries.json
+ready,1509.35,6,replica_status_timeseries.json
+ready,1514.35,6,replica_status_timeseries.json
+ready,1519.35,6,replica_status_timeseries.json
+ready,1524.35,6,replica_status_timeseries.json
+ready,1529.35,6,replica_status_timeseries.json
+ready,1534.35,6,replica_status_timeseries.json
+ready,1539.35,6,replica_status_timeseries.json
+ready,1544.35,6,replica_status_timeseries.json
+ready,1549.35,6,replica_status_timeseries.json
+ready,1554.35,6,replica_status_timeseries.json
+ready,1559.35,6,replica_status_timeseries.json
+ready,1564.35,6,replica_status_timeseries.json
+ready,1569.35,6,replica_status_timeseries.json
+ready,1574.35,6,replica_status_timeseries.json
+ready,1579.35,6,replica_status_timeseries.json
+ready,1584.35,6,replica_status_timeseries.json
+ready,1589.35,6,replica_status_timeseries.json
+ready,1594.35,6,replica_status_timeseries.json
+ready,1599.35,6,replica_status_timeseries.json
+ready,1604.35,6,replica_status_timeseries.json
+ready,1609.35,6,replica_status_timeseries.json
+ready,1614.35,6,replica_status_timeseries.json
+ready,1619.35,6,replica_status_timeseries.json
+ready,1624.35,6,replica_status_timeseries.json
+ready,1629.35,6,replica_status_timeseries.json
+ready,1634.35,6,replica_status_timeseries.json
+ready,1639.35,6,replica_status_timeseries.json
+ready,1644.35,6,replica_status_timeseries.json
+ready,1649.35,6,replica_status_timeseries.json
+ready,1654.35,6,replica_status_timeseries.json
+ready,1659.35,6,replica_status_timeseries.json
+ready,1664.35,6,replica_status_timeseries.json
+ready,1669.35,6,replica_status_timeseries.json
+ready,1674.35,6,replica_status_timeseries.json
+ready,1679.35,6,replica_status_timeseries.json
+ready,1684.35,6,replica_status_timeseries.json
+ready,1689.35,6,replica_status_timeseries.json
+ready,1694.35,6,replica_status_timeseries.json
+ready,1699.35,6,replica_status_timeseries.json
+ready,1704.35,6,replica_status_timeseries.json
+ready,1709.35,6,replica_status_timeseries.json
+ready,1714.35,6,replica_status_timeseries.json
+ready,1719.35,6,replica_status_timeseries.json
+ready,1724.35,6,replica_status_timeseries.json
+ready,1729.35,6,replica_status_timeseries.json
+ready,1734.35,6,replica_status_timeseries.json
+ready,1739.35,6,replica_status_timeseries.json
+ready,1744.35,6,replica_status_timeseries.json
+ready,1749.35,6,replica_status_timeseries.json
+ready,1754.35,6,replica_status_timeseries.json
+ready,1759.35,6,replica_status_timeseries.json
+ready,1764.35,6,replica_status_timeseries.json
+ready,1769.35,6,replica_status_timeseries.json
+ready,1774.35,6,replica_status_timeseries.json
+ready,1779.35,6,replica_status_timeseries.json
+ready,1784.35,6,replica_status_timeseries.json
+ready,1789.35,6,replica_status_timeseries.json
+ready,1794.35,6,replica_status_timeseries.json
+ready,1799.35,6,replica_status_timeseries.json
+ready,1804.35,6,replica_status_timeseries.json
+ready,1809.35,6,replica_status_timeseries.json
+ready,1814.35,6,replica_status_timeseries.json
+ready,1819.35,6,replica_status_timeseries.json
+ready,1824.35,6,replica_status_timeseries.json
+ready,1829.35,6,replica_status_timeseries.json
+ready,1834.35,5,replica_status_timeseries.json
+ready,1839.35,5,replica_status_timeseries.json
+ready,1844.35,5,replica_status_timeseries.json
+ready,1849.35,5,replica_status_timeseries.json
+ready,1854.35,5,replica_status_timeseries.json
+ready,1859.35,5,replica_status_timeseries.json
+ready,1864.35,5,replica_status_timeseries.json
+ready,1869.35,5,replica_status_timeseries.json
+ready,1874.35,5,replica_status_timeseries.json
+ready,1879.35,5,replica_status_timeseries.json
+ready,1884.35,5,replica_status_timeseries.json
+ready,1889.35,5,replica_status_timeseries.json
+ready,1894.35,5,replica_status_timeseries.json
+ready,1899.35,5,replica_status_timeseries.json
+ready,1904.35,5,replica_status_timeseries.json
+ready,1909.35,5,replica_status_timeseries.json
+ready,1914.35,5,replica_status_timeseries.json
+ready,1919.35,5,replica_status_timeseries.json
+ready,1924.35,5,replica_status_timeseries.json
+ready,1929.35,5,replica_status_timeseries.json
+ready,1934.35,5,replica_status_timeseries.json
+ready,1939.35,5,replica_status_timeseries.json
+ready,1944.35,5,replica_status_timeseries.json
+ready,1949.35,5,replica_status_timeseries.json
+ready,1954.35,5,replica_status_timeseries.json
+ready,1959.35,5,replica_status_timeseries.json
+ready,1964.35,5,replica_status_timeseries.json
+ready,1969.35,5,replica_status_timeseries.json
+ready,1974.35,5,replica_status_timeseries.json
+ready,1979.35,5,replica_status_timeseries.json
+ready,1984.35,5,replica_status_timeseries.json
+ready,1989.35,5,replica_status_timeseries.json
+ready,1994.35,5,replica_status_timeseries.json
+ready,1999.35,5,replica_status_timeseries.json
+ready,2004.35,5,replica_status_timeseries.json
+ready,2009.35,5,replica_status_timeseries.json
+ready,2014.35,5,replica_status_timeseries.json
+ready,2019.35,5,replica_status_timeseries.json
+ready,2024.35,5,replica_status_timeseries.json
+ready,2029.35,5,replica_status_timeseries.json
+ready,2034.35,5,replica_status_timeseries.json
+ready,2039.35,5,replica_status_timeseries.json
+ready,2044.35,5,replica_status_timeseries.json
+ready,2049.35,5,replica_status_timeseries.json
+ready,2054.35,5,replica_status_timeseries.json
+ready,2059.35,5,replica_status_timeseries.json
+ready,2064.35,5,replica_status_timeseries.json
+ready,2069.35,5,replica_status_timeseries.json
+ready,2074.35,5,replica_status_timeseries.json
+ready,2079.35,5,replica_status_timeseries.json
+ready,2084.35,5,replica_status_timeseries.json
+ready,2089.35,5,replica_status_timeseries.json
+ready,2094.35,5,replica_status_timeseries.json
+ready,2099.35,5,replica_status_timeseries.json
+ready,2104.35,5,replica_status_timeseries.json
+ready,2109.35,5,replica_status_timeseries.json
+ready,2114.35,5,replica_status_timeseries.json
+ready,2119.35,5,replica_status_timeseries.json
+ready,2124.35,5,replica_status_timeseries.json
+ready,2129.35,5,replica_status_timeseries.json
+ready,2134.35,4,replica_status_timeseries.json
+ready,2139.35,4,replica_status_timeseries.json
+ready,2144.35,4,replica_status_timeseries.json
+ready,2149.35,4,replica_status_timeseries.json
+ready,2154.35,4,replica_status_timeseries.json
+ready,2159.35,4,replica_status_timeseries.json
+ready,2164.35,4,replica_status_timeseries.json
+ready,2169.35,4,replica_status_timeseries.json
+ready,2174.35,4,replica_status_timeseries.json
+ready,2179.35,4,replica_status_timeseries.json
+ready,2184.35,4,replica_status_timeseries.json
+ready,2189.35,4,replica_status_timeseries.json
+ready,2194.35,4,replica_status_timeseries.json
+ready,2199.35,4,replica_status_timeseries.json
+ready,2204.35,4,replica_status_timeseries.json
+ready,2209.35,4,replica_status_timeseries.json
+ready,2214.35,4,replica_status_timeseries.json
+ready,2219.35,4,replica_status_timeseries.json
+ready,2224.35,4,replica_status_timeseries.json
+ready,2229.35,4,replica_status_timeseries.json
+ready,2234.35,4,replica_status_timeseries.json
+ready,2239.35,4,replica_status_timeseries.json
+ready,2244.35,4,replica_status_timeseries.json
+ready,2249.35,4,replica_status_timeseries.json
+ready,2254.35,4,replica_status_timeseries.json
+ready,2259.35,4,replica_status_timeseries.json
+ready,2264.35,4,replica_status_timeseries.json
+ready,2269.35,4,replica_status_timeseries.json
+ready,2274.35,4,replica_status_timeseries.json
+ready,2279.35,4,replica_status_timeseries.json
+ready,2284.35,4,replica_status_timeseries.json
+ready,2289.35,4,replica_status_timeseries.json
+ready,2294.35,4,replica_status_timeseries.json
+ready,2299.35,4,replica_status_timeseries.json
+ready,2304.35,4,replica_status_timeseries.json
+ready,2309.35,4,replica_status_timeseries.json
+ready,2314.35,4,replica_status_timeseries.json
+ready,2319.35,4,replica_status_timeseries.json
+ready,2324.35,4,replica_status_timeseries.json
+ready,2329.35,4,replica_status_timeseries.json
+ready,2334.35,4,replica_status_timeseries.json
+ready,2339.35,4,replica_status_timeseries.json
+ready,2344.35,4,replica_status_timeseries.json
+ready,2349.35,4,replica_status_timeseries.json
+ready,2354.35,4,replica_status_timeseries.json
+ready,2359.35,4,replica_status_timeseries.json
+ready,2364.35,4,replica_status_timeseries.json
+ready,2369.35,4,replica_status_timeseries.json
+ready,2374.35,4,replica_status_timeseries.json
+ready,2379.35,4,replica_status_timeseries.json
+ready,2384.35,4,replica_status_timeseries.json
+ready,2389.35,4,replica_status_timeseries.json
+ready,2394.35,4,replica_status_timeseries.json
+ready,2399.35,4,replica_status_timeseries.json
+ready,2404.35,4,replica_status_timeseries.json
+ready,2409.35,4,replica_status_timeseries.json
+ready,2414.35,4,replica_status_timeseries.json
+ready,2419.35,4,replica_status_timeseries.json
+ready,2424.35,4,replica_status_timeseries.json
+ready,2429.35,4,replica_status_timeseries.json
+ready,2434.35,3,replica_status_timeseries.json
+ready,2439.35,3,replica_status_timeseries.json
+ready,2444.35,3,replica_status_timeseries.json
+ready,2449.35,3,replica_status_timeseries.json
+ready,2454.35,3,replica_status_timeseries.json
+ready,2459.35,3,replica_status_timeseries.json
+ready,2464.35,3,replica_status_timeseries.json
+ready,2469.35,3,replica_status_timeseries.json
+ready,2474.35,3,replica_status_timeseries.json
+ready,2479.35,3,replica_status_timeseries.json
+ready,2484.35,3,replica_status_timeseries.json
+ready,2489.35,3,replica_status_timeseries.json
+ready,2494.35,3,replica_status_timeseries.json
+ready,2499.35,3,replica_status_timeseries.json
+ready,2504.35,3,replica_status_timeseries.json
+ready,2509.35,3,replica_status_timeseries.json
+ready,2514.35,3,replica_status_timeseries.json
+ready,2519.35,3,replica_status_timeseries.json
+ready,2524.35,3,replica_status_timeseries.json
+ready,2529.35,3,replica_status_timeseries.json
+ready,2534.35,3,replica_status_timeseries.json
+ready,2539.35,3,replica_status_timeseries.json
+ready,2544.35,3,replica_status_timeseries.json
+ready,2549.35,3,replica_status_timeseries.json
+ready,2554.35,3,replica_status_timeseries.json
+requested,-0.65,1,replica_status_timeseries.json
+requested,4.35,1,replica_status_timeseries.json
+requested,9.35,1,replica_status_timeseries.json
+requested,14.35,2,replica_status_timeseries.json
+requested,19.35,2,replica_status_timeseries.json
+requested,24.35,2,replica_status_timeseries.json
+requested,29.35,2,replica_status_timeseries.json
+requested,34.35,2,replica_status_timeseries.json
+requested,39.35,2,replica_status_timeseries.json
+requested,44.35,2,replica_status_timeseries.json
+requested,49.35,2,replica_status_timeseries.json
+requested,54.35,2,replica_status_timeseries.json
+requested,59.35,2,replica_status_timeseries.json
+requested,64.35,2,replica_status_timeseries.json
+requested,69.35,2,replica_status_timeseries.json
+requested,74.35,2,replica_status_timeseries.json
+requested,79.35,2,replica_status_timeseries.json
+requested,84.35,2,replica_status_timeseries.json
+requested,89.35,2,replica_status_timeseries.json
+requested,94.35,2,replica_status_timeseries.json
+requested,99.35,2,replica_status_timeseries.json
+requested,104.35,2,replica_status_timeseries.json
+requested,109.35,2,replica_status_timeseries.json
+requested,114.35,2,replica_status_timeseries.json
+requested,119.35,2,replica_status_timeseries.json
+requested,124.35,2,replica_status_timeseries.json
+requested,129.35,2,replica_status_timeseries.json
+requested,134.35,2,replica_status_timeseries.json
+requested,139.35,2,replica_status_timeseries.json
+requested,144.35,2,replica_status_timeseries.json
+requested,149.35,2,replica_status_timeseries.json
+requested,154.35,2,replica_status_timeseries.json
+requested,159.35,2,replica_status_timeseries.json
+requested,164.35,2,replica_status_timeseries.json
+requested,169.35,2,replica_status_timeseries.json
+requested,174.35,2,replica_status_timeseries.json
+requested,179.35,2,replica_status_timeseries.json
+requested,184.35,2,replica_status_timeseries.json
+requested,189.35,2,replica_status_timeseries.json
+requested,194.35,2,replica_status_timeseries.json
+requested,199.35,2,replica_status_timeseries.json
+requested,204.35,2,replica_status_timeseries.json
+requested,209.35,2,replica_status_timeseries.json
+requested,214.35,2,replica_status_timeseries.json
+requested,219.35,2,replica_status_timeseries.json
+requested,224.35,2,replica_status_timeseries.json
+requested,229.35,2,replica_status_timeseries.json
+requested,234.35,2,replica_status_timeseries.json
+requested,239.35,2,replica_status_timeseries.json
+requested,244.35,2,replica_status_timeseries.json
+requested,249.35,2,replica_status_timeseries.json
+requested,254.35,2,replica_status_timeseries.json
+requested,259.35,2,replica_status_timeseries.json
+requested,264.35,2,replica_status_timeseries.json
+requested,269.35,2,replica_status_timeseries.json
+requested,274.35,2,replica_status_timeseries.json
+requested,279.35,2,replica_status_timeseries.json
+requested,284.35,2,replica_status_timeseries.json
+requested,289.35,2,replica_status_timeseries.json
+requested,294.35,2,replica_status_timeseries.json
+requested,299.35,2,replica_status_timeseries.json
+requested,304.35,2,replica_status_timeseries.json
+requested,309.35,2,replica_status_timeseries.json
+requested,314.35,3,replica_status_timeseries.json
+requested,319.35,3,replica_status_timeseries.json
+requested,324.35,3,replica_status_timeseries.json
+requested,329.35,3,replica_status_timeseries.json
+requested,334.35,3,replica_status_timeseries.json
+requested,339.35,3,replica_status_timeseries.json
+requested,344.35,3,replica_status_timeseries.json
+requested,349.35,3,replica_status_timeseries.json
+requested,354.35,3,replica_status_timeseries.json
+requested,359.35,3,replica_status_timeseries.json
+requested,364.35,3,replica_status_timeseries.json
+requested,369.35,3,replica_status_timeseries.json
+requested,374.35,3,replica_status_timeseries.json
+requested,379.35,3,replica_status_timeseries.json
+requested,384.35,3,replica_status_timeseries.json
+requested,389.35,3,replica_status_timeseries.json
+requested,394.35,3,replica_status_timeseries.json
+requested,399.35,3,replica_status_timeseries.json
+requested,404.35,3,replica_status_timeseries.json
+requested,409.35,3,replica_status_timeseries.json
+requested,414.35,3,replica_status_timeseries.json
+requested,419.35,3,replica_status_timeseries.json
+requested,424.35,3,replica_status_timeseries.json
+requested,429.35,3,replica_status_timeseries.json
+requested,434.35,3,replica_status_timeseries.json
+requested,439.35,3,replica_status_timeseries.json
+requested,444.35,3,replica_status_timeseries.json
+requested,449.35,3,replica_status_timeseries.json
+requested,454.35,3,replica_status_timeseries.json
+requested,459.35,3,replica_status_timeseries.json
+requested,464.35,3,replica_status_timeseries.json
+requested,469.35,3,replica_status_timeseries.json
+requested,474.35,3,replica_status_timeseries.json
+requested,479.35,3,replica_status_timeseries.json
+requested,484.35,3,replica_status_timeseries.json
+requested,489.35,3,replica_status_timeseries.json
+requested,494.35,3,replica_status_timeseries.json
+requested,499.35,3,replica_status_timeseries.json
+requested,504.35,3,replica_status_timeseries.json
+requested,509.35,3,replica_status_timeseries.json
+requested,514.35,3,replica_status_timeseries.json
+requested,519.35,3,replica_status_timeseries.json
+requested,524.35,3,replica_status_timeseries.json
+requested,529.35,3,replica_status_timeseries.json
+requested,534.35,3,replica_status_timeseries.json
+requested,539.35,3,replica_status_timeseries.json
+requested,544.35,3,replica_status_timeseries.json
+requested,549.35,3,replica_status_timeseries.json
+requested,554.35,4,replica_status_timeseries.json
+requested,559.35,4,replica_status_timeseries.json
+requested,564.35,4,replica_status_timeseries.json
+requested,569.35,4,replica_status_timeseries.json
+requested,574.35,4,replica_status_timeseries.json
+requested,579.35,4,replica_status_timeseries.json
+requested,584.35,4,replica_status_timeseries.json
+requested,589.35,4,replica_status_timeseries.json
+requested,594.35,4,replica_status_timeseries.json
+requested,599.35,4,replica_status_timeseries.json
+requested,604.35,4,replica_status_timeseries.json
+requested,609.35,4,replica_status_timeseries.json
+requested,614.35,4,replica_status_timeseries.json
+requested,619.35,4,replica_status_timeseries.json
+requested,624.35,4,replica_status_timeseries.json
+requested,629.35,4,replica_status_timeseries.json
+requested,634.35,4,replica_status_timeseries.json
+requested,639.35,4,replica_status_timeseries.json
+requested,644.35,4,replica_status_timeseries.json
+requested,649.35,4,replica_status_timeseries.json
+requested,654.35,4,replica_status_timeseries.json
+requested,659.35,4,replica_status_timeseries.json
+requested,664.35,4,replica_status_timeseries.json
+requested,669.35,4,replica_status_timeseries.json
+requested,674.35,4,replica_status_timeseries.json
+requested,679.35,4,replica_status_timeseries.json
+requested,684.35,4,replica_status_timeseries.json
+requested,689.35,4,replica_status_timeseries.json
+requested,694.35,4,replica_status_timeseries.json
+requested,699.35,4,replica_status_timeseries.json
+requested,704.35,4,replica_status_timeseries.json
+requested,709.35,4,replica_status_timeseries.json
+requested,714.35,4,replica_status_timeseries.json
+requested,719.35,4,replica_status_timeseries.json
+requested,724.35,4,replica_status_timeseries.json
+requested,729.35,4,replica_status_timeseries.json
+requested,734.35,4,replica_status_timeseries.json
+requested,739.35,4,replica_status_timeseries.json
+requested,744.35,4,replica_status_timeseries.json
+requested,749.35,4,replica_status_timeseries.json
+requested,754.35,4,replica_status_timeseries.json
+requested,759.35,4,replica_status_timeseries.json
+requested,764.35,4,replica_status_timeseries.json
+requested,769.35,4,replica_status_timeseries.json
+requested,774.35,4,replica_status_timeseries.json
+requested,779.35,4,replica_status_timeseries.json
+requested,784.35,4,replica_status_timeseries.json
+requested,789.35,4,replica_status_timeseries.json
+requested,794.35,4,replica_status_timeseries.json
+requested,799.35,4,replica_status_timeseries.json
+requested,804.35,4,replica_status_timeseries.json
+requested,809.35,5,replica_status_timeseries.json
+requested,814.35,5,replica_status_timeseries.json
+requested,819.35,5,replica_status_timeseries.json
+requested,824.35,5,replica_status_timeseries.json
+requested,829.35,5,replica_status_timeseries.json
+requested,834.35,5,replica_status_timeseries.json
+requested,839.35,5,replica_status_timeseries.json
+requested,844.35,5,replica_status_timeseries.json
+requested,849.35,5,replica_status_timeseries.json
+requested,854.35,5,replica_status_timeseries.json
+requested,859.35,5,replica_status_timeseries.json
+requested,864.35,5,replica_status_timeseries.json
+requested,869.35,5,replica_status_timeseries.json
+requested,874.35,5,replica_status_timeseries.json
+requested,879.35,5,replica_status_timeseries.json
+requested,884.35,5,replica_status_timeseries.json
+requested,889.35,5,replica_status_timeseries.json
+requested,894.35,5,replica_status_timeseries.json
+requested,899.35,5,replica_status_timeseries.json
+requested,904.35,5,replica_status_timeseries.json
+requested,909.35,5,replica_status_timeseries.json
+requested,914.35,5,replica_status_timeseries.json
+requested,919.35,5,replica_status_timeseries.json
+requested,924.35,5,replica_status_timeseries.json
+requested,929.35,5,replica_status_timeseries.json
+requested,934.35,5,replica_status_timeseries.json
+requested,939.35,5,replica_status_timeseries.json
+requested,944.35,5,replica_status_timeseries.json
+requested,949.35,5,replica_status_timeseries.json
+requested,954.35,5,replica_status_timeseries.json
+requested,959.35,5,replica_status_timeseries.json
+requested,964.35,5,replica_status_timeseries.json
+requested,969.35,5,replica_status_timeseries.json
+requested,974.35,5,replica_status_timeseries.json
+requested,979.35,5,replica_status_timeseries.json
+requested,984.35,5,replica_status_timeseries.json
+requested,989.35,5,replica_status_timeseries.json
+requested,994.35,5,replica_status_timeseries.json
+requested,999.35,5,replica_status_timeseries.json
+requested,1004.35,5,replica_status_timeseries.json
+requested,1009.35,5,replica_status_timeseries.json
+requested,1014.35,5,replica_status_timeseries.json
+requested,1019.35,5,replica_status_timeseries.json
+requested,1024.35,5,replica_status_timeseries.json
+requested,1029.35,5,replica_status_timeseries.json
+requested,1034.35,5,replica_status_timeseries.json
+requested,1039.35,5,replica_status_timeseries.json
+requested,1044.35,5,replica_status_timeseries.json
+requested,1049.35,6,replica_status_timeseries.json
+requested,1054.35,6,replica_status_timeseries.json
+requested,1059.35,6,replica_status_timeseries.json
+requested,1064.35,6,replica_status_timeseries.json
+requested,1069.35,6,replica_status_timeseries.json
+requested,1074.35,6,replica_status_timeseries.json
+requested,1079.35,6,replica_status_timeseries.json
+requested,1084.35,6,replica_status_timeseries.json
+requested,1089.35,6,replica_status_timeseries.json
+requested,1094.35,6,replica_status_timeseries.json
+requested,1099.35,6,replica_status_timeseries.json
+requested,1104.35,6,replica_status_timeseries.json
+requested,1109.35,6,replica_status_timeseries.json
+requested,1114.35,6,replica_status_timeseries.json
+requested,1119.35,6,replica_status_timeseries.json
+requested,1124.35,6,replica_status_timeseries.json
+requested,1129.35,6,replica_status_timeseries.json
+requested,1134.35,6,replica_status_timeseries.json
+requested,1139.35,6,replica_status_timeseries.json
+requested,1144.35,6,replica_status_timeseries.json
+requested,1149.35,6,replica_status_timeseries.json
+requested,1154.35,6,replica_status_timeseries.json
+requested,1159.35,6,replica_status_timeseries.json
+requested,1164.35,6,replica_status_timeseries.json
+requested,1169.35,6,replica_status_timeseries.json
+requested,1174.35,6,replica_status_timeseries.json
+requested,1179.35,6,replica_status_timeseries.json
+requested,1184.35,6,replica_status_timeseries.json
+requested,1189.35,6,replica_status_timeseries.json
+requested,1194.35,6,replica_status_timeseries.json
+requested,1199.35,6,replica_status_timeseries.json
+requested,1204.35,6,replica_status_timeseries.json
+requested,1209.35,6,replica_status_timeseries.json
+requested,1214.35,6,replica_status_timeseries.json
+requested,1219.35,6,replica_status_timeseries.json
+requested,1224.35,6,replica_status_timeseries.json
+requested,1229.35,6,replica_status_timeseries.json
+requested,1234.35,6,replica_status_timeseries.json
+requested,1239.35,6,replica_status_timeseries.json
+requested,1244.35,6,replica_status_timeseries.json
+requested,1249.35,6,replica_status_timeseries.json
+requested,1254.35,6,replica_status_timeseries.json
+requested,1259.35,6,replica_status_timeseries.json
+requested,1264.35,6,replica_status_timeseries.json
+requested,1269.35,6,replica_status_timeseries.json
+requested,1274.35,6,replica_status_timeseries.json
+requested,1279.35,6,replica_status_timeseries.json
+requested,1284.35,6,replica_status_timeseries.json
+requested,1289.35,6,replica_status_timeseries.json
+requested,1294.35,6,replica_status_timeseries.json
+requested,1299.35,6,replica_status_timeseries.json
+requested,1304.35,6,replica_status_timeseries.json
+requested,1309.35,6,replica_status_timeseries.json
+requested,1314.35,6,replica_status_timeseries.json
+requested,1319.35,6,replica_status_timeseries.json
+requested,1324.35,6,replica_status_timeseries.json
+requested,1329.35,6,replica_status_timeseries.json
+requested,1334.35,6,replica_status_timeseries.json
+requested,1339.35,6,replica_status_timeseries.json
+requested,1344.35,6,replica_status_timeseries.json
+requested,1349.35,6,replica_status_timeseries.json
+requested,1354.35,6,replica_status_timeseries.json
+requested,1359.35,6,replica_status_timeseries.json
+requested,1364.35,6,replica_status_timeseries.json
+requested,1369.35,6,replica_status_timeseries.json
+requested,1374.35,6,replica_status_timeseries.json
+requested,1379.35,6,replica_status_timeseries.json
+requested,1384.35,6,replica_status_timeseries.json
+requested,1389.35,6,replica_status_timeseries.json
+requested,1394.35,6,replica_status_timeseries.json
+requested,1399.35,6,replica_status_timeseries.json
+requested,1404.35,6,replica_status_timeseries.json
+requested,1409.35,6,replica_status_timeseries.json
+requested,1414.35,6,replica_status_timeseries.json
+requested,1419.35,6,replica_status_timeseries.json
+requested,1424.35,6,replica_status_timeseries.json
+requested,1429.35,6,replica_status_timeseries.json
+requested,1434.35,6,replica_status_timeseries.json
+requested,1439.35,6,replica_status_timeseries.json
+requested,1444.35,6,replica_status_timeseries.json
+requested,1449.35,6,replica_status_timeseries.json
+requested,1454.35,6,replica_status_timeseries.json
+requested,1459.35,6,replica_status_timeseries.json
+requested,1464.35,6,replica_status_timeseries.json
+requested,1469.35,6,replica_status_timeseries.json
+requested,1474.35,6,replica_status_timeseries.json
+requested,1479.35,6,replica_status_timeseries.json
+requested,1484.35,6,replica_status_timeseries.json
+requested,1489.35,6,replica_status_timeseries.json
+requested,1494.35,6,replica_status_timeseries.json
+requested,1499.35,6,replica_status_timeseries.json
+requested,1504.35,6,replica_status_timeseries.json
+requested,1509.35,6,replica_status_timeseries.json
+requested,1514.35,6,replica_status_timeseries.json
+requested,1519.35,6,replica_status_timeseries.json
+requested,1524.35,6,replica_status_timeseries.json
+requested,1529.35,6,replica_status_timeseries.json
+requested,1534.35,6,replica_status_timeseries.json
+requested,1539.35,6,replica_status_timeseries.json
+requested,1544.35,6,replica_status_timeseries.json
+requested,1549.35,6,replica_status_timeseries.json
+requested,1554.35,6,replica_status_timeseries.json
+requested,1559.35,6,replica_status_timeseries.json
+requested,1564.35,6,replica_status_timeseries.json
+requested,1569.35,6,replica_status_timeseries.json
+requested,1574.35,6,replica_status_timeseries.json
+requested,1579.35,6,replica_status_timeseries.json
+requested,1584.35,6,replica_status_timeseries.json
+requested,1589.35,6,replica_status_timeseries.json
+requested,1594.35,6,replica_status_timeseries.json
+requested,1599.35,6,replica_status_timeseries.json
+requested,1604.35,6,replica_status_timeseries.json
+requested,1609.35,6,replica_status_timeseries.json
+requested,1614.35,6,replica_status_timeseries.json
+requested,1619.35,6,replica_status_timeseries.json
+requested,1624.35,6,replica_status_timeseries.json
+requested,1629.35,6,replica_status_timeseries.json
+requested,1634.35,6,replica_status_timeseries.json
+requested,1639.35,6,replica_status_timeseries.json
+requested,1644.35,6,replica_status_timeseries.json
+requested,1649.35,6,replica_status_timeseries.json
+requested,1654.35,6,replica_status_timeseries.json
+requested,1659.35,6,replica_status_timeseries.json
+requested,1664.35,6,replica_status_timeseries.json
+requested,1669.35,6,replica_status_timeseries.json
+requested,1674.35,6,replica_status_timeseries.json
+requested,1679.35,6,replica_status_timeseries.json
+requested,1684.35,6,replica_status_timeseries.json
+requested,1689.35,6,replica_status_timeseries.json
+requested,1694.35,6,replica_status_timeseries.json
+requested,1699.35,6,replica_status_timeseries.json
+requested,1704.35,6,replica_status_timeseries.json
+requested,1709.35,6,replica_status_timeseries.json
+requested,1714.35,6,replica_status_timeseries.json
+requested,1719.35,6,replica_status_timeseries.json
+requested,1724.35,6,replica_status_timeseries.json
+requested,1729.35,6,replica_status_timeseries.json
+requested,1734.35,6,replica_status_timeseries.json
+requested,1739.35,6,replica_status_timeseries.json
+requested,1744.35,6,replica_status_timeseries.json
+requested,1749.35,6,replica_status_timeseries.json
+requested,1754.35,6,replica_status_timeseries.json
+requested,1759.35,6,replica_status_timeseries.json
+requested,1764.35,6,replica_status_timeseries.json
+requested,1769.35,6,replica_status_timeseries.json
+requested,1774.35,6,replica_status_timeseries.json
+requested,1779.35,6,replica_status_timeseries.json
+requested,1784.35,6,replica_status_timeseries.json
+requested,1789.35,6,replica_status_timeseries.json
+requested,1794.35,6,replica_status_timeseries.json
+requested,1799.35,6,replica_status_timeseries.json
+requested,1804.35,6,replica_status_timeseries.json
+requested,1809.35,6,replica_status_timeseries.json
+requested,1814.35,6,replica_status_timeseries.json
+requested,1819.35,6,replica_status_timeseries.json
+requested,1824.35,6,replica_status_timeseries.json
+requested,1829.35,5,replica_status_timeseries.json
+requested,1834.35,5,replica_status_timeseries.json
+requested,1839.35,5,replica_status_timeseries.json
+requested,1844.35,5,replica_status_timeseries.json
+requested,1849.35,5,replica_status_timeseries.json
+requested,1854.35,5,replica_status_timeseries.json
+requested,1859.35,5,replica_status_timeseries.json
+requested,1864.35,5,replica_status_timeseries.json
+requested,1869.35,5,replica_status_timeseries.json
+requested,1874.35,5,replica_status_timeseries.json
+requested,1879.35,5,replica_status_timeseries.json
+requested,1884.35,5,replica_status_timeseries.json
+requested,1889.35,5,replica_status_timeseries.json
+requested,1894.35,5,replica_status_timeseries.json
+requested,1899.35,5,replica_status_timeseries.json
+requested,1904.35,5,replica_status_timeseries.json
+requested,1909.35,5,replica_status_timeseries.json
+requested,1914.35,5,replica_status_timeseries.json
+requested,1919.35,5,replica_status_timeseries.json
+requested,1924.35,5,replica_status_timeseries.json
+requested,1929.35,5,replica_status_timeseries.json
+requested,1934.35,5,replica_status_timeseries.json
+requested,1939.35,5,replica_status_timeseries.json
+requested,1944.35,5,replica_status_timeseries.json
+requested,1949.35,5,replica_status_timeseries.json
+requested,1954.35,5,replica_status_timeseries.json
+requested,1959.35,5,replica_status_timeseries.json
+requested,1964.35,5,replica_status_timeseries.json
+requested,1969.35,5,replica_status_timeseries.json
+requested,1974.35,5,replica_status_timeseries.json
+requested,1979.35,5,replica_status_timeseries.json
+requested,1984.35,5,replica_status_timeseries.json
+requested,1989.35,5,replica_status_timeseries.json
+requested,1994.35,5,replica_status_timeseries.json
+requested,1999.35,5,replica_status_timeseries.json
+requested,2004.35,5,replica_status_timeseries.json
+requested,2009.35,5,replica_status_timeseries.json
+requested,2014.35,5,replica_status_timeseries.json
+requested,2019.35,5,replica_status_timeseries.json
+requested,2024.35,5,replica_status_timeseries.json
+requested,2029.35,5,replica_status_timeseries.json
+requested,2034.35,5,replica_status_timeseries.json
+requested,2039.35,5,replica_status_timeseries.json
+requested,2044.35,5,replica_status_timeseries.json
+requested,2049.35,5,replica_status_timeseries.json
+requested,2054.35,5,replica_status_timeseries.json
+requested,2059.35,5,replica_status_timeseries.json
+requested,2064.35,5,replica_status_timeseries.json
+requested,2069.35,5,replica_status_timeseries.json
+requested,2074.35,5,replica_status_timeseries.json
+requested,2079.35,5,replica_status_timeseries.json
+requested,2084.35,5,replica_status_timeseries.json
+requested,2089.35,5,replica_status_timeseries.json
+requested,2094.35,5,replica_status_timeseries.json
+requested,2099.35,5,replica_status_timeseries.json
+requested,2104.35,5,replica_status_timeseries.json
+requested,2109.35,5,replica_status_timeseries.json
+requested,2114.35,5,replica_status_timeseries.json
+requested,2119.35,5,replica_status_timeseries.json
+requested,2124.35,5,replica_status_timeseries.json
+requested,2129.35,4,replica_status_timeseries.json
+requested,2134.35,4,replica_status_timeseries.json
+requested,2139.35,4,replica_status_timeseries.json
+requested,2144.35,4,replica_status_timeseries.json
+requested,2149.35,4,replica_status_timeseries.json
+requested,2154.35,4,replica_status_timeseries.json
+requested,2159.35,4,replica_status_timeseries.json
+requested,2164.35,4,replica_status_timeseries.json
+requested,2169.35,4,replica_status_timeseries.json
+requested,2174.35,4,replica_status_timeseries.json
+requested,2179.35,4,replica_status_timeseries.json
+requested,2184.35,4,replica_status_timeseries.json
+requested,2189.35,4,replica_status_timeseries.json
+requested,2194.35,4,replica_status_timeseries.json
+requested,2199.35,4,replica_status_timeseries.json
+requested,2204.35,4,replica_status_timeseries.json
+requested,2209.35,4,replica_status_timeseries.json
+requested,2214.35,4,replica_status_timeseries.json
+requested,2219.35,4,replica_status_timeseries.json
+requested,2224.35,4,replica_status_timeseries.json
+requested,2229.35,4,replica_status_timeseries.json
+requested,2234.35,4,replica_status_timeseries.json
+requested,2239.35,4,replica_status_timeseries.json
+requested,2244.35,4,replica_status_timeseries.json
+requested,2249.35,4,replica_status_timeseries.json
+requested,2254.35,4,replica_status_timeseries.json
+requested,2259.35,4,replica_status_timeseries.json
+requested,2264.35,4,replica_status_timeseries.json
+requested,2269.35,4,replica_status_timeseries.json
+requested,2274.35,4,replica_status_timeseries.json
+requested,2279.35,4,replica_status_timeseries.json
+requested,2284.35,4,replica_status_timeseries.json
+requested,2289.35,4,replica_status_timeseries.json
+requested,2294.35,4,replica_status_timeseries.json
+requested,2299.35,4,replica_status_timeseries.json
+requested,2304.35,4,replica_status_timeseries.json
+requested,2309.35,4,replica_status_timeseries.json
+requested,2314.35,4,replica_status_timeseries.json
+requested,2319.35,4,replica_status_timeseries.json
+requested,2324.35,4,replica_status_timeseries.json
+requested,2329.35,4,replica_status_timeseries.json
+requested,2334.35,4,replica_status_timeseries.json
+requested,2339.35,4,replica_status_timeseries.json
+requested,2344.35,4,replica_status_timeseries.json
+requested,2349.35,4,replica_status_timeseries.json
+requested,2354.35,4,replica_status_timeseries.json
+requested,2359.35,4,replica_status_timeseries.json
+requested,2364.35,4,replica_status_timeseries.json
+requested,2369.35,4,replica_status_timeseries.json
+requested,2374.35,4,replica_status_timeseries.json
+requested,2379.35,4,replica_status_timeseries.json
+requested,2384.35,4,replica_status_timeseries.json
+requested,2389.35,4,replica_status_timeseries.json
+requested,2394.35,4,replica_status_timeseries.json
+requested,2399.35,4,replica_status_timeseries.json
+requested,2404.35,4,replica_status_timeseries.json
+requested,2409.35,4,replica_status_timeseries.json
+requested,2414.35,4,replica_status_timeseries.json
+requested,2419.35,4,replica_status_timeseries.json
+requested,2424.35,4,replica_status_timeseries.json
+requested,2429.35,3,replica_status_timeseries.json
+requested,2434.35,3,replica_status_timeseries.json
+requested,2439.35,3,replica_status_timeseries.json
+requested,2444.35,3,replica_status_timeseries.json
+requested,2449.35,3,replica_status_timeseries.json
+requested,2454.35,3,replica_status_timeseries.json
+requested,2459.35,3,replica_status_timeseries.json
+requested,2464.35,3,replica_status_timeseries.json
+requested,2469.35,3,replica_status_timeseries.json
+requested,2474.35,3,replica_status_timeseries.json
+requested,2479.35,3,replica_status_timeseries.json
+requested,2484.35,3,replica_status_timeseries.json
+requested,2489.35,3,replica_status_timeseries.json
+requested,2494.35,3,replica_status_timeseries.json
+requested,2499.35,3,replica_status_timeseries.json
+requested,2504.35,3,replica_status_timeseries.json
+requested,2509.35,3,replica_status_timeseries.json
+requested,2514.35,3,replica_status_timeseries.json
+requested,2519.35,3,replica_status_timeseries.json
+requested,2524.35,3,replica_status_timeseries.json
+requested,2529.35,3,replica_status_timeseries.json
+requested,2534.35,3,replica_status_timeseries.json
+requested,2539.35,3,replica_status_timeseries.json
+requested,2544.35,3,replica_status_timeseries.json
+requested,2549.35,3,replica_status_timeseries.json
+requested,2554.35,3,replica_status_timeseries.json
+attainment,15.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,45.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,75.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,105.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,135.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,165.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,195.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,225.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,255.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,285.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,315.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,345.0,0.8992,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,375.0,0.8333,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,405.0,0.4634,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,435.0,0.2121,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,465.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,495.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,525.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,555.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,585.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,615.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,645.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,675.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,705.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,735.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,765.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,795.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,825.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,855.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,885.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,915.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,945.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,975.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1005.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1035.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1065.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1095.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1125.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1155.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1185.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1215.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1245.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1275.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1305.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1335.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1365.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1395.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1425.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1455.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1485.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1515.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1545.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1575.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1605.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1635.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1665.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1695.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1725.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1755.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1785.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1815.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1845.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1875.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1905.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1935.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1965.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,1995.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2025.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2055.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2085.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2115.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2145.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2175.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2205.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"
+attainment,2235.0,1.0,"client records; TTFT ≤ 2 s, TPOT ≤ 50 ms"

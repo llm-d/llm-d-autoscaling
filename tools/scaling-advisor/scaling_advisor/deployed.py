@@ -175,7 +175,8 @@ def to_scaler(obj: dict, like: template.Scaler) -> template.Scaler:
     says = {t.name: t for t in like.triggers}
     spec["triggers"] = [{**t, "says": (says[t["name"]].says if t.get("name") in says
                                        else t.get("name")),
-                         "explain": (says[t["name"]].explain if t.get("name") in says else "")}
+                         "explain": (says[t["name"]].explain if t.get("name") in says else ""),
+                         "hold": t.get("name") in says and says[t["name"]].hold}
                         for t in spec.get("triggers") or []]
     sm = dict(((spec.get("advanced") or {}).get("scalingModifiers") or {}))
     if sm and like.terms:
@@ -192,8 +193,8 @@ def to_scaler(obj: dict, like: template.Scaler) -> template.Scaler:
 KEDA_DEFAULTS = {"minReplicaCount": 0, "maxReplicaCount": 100, "pollingInterval": 30,
                  "cooldownPeriod": 300}
 # Template fields that are the advisor's own, with nothing to read on a ScaledObject.
-NOT_KEDA = {"name", "role", "says", "explain", "terms", "flow", "tuning", "observe", "query",
-            "formula"}
+NOT_KEDA = {"name", "role", "says", "explain", "hold", "terms", "flow", "tuning", "observe",
+            "query", "formula"}
 
 
 def _text(v) -> str:

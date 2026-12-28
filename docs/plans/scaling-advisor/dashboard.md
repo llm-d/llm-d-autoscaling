@@ -1,6 +1,6 @@
 # Scaling advisor: dashboard
 
-Task 0601, second part. `scaling-advisor dashboard` serves a local web page backed by the
+`scaling-advisor dashboard` serves a local web page backed by the
 scaling advisor. It shows a model's scaling signals, actual and recommended replicas and GPUs,
 SLO attainment and predictions, over a live or historical time range.
 

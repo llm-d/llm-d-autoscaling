@@ -1,0 +1,254 @@
+# Scaling advisor template: work-rate-fc (work-rate with Flow Control on).
+#
+# work-rate.yaml's work trigger, unchanged: the offered rate is the EPP's
+# llm_d_epp_fairness_id_resolved_total, which counts a request when it resolves its fairness
+# ID, before admission, so with Flow Control on it already counts a request while it waits in
+# the queue, and one the queue then rejects (capacity or TTL). That removes the earlier form,
+# the requests Flow Control finalizes plus the growth of its queue, which counted a queued
+# request only when it left (trap T8) and needed `delta()` over the window. Everything else
+# about the work term is work-rate.yaml's: the means over lengths.window of the EPP's token
+# histograms, llm-d-router v1.1.0 or later, usage in every response
+# (`requestHandler.requestStreamUsage: true`), vLLM --enable-prompt-tokens-details for the
+# cached tokens, and the `and on() (max(up{EPP}) == 1)` guard with `fallback`.
+#
+# What differs is the Flow Control side:
+#   - the scale-in hold reads Flow Control's queue and the pool saturation instead of the EPP's
+#     mean waiting and KV usage;
+#   - work.knee is measured WITH Flow Control on: the GPU plant's nu_max is 21,339 work
+#     tokens/s (20,884 with it off), because queueing in the router moves where TTFT crosses
+#     1 s;
+#   - the TTFT SLO is the EPP's, which includes the wait in the router's queue (trap T10).
+# Set the router's flowControl.defaultRequestTTL below the clients' timeout, so that a request
+# the client gave up on does not run (trap T20).
+#
+# The `hold` trigger is a scale-in veto (benchmark/protocol/1-static-signal-analysis.md §1.3),
+# not a driver. While the pool looks stressed it asks for the endpoints the EPP sees Ready
+# now (llm_d_epp_ready_endpoints), so the HPA does not remove one while requests queue;
+# otherwise its query is empty and KEDA reads 0, which cannot beat the work rate. It never
+# asks for more than the spec's replicas (kube-state-metrics), so it cannot grow the pool, and
+# a rollout surge cannot make it. Stressed means Flow Control's queue holds more than
+# guard.queue requests, or the EPP's pool saturation (stage "effective", always written; trap
+# T5) is at or above guard.saturation, the point at which Flow Control starts holding requests
+# (trap T20). Both are the EPP's own: the queue is a per-replica stock, so it is summed; the
+# saturation and the Ready count are each replica's view of the pool, so they take `max`.
+# ready_endpoints counts the Ready pods the InferencePool selects (a LeaderWorkerSet's leaders,
+# so groups) with fresh metrics, times target ports and data-parallel ranks, so a pool of
+# several ports or ranks reads high, and the spec's cap bounds it. The saturation is computed
+# every dispatch cycle, so it does not freeze when endpoints go stale; the detector scores
+# stale endpoints (older than 200 ms by default) as saturated, which holds the pool, never grows
+# it. guard.enabled 0 removes the hold. A pod that is not Ready is not counted, so the hold asks
+# for fewer than the pool's size and the work rate decides, as it would without it.
+# Static analysis: P1-P3 do not apply (it is not proportional by design); P4 AverageValue at
+# threshold 1 passes the count through, as a scalingModifiers target of 1 would; P5 it is
+# bounded by the spec's replicas; P7 an outage empties it, which reads 0 and is safe while the
+# driver, whose `fallback` fires, keeps running; P9 the queue is the router's, counted per
+# request, and the saturation is the gauge that gates dispatch; P10 it is pinned to the
+# model's EPP job and Deployment; P11 it needs the flowControl gate, as the knee does.
+#
+# The constants are work-rate.yaml's, and ONE PLANT'S: Qwen3-8B, one H100, vLLM v0.31.0, mix
+# 8192:128, every prompt computed. On another model, GPU, hit ratio, decode weight or lengths
+# window the knee is another number: measure it with a knee staircase under the settings you
+# will deploy. Needs the flowControl feature gate; the advisor's `check` reports its absence.
+#
+# See inflight.yaml for how placeholders, `observe`, `flow`, `tuning` and `slos` work.
+
+name: work-rate-fc
+description: work-rate with Flow Control on. The offered work rate counts the requests the EPP resolves a fairness ID for, including those Flow Control holds or rejects, times the mean prompt (cached tokens weighted) plus the decode weight times the mean output tokens, from the EPP's own series (llm-d-router v1.1.0 or later), at 0.7 of one replica's knee; a hold keeps the replicas the EPP sees Ready while the pool is stressed. Needs Flow Control.
+source: work-rate.yaml; this repo's optimized-baseline/npd-fcon scenario
+# The model this template's calibrated constants (work.knee) were measured on; the advisor
+# warns when the model it runs against is another.
+model: Qwen3-8B
+calibration:
+  - parameter: work.knee
+    how: The work tokens per second one replica serves when 95 percent of requests still meet the 1 s TTFT, measured with Flow Control on (TTFT then includes the wait in the router's queue). A staircase of constant offered rates on one replica (the knee workload); the highest stage that holds is nu_max. Measure it on the model, GPU and request mix of the service, with the work.cachedWeight, work.decodeWeight and lengths.window you will deploy: the default is one plant's.
+  - parameter: work.decodeWeight
+    how: The weight c of an output token against a computed prompt token. Fit it on this model and GPU, not on the default: run knee staircases at two or more output lengths with the same prompt, and take the c for which the work rate at the knee (computed prompt + c x output, per second) is the same in each. About 3.3 on Qwen3-8B with one H100; a long-context model on other hardware fitted near 10.
+  - parameter: work.cachedWeight
+    how: 0 counts only the prompt tokens the pod computed, 1 the whole prompt. Keep 0 for a workload whose prompts mostly hit the prefix cache. Raise it only if a cached token costs measurable time (a long context attended over at decode, or KV copied in from a slower tier, which vLLM also reports as cached); fit it as c is fitted, on a workload whose hit ratio differs. Needs vLLM's --enable-prompt-tokens-details; without it every prompt token counts as computed. Measure the knee with the value you deploy.
+  - parameter: lengths.window
+    how: The window of the mean prompt and output length. Pick the shortest at which the mean stays within about 20 percent between consecutive polls at steady load: a workload with long requests, few of which finish per minute, needs 5m to 15m. Measure the knee with the value you deploy.
+  - parameter: prompt.default
+    how: The mean prompt tokens per request of the workload that count as work (the computed ones, plus the cached ones times work.cachedWeight), used only while the EPP records no completed request with usage.
+  - parameter: output.default
+    how: The mean output tokens per request of the workload, used only while the EPP records no completed request with usage.
+  - parameter: guard.queue
+    how: The requests in Flow Control's queue at which the pool is stressed. Read llm_d_epp_flow_control_queue_size through a knee staircase and take a value the pool reaches only past its knee, never in normal operation (the hold would then block every scale-down).
+  - parameter: guard.saturation
+    how: The pool saturation at which the pool is stressed. Read llm_d_epp_flow_control_pool_saturation (stage effective) through a knee staircase; 1 is the point at which Flow Control starts holding requests.
+
+parameters:
+  minReplicas: 1
+  maxReplicas: 6
+  # Work tokens/s one replica serves at its knee: nu_max, the highest constant offered
+  # work rate at which 95 percent of requests still see a TTFT under 1 s. NEVER an
+  # operating point. Measured with Flow Control on (TTFT then includes the wait in the router's queue): 21339. The default is ONE PLANT'S (Qwen3-8B bf16, one H100, vLLM
+  # v0.31.0, mix 8192:128 with every prompt computed): it means nothing on another model or
+  # GPU, or with another prefix-cache hit ratio. MEASURE IT AGAIN with a knee staircase, using
+  # the same work.cachedWeight, work.decodeWeight and lengths.window as will be deployed, or
+  # the threshold is in another unit.
+  work.knee: 21339
+  # Share of the knee each replica is sized to.
+  work.target: 0.7
+  # Decode weight c of the work rate: a computed prompt token costs 1, an output token c.
+  # Per model and hardware: the default 3.3 was fitted on Qwen3-8B on one H100 and is too low
+  # for a long-context model on other hardware, where about 10 fitted better. Fit it as the
+  # c that makes work (prompt + c x output) per replica the same at the knee of two or more
+  # workloads with different output lengths; with a single mix it cannot be told from the knee.
+  work.decodeWeight: 3.3
+  # Weight of a prompt token the model server did not compute, as vLLM reports it in usage
+  # (a prefix-cache hit, or KV supplied by a connector or an offload tier): 0 counts only
+  # computed tokens, 1 counts the whole prompt, as this template did before. A cached token is
+  # nearly free, so 0 tracks the GPU's work when most prompts hit the cache; at 1 a falling hit
+  # ratio makes the signal FALL while the work rises. A value between 0 and 1 is the cost of a
+  # hit relative to a computed token. Needs vLLM's --enable-prompt-tokens-details: without it
+  # the EPP has no cached count, and every prompt token counts as computed.
+  work.cachedWeight: 0
+  # Window of the arrival rate: how far back the requests per second look. The mean-length
+  # windows are separate (lengths.window).
+  rate.window: 1m
+  # Window of the mean-length ratios (prompt, cached and output tokens per completed request).
+  # A mean over few completed requests is noisy: when the workload has long requests, so that
+  # few finish per window, a handful of completions moves it by several times. Lengthen it
+  # (5m to 15m) until the mean is steady; it adds that much lag to a change of mix.
+  lengths.window: 1m
+  # Mean prompt tokens per request that count as work (computed ones, plus cached ones
+  # times work.cachedWeight), used only while the EPP's token histograms have no completed
+  # request with usage in lengths.window. Per-workload.
+  prompt.default: 8192
+  # Mean output tokens per request, used only while the EPP's token histograms have no
+  # completed request with usage in lengths.window. Per-workload.
+  output.default: 128
+  # The scale-in hold (trigger `hold`): while the pool looks stressed it asks for the endpoints
+  # the EPP sees Ready, so scale-down waits until it clears; it never asks for more than the
+  # spec's replicas. 1 turns it on, 0 off (the trigger then reads no value). See the header.
+  guard.enabled: 1
+  # Requests held in Flow Control's queue, summed over the EPPs, above which the pool counts
+  # as stressed. Normal operation holds none; the queue only fills once the pool is full.
+  guard.queue: 5
+  # The pool saturation the EPP reports (stage "effective"; 1 is the set point at which Flow
+  # Control starts holding requests) at or above which the pool counts as stressed.
+  guard.saturation: 1
+  scaleUpWindow: 0
+  scaleUpPods: 1
+  scaleUpPeriod: 180
+  scaleDownWindow: 300
+  scaleDownPods: 1
+  scaleDownPeriod: 300
+  pollingInterval: 30
+  # SLOs for the dashboard's attainment, seconds, met by this share of requests. They do
+  # not drive scaling. slo.ttft is the knee's criterion.
+  slo.ttft: 1
+  slo.queue: 0.5
+  slo.itl: 0.05
+  slo.attainment: 0.95
+
+scalers:
+  - name: pool
+    role: decode
+    minReplicaCount: ${minReplicas}
+    maxReplicaCount: ${maxReplicas}
+    pollingInterval: ${pollingInterval}
+    fallback:
+      failureThreshold: 3
+      replicas: 1
+      behavior: currentReplicas
+    advanced:
+      horizontalPodAutoscalerConfig:
+        behavior:
+          scaleUp:
+            stabilizationWindowSeconds: ${scaleUpWindow}
+            policies:
+              - type: Pods
+                value: ${scaleUpPods}
+                periodSeconds: ${scaleUpPeriod}
+          scaleDown:
+            stabilizationWindowSeconds: ${scaleDownWindow}
+            policies:
+              - type: Pods
+                value: ${scaleDownPods}
+                periodSeconds: ${scaleDownPeriod}
+    triggers:
+      - name: work
+        type: prometheus
+        metricType: AverageValue
+        says: the offered work rate
+        explain: Requests per second the EPP resolves a fairness ID for (counted on arrival, before Flow Control admits, queues or rejects it, so a request counts while it waits) times the mean work per request over the completed ones: the prompt tokens (cached ones weighted by the cached weight) plus the decode weight times the output tokens, from the usage the model servers report. Each replica is sized to a share of its knee. It is counted at the router's front door, so it keeps rising when the pool saturates.
+        metadata:
+          query: |
+            ((sum(rate(llm_d_epp_fairness_id_resolved_total{${epp.selector}}[${rate.window}])) or vector(0)) * ((((sum(rate(llm_d_epp_request_input_tokens_sum{${epp.selector}}[${lengths.window}])) - (1 - ${work.cachedWeight}) * (sum(rate(llm_d_epp_request_cached_tokens_sum{${epp.selector}}[${lengths.window}])) or vector(0)) + ${work.decodeWeight} * (sum(rate(llm_d_epp_request_output_tokens_sum{${epp.selector}}[${lengths.window}])) or vector(0))) / (sum(rate(llm_d_epp_request_input_tokens_count{${epp.selector}}[${lengths.window}])) > 0))) or vector(${prompt.default} + ${work.decodeWeight} * ${output.default}))) and on() (max(up{${epp.selector}}) == 1)
+          threshold: ${work.target} * ${work.knee}
+          activationThreshold: "0"
+          ignoreNullValues: "false"
+      - name: hold
+        type: prometheus
+        metricType: AverageValue
+        hold: true
+        says: the scale-in hold
+        explain: While Flow Control's queue is above guard.queue, or the EPP's pool saturation is at or above guard.saturation, the pool is stressed. It asks for the endpoints the EPP sees Ready, at most the spec's replicas, while the pool is stressed, and reads no value otherwise, so it never asks for more than the pool has and never sizes it. Once the stress clears, the work rate decides again.
+        metadata:
+          query: |
+            (clamp_max(max(llm_d_epp_ready_endpoints{${epp.selector}}), scalar(${decode.requested}))) and on() (vector(${guard.enabled}) == 1) and on() ((sum(llm_d_epp_flow_control_queue_size{${epp.selector}}) > ${guard.queue}) or (max(llm_d_epp_flow_control_pool_saturation{${epp.selector},stage="effective"}) >= ${guard.saturation}))
+          threshold: 1
+          activationThreshold: "0"
+          ignoreNullValues: "true"
+    observe:
+      - name: served
+        says: the work the model servers finish
+        explain: The same work rate, counted at the EPP when responses end (prompt tokens, weighted cached ones, plus the decode weight times output tokens, per second, from the usage the model servers report). Below the offered rate, the pool is behind.
+        query: |
+          ((sum(rate(llm_d_epp_request_input_tokens_sum{${epp.selector}}[${rate.window}])) - (1 - ${work.cachedWeight}) * (sum(rate(llm_d_epp_request_cached_tokens_sum{${epp.selector}}[${rate.window}])) or vector(0)) + ${work.decodeWeight} * (sum(rate(llm_d_epp_request_output_tokens_sum{${epp.selector}}[${rate.window}])) or vector(0))) or vector(0))
+    # Work arriving faster than it is served queues; the SLO is at risk once that queue takes
+    # longer than the TTFT SLO to clear.
+    flow:
+      incoming: work
+      outgoing: served
+      wait: ${slo.ttft}
+    tuning:
+      capacity:
+        parameter: work.knee
+        load: work
+        scale: ${work.target}
+        unit: work tokens/s
+        slo: ttft
+
+slos:
+  attainment: ${slo.attainment}
+  metrics:
+    # The SLO the work-rate threshold is calibrated against: the share of requests whose
+    # time to first token is under slo.ttft (the knee's A = 0.95 at 1 s). With Flow Control
+    # on, vLLM's own TTFT excludes the wait in the router's queue (trap T10), so it is the
+    # EPP's, measured from when the EPP received the request.
+    - name: ttft
+      says: time to first token
+      role: decode
+      histogram: llm_d_epp_request_ttft_seconds
+      selector: ${epp.selector}
+      threshold: ${slo.ttft}
+    - name: prompt
+      kind: distribution
+      says: prompt length
+      unit: tokens
+      role: decode
+      histogram: vllm:request_prompt_tokens
+      selector: ${decode.selector}
+    - name: itl
+      says: inter-token latency
+      role: decode
+      histogram: vllm:inter_token_latency_seconds
+      selector: ${decode.selector}
+      threshold: ${slo.itl}
+    - name: queue
+      says: queueing
+      role: decode
+      histogram: vllm:request_queue_time_seconds
+      selector: ${decode.selector}
+      threshold: ${slo.queue}
+    # Only with Flow Control on: the time from enqueue to dispatch, or to rejection. The
+    # engine's TTFT does not include it.
+    - name: queue-flow-control
+      says: Flow Control queueing
+      role: decode
+      optional: true
+      histogram: llm_d_epp_flow_control_request_queue_duration_seconds
+      selector: ${epp.selector}
+      threshold: ${slo.queue}

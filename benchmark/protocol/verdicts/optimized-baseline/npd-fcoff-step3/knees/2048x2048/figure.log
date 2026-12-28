@@ -1,0 +1,8 @@
+wrote load-vs-supply.svg and load-vs-supply.csv
+  offered load   : client records (open loop): input tokens/s, output tokens/s, requests/s
+  ready replicas : replica_status_timeseries.json
+  requested      : yes
+  HPA desired    : autoscaler_timeseries.json (keda-hpa-qwen-qwe-0ea5a190-wen3-14b-npd-fcoff)
+  trigger        : composite: Prometheus range query; threshold 14619 AverageValue (explicit)
+  SLO attainment : client records; TTFT ≤ 2 s, TPOT ≤ 50 ms
+  note: clock bridge: perf_counter -> epoch via stage-0 run.time.start; scheduled_time present

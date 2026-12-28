@@ -1,0 +1,11 @@
+{
+  "epp-offered-work-rate": {
+    "helpers": {
+      "d":    [{"metric": "arrivals", "function": "rate", "window_s": 60}],
+      "lp":   [{"metric": "completed_prompt_tokens", "function": "rate", "window_s": 60}],
+      "lout": [{"metric": "generated_tokens", "function": "rate", "window_s": 60}],
+      "s":    [{"metric": "completions", "function": "rate", "window_s": 60}]
+    },
+    "expr": "d * ((s > 0 ? lp / s : 8192) + 3.3 * (s > 0 ? lout / s : 128))"
+  }
+}

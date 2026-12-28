@@ -2,7 +2,7 @@
 # Delta from baseline: the npd-fcoff work-rate law drives the Deployment
 #   (D1 + D15) x (L_p + 3.3 * L_out) work tok/s, threshold 0.70 x nu_max,
 #   min 1 / max 6, +1 pod/180 s up, -1 pod/300 s down after 300 s.
-# Ported from llm-d-autoscaling-research task 0426 (GPU evaluation). Requires a
+# Calibrated by a GPU evaluation. Requires a
 # knee-calibrated npdFcoff.thresholdWork — see the scenario header.
 # Select a backend at run time with:
 #   --cluster-config benchmark/config/cluster-configs/{k8s/model-sim-qwen3-8b-npd,ocp/vllm-npd}.yaml

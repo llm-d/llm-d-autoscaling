@@ -6,7 +6,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, List, Optional, Tuple
 
-from .discover import Role, q
+from .discover import Role, q, replica_queries  # noqa: F401  (part of collect's API)
 from .engine import HPA_SYNC, History, Missing, Sample, lookback
 from .prom import Prom, PromError
 from .template import Scaler
@@ -59,20 +59,6 @@ def _carried(raw: List[Sample]) -> List[Optional[int]]:
         out.append(last)
     first = next((r for r in out if r is not None), None)
     return [first if r is None else r for r in out]
-
-
-def replica_queries(namespace: str, name: str, kind: str = "Deployment") -> Dict[str, str]:
-    """The workload's requested and Ready replicas, from kube-state-metrics. A
-    LeaderWorkerSet's are its leader StatefulSet's, which has one pod per group."""
-    if kind == "LeaderWorkerSet":
-        sel = f"{{namespace={q(namespace)},statefulset={q(name)}}}"
-        return {"requested": f"max(kube_statefulset_replicas{sel})",
-                "ready": f"max(kube_statefulset_status_replicas_ready{sel})",
-                "metric": "kube_statefulset_replicas"}
-    sel = f"{{namespace={q(namespace)},deployment={q(name)}}}"
-    return {"requested": f"max(kube_deployment_spec_replicas{sel})",
-            "ready": f"max(kube_deployment_status_replicas_ready{sel})",
-            "metric": "kube_deployment_spec_replicas"}
 
 
 def history(prom: Prom, scaler: Scaler, role: Role, namespace: str,

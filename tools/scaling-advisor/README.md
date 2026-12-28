@@ -328,7 +328,7 @@ cluster.
 
 ### Prometheus
 
-Prometheus access comes from `tools/cv` in llm-d-autoscaling-research. On first use the
+On first use the
 tool looks for a query endpoint: Prometheus Operator CRs, Prometheus, Thanos,
 VictoriaMetrics or Grafana Mimir Services, and OpenShift Routes. If it finds more than one, it asks which to
 use, then saves the choice per kube context in `~/.config/llm-d-scaling-advisor/config.json`.
@@ -428,8 +428,11 @@ parameter values count, and a template with `epp.prefixProducer` is checked with
 prefix producer, which the form then says to set. The template list marks those whose
 requirements fail, with what is missing in the tooltip and under the list, and recommends the
 first that meets them, in this order: with Flow Control on, `uncached-concurrency-fc` then
-`token-aware-pd` for P/D, `queue`, `saturation`, `inflight` then `token-aware` otherwise; with
-it off, `uncached-concurrency` then `token-aware-pd`, and `inflight` then `token-aware`. A
+`token-aware-pd` for P/D, `work-rate-fc`, `queue`, `saturation`, `inflight` then `token-aware`
+otherwise; with it off, `uncached-concurrency` then `token-aware-pd`, and `work-rate`,
+`inflight` then `token-aware`. For one pool the work-rate templates come first: the offered
+work rate was the flattest demand signal across request mixes in GPU measurements, at the price of
+a knee measured on the plant. A
 caveat follows when an EPP's configuration cannot be read, or its request counts are not
 client requests, as behind a Coordinator that sends every phase through one EPP. Changing the
 cluster, namespace or model by hand leaves the context, and the page reads the cluster's
@@ -462,7 +465,10 @@ carries it. The other unlabelled role workloads that a pool picks form a model n
 that pool, and a note says so. Then each InferencePool goes to every model whose pods its
 selector picks, so a model may sit behind several pools: one per role behind a
 Coordinator, or several pool and EPP pairs. A model no pool picks is listed too, with a
-note: its EPP signals read nothing.
+note: its EPP signals read nothing. A selector is matched against the labels of the pods
+the workload's template makes; for a LeaderWorkerSet, those of its leader pods, which also
+carry the labels the controller adds to every leader (`leaderworkerset.sigs.k8s.io/name`, and
+`worker-index: "0"`) but not the per-group ones (`group-index`, `group-key`).
 
 `scaling-advisor discover` prints one block per model: `Model <name>  in <namespace>,` and
 its workloads (`Deployments`, `LeaderWorkerSets` or `DisaggregatedSet <name>`), a `pool` line
@@ -542,6 +548,9 @@ From the model, discovery finds:
   tells a sibling apart, so `<deployment>-canary` can match too) and, when the series carry one,
   the role label (`role`, as the benchmark PodMonitors stamp it, or `llm_d_ai_role`).
 - `<role>.size`, the pods per replica: a LeaderWorkerSet's group size, otherwise 1.
+- `<role>.ready` and `<role>.requested`, PromQL queries for the role's Ready and spec
+  replicas from kube-state-metrics (`max(kube_deployment_status_replicas_ready{...})`, or the
+  leader StatefulSet's for a LeaderWorkerSet, which counts groups).
 - `epp.selector`, which is `namespace` and `job`: every EPP's job, so a query sums them all
   (`job=~"a|b"` with several).
 - `<role>.epp.selector`, the EPPs that place that role's requests: those whose pool serves
@@ -571,7 +580,11 @@ Deployment it scales. Two fields feed the explanations:
 A scaler may list under `observe` signals the advisor reads and KEDA does not (`name`,
 `says`, `explain`, `query`): inputs to predictions and advice that must not become HPA
 metrics. A trigger may also carry `explain`, a sentence or two on what the signal measures and why
-it is there, which the dashboard shows under its chart. A scaler may carry `flow`, the triggers
+it is there, which the dashboard shows under its chart. A trigger with `hold: true` is a
+scale-in veto: it reads no value unless the pool is stressed, and then at most the Ready
+replicas, so it holds the pool and never grows it. It must set `ignoreNullValues` true, since
+its empty read is the normal one; `check` reports that read as expected, and
+`describe` says so. A scaler may carry `flow`, the triggers
 predictions compare: `incoming` and `outgoing`, the work arriving and leaving in the same
 unit per second, and either `backlog` and `perReplica` (the work in the role now, and how
 much of it one replica is sized to) or `wait` (the seconds a queue must clear within). A
@@ -598,7 +611,9 @@ deployed number and keeps its default; the formulas are compared by value instea
 
 `${name}` placeholders can appear anywhere, such as a query, a formula or a replica bound.
 The `parameters` section gives defaults. Discovery fills the model's names, and `--set`
-overrides both. A placeholder with no value is an error that names it.
+overrides both. A placeholder with no value is an error that names it. `${name|seconds}`
+gives a duration parameter (`90s`, `5m`, `1m30s`) in seconds, for a query that divides by the
+window it reads over.
 
 **KEDA and HPA settings.** A field the template writes as a literal, or leaves to KEDA's
 or the HPA's default, is set with `--set keda.<scaler>.<field>=VALUE`, applied after the
@@ -621,6 +636,8 @@ first. For example `--set keda.decode.fallback.failureThreshold=5`.
 | [`saturation`](scaling_advisor/templates/saturation.yaml) | The same guide, saturation overlay | The model servers to keep the pool's saturation level at 0.7 (a `Value` target; with several pools in front of the model, `pools` selects them all and the most saturated decides), and on running requests (16 per replica). Needs Flow Control |
 | [`token-aware`](scaling_advisor/templates/token-aware.yaml) | llm-d's Token-Aware Autoscaling guide, P+D co-located overlay | The model servers on seconds of prefill backlog (in-flight tokens over a calibrated 15,928 tokens/s, 1.5 s per replica) and pods' worth of KV cache (0.8 per replica) |
 | [`token-aware-pd`](scaling_advisor/templates/token-aware-pd.yaml) | The same guide, P/D overlay | Prefill on seconds of prefill backlog (33,821 tokens/s, 1.5 s per replica); decode on pods' worth of KV cache (0.8 per replica) |
+| [`work-rate`](scaling_advisor/templates/work-rate.yaml) | This repo's `optimized-baseline/npd-fcoff` scenario | The model servers on the offered work rate (requests per second the EPP resolves a fairness ID for, times the mean prompt tokens not cached plus 3.3 times the mean output tokens, both from the EPP's token histograms) at 0.7 of one replica's knee, with a scale-in hold while the pool is stressed. Reads only the EPP's series, so llm-d-router v1.1.0 or later. Flow Control off |
+| [`work-rate-fc`](scaling_advisor/templates/work-rate-fc.yaml) | `work-rate`, and the `optimized-baseline/npd-fcon` scenario | The same work rate, with the same arrival counter (it counts a request while Flow Control holds it), and a scale-in hold on Flow Control's queue and the pool saturation. Needs Flow Control |
 | [`uncached-concurrency`](scaling_advisor/templates/uncached-concurrency.yaml) | This repo's `pd-disaggregation/uncached-concurrency` scenario | Prefill on uncached prompt work; decode on requests in progress, guarded by output demand, KV cache and ITL. Flow Control off |
 | [`uncached-concurrency-fc`](scaling_advisor/templates/uncached-concurrency-fc.yaml) | `uncached-concurrency`, with Flow Control on | The same signals, plus the requests Flow Control holds back, counted toward the most saturated stage. Needs Flow Control |
 
@@ -685,6 +702,116 @@ tokens/s per group) comes from the router's prefill cost model, not a measuremen
 Calibration panel sums each group's pods before taking the most computed.
 `decode.concurrency` (64 per group) is 0.8 of the router's cap of 20 per engine. `slo.itl`
 (0.1 s) is a placeholder. Calibrate them before using the bounds.
+
+[`work-rate`](scaling_advisor/templates/work-rate.yaml) and
+[`work-rate-fc`](scaling_advisor/templates/work-rate-fc.yaml) scale one pool on
+nu = lambda x (L_p + c x L_out), work tokens/s, with `AverageValue` and a threshold of
+`work.target` x `work.knee`, and add a scale-in hold (below). The behavior is one pod per
+180 s up with no window, one per 300 s down after 300 s. They read only series the
+llm-d-router EPP exports, so no vLLM pod selector reaches them; the two differ in the hold,
+and in the knee, which is measured with Flow Control as it will run.
+
+**Requirements.**
+
+- **llm-d-router v1.1.0 or later**, for `llm_d_epp_fairness_id_resolved_total`. `check` reports an
+  older EPP: "needs llm-d-router v1.1.0 or later".
+- **Usage in every response.** The EPP records the token histograms when a response ends, from
+  its `usage`, and a response without usage adds *no* observation (it is not counted as a zero),
+  so the means cover only the requests that report it; they are biased if streaming and
+  non-streaming requests differ. vLLM sends usage in a stream only when the client sets
+  `stream_options.include_usage` or the server runs with `--enable-force-include-usage`. Set
+  `requestHandler.requestStreamUsage: true` in the EPP's configuration (v1.1.0 or later) to add it
+  for the clients that do not; `check` warns when it is not set.
+- **vLLM `--enable-prompt-tokens-details`**, for the cached tokens. Without it
+  `llm_d_epp_request_cached_tokens` has no series, and every prompt token counts as computed: the
+  signal over-states the work wherever prompts hit the cache. `check` warns when the input-token
+  histogram has series and the cached one has none.
+
+**Arrivals.** lambda is `rate(llm_d_epp_fairness_id_resolved_total)` over `rate.window`, summed
+over the EPP replicas. The EPP counts it when it resolves a request's fairness ID, before
+admission and before Flow Control, so with Flow Control on or off it already includes a request
+that waits in the queue and one the EPP then sheds (no endpoint, capacity, TTL), and it does not
+flatten at what the pool serves. Two things to know. A series is created by its fairness ID's
+first request, at 1, and `rate()` skips that first sample: a cold start sees its first request
+one scrape late. And it counts HTTP requests: a client retry counts again, and behind a
+Coordinator each phase does. It misses a request the EPP rejects before this point: a body over
+the size limit (413), one not received in time (408), a request-body-budget 429 and a body it
+cannot parse (trap T21).
+
+**What the work term counts.** L_p is the mean prompt tokens the model server *computed*:
+`(sum input - (1 - work.cachedWeight) x sum cached) / count`, and L_out the mean output tokens,
+over `lengths.window`, from `llm_d_epp_request_input_tokens`, `request_cached_tokens` and
+`request_output_tokens`. The numerator and the denominator are observed together, once per
+completed request, so a request the client aborted adds to neither and no mean can pass
+`--max-model-len`: there is no clamp, and no `maxModelLen` parameter. With no completed request in
+the window the ratio is empty, and the means are `prompt.default` and `output.default`.
+`work.cachedWeight` 1 gives the whole prompt, the formula the scenarios `npd-fcon*` and
+`npd-fcoff*` carry. vLLM's `cached_tokens` is its local prefix-cache hits plus the tokens a KV
+connector or an offload tier supplied, so `cachedWeight` prices both at one weight.
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `work.knee` | 20884 (`work-rate`), 21339 (`work-rate-fc`) | Work tokens/s one replica serves at its knee. **One plant's number** (Qwen3-8B, one H100, mix 8192:128, every prompt computed): measure it again on the model and hardware, with the `work.cachedWeight`, `work.decodeWeight` and `lengths.window` you deploy, and with Flow Control as it will run |
+| `work.target` | 0.7 | Share of the knee each replica is sized to |
+| `work.decodeWeight` | 3.3 | Weight c of an output token against a computed prompt token. Per model and hardware (about 10 fitted a long-context model on other hardware); fit it as the c that makes the knee's work rate equal across workloads of different output length |
+| `work.cachedWeight` | 0 | Weight of a prompt token the server did not compute (a prefix-cache hit, or a token a KV connector supplied). 0 counts computed tokens only; 1 counts the whole prompt |
+| `rate.window` | 1m | Window of the arrival rate |
+| `lengths.window` | 1m | Window of the mean prompt, cached and output lengths. A workload with long requests, few of which finish per minute, needs 5m to 15m, or the mean spikes when a few finish. A request enters the mean when it ends |
+| `prompt.default`, `output.default` | 8192, 128 | Mean prompt tokens that count as work, and mean output tokens, used while the EPP has no completed request with usage in `lengths.window` |
+| `guard.enabled` | 1 | 1 turns the scale-in hold on, 0 off |
+| `guard.waiting`, `guard.kv` (`work-rate`) | 5, 0.8 | Mean requests waiting (`llm_d_epp_average_queue_size`), and mean KV-cache usage (`llm_d_epp_average_kv_cache_utilization`), per model server, at which the pool is stressed. They are the router's own filter limits (trap T19) |
+| `guard.queue`, `guard.saturation` (`work-rate-fc`) | 5, 1 | Requests in Flow Control's queue above which, and EPP pool saturation (stage `effective`) at or above which, the pool is stressed |
+| `minReplicas`, `maxReplicas` | 1, 6 | Bounds |
+| `scaleUp*`, `scaleDown*`, `pollingInterval` | 0, 1 pod / 180 s; 300, 1 pod / 300 s; 30 | Behavior |
+| `slo.ttft`, `slo.queue`, `slo.itl`, `slo.attainment` | 1, 0.5, 0.05, 0.95 | Dashboard attainment; they do not drive scaling |
+
+`work.cachedSources` and `maxModelLen` no longer exist: the template no longer reads
+`vllm:prompt_tokens_by_source_total` (whose `source` split they selected) or a model length.
+Each tunable has a `calibration:` entry saying how to fit it. A window is a Prometheus
+duration of one or more units (`90s`, `5m`, `1m30s`).
+
+**The scale-in hold.** `hold` is a second trigger that never drives. While the pool is
+stressed it asks for the endpoints the EPP sees Ready, so the HPA's scale-down waits until the
+stress clears; otherwise its query is empty, which KEDA reads as 0 (`ignoreNullValues` true),
+below the work rate. Stressed means, with Flow Control off, the EPP's mean requests waiting per
+model server (`llm_d_epp_average_queue_size`) at `guard.waiting` or its mean KV-cache usage
+(`llm_d_epp_average_kv_cache_utilization`) at `guard.kv` (the router levels both across the
+pods, so each mean reaches those values only once every pod is full: traps T19 and T20); with it
+on, Flow Control's queue above `guard.queue` or the pool saturation at `guard.saturation`
+(`stage="effective"`, which the EPP always writes, trap T5). Its value is
+`clamp_max(max(llm_d_epp_ready_endpoints), spec)`, the spec's replicas from kube-state-metrics,
+under `AverageValue` with threshold 1. `ready_endpoints` counts the Ready pods the InferencePool
+selects (a LeaderWorkerSet's leaders, so groups) whose metrics are under 2 s old, times the
+target ports and data-parallel ranks, so a pool of several ports or ranks reads high and the
+spec's cap bounds it; a pod that is not yet Ready is not counted, and a rollout surge cannot make
+the hold grow the pool. The EPP writes the pool gauges every 5 s. With two or more all-active EPP
+replicas, each reports the whole pool, so the hold takes `max` of the Ready count, `avg` of the
+two means and `max` of the saturation; the queue is a per-replica stock and is summed.
+
+*The stale-mean trap.* Through v1.1.0 the EPP stops updating the pool means when no endpoint has
+fresh metrics, and they keep their last value, while `ready_endpoints` drops to 0 (the fix,
+llm-d-router#5404, is after v1.1.0). A frozen high mean would otherwise pin the Flow-Control-off
+hold. Each mean is kept only for the EPP replicas whose own `ready_endpoints` is above 0, so a
+replica with no fresh endpoint leaves the average, and a pool with none holds nothing. With Flow
+Control on there is no such trap: the saturation is computed every dispatch cycle, and the
+detector scores a stale endpoint as saturated, which holds the pool and never grows it.
+
+Against `benchmark/protocol/1-static-signal-analysis.md` §1.3, it is a scale-in veto:
+
+| Property | The hold |
+|---|---|
+| P1-P3 proportional | Not applicable: it holds, it does not size |
+| P4 type | `AverageValue`, threshold 1: the HPA computes `ceil(Ready / 1)` and the tolerance keeps it there |
+| P5 bounded | Never above the EPP's Ready endpoints, never above the spec's. It cannot be a driver |
+| P6 zero replicas | Empty at zero Ready endpoints, so it reads 0; the driver's `fallback` and `minReplicas` decide |
+| P7 fails visibly | No value (a missing series, no EPP, or no kube-state-metrics) reads 0, harmless while the driver runs; the driver keeps `ignoreNullValues` false and its `fallback` |
+| P8 lag and noise | It follows two instantaneous gauges, polled every 30 s; the scale-down window already smooths a flicker |
+| P9 measures what it claims | Waiting and KV are the EPP's means of per-pod gauges, and the router keeps them level; the Flow Control queue and saturation are the router's own. Ready is the EPP's, which counts endpoints (ports and ranks), not Deployment replicas, and is capped at the spec's |
+| P10 own pool | Pinned to the model's EPP job and its workload (the spec) |
+| P11 router configuration | llm-d-router v1.1.0 or later; `work-rate-fc` needs the `flowControl` gate, as its knee does; usage in every response and `--enable-prompt-tokens-details` feed the work term, not the hold |
+
+A pod that stays unready leaves the hold asking for fewer than the pool's size, and the
+work rate decides as it would without it.
 
 ## What it replays
 

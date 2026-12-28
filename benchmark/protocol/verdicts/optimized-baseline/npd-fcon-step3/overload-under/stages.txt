@@ -1,0 +1,8 @@
+overload-under: 6522 requests in the records; schedule aligned by blis-run.json (first request at offset 3.011 s)
+| stage | s | set req/s | offered req/s | λ_in tok/s | λ_out tok/s | sent | errors | A | TTFT p50/p90/p99 s | TPOT p50/p90/p99 ms | Ready | need | requested replica-s | Ready replica-s |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1280 | 1.019 | 1.020 | 3,567 | 2,175 | 1,305 | 0 | 100.0 % | 0.16/0.43/0.70 | 24.5/28.7/37.0 | 1–2 | 2 | 2,545 | 2,415 |
+| 2 | 1280 | 4.075 | 4.076 | 14,260 | 8,695 | 5,217 | 341 gateway_expired | 62.7 % | 0.43/28.55/40.83 | 30.9/43.3/57.3 | 2–6 | 5 | 6,560 | 6,040 |
+
+run: 6,522 sent, A 70.2 %, errors {'gateway_expired': 341}, requested 9,105 replica-s = 9,105 GPU-s at 1 GPU per replica
+placement: 0 request(s) before the first stage, 0 after the last; stages more than 3 sd off their set rate: none: ok

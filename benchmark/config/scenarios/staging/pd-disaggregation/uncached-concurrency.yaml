@@ -1,6 +1,5 @@
 # P/D DISAGGREGATION — KEDA experiment: uncached-concurrency (BACKEND-AGNOSTIC)
-# The per-role ScaledObjects recommended by llm-d-autoscaling-research task 0545
-# (findings/derived/system/pd/pd-scaledobjects-glm53.md, vLLM >= 0.32, llm-d-router >= v1.0.0):
+# The per-role ScaledObjects recommended for GLM-5.3 (vLLM >= 0.32, llm-d-router >= v1.0.0):
 #   - prefill: offered uncached prefill work, i.e. the prompt tokens the EPP sends to
 #     prefill pods x the uncached share the prefill pods measure (vLLM local_compute /
 #     prompt_tokens), floored at the computed tokens, / 0.7 x one pod's knee; scale up
@@ -9,21 +8,21 @@
 #     KEDA scalingModifiers; default fast scale-up, 1 pod / 2 min down after 5 min.
 # Delta from baseline.yaml (this dir):
 #   - `keda:` replaced by the two ScaledObjects above. Their metrics and formulas are
-#     task 0545's; only the label selectors are adapted to this scenario (`role`, stamped
+#     those recommendations'; only the label selectors are adapted to this scenario (`role`, stamped
 #     by the PodMonitors below, instead of `llm_d_ai_role`; `namespace` from the harness;
 #     this stack's pods by `pod=~"${model.idLabel}-<role>-.*"` and its EPP by
 #     `job="${model.idLabel}-router-epp"` and the producer's `plugin_name`, so a second
 #     stack in the namespace is not summed in; ScaledObjects named per stack, trap T17).
 #     See benchmark/protocol/verdicts/pd-disaggregation/uncached-concurrency.md.
-#   - model: deepseek-ai/DeepSeek-V2-Lite instead of Qwen3-32B. Task 0545's reference
+#   - model: deepseek-ai/DeepSeek-V2-Lite instead of Qwen3-32B. The reference
 #     model is GLM-5.3 (MoE, MLA latent KV); DeepSeek-V2-Lite is a 16B MoE with MLA that
 #     fits one H100 per pod and is in blis-signal-lab's catalog (deepseek-v2-lite);
 #     maxModelLen 32768 and a 40Gi model PVC go with it.
-#   - min/max replicas sized to a 1-GPU-per-pod plant (task 0545 sized them for TP8 H200).
+#   - min/max replicas sized to a 1-GPU-per-pod plant (the reference sizes them for TP8 H200).
 # The per-pod constants in the formulas (marked CALIBRATE) are calibrated for this model:
 # DeepSeek-V2-Lite, one H100 per pod, from the blis-signal-lab knees of the step 3
 # evaluation (benchmark/protocol/verdicts/pd-disaggregation/uncached-concurrency-step3.md),
-# with task 0545's rules. Task 0545's GLM-5.3 TP8 H200 values are given next to each one.
+# with the reference's rules. The GLM-5.3 TP8 H200 values are given next to each one.
 #
 # This scenario deliberately contains NO backend-specific settings (image,
 # accelerator, per-role resources, vLLM command, plugins). Pick a backend by
@@ -231,7 +230,7 @@ scenario:
       enabled: false
 
     # =========================================================================
-    # SCALING STRATEGY (KEDA) — task 0545's per-role ScaledObjects. Each one is
+    # SCALING STRATEGY (KEDA) — the per-role ScaledObjects. Each one is
     # a KEDA scalingModifiers formula over raw-series triggers (threshold 1,
     # composite target 1, AverageValue: desired = ceil(formula)).
     # =========================================================================
@@ -268,7 +267,7 @@ scenario:
         behavior:
           scaleUp:
             # Longer than the time the floor needs to absorb a session-cache fill. CALIBRATE
-            # (working set x copies / (floor x knee rate)); task 0545 §2.1.
+            # (working set x copies / (floor x knee rate)).
             stabilizationWindowSeconds: 900
             selectPolicy: Max
             policies:

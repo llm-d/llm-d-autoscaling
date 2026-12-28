@@ -1,0 +1,2 @@
+records 11610; replica snapshots 575; hpa snapshots 192; composite points 192, max 100524; stderr error/fatal lines 0; memory killed=None peak 8.06 GiB; fates sum 11610 vs generated 11610 ok; hpa rows after t0 191; errors by type {'timeout': 8221}; max prompt 8192 tokens (max-model-len 32768)
+A per 120 s: 0:1.00 120:1.00 240:1.00 360:1.00 480:1.00 600:1.00 720:1.00 840:1.00 960:1.00 1080:1.00 1200:0.38 1320:0.08 1440:0.00 1560:0.01 1680:0.05 1800:0.00 1920:0.07 2040:0.00 2160:0.00 2280:0.00 2400:0.00 2520:0.00

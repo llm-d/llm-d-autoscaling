@@ -44,6 +44,9 @@ def usage(s: Scaler, tr: Trigger) -> List[str]:
                    f"sets the size.")
     if tr in s.observed:
         pass
+    elif tr.hold:
+        out.append("It reads no value unless the pool is stressed, and then at most the "
+                   "Ready replicas, so it holds the pool and never grows it.")
     elif tr.ignore_null:
         out.append("When Prometheus returns no value, KEDA reads zero.")
     elif s.fallback:

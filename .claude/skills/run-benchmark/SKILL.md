@@ -42,6 +42,7 @@ guardrails** for running one.
 | `benchmark/config/specification/staging/lws-pd-disaggregation.yaml.j2` | WIP |
 | `benchmark/config/specification/staging/optimized-baseline/baseline.yaml.j2` | experiment (control, static fleet) |
 | `benchmark/config/specification/staging/optimized-baseline/npd-fcoff.yaml.j2` | experiment (EPP work-rate law; workloads in `benchmark/config/workloads/npd-fcoff/`) |
+| `benchmark/config/specification/staging/optimized-baseline/npd-fcon.yaml.j2` | experiment (the same law with EPP flow control on; same workloads) |
 
 Run `ls benchmark/config/specification/**/*.yaml.j2` to pick up specs added since
 this was written. A bare name like `pd-disaggregation` or

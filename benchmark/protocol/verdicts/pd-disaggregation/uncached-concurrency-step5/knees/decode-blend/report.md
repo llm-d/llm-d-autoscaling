@@ -78,7 +78,7 @@ per-mix knees (6.397, run-set.md §2). C for the decode pool is 6 × 6.632 =
   0.992 over the last 120 s of the stages; TPOT p90 stays at or below 37.4 ms.
 - **What the scenario's calibration rules give on this plant.** Running +
   waiting at the knee, interpolated between stage 3 (427 at 6.587 req/s) and
-  stage 4 (796 at 8.013), is 439 requests: task 0545's rule (1.3 ×) gives
+  stage 4 (796 at 8.013), is 439 requests: the reference's rule (1.3 ×) gives
   `conc / 570`, against the scenario's 510 (blis: 392 → 510). The completions
   rule gives 1.3 × 6.632 = 8.62 req/s, against 8.4. The mean OSL stays 2,133
   and the ITL SLO 0.05 s. Per the coordinator's decision these are reported,

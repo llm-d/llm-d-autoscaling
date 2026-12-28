@@ -1,0 +1,75 @@
+{
+ "run": "stair",
+ "epoch0": 1767225600.0,
+ "first_arrival_s": 0.403107,
+ "horizon_s": 3511.0,
+ "lead_in_s": 0.0,
+ "ready_at_load_start": {
+  "pool": 1
+ },
+ "arm": {
+  "pin": null,
+  "static": null,
+  "start": {
+   "pool": 1
+  }
+ },
+ "lab": "/work/src/blis-signal-lab",
+ "lab_commit": "25f2dfb6259853e784ee9e85911c8e4fa63770c6",
+ "scenario": "qwen3-14b-h100-bf16-vllm-tp1.yaml",
+ "seed": null,
+ "memory": {
+  "available_at_start_gib": 1777.53,
+  "reserve_gib": 4.0,
+  "max_rss_gib": 40.0,
+  "peak_rss_gib": 5.68,
+  "killed": null
+ },
+ "fates": {
+  "generated": 8712,
+  "completed": 8712,
+  "timed_out": 0,
+  "in_flight_at_horizon": 0,
+  "queued_at_horizon": 0,
+  "not_started": 0,
+  "length_capped": 0
+ },
+ "hpa_log_sha256": {
+  "signals-hpa.csv": "87716ee9d7e167a78278c9cb344adad400fb0aaf9f2df900378dc7964841aee8"
+ },
+ "schedule": {
+  "what": "SO-active staircase, blend, stages at (0.15, 0.3, 0.5, 0.7, 0.9) x C (C = 5.334 req/s)",
+  "seed": 102,
+  "duration_s": 3200,
+  "expected_requests": 8705,
+  "timeout_s": 311,
+  "drain_s": 311,
+  "phases": [
+   {
+    "seconds": 640,
+    "rate": 0.8001,
+    "mix": "8192:256,2048:2048,256:4096"
+   },
+   {
+    "seconds": 640,
+    "rate": 1.6002,
+    "mix": "8192:256,2048:2048,256:4096"
+   },
+   {
+    "seconds": 640,
+    "rate": 2.667,
+    "mix": "8192:256,2048:2048,256:4096"
+   },
+   {
+    "seconds": 640,
+    "rate": 3.7338,
+    "mix": "8192:256,2048:2048,256:4096"
+   },
+   {
+    "seconds": 640,
+    "rate": 4.8006,
+    "mix": "8192:256,2048:2048,256:4096"
+   }
+  ]
+ }
+}

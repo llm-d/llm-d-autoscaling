@@ -1,0 +1,148 @@
+{
+ "run": "knee-2048x2048",
+ "aligned_by": "blis-run.json",
+ "rows": [
+  {
+   "stage": 1,
+   "seconds": 300,
+   "rate": 0.66,
+   "mix": "2048:2048",
+   "offered_req_s": 0.66,
+   "lambda_in": 1351.68,
+   "lambda_out": 1351.68,
+   "sent": 198,
+   "errors": {},
+   "A": 1.0,
+   "ttft": [
+    0.165251,
+    0.18218,
+    0.226483
+   ],
+   "tpot": [
+    0.026768819736199316,
+    0.02772031265266243,
+    0.027934141182217882
+   ],
+   "ready": [
+    1,
+    1
+   ],
+   "need": null,
+   "requested_replica_s": 299.999999954422,
+   "ready_replica_s": 299.999999954422
+  },
+  {
+   "stage": 2,
+   "seconds": 300,
+   "rate": 0.88,
+   "mix": "2048:2048",
+   "offered_req_s": 0.88,
+   "lambda_in": 1802.24,
+   "lambda_out": 1802.24,
+   "sent": 264,
+   "errors": {},
+   "A": 0.9924242424242424,
+   "ttft": [
+    0.175718,
+    0.237821,
+    0.881289
+   ],
+   "tpot": [
+    0.032775493893502684,
+    0.03423920078163165,
+    0.0344768202247191
+   ],
+   "ready": [
+    1,
+    1
+   ],
+   "need": null,
+   "requested_replica_s": 300.00000000000006,
+   "ready_replica_s": 300.00000000000006
+  },
+  {
+   "stage": 3,
+   "seconds": 300,
+   "rate": 1.1,
+   "mix": "2048:2048",
+   "offered_req_s": 1.1,
+   "lambda_in": 2252.8,
+   "lambda_out": 2252.8,
+   "sent": 330,
+   "errors": {
+    "gateway_expired": 10
+   },
+   "A": 0.43636363636363634,
+   "ttft": [
+    3.039626,
+    16.238742,
+    24.570185
+   ],
+   "tpot": [
+    0.03769824230581339,
+    0.04044931411822179,
+    0.04055316316560821
+   ],
+   "ready": [
+    1,
+    1
+   ],
+   "need": null,
+   "requested_replica_s": 300.0,
+   "ready_replica_s": 300.0
+  },
+  {
+   "stage": 4,
+   "seconds": 300,
+   "rate": 1.375,
+   "mix": "2048:2048",
+   "offered_req_s": 1.3766666666666667,
+   "lambda_in": 2819.4133333333334,
+   "lambda_out": 2819.4133333333334,
+   "sent": 413,
+   "errors": {
+    "gateway_expired": 104
+   },
+   "A": 0.0,
+   "ttft": [
+    15.503288,
+    26.545425,
+    30.411574
+   ],
+   "tpot": [
+    0.04005031949193942,
+    0.04636403761602345,
+    0.05702577137274059
+   ],
+   "ready": [
+    1,
+    1
+   ],
+   "need": null,
+   "requested_replica_s": 300.0,
+   "ready_replica_s": 300.0
+  }
+ ],
+ "summary": {
+  "sent": 1205,
+  "A": 0.5012448132780083,
+  "errors": {
+   "gateway_expired": 114
+  },
+  "requested_replica_s": 1199.999999954422,
+  "gpu_s": 1199.999999954422,
+  "placement": {
+   "before_first_stage": 0,
+   "after_last_stage": 0,
+   "stages_off_rate": []
+  },
+  "knee": {
+   "mu_slo": 0.8967847411444142,
+   "between_stages": [
+    2,
+    3
+   ],
+   "inside": true
+  }
+ }
+}

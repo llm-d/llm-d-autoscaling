@@ -6,8 +6,10 @@ label selectors their metrics carry in Prometheus.
 
 The values it fills, for templates to use:
   namespace, model, pools (a regex of the pool names), epp.selector (every EPP),
-  <role>.deployment, <role>.selector, <role>.epp.selector, <role>.size  (per role: prefill,
-  decode, ...; size is the pods per replica, a LeaderWorkerSet's group size, else 1)
+  <role>.deployment, <role>.selector, <role>.epp.selector, <role>.size, <role>.ready,
+  <role>.requested  (per role: prefill, decode, ...; size is the pods per replica, a
+  LeaderWorkerSet's group size, else 1; ready and requested are PromQL queries for the role's
+  Ready and spec replicas, which for a LeaderWorkerSet count groups, from kube-state-metrics)
   pool, epp.service, epp.job  (only with one pool and EPP)
   coordinator.deployment, coordinator.selector  (when a Coordinator fronts the model)
 
@@ -31,6 +33,10 @@ POOL_RESOURCES = ("inferencepools.inference.networking.k8s.io",
 ROLE_LABELS = ("llm-d.ai/role", "llm-d.ai/llm-d-role", "disaggregatedset.x-k8s.io/role")
 MODEL_LABEL = "llm-d.ai/model"     # the model a workload's pods run
 LWS = "leaderworkersets.leaderworkerset.x-k8s.io"
+# The labels the LeaderWorkerSet controller adds to every leader pod, whatever its group: the
+# set's name and worker index 0 (the group-index and group-key labels differ per group).
+LWS_NAME_LABEL = "leaderworkerset.sigs.k8s.io/name"
+LWS_WORKER_INDEX_LABEL = "leaderworkerset.sigs.k8s.io/worker-index"
 # Labels a scrape may stamp with the role: the benchmark PodMonitors' `role`, and the pod
 # label `llm-d.ai/role` as Prometheus names it.
 METRIC_ROLE_LABELS = ("role", "llm_d_ai_role")
@@ -71,6 +77,20 @@ def _re_literal(v: str) -> str:
 
 def q(v: str) -> str:
     return '"' + v.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def replica_queries(namespace: str, name: str, kind: str = "Deployment") -> Dict[str, str]:
+    """The workload's requested and Ready replicas, from kube-state-metrics. A
+    LeaderWorkerSet's are its leader StatefulSet's, which has one pod per group."""
+    if kind == "LeaderWorkerSet":
+        sel = f"{{namespace={q(namespace)},statefulset={q(name)}}}"
+        return {"requested": f"max(kube_statefulset_replicas{sel})",
+                "ready": f"max(kube_statefulset_status_replicas_ready{sel})",
+                "metric": "kube_statefulset_replicas"}
+    sel = f"{{namespace={q(namespace)},deployment={q(name)}}}"
+    return {"requested": f"max(kube_deployment_spec_replicas{sel})",
+            "ready": f"max(kube_deployment_status_replicas_ready{sel})",
+            "metric": "kube_deployment_spec_replicas"}
 
 
 @dataclass
@@ -130,6 +150,12 @@ class Workload:
     owner: str = ""
     identity: str = ""     # a LeaderWorkerSet's groupIdentity: "Hash", or "" for Ordinal
     proxy: str = ""        # the routing proxy container its pods run, if any
+    added_labels: Dict[str, str] = field(default_factory=dict)   # labels a controller adds to
+    # the pods a pool selects, which its template does not carry
+
+    def selectable_labels(self) -> Dict[str, str]:
+        """The labels a pool's selector is matched against: those of the pods it picks."""
+        return {**self.labels, **self.added_labels}
 
 
 def gpus_per_pod(deployment: dict) -> int:
@@ -238,6 +264,8 @@ class Model:
                 v[f"{r.name}.epp.selector"] = _jobs_selector(
                     ns, [e.job for e in self.role_epps(r.name)])
             v[f"{r.name}.size"] = str(r.size)
+            rq = replica_queries(ns, r.deployment, r.runs_as)
+            v[f"{r.name}.ready"], v[f"{r.name}.requested"] = rq["ready"], rq["requested"]
         if self.coordinator:
             v["coordinator.deployment"] = self.coordinator.deployment
             v["coordinator.selector"] = (f"namespace={q(ns)},"
@@ -291,6 +319,8 @@ def _lws(w: dict) -> Workload:
                     + (size - 1) * _pod_gpus(worker.get("spec") or {}),
                     size=size, owner=owner,
                     proxy=routing_proxy(leader.get("spec") or {}),
+                    added_labels={LWS_NAME_LABEL: w["metadata"]["name"],
+                                  LWS_WORKER_INDEX_LABEL: "0"},
                     identity=str((w.get("spec") or {}).get("groupIdentity") or "")
                     .replace("Ordinal", ""))
 
@@ -656,14 +686,14 @@ def _models_in(kube: Kube, ns: str, ws: List[Workload], pools: List[dict]) -> Li
     # Unlabelled workloads: one model per pool that picks them, named after the pool.
     loose = [w for w in roled if not any(w in m["members"] for m in out)]
     for p in pools:
-        members = [w for w in loose if _picks(p.get("selector") or {}, w.labels)]
+        members = [w for w in loose if _picks(p.get("selector") or {}, w.selectable_labels())]
         if members and not any(m["name"] == p["name"] for m in out):
             out.append({"namespace": ns, "name": p["name"], "label": False, "members": members,
                         "pools": [], "notes": [f"its pods carry no {MODEL_LABEL} label, so the "
                                                f"model is named after InferencePool {p['name']}, "
                                                f"which picks them"]})
     for p in pools:
-        mine = [m for m in out if any(_picks(p.get("selector") or {}, w.labels)
+        mine = [m for m in out if any(_picks(p.get("selector") or {}, w.selectable_labels())
                                       for w in m["members"])]
         if p.get("guessed") and len(out) == 1:
             mine = out

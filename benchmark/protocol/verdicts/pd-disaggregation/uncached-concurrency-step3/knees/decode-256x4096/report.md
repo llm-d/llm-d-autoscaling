@@ -4,7 +4,7 @@ Part of the [step 3 summary](../../../uncached-concurrency-step3.md). Simulator 
 
 | | |
 |---|---|
-| Plant | blis-signal-lab `25f2dfb` (branch `signals-hpa`) plus task 0545's counter patch; blis-substrate `v0.14.0` catalog entry `deepseek-v2-lite` |
+| Plant | blis-signal-lab `25f2dfb` (branch `signals-hpa`) plus the prefill-counter patch; blis-substrate `v0.14.0` catalog entry `deepseek-v2-lite` |
 | BLIS scenario | [`deepseek-v2-lite-h100-pd.yaml`](../../deepseek-v2-lite-h100-pd.yaml): a `prefill` and a `decode` pool, H100, bf16, TP1 (1 GPU per replica), block size 128, gpu-memory-utilization 0.90, max-model-len 32768, prefix caching on, as the overlay; router [`router/pd-always.yaml`](../../router/pd-always.yaml) (always-disagg decider) |
 | Cold start | 120 s (`loading_delay`): the protocol's default; this overlay has no GPU measurement |
 | Metrics | scrape 15 s (the rendered PodMonitors), `metrics_delay_s` 0 (raw series), HPA sync 15 s, `pollingInterval` 15 s |

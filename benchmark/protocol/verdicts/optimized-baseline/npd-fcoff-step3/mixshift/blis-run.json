@@ -1,0 +1,65 @@
+{
+ "run": "mixshift",
+ "epoch0": 1767225600.0,
+ "first_arrival_s": 0.177092,
+ "horizon_s": 4151.0,
+ "lead_in_s": 0.0,
+ "ready_at_load_start": {
+  "pool": 1
+ },
+ "arm": {
+  "pin": null,
+  "static": null,
+  "start": {
+   "pool": 1
+  }
+ },
+ "lab": "/work/src/blis-signal-lab",
+ "lab_commit": "25f2dfb6259853e784ee9e85911c8e4fa63770c6",
+ "scenario": "qwen3-14b-h100-bf16-vllm-tp1.yaml",
+ "seed": null,
+ "memory": {
+  "available_at_start_gib": 1777.62,
+  "reserve_gib": 4.0,
+  "max_rss_gib": 40.0,
+  "peak_rss_gib": 5.98,
+  "killed": null
+ },
+ "fates": {
+  "generated": 8064,
+  "completed": 8064,
+  "timed_out": 0,
+  "in_flight_at_horizon": 0,
+  "queued_at_horizon": 0,
+  "not_started": 0,
+  "length_capped": 0
+ },
+ "hpa_log_sha256": {
+  "signals-hpa.csv": "13d4d02a19f9b276873fa3a08a69bf8e938a472b02e5f10879eaefe2b3246e46"
+ },
+ "schedule": {
+  "what": "mix-shift at 2.100 req/s, one phase per mix: 8192:256 needs 3, 2048:2048 needs 3, 256:4096 needs 3 replicas",
+  "seed": 103,
+  "duration_s": 3840,
+  "expected_requests": 8064,
+  "timeout_s": 311,
+  "drain_s": 311,
+  "phases": [
+   {
+    "seconds": 1280,
+    "rate": 2.1,
+    "mix": "8192:256"
+   },
+   {
+    "seconds": 1280,
+    "rate": 2.1,
+    "mix": "2048:2048"
+   },
+   {
+    "seconds": 1280,
+    "rate": 2.1,
+    "mix": "256:4096"
+   }
+  ]
+ }
+}

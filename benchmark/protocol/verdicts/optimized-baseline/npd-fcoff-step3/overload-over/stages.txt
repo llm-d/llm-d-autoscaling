@@ -1,0 +1,8 @@
+overload-over: 11610 requests in the records; schedule aligned by blis-run.json (first request at offset 0.160 s)
+| stage | s | set req/s | offered req/s | λ_in tok/s | λ_out tok/s | sent | errors | A | TTFT p50/p90/p99 s | TPOT p50/p90/p99 ms | Ready | need | requested replica-s | Ready replica-s |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1280 | 1.067 | 1.069 | 3,739 | 2,280 | 1,368 | 0 | 99.9 % | 0.16/0.43/0.71 | 24.8/32.1/44.0 | 1–2 | 2 | 2,545 | 2,415 |
+| 2 | 1280 | 8.001 | 8.002 | 27,995 | 17,070 | 10,242 | 8221 timeout | 2.6 % | 34.68/213.68/291.61 | 46.9/59.5/101.1 | 2–6 | 9 | 6,560 | 6,040 |
+
+run: 11,610 sent, A 14.0 %, errors {'timeout': 8221}, requested 9,105 replica-s = 9,105 GPU-s at 1 GPU per replica
+placement: 0 request(s) before the first stage, 0 after the last; stages more than 3 sd off their set rate: none: ok

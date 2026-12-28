@@ -39,9 +39,10 @@ benchmark/
     │       │   └── token-aware.yaml       # variant
     │       └── optimized-baseline/        # single Deployment, no P/D
     │           ├── baseline.yaml         # control = static fleet
-    │           └── npd-fcoff.yaml        # variant: EPP work-rate law
+    │           ├── npd-fcoff.yaml        # variant: EPP work-rate law, flow control off
+    │           └── npd-fcon.yaml         # variant: same law, flow control on
     ├── workloads/            # repo-local harness profiles (--workload-file-path)
-    │   └── npd-fcoff/        #   research GPU benchmark port + README
+    │   └── npd-fcoff/        #   GPU benchmark port + README
     └── cluster-configs/      # swappable backend overlays (--cluster-config), grouped by platform
         ├── k8s/
         │   ├── inference-sim.yaml          #   llm-d-inference-sim
@@ -279,6 +280,7 @@ for the discovery semantics and warnings.
 | `staging/pd-disaggregation/kv-early` | experiment | not yet run |
 | `staging/lws-pd-disaggregation` | WIP / test bed | dry-run render only |
 | `staging/optimized-baseline/npd-fcoff` | experiment | live on kind (`k8s/model-sim-qwen3-8b-npd`): standup → staircase / mix-shift / overload runs; dry-run on `ocp/vllm-npd` |
+| `staging/optimized-baseline/npd-fcon` | experiment | dry-run on `ocp/vllm-npd`; threshold not yet calibrated with flow control on on this stack |
 | `staging/optimized-baseline/baseline` | experiment (control) | dry-run on kind; live knee run on `ocp/vllm-npd` (pokprod001, 1× H100) |
 
 Dry-run composition is confirmed for the three P/D backend overlays. A live

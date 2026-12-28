@@ -1,6 +1,6 @@
 # Scaling advisor: design
 
-Task 0601. The tool is in [`tools/scaling-advisor/`](../../../tools/scaling-advisor/README.md).
+The tool is in [`tools/scaling-advisor/`](../../../tools/scaling-advisor/README.md).
 
 ## Goal
 
@@ -22,7 +22,7 @@ These were settled with the task owner.
 | Where values come from | Discovery fills the model's names. Template defaults hold capacity constants, SLOs, replica bounds and behavior. `--set` overrides either |
 | Replica bounds | They are parameters. A need above the maximum reads "needs X but is capped at Y" |
 | Behavior | Report both what the signals ask for and what KEDA and the HPA would set, with the rule that holds the change back |
-| Access | kubectl and cv's Prometheus discovery and service-proxy access (llm-d-autoscaling-research `tools/cv`) |
+| Access | kubectl, with Prometheus discovery and service-proxy access |
 | Language and place | Python standard library, in `tools/scaling-advisor/`, like cv and the repo's other scripts |
 | Output | Plain text |
 
