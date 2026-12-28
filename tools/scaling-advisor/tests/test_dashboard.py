@@ -18,6 +18,7 @@ sys.path.insert(0, str(HERE))
 
 from scaling_advisor import (dashboard, diagnose, engine, flowrate, predict, slo,  # noqa: E402
                              kube, template, throughput, timeline, topology, tune)
+from scaling_advisor.prom import PromError  # noqa: E402
 from test_scaling_advisor import DECODE, PREFILL, flat, history, scalers, UNCACHED  # noqa: E402
 
 
@@ -133,6 +134,7 @@ class PeakGate(unittest.TestCase):
         values["prefill.selector"] = 'namespace="n",role="prefill"'
         slos = template.slos(UNCACHED, values)
         slos.attainment = 0.95
+        slos.metrics.remove(slo.flow_control_metric(slos))      # see the Flow Control tests
         metric = slo.peak_metric(slos)
         metric.window = "5m"
         setup = types.SimpleNamespace(prom=prom, slos=slos, tpl=UNCACHED, values=values)
@@ -161,6 +163,69 @@ class PeakGate(unittest.TestCase):
             c = timeline._peak(setup, sc, role, 240, [])
             self.assertEqual((c["verdict"], c["set"]), ("unproven", None))
             prom.query_range.assert_not_called()
+
+
+    def flow_control(self, fc, prefill=((0.5, 99), ("+Inf", 100)), optional=True):
+        """The verdict on a peak above the knee with Flow Control's cumulative buckets `fc`,
+        or the error its read raises, and the range queries made."""
+        from unittest.mock import Mock
+
+        tpl = template.load("uncached-concurrency-fc")
+        values = {k: "X" for k in tpl.needs()}
+        values.update({"prefill.selector": 'role="prefill"', "prefill.epp.selector": 'job="epp"',
+                       "prefill.deployment": "p"})
+
+        def query_range(expr, start, end, step):
+            buckets = fc if "flow_control" in expr else prefill
+            if isinstance(buckets, Exception):
+                raise buckets
+            return [{"metric": {"le": str(le)}, "values": [[start, str(n)]]}
+                    for le, n in buckets]
+        prom = Mock()
+        prom.query.return_value = [{"metric": {"group": "p-0"}, "values": [[120, "90000"]]}]
+        prom.query_range.side_effect = query_range
+        slos = template.slos(tpl, values)
+        slo.flow_control_metric(slos).optional = optional
+        sc = next(s for s in template.instantiate(tpl, values) if s.name == "prefill")
+        setup = types.SimpleNamespace(prom=prom, slos=slos, tpl=tpl, values=values)
+        c = timeline._peak(setup, sc, types.SimpleNamespace(kind="LeaderWorkerSet"), 240, [])
+        return c, [x.args for x in prom.query_range.call_args_list]
+
+    def test_flow_control_queue_at_the_peak(self):
+        # Engine queues are short in every case: only Flow Control shows the backlog.
+        for fc, verdict, why in (
+                ([(0.5, 90), ("+Inf", 100)], "low", "Prefill and Flow Control"),
+                ([(0.5, 89), ("+Inf", 100)], "unproven",
+                 "Flow Control queue-time attainment missed"),
+                ([(0.5, 0), ("+Inf", 0)], "unproven",
+                 "Flow Control queue-time attainment was unknown"),
+                (PromError("timeout"), "unproven",
+                 "Flow Control queue-time attainment was unknown")):
+            with self.subTest(fc=fc):
+                c, queries = self.flow_control(fc)
+                self.assertEqual(c["verdict"], verdict, c["text"])
+                self.assertEqual(c["set"], {"prefill.knee": "90000"} if verdict == "low" else None)
+                self.assertIn(why, c["text"])
+                self.assertEqual(queries, [
+                    ('sum by (le) (rate(vllm:request_queue_time_seconds_bucket{role="prefill"}'
+                     '[2m]))', 120, 120, 60),
+                    # Rejected requests, recorded with no wait, count only in the total.
+                    ('sum by (le) (rate(llm_d_epp_flow_control_request_queue_duration_seconds_'
+                     'bucket{job="epp",outcome!~"Rejected.*"}[2m]) or '
+                     'rate(llm_d_epp_flow_control_request_queue_duration_seconds_'
+                     'bucket{job="epp",le="+Inf"}[2m]))', 120, 120, 60)])
+
+    def test_flow_control_without_series_is_skipped(self):
+        c, _ = self.flow_control([])
+        self.assertEqual((c["verdict"], c["set"]), ("low", {"prefill.knee": "90000"}))
+        self.assertNotIn("Flow Control", c["text"])
+        # Only an optional metric may be missing.
+        self.assertEqual(self.flow_control([], optional=False)[0]["verdict"], "unproven")
+
+    def test_flow_control_does_not_replace_the_prefill_gate(self):
+        for prefill in ([(0.5, 50), ("+Inf", 100)], [], PromError("timeout")):
+            c, _ = self.flow_control([(0.5, 100), ("+Inf", 100)], prefill)
+            self.assertEqual((c["verdict"], c["set"]), ("unproven", None))
 
 
 class Replay(unittest.TestCase):

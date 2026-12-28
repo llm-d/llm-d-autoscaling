@@ -14,8 +14,8 @@ the target, which is the knee the data shows; the verdict compares it with the p
   untested      no misses, and never loaded to the sized load
   no-data       too few points with both a load and an attainment
 
-For prefill.knee, only a peak above tolerance with passing prefill queue-time attainment
-supports a higher candidate.
+For prefill.knee, only a peak above tolerance with passing queue-time attainment, at the
+prefill pods and in Flow Control when it is on, supports a higher candidate.
 """
 from __future__ import annotations
 
@@ -146,8 +146,10 @@ def peak_query(cap: Capacity) -> str:
 
 
 def peak(cap: Capacity, values: Dict[str, str], rows: List[dict], per: str = "replica",
-         held: Optional[Callable[[float], Optional[bool]]] = None) -> Optional[dict]:
-    """Check prefill queue-time attainment only for a possible raise."""
+         held: Optional[Callable[[float], Dict[str, Optional[bool]]]] = None) -> Optional[dict]:
+    """Compare the highest peak with the parameter. `held` says, for each queue a prefill
+    request waits in, whether its attainment met the target at a time (None when unknown).
+    It is called only for a possible raise, which every queue must support."""
     try:
         param = float(values.get(cap.parameter, "nan"))
     except ValueError:
@@ -181,17 +183,19 @@ def peak(cap: Capacity, values: Dict[str, str], rows: List[dict], per: str = "re
     seen = (f"The most any {who} computed in the last {cap.lookback} is about {_f(top)}{unit}"
             + (f" ({name})" if name else ""))
     if top > param * (1 + PEAK_TOLERANCE):
-        passed = held(pods[0]["time"]) if held else None
-        if passed:
+        queues = held(pods[0]["time"]) if held else {"Prefill": None}
+        if all(queues.values()):
             out.update(verdict="low", title="Peak above the configured knee",
-                       text=f"{seen}, above {pv}. Prefill queue-time attainment met the target "
-                            f"at the peak. Validate {_f(top)} as a "
+                       text=f"{seen}, above {pv}. {' and '.join(queues)} queue-time attainment "
+                            f"met the target at the peak. Validate {_f(top)} as a "
                             f"candidate with a knee run before raising {cap.parameter}.",
                        set={cap.parameter: f"{_sig(top):g}"})
         else:
-            why = "missed the target" if passed is False else "was unknown"
+            why = " ".join(f"{q} queue-time attainment "
+                           f"{'was unknown' if ok is None else 'missed the target'} at the peak."
+                           for q, ok in queues.items() if not ok)
             out.update(verdict="unproven", title="Higher knee unproven",
-                       text=f"{seen}, above {pv}. Prefill queue-time attainment {why} at the peak.")
+                       text=f"{seen}, above {pv}. {why}")
     elif top >= param * (1 - PEAK_TOLERANCE):
         out.update(verdict="agrees", title="Peak near the configured knee",
                    text=f"{seen}, within 5% of {pv}.")
