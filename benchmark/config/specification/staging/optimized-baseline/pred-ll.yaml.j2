@@ -1,0 +1,22 @@
+# optimized-baseline KEDA experiment: pred-ll (staging / test bed).
+# Co-located Predictive Little's Law capacity model backed by EPP's
+# `predictive-autoscaler-producer` (llm-d-router#5527).
+# Select a backend at run time with:
+#   --cluster-config benchmark/config/cluster-configs/{k8s/model-sim-qwen3-8b-npd,ocp/vllm-npd}.yaml
+# Evaluation protocol and run set: benchmark/protocol/README.md.
+
+# [REQUIRED]
+{% set base_dir = base_dir | default('../') -%}
+base_dir: {{ base_dir }}
+
+# [REQUIRED] Reuse upstream llm-d-benchmark defaults (sibling clone) -- not vendored.
+values_file:
+  path: {{ base_dir }}/../llm-d-benchmark/config/templates/values/defaults.yaml
+
+# [REQUIRED]
+template_dir:
+  path: {{ base_dir }}/../llm-d-benchmark/config/templates/jinja
+
+# [OPTIONAL]
+scenario_file:
+  path: {{ base_dir }}/benchmark/config/scenarios/staging/optimized-baseline/pred-ll.yaml

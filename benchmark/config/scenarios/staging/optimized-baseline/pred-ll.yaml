@@ -1,0 +1,286 @@
+# OPTIMIZED BASELINE (single Deployment, no P/D) -- KEDA experiment: pred-ll
+# (BACKEND-AGNOSTIC)
+#
+# Co-located Predictive Little's Law + three-wall decode capacity model driven
+# by EPP's `predictive-autoscaler-producer` (llm-d-router#5527). Evaluate via
+# benchmark/protocol/ steps 1 -> 3 -> 5 against `npd-fcoff.yaml`.
+#
+# THE TRIGGER
+#   Each EPP replica exports an unclamped fractional replica requirement
+#     llm_d_epp_autoscaling_required_replicas{role="colocated",scope="all"}
+#       = demand_rps / (eta * capacity_rps)   (0 when idle)
+#   where `capacity_rps` comes from the three-wall decode concurrency model
+#   (slot cap, KV-cache token budget, TPOT latency slope) and prefill work
+#   conservation. Summing across EPP replicas gives total required replicas for
+#   any EPP replica count K >= 1; KEDA `metricType: AverageValue` with
+#   `threshold: "1"` rounds up and enforces [minReplicas, maxReplicas].
+#   No `or vector(...)` default is used: `ignoreNullValues: false` paired with
+#   `fallback.behavior: currentReplicasIfHigher` satisfies protocol Rule P7 so
+#   an EPP or Prometheus outage holds the current replica count instead of
+#   scaling down to `minReplicas`.
+#
+# PREREQUISITES
+#   1. Requires an EPP image built with `predictive-autoscaler-producer`
+#      (llm-d-router#5527). Override `images.routerEndpointPicker.tag` at run
+#      time if testing a custom or release image tag.
+#   2. EPP and vLLM metrics must reach Prometheus with the `namespace` label.
+#   3. No backend-specific settings (image, accelerator, resources, vLLM
+#      command) live here. Pick a backend with `--cluster-config`:
+#        benchmark/config/cluster-configs/k8s/model-sim-qwen3-8b-npd.yaml
+#        benchmark/config/cluster-configs/ocp/vllm-npd.yaml
+
+scenario:
+  - name: "optimized-baseline"
+
+    predLL:
+      minReplicas: 1
+      maxReplicas: 8
+      demandScope: "all"
+      demandWindow: "20s"
+      workloadWindow: "120s"
+      targetTTFTSeconds: 2.0
+      targetTPOTSeconds: 0.08
+      initialEta: 0.80
+      peakPrefillThroughput: 12000
+      prefillBaseSeconds: 0.015
+      maxNumSeqs: 64
+      kvCacheTokenBudget: 65536
+      kvReserveFraction: 0.10
+      tpotBaseSeconds: 0.015
+      tpotStepSlope: 0.001
+      tpotMemSlope: 0.000001
+      defaultPromptTokens: 512
+      defaultOutputTokens: 128
+      scaleUpStabilizationSeconds: 0
+      scaleDownStabilizationSeconds: 300
+
+    kustomize:
+      enabled: false
+      guideName: "optimized-baseline"
+      repoPath: ""
+      repoRef: "main"
+      gaieVersion: ""
+      acceleratorBackend: "gpu/vllm"
+      monitoring: false
+      overlayPath: ""
+      extraHelmValues: []
+      extraHelmSets: {}
+      guideVariableOverrides: {}
+      patches: []
+
+    # =========================================================================
+    # Router chart v1.1.0 + EPP image carrying predictive-autoscaler-producer
+    # (llm-d-router#5527). Override images.routerEndpointPicker.tag at run time
+    # to point at the target build or release tag.
+    # =========================================================================
+    images:
+      routerEndpointPicker:
+        tag: main
+    chartVersions:
+      llmDRouter: v1.1.0
+
+    model:
+      name: Qwen/Qwen3-8B
+      shortName: qwen3-8b
+      path: models/Qwen/Qwen3-8B
+      huggingfaceId: Qwen/Qwen3-8B
+      maxModelLen: 32768
+      size: 20Gi
+
+    modelservice:
+      enabled: true
+      uriProtocol: hf
+      gateway:
+        className: epponly
+      routing:
+        proxy:
+          enabled: false
+      router:
+        epp:
+          replicas: 1
+          flags:
+            allow-experimental-plugins: true  # predictive-autoscaler-producer is StabilityAlpha
+          pluginsConfigFile: "pred-ll-config.yaml"
+          pluginsCustomConfig:
+            pred-ll-config.yaml: |
+              apiVersion: llm-d.ai/v1
+              kind: EndpointPickerConfig
+              plugins:
+              - type: approx-prefix-cache-producer
+              - type: inflight-load-producer
+              - type: predictive-autoscaler-producer
+                parameters:
+                  poolName: "${model.idLabel}"
+                  evaluationInterval: "5s"
+                  demandWindow: "${predLL.demandWindow}"
+                  workloadWindow: "${predLL.workloadWindow}"
+                  targetTTFTSeconds: ${predLL.targetTTFTSeconds}
+                  targetTPOTSeconds: ${predLL.targetTPOTSeconds}
+                  initialEta: ${predLL.initialEta}
+                  peakPrefillThroughput: ${predLL.peakPrefillThroughput}
+                  prefillBaseSeconds: ${predLL.prefillBaseSeconds}
+                  maxNumSeqs: ${predLL.maxNumSeqs}
+                  kvCacheTokenBudget: ${predLL.kvCacheTokenBudget}
+                  kvReserveFraction: ${predLL.kvReserveFraction}
+                  tpotBaseSeconds: ${predLL.tpotBaseSeconds}
+                  tpotStepSlope: ${predLL.tpotStepSlope}
+                  tpotMemSlope: ${predLL.tpotMemSlope}
+                  defaultPromptTokens: ${predLL.defaultPromptTokens}
+                  defaultOutputTokens: ${predLL.defaultOutputTokens}
+              - type: prefix-cache-scorer
+              - type: queue-scorer
+              - type: kv-cache-utilization-scorer
+              schedulingProfiles:
+              - name: default
+                plugins:
+                - pluginRef: prefix-cache-scorer
+                  weight: 3
+                - pluginRef: queue-scorer
+                  weight: 2
+                - pluginRef: kv-cache-utilization-scorer
+                  weight: 2
+          resources:
+            requests:
+              cpu: "100m"
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 2Gi
+        proxy:
+          resources:
+            requests:
+              cpu: "50m"
+              memory: 128Mi
+            limits:
+              cpu: "500m"
+              memory: 512Mi
+        monitoring:
+          interval: "5s"
+          prometheus:
+            enabled: true
+
+    decode:
+      replicas: 1
+      accelerator:
+        count: 1
+      parallelism:
+        tensor: 1
+        data: 1
+        dataLocal: 1
+        workers: 1
+      # Drain in-flight requests on scale-down and rollout (#1602).
+      terminationGracePeriodSeconds: 75
+      extraContainerConfig:
+        lifecycle:
+          preStop:
+            exec:
+              command: ["/bin/sleep", "15"]
+        ports:
+          - containerPort: 8000
+            name: metrics
+            protocol: TCP
+      monitoring:
+        podmonitor:
+          enabled: false
+
+    prefill:
+      enabled: false
+      replicas: 0
+
+    standalone:
+      enabled: false
+
+    monitoring:
+      podmonitor:
+        enabled: true
+      scrapeInterval: "5s"
+
+    # =========================================================================
+    # SCALING STRATEGY (KEDA) -- Predictive Little's Law capacity model.
+    # Sums unclamped required replicas across all EPP replicas (K >= 1), scoped
+    # to this pool via `pool="${model.idLabel}"` (protocol Rule P10) and named
+    # per stack (trap T17). Fails visibly on missing EPP metrics via
+    # ignoreNullValues: false + fallback.behavior: currentReplicasIfHigher
+    # (protocol Rule P7).
+    # =========================================================================
+    keda:
+      enabled: true
+      namespace: ""
+      prometheus:
+        baseUrl: http://prometheus-operated.monitoring.svc.cluster.local
+        port: 9090
+      scaledObjects:
+      - name: ${model.idLabel}-pred-ll
+        scaleTargetRef:
+          kind: Deployment
+          name: ${model.idLabel}-decode
+        minReplicas: ${predLL.minReplicas}
+        maxReplicas: ${predLL.maxReplicas}
+        pollingInterval: 15
+        fallback:
+          failureThreshold: 3
+          replicas: ${predLL.minReplicas}
+          behavior: currentReplicasIfHigher
+        triggers:
+          - name: pred-required-replicas
+            type: prometheus
+            metricType: AverageValue
+            query: |
+              sum(llm_d_epp_autoscaling_required_replicas{namespace="${namespace.name}",pool="${model.idLabel}",role="colocated",scope="${predLL.demandScope}"})
+            threshold: "1"
+            activationThreshold: "0"
+            ignoreNullValues: false
+        behavior:
+          scaleUp:
+            stabilizationWindowSeconds: ${predLL.scaleUpStabilizationSeconds}
+            selectPolicy: Max
+            policies:
+              - type: Percent
+                value: 200
+                periodSeconds: 30
+              - type: Pods
+                value: 8
+                periodSeconds: 30
+          scaleDown:
+            stabilizationWindowSeconds: ${predLL.scaleDownStabilizationSeconds}
+            policies:
+              - type: Percent
+                value: 50
+                periodSeconds: 60
+
+    vllmCommon:
+      shmMemory: 500Mi
+      volumes:
+        - name: dshm
+          type: emptyDir
+          emptyDir:
+            medium: Memory
+            sizeLimit: 500Mi
+      volumeMounts:
+        - name: dshm
+          mountPath: /dev/shm
+
+    storage:
+      workloadPvc:
+        accessModes:
+          - ReadWriteMany
+        storageClassName: auto
+      modelPvc:
+        size: 20Gi
+        accessModes:
+          - ReadWriteMany
+        storageClassName: auto
+
+    timeouts:
+      controlWait: 300
+      harnessWait: 900000
+
+    workDir: "~/data/optimized-baseline-pred-ll"
+
+    harness:
+      name: inference-perf
+      experimentProfile: sanity_random.yaml
+      pvcSize: 3Gi
+      resources:
+        cpu: "2"
+        memory: 4Gi
