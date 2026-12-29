@@ -31,6 +31,8 @@ POOL_RESOURCES = ("inferencepools.inference.networking.k8s.io",
 ROLE_LABELS = ("llm-d.ai/role", "llm-d.ai/llm-d-role", "disaggregatedset.x-k8s.io/role")
 MODEL_LABEL = "llm-d.ai/model"     # the model a workload's pods run
 LWS = "leaderworkersets.leaderworkerset.x-k8s.io"
+LWS_NAME_LABEL = "leaderworkerset.sigs.k8s.io/name"
+LWS_WORKER_LABEL = "leaderworkerset.sigs.k8s.io/worker-index"
 # Labels a scrape may stamp with the role: the benchmark PodMonitors' `role`, and the pod
 # label `llm-d.ai/role` as Prometheus names it.
 METRIC_ROLE_LABELS = ("role", "llm_d_ai_role")
@@ -275,13 +277,16 @@ def workloads(kube: Kube, ns: str) -> List[Workload]:
 
 def _lws(w: dict) -> Workload:
     """A LeaderWorkerSet as a workload: a replica is a group of `size` pods, a leader and
-    its workers, and the leader uses the worker template unless it has its own."""
+    its workers, and the leader uses the worker template unless it has its own. Its labels
+    are the leader's, with those the LeaderWorkerSet controller adds to every leader pod
+    (its name and worker index 0), so a pool that picks the leaders picks it."""
     lwt = (w.get("spec") or {}).get("leaderWorkerTemplate") or {}
     worker = lwt.get("workerTemplate") or {}
     leader = lwt.get("leaderTemplate") or worker
     size = int(lwt.get("size", 1) or 1)
     labels = {**((worker.get("metadata") or {}).get("labels") or {}),
-              **((leader.get("metadata") or {}).get("labels") or {})}
+              **((leader.get("metadata") or {}).get("labels") or {}),
+              LWS_NAME_LABEL: w["metadata"]["name"], LWS_WORKER_LABEL: "0"}
     owner = next((r.get("name", "") for r in w["metadata"].get("ownerReferences") or []
                   if r.get("kind") == "DisaggregatedSet"), "")
     return Workload(kind="LeaderWorkerSet", name=w["metadata"]["name"], labels=labels,

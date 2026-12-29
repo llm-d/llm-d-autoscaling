@@ -64,6 +64,19 @@ CATALOG: Dict[str, Metric] = {
     "vllm:request_prompt_tokens": Metric(
         VLLM, "histogram", "v0.4.2",
         "The prompt length of each finished request, in tokens."),
+    "vllm:num_requests_waiting_by_reason": Metric(
+        VLLM, "gauge", "v0.20.0",
+        "The requests waiting in the engine's queue, by reason: \"capacity\" (no room in the "
+        "batch or the KV cache) or \"deferred\" (a KV transfer, a LoRA budget or a blocked "
+        "request). They sum to vllm:num_requests_waiting."),
+    "vllm:num_preemptions_total": Metric(
+        VLLM, "counter", "v0.4.3",
+        "The running requests the engine preempted, to free KV cache for others: their work "
+        "is redone later."),
+    "vllm:iteration_tokens_total": Metric(
+        VLLM, "histogram", "v0.6.4",
+        "The tokens each engine step computed, prompt and output; its top bucket is "
+        "--max-num-batched-tokens."),
     "llm_d_epp_request_total": Metric(
         EPP, "counter", "v0.9.0",
         "The requests the EPP processed. Behind a Coordinator, each phase it schedules "

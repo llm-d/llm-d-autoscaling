@@ -69,6 +69,8 @@ class EPPConfig:
     profiles: List[str] = field(default_factory=list)
     saturation_ref: str = ""    # flowControl.saturationDetector.pluginRef; "" when unset
     detectors: Dict[str, List[str]] = field(default_factory=dict)   # max-saturation-detector name -> children
+    params: Dict[str, dict] = field(default_factory=dict)      # plugin name -> its parameters
+    profile_refs: Dict[str, List[str]] = field(default_factory=dict)  # profile -> pluginRefs
     error: str = ""             # why the configuration could not be read
 
     @property
@@ -158,6 +160,8 @@ def parse(text: str, cfg: EPPConfig) -> None:
             name = str(p.get("name") or p["type"])
             cfg.plugins.append((str(p["type"]), name))
             params = p.get("parameters")
+            if isinstance(params, dict):
+                cfg.params[name] = params
             if p["type"] == COMPOSITE_DETECTOR and isinstance(params, dict):
                 kids = params.get("detectors")
                 if isinstance(kids, str):       # an inline list the subset keeps as text
@@ -169,6 +173,11 @@ def parse(text: str, cfg: EPPConfig) -> None:
         cfg.saturation_ref = str(sd["pluginRef"])
     cfg.profiles = [str(p.get("name")) for p in doc.get("schedulingProfiles") or []
                     if isinstance(p, dict) and p.get("name")]
+    for p in doc.get("schedulingProfiles") or []:
+        if isinstance(p, dict) and p.get("name"):
+            cfg.profile_refs[str(p["name"])] = [
+                str(x["pluginRef"]) for x in p.get("plugins") or []
+                if isinstance(x, dict) and x.get("pluginRef")]
 
 
 def read(kube: Kube, namespace: str, service: str) -> EPPConfig:

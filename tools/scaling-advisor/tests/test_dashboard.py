@@ -1004,6 +1004,42 @@ class Server(unittest.TestCase):
             dec["prediction"]["sentences"]))
         self.assertIn("formula: \"max(conc / 510,", dec["scaling"])
 
+    def test_capacity(self):
+        # From Prometheus over the range: the fake answers per pod, every pod saturated.
+        code, d = self.call("/api/capacity", {"cluster": "fake", "namespace": "llm-d",
+                                              "model": "DeepSeek-V2-Lite", "start": -600})
+        self.assertEqual(code, 200, d)
+        self.assertEqual((d["source"], d["role"], d["live"]), ("prometheus", "decode", True))
+        n = len(d["times"])
+        self.assertGreater(n, 1)
+        self.assertEqual(d["latest"]["status"], "saturated")
+        self.assertTrue(d["limits"][0].startswith("vLLM: --max-num-seqs 64"))
+        for p in d["pods"]:
+            self.assertEqual(len(p["running"]), n)
+            self.assertEqual(p["slots"][-1], 64)
+        self.assertEqual(d["pool"]["count"]["saturated"][-1], len(d["latest"]["pods"]))
+
+    def test_capacity_from_the_pods(self):
+        # No Prometheus answers: each call adds one live reading of the pods.
+        st = self.httpd.RequestHandlerClass.state
+        old = dashboard.CAPACITY_WINDOW
+        dashboard.CAPACITY_WINDOW = 0.2
+        st._capacity_prom = lambda cluster, use: None
+        try:
+            body = {"cluster": "fake", "namespace": "llm-d", "model": "DeepSeek-V2-Lite"}
+            code, d = self.call("/api/capacity", body)
+            self.assertEqual(code, 200, d)
+            self.assertEqual((d["source"], len(d["times"])), ("pods", 1))
+            code, d = self.call("/api/capacity", body)
+            self.assertEqual(len(d["times"]), 2)
+            self.assertIn(d["latest"]["status"], ("saturated", "uneven", "near", "headroom"))
+            code, d = self.call("/api/capacity", {**body, "start": 0, "end": 60})
+            self.assertEqual(code, 400)
+        finally:
+            dashboard.CAPACITY_WINDOW = old
+            del st._capacity_prom
+            st.capacities.clear()
+
     def test_check(self):
         code, d = self.call("/api/check", {"cluster": "fake", "namespace": "llm-d",
                                            "model": "DeepSeek-V2-Lite", "template": "queue"})

@@ -42,6 +42,8 @@ scaling-advisor templates                           # the built-in templates
 scaling-advisor discover -n llm-d                   # models, their pools, workloads by role, the values found
 scaling-advisor show uncached-concurrency -n llm-d  # the template filled in: bounds, formulas, queries
 scaling-advisor check inflight -n llm-d             # is the model compatible with the template?
+scaling-advisor capacity -n llm-d                   # how close each model server is to its hard capacity
+scaling-advisor capacity -n llm-d --range 6h        # every window of the last 6 hours, and a summary
 scaling-advisor run uncached-concurrency -n llm-d   # a recommendation every pollingInterval
 scaling-advisor run uncached-concurrency -n llm-d --interval 1m --set decode.concurrency=274
 scaling-advisor run uncached-concurrency -n llm-d --once --show-signals
@@ -63,6 +65,58 @@ scaling-advisor --use dev run --once                # its kube context, model, P
 | `--context`, `--kubeconfig` | Passed to kubectl |
 | `--prom URL`, `--prom-token`, `--insecure` | Use this Prometheus instead of the saved or discovered one |
 | `--prom-tenant TENANT` | The Grafana Mimir (or Cortex) tenant to read, sent as the `X-Scope-OrgID` header. See [Prometheus](#prometheus) |
+
+### Capacity
+
+`scaling-advisor capacity` judges each model server against its own hard capacity, with no
+template: are the pods saturated, and which resource binds? It is the yardstick a
+template's recommendations are measured against. A pod is **saturated** when one of its
+resources is at its limit and work waits for it or is thrown back; at its limit with nothing
+waiting, it is busy, not saturated.
+
+| Resource | Limit | At it | Work waits or is thrown back |
+|---|---|---|---|
+| Batch slots | `--max-num-seqs`, times the pod's data-parallel engines | running ≥ 95 % of it | requests waiting in vLLM, for capacity (`vllm:num_requests_waiting_by_reason{reason="capacity"}` when vLLM has it, v0.20.0 and later; else every waiting request) |
+| KV cache | 1 (`vllm:kv_cache_usage_perc`) | ≥ 95 %, or any preemption | `vllm:num_preemptions_total` rises, or requests wait while batch slots are free |
+| Token budget per step | `--max-num-batched-tokens` | half the steps or more use more than half of it (`vllm:iteration_tokens_total`) | requests wait while slots and KV cache are free |
+| The router's per-pod limit | each scheduling filter's, from the EPP's configuration | at it | never: the router stops sending the pod requests, which protects it. The excess waits in Flow Control |
+
+A pod is `saturated`, `at-limit` (a limit reached, nothing waiting), `near` (a resource at
+80 % of its limit or more) or `headroom`. The pool is `saturated` when Flow Control holds
+requests at a pool saturation of 1 or more, or when every pod is saturated; `uneven` when
+some pods are at a limit while others have room, which the router's spread causes, not the
+pool's size; `near` when every pod is at a limit with nothing waiting, when one is near, or
+when Flow Control's pool saturation reaches 0.8.
+
+The limits come from configuration, never from defaults: each pod's vLLM arguments (also
+in a shell script, as LeaderWorkerSets often run them) and each EPP's configuration (see
+[Check](#check)). A `concurrency-detector` or `utilization-detector` filters the pods when
+a scheduling profile lists it, and the one `flowControl.saturationDetector` names is added
+to every profile (unset, the built-in `utilization-detector`); a `max-saturation-detector`
+is no filter. With Flow Control on, the detectors it evaluates also gate dispatch for the
+whole pool. A detector without `maxConcurrency` takes the pod's `--max-num-seqs` when the
+EPP runs an `engine-capacity-extractor`, else its default of 100.
+
+The readings come from Prometheus, one per window (`-w`, 30 s by default): the latest, or
+one every window over `--range`. When Prometheus cannot be queried (a Prometheus agent
+that only forwards samples, or no `services/proxy` access), `--source pods` (and `auto`, the
+default, when Prometheus does not answer) reads the model servers and the EPPs straight
+through the API server's pod proxy, which needs `pods/proxy` in the namespace: two scrapes a
+window apart, `--count` times. A LeaderWorkerSet is read at its leaders. The EPP's in-flight
+requests per pod are summed over its replicas.
+
+Over several readings it summarizes how often each status held and, per pod, the throughput
+it delivered while saturated: its hard capacity at the request mix it saw, in computed
+prompt tokens, output tokens and requests per second. A pod never saturated in the range
+gets the most it delivered instead, a lower bound. `--json` prints the limits, each
+reading and verdict, and the summary.
+
+The dashboard shows the same check in a Capacity card for the selected model, whatever the
+template: the pool's status, the limits in force, each model server's status with what binds
+it and its hard capacity (or lower bound), and charts of the statuses, running requests, KV
+cache and output tokens. It reads Prometheus over the page's range when Prometheus answers.
+When it does not, the dashboard reads the pods live, one reading per refresh, and keeps the
+last 720 readings while it runs. That view has no history to show in Historical mode.
 
 ### Check
 
