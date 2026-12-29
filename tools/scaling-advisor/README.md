@@ -88,8 +88,8 @@ some pods are at a limit while others have room, which the router's spread cause
 pool's size; `near` when every pod is at a limit with nothing waiting, when one is near, or
 when Flow Control's pool saturation reaches 0.8.
 
-The limits come from configuration, never from defaults: each pod's vLLM arguments (also
-in a shell script, as LeaderWorkerSets often run them) and each EPP's configuration (see
+The limits come from configuration: each pod's vLLM arguments (also in a shell script, as
+LeaderWorkerSets often run them) and each EPP's configuration (see
 [Check](#check)). A `concurrency-detector` or `utilization-detector` filters the pods when
 a scheduling profile lists it, and the one `flowControl.saturationDetector` names is added
 to every profile (unset, the built-in `utilization-detector`); a `max-saturation-detector`
@@ -97,11 +97,20 @@ is no filter. With Flow Control on, the detectors it evaluates also gate dispatc
 whole pool. A detector without `maxConcurrency` takes the pod's `--max-num-seqs` when the
 EPP runs an `engine-capacity-extractor`, else its default of 100.
 
-A pod whose `--max-num-seqs` is not on its command line (vLLM's default applies, or a
-shell variable sets it) has no batch-slot check, and requests waiting there cannot be
-told apart from requests waiting for slots: they do not count as pressure on the KV cache
-or the token budget, so such a pod is `saturated` only by preemptions, and otherwise
-`at-limit` or judged by its usage, with a note that the waiting is unattributed.
+vLLM does not export `--max-num-seqs` as a metric. When the flag is not on the command
+line, the check uses the default `vllm serve` picks for each engine (v0.10.0 and later):
+1024 on a GPU with 70 GiB or more, other than an A100 or a GB10; 256 on smaller GPUs; and
+128 × the tensor- and pipeline-parallel size on CPU. `--performance-mode throughput`
+doubles it. The GPU comes from the `nvidia.com/gpu.product` and `nvidia.com/gpu.memory`
+labels that GPU Feature Discovery puts on the pod's node (reading nodes needs `get nodes`;
+without it, the pod's `nodeSelector`), and CPU from a `cpu` image or `VLLM_CPU_*`
+variables.
+
+The batch-slot limit stays unknown when a shell variable sets the flag, when the pod runs
+a simulator, or when its hardware cannot be told. Requests waiting on such a pod cannot
+be told apart from requests waiting for slots, so they do not count as pressure on the KV
+cache or the token budget. The pod is then `saturated` only by preemptions; otherwise it
+is `at-limit` or judged by its usage, with a note that the waiting is unattributed.
 
 The readings come from Prometheus, one per window (`-w`, 30 s by default): the latest, or
 one every window over `--range`. When Prometheus cannot be queried (a Prometheus agent

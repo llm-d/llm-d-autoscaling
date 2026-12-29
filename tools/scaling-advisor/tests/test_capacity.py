@@ -78,6 +78,39 @@ class Limits(unittest.TestCase):
         self.assertIsNone(e.max_num_seqs)
         self.assertIn("cannot be read", e.notes[0])
 
+    def test_an_unset_max_num_seqs_takes_vllms_default_for_the_gpu(self):
+        def pod(gpus="1", args=("vllm", "serve", "/m")):
+            return {"metadata": {"name": "p"}, "spec": {"nodeName": "n", "containers": [
+                {"name": "vllm", "command": list(args),
+                 "resources": {"limits": {"nvidia.com/gpu": gpus}}}]}}
+        h100 = {"nvidia.com/gpu.product": "NVIDIA-H100-80GB-HBM3", "nvidia.com/gpu.memory": "81559"}
+        a100 = {"nvidia.com/gpu.product": "NVIDIA-A100-SXM4-80GB", "nvidia.com/gpu.memory": "81920"}
+        l40s = {"nvidia.com/gpu.product": "NVIDIA-L40S", "nvidia.com/gpu.memory": "46068"}
+        e = capacity.engine_limits(pod(), lambda: h100)
+        self.assertEqual(e.max_num_seqs, 1024)
+        self.assertIn("NVIDIA-H100-80GB-HBM3 (80 GiB)", e.max_num_seqs_default)
+        self.assertEqual(capacity.engine_limits(pod(), lambda: a100).max_num_seqs, 256)
+        self.assertEqual(capacity.engine_limits(pod(), lambda: l40s).max_num_seqs, 256)
+        self.assertEqual(capacity.engine_limits(
+            pod(args=("vllm", "serve", "/m", "--performance-mode", "throughput")), lambda: h100
+        ).max_num_seqs, 2048)
+        e = capacity.engine_limits(pod())
+        self.assertIsNone(e.max_num_seqs)
+        self.assertIn("vLLM's default cannot be told: the GPU's memory is unknown", e.notes[0])
+
+    def test_an_unset_max_num_seqs_on_cpu(self):
+        pod = {"metadata": {"name": "p"}, "spec": {"containers": [
+            {"name": "vllm", "image": "quay.io/example/vllm-cpu:v0.31.0",
+             "command": ["vllm", "serve", "/m", "-tp", "2"]}]}}
+        e = capacity.engine_limits(pod)
+        self.assertEqual((e.max_num_seqs, e.max_num_seqs_default), (256, "CPU, 2 ranks"))
+
+    def test_a_simulator_has_no_vllm_default(self):
+        pod = {"metadata": {"name": "p"}, "spec": {"containers": [
+            {"name": "vllm", "image": "ghcr.io/llm-d/llm-d-inference-sim:v0.5.0",
+             "args": ["--model", "m"]}]}}
+        self.assertIsNone(capacity.engine_limits(pod).max_num_seqs)
+
     def cfg(self, text):
         c = eppconfig.EPPConfig(source="test")
         eppconfig.parse(text, c)
@@ -213,14 +246,20 @@ class Judge(unittest.TestCase):
         steps = [(1024.0, 10.0), (8192.0, 100.0), (float("inf"), 100.0)]
         v = capacity.judge(lim, NO_ROUTER, reading(running=256, waiting=4, kv=0.3, steps=steps))
         self.assertEqual((v.status, v.binding), ("at-limit", "budget"))
-        self.assertIn("batch-slot limit is unknown (--max-num-seqs not on the command line)",
-                      v.why)
+        self.assertIn("batch-slot limit is unknown (--max-num-seqs not on the command line, "
+                      "and vLLM's default unknown for its hardware)", v.why)
         self.assertNotIn("nothing waits", v.why)
 
     def test_unknown_slots_do_not_blame_waiting_on_a_full_kv_cache(self):
         v = capacity.judge(EngineLimits(pod="srv-0"), NO_ROUTER,
                            reading(running=256, waiting=4, kv=0.99))
         self.assertEqual((v.status, v.binding), ("at-limit", "kv"))
+
+    def test_vllms_default_slots_are_judged_like_set_ones(self):
+        lim = EngineLimits(pod="srv-0", max_num_seqs=1024, max_num_seqs_default="H100 (80 GiB)")
+        v = capacity.judge(lim, NO_ROUTER, reading(running=1024, waiting=4, kv=0.3))
+        self.assertEqual((v.status, v.binding), ("saturated", "slots"))
+        self.assertIn("1,024 running of 1024 (--max-num-seqs, vLLM's default)", v.why)
 
     def test_unknown_slots_still_saturate_on_preemption(self):
         v = capacity.judge(EngineLimits(pod="srv-0"), NO_ROUTER,
