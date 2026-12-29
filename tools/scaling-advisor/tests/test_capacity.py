@@ -68,8 +68,10 @@ class Limits(unittest.TestCase):
             {"name": "sidecar"},
             {"name": "main", "command": ["/bin/sh", "-c"], "args": [script]}]}}
         e = capacity.engine_limits(pod)
-        self.assertEqual((e.max_num_seqs, e.max_batched_tokens, e.max_model_len, e.port),
-                         (64, 8192, 1048576, "8000"))
+        self.assertEqual((e.max_num_seqs, e.max_batched_tokens, e.max_model_len, e.port,
+                          e.data_parallel), (64, 8192, 1048576, "8000", None))
+        pod["spec"]["containers"][1]["args"] = [script + " --data-parallel-size 8\n"]
+        self.assertEqual(capacity.engine_limits(pod).data_parallel, 8)
 
     def test_a_variable_cannot_be_read(self):
         pod = {"metadata": {"name": "p"}, "spec": {"containers": [
@@ -216,6 +218,49 @@ class Judge(unittest.TestCase):
         v = capacity.judge(LIM, router, reading(running=20, waiting=0, kv=0.3, epp_inflight=20))
         self.assertEqual((v.status, v.binding), ("at-limit", "router"))
         self.assertIn("the router stops sending it requests", v.why)
+
+    def guard(self, requests=20, source="config"):
+        return RouterLimits(flow_control=True, filters=[
+            {"name": "guard", "kind": "concurrency-detector", "mode": "requests",
+             "requests": requests, "headroom": 0.0, "tokens": 0, "overrides": False,
+             "injected": True, "requestsFrom": source}])
+
+    def test_the_router_limit_holds_per_data_parallel_endpoint(self):
+        v = capacity.judge(LIM, self.guard(), reading(running=20, waiting=0, kv=0.3,
+                                                      epp_inflight=20, engines=2))
+        self.assertNotEqual(v.status, "at-limit")
+        self.assertIn("20 in flight of the 40 that guard admits (2 endpoints)",
+                      v.resources[-1].text)
+        v = capacity.judge(LIM, self.guard(), reading(running=40, waiting=0, kv=0.3,
+                                                      epp_inflight=40, engines=2))
+        self.assertEqual((v.status, v.binding), ("at-limit", "router"))
+
+    def test_the_utilization_detector_queue_holds_per_endpoint(self):
+        router = RouterLimits(flow_control=True, filters=[
+            {"name": "u", "kind": "utilization-detector", "queue": 5, "kv": 0.8,
+             "headroom": 0.0, "injected": True}])
+        r = reading(running=10, waiting=6, waiting_capacity=0, kv=0.1, engines=2)
+        self.assertNotEqual(capacity.judge(LIM, router, r).status, "at-limit")
+        r.engines = 1
+        self.assertEqual(capacity.judge(LIM, router, r).binding, "router")
+
+    def test_the_engine_capacity_extractor_limits_by_max_num_seqs(self):
+        router = self.guard(requests=None, source="engine")
+        v = capacity.judge(LIM, router, reading(running=10, waiting=0, kv=0.3, epp_inflight=64))
+        self.assertEqual((v.status, v.binding), ("at-limit", "router"))
+        self.assertIn("64 in flight of the 64 that guard admits", v.why)
+        v = capacity.judge(LIM, router, reading(running=10, waiting=0, kv=0.3, epp_inflight=64,
+                                                engines=2))
+        self.assertEqual(v.status, "headroom")
+
+    def test_flow_control_capacity_counts_endpoints(self):
+        lims = [EngineLimits(pod=p, max_num_seqs=64, data_parallel=8) for p in ("a", "b")]
+        router = self.guard()
+        router.gate = router.filters
+        pl = capacity.Plan(model=None, role="decode", engines=lims, epp_pods=[], router=router)
+        self.assertIn("16 x 20 = 320 requests", "\n".join(capacity.describe_limits(pl)))
+        router.gate = self.guard(requests=None, source="engine").filters
+        self.assertIn("16 x 64 = 1024 requests", "\n".join(capacity.describe_limits(pl)))
 
     def test_near_and_headroom(self):
         self.assertEqual(capacity.judge(LIM, NO_ROUTER, reading(running=55, waiting=0,

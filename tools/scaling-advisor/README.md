@@ -79,7 +79,7 @@ waiting, it is busy, not saturated.
 | Batch slots | `--max-num-seqs`, times the pod's data-parallel engines | running ≥ 95 % of it | requests waiting in vLLM, for capacity (`vllm:num_requests_waiting_by_reason{reason="capacity"}` when vLLM has it, v0.20.0 and later; else every waiting request) |
 | KV cache | 1 (`vllm:kv_cache_usage_perc`) | ≥ 95 %, or any preemption | `vllm:num_preemptions_total` rises, or requests wait while batch slots are free |
 | Token budget per step | `--max-num-batched-tokens` | half the steps or more use more than half of it (`vllm:iteration_tokens_total`) | requests wait while slots and KV cache are free |
-| The router's per-pod limit | each scheduling filter's, from the EPP's configuration | at it | never: the router stops sending the pod requests, which protects it. The excess waits in Flow Control |
+| The router's per-pod limit | each scheduling filter's, from the EPP's configuration, per endpoint: times the pod's data-parallel engines | at it | never: the router stops sending the pod requests, which protects it. The excess waits in Flow Control |
 
 A pod is `saturated`, `at-limit` (a limit reached, nothing waiting), `near` (a resource at
 80 % of its limit or more) or `headroom`. The pool is `saturated` when Flow Control holds
@@ -95,7 +95,10 @@ a scheduling profile lists it, and the one `flowControl.saturationDetector` name
 to every profile (unset, the built-in `utilization-detector`); a `max-saturation-detector`
 is no filter. With Flow Control on, the detectors it evaluates also gate dispatch for the
 whole pool. A detector without `maxConcurrency` takes the pod's `--max-num-seqs` when the
-EPP runs an `engine-capacity-extractor`, else its default of 100.
+EPP runs an `engine-capacity-extractor`, else its default of 100. The detectors' limits
+hold per endpoint, and each data-parallel engine (`-rank-<n>`) is one, so a pod's limit is
+the endpoint's times its engines (Flow Control's pool capacity counts the endpoints from
+`--data-parallel-size-local`, else `--data-parallel-size`).
 
 The readings come from Prometheus, one per window (`-w`, 30 s by default): the latest, or
 one every window over `--range`. When Prometheus cannot be queried (a Prometheus agent

@@ -13,9 +13,10 @@ limits and the evidence of pressure:
   budget   the token budget of one engine step (--max-num-batched-tokens): the share of
            steps that use more than half of it; pressure: requests wait while slots and KV
            cache are free, so the steps' budget holds them
-  router   a per-pod limit the EPP's scheduling filters enforce (the requests or tokens of
-           a concurrency-detector, or the queue and KV thresholds of a utilization-
-           detector): at it, the router stops sending the pod requests. It protects the
+  router   a per-endpoint limit the EPP's scheduling filters enforce (the requests or
+           tokens of a concurrency-detector, or the queue and KV thresholds of a
+           utilization-detector), times the data-parallel engines the pod runs, each an
+           endpoint: at it, the router stops sending the pod requests. It protects the
            pod, so it is never its saturation; work it turns away waits in Flow Control
 
 A pod's status is `saturated` (a vLLM resource at its limit with pressure, or any
@@ -73,6 +74,7 @@ class EngineLimits:
     max_num_seqs: Optional[int] = None
     max_batched_tokens: Optional[int] = None
     max_model_len: Optional[int] = None
+    data_parallel: Optional[int] = None
     notes: List[str] = field(default_factory=list)
 
 
@@ -133,6 +135,8 @@ def engine_limits(pod: dict) -> EngineLimits:
         setattr(out, attr, v)
         if raw is not None and v is None:
             out.notes.append(f"{name}: --{flag} is {raw}, which cannot be read")
+    out.data_parallel = _int(_arg(text, "data-parallel-size-local")) or \
+        _int(_arg(text, "data-parallel-size"))
     port = _int(_arg(text, "port"))
     if port:
         out.port = str(port)
@@ -555,19 +559,23 @@ def judge(lim: EngineLimits, router: RouterLimits, r: PodReading) -> PodVerdict:
                             f"{share * 100:.0f}% of steps over half the "
                             f"{lim.max_batched_tokens:,}-token budget"
                             + (f", {_fmt(waiting)} waiting" if waiting else "")))
+    per = f" ({r.engines} endpoints)" if r.engines > 1 else ""
     for f in router.filters:
+        req = f.get("requests") or (lim.max_num_seqs if f.get("requestsFrom") == "engine"
+                                    else None)
         if f["kind"] == CONCURRENCY and f["mode"] in ("requests", "hybrid") and \
-                f.get("requests") and r.epp_inflight is not None and not f.get("overrides"):
-            limit = f["requests"] * (1 + f["headroom"])
+                req and r.epp_inflight is not None and not f.get("overrides"):
+            limit = req * r.engines * (1 + f["headroom"])
             res.append(Resource("router", r.epp_inflight / limit, r.epp_inflight >= limit, False,
                                 f"{_fmt(r.epp_inflight)} in flight of the {limit:g} that "
-                                f"{f['name']} admits"))
+                                f"{f['name']} admits{per}"))
         elif f["kind"] == UTILIZATION and r.kv is not None:
-            q, kv = f["queue"] * (1 + f["headroom"]), min(1.0, f["kv"] * (1 + f["headroom"]))
+            q = f["queue"] * r.engines * (1 + f["headroom"])
+            kv = min(1.0, f["kv"] * (1 + f["headroom"]))
             use = max(waiting / q if q else 0.0, r.kv / kv if kv else 0.0)
             res.append(Resource("router", use, use >= 1.0, False,
                                 f"{_fmt(waiting)} waiting of {q:g} and {r.kv * 100:.0f}% KV of "
-                                f"{kv * 100:.0f}% that {f['name']} admits"))
+                                f"{kv * 100:.0f}% that {f['name']} admits{per}"))
 
     sat = [x for x in res if x.at_limit and x.pressure]
     full = [x for x in res if x.at_limit]
@@ -756,20 +764,21 @@ def describe_limits(pl: Plan) -> List[str]:
         if f["kind"] == CONCURRENCY:
             req = (f"{f['requests']:g}" if f.get("requests") else "--max-num-seqs") + \
                 (" (default)" if f["requestsFrom"] == "default" else "")
-            out.append(f"router filter {f['name']} ({how}): per pod, at most {req} requests"
+            out.append(f"router filter {f['name']} ({how}): per endpoint, at most {req} requests"
                        + (f" and {f['tokens']:,.0f} tokens" if f["mode"] != "requests" else "")
                        + f" in flight, mode {f['mode']}, headroom {f['headroom']:g}")
         else:
-            out.append(f"router filter {f['name']} ({how}): per pod, fewer than "
+            out.append(f"router filter {f['name']} ({how}): per endpoint, fewer than "
                        f"{f['queue']:g} waiting and under {f['kv'] * 100:.0f}% KV cache, "
                        f"headroom {f['headroom']:g}")
     if not r.filters:
         out.append("router: no per-pod limit (no saturation detector filters the pods)")
     if r.flow_control:
-        n = len(pl.engines)
+        n = sum(e.data_parallel or 1 for e in pl.engines)
+        seqs_one = next(iter(seqs)) if len(seqs) == 1 else None
         for g in r.gate:
             if g["kind"] == CONCURRENCY:
-                req = g.get("requests")
+                req = g.get("requests") or (seqs_one if g["requestsFrom"] == "engine" else None)
                 out.append(f"Flow Control: dispatch stops when the pool's in-flight load reaches "
                            f"{g['name']}'s capacity" + (f", {n} x {req:g} = {n * req:g} requests"
                                                         if req else "")
