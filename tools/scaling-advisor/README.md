@@ -97,6 +97,12 @@ is no filter. With Flow Control on, the detectors it evaluates also gate dispatc
 whole pool. A detector without `maxConcurrency` takes the pod's `--max-num-seqs` when the
 EPP runs an `engine-capacity-extractor`, else its default of 100.
 
+A pod whose `--max-num-seqs` is not on its command line (vLLM's default applies, or a
+shell variable sets it) has no batch-slot check, and requests waiting there cannot be
+told apart from requests waiting for slots: they do not count as pressure on the KV cache
+or the token budget, so such a pod is `saturated` only by preemptions, and otherwise
+`at-limit` or judged by its usage, with a note that the waiting is unattributed.
+
 The readings come from Prometheus, one per window (`-w`, 30 s by default): the latest, or
 one every window over `--range`. When Prometheus cannot be queried (a Prometheus agent
 that only forwards samples, or no `services/proxy` access), `--source pods` (and `auto`, the

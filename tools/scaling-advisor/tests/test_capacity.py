@@ -208,6 +208,25 @@ class Judge(unittest.TestCase):
         v = capacity.judge(LIM, NO_ROUTER, reading(running=10, waiting=4, kv=0.3, steps=steps))
         self.assertEqual((v.status, v.binding), ("saturated", "budget"))
 
+    def test_unknown_slots_do_not_blame_waiting_on_the_token_budget(self):
+        lim = EngineLimits(pod="srv-0", max_batched_tokens=8192)
+        steps = [(1024.0, 10.0), (8192.0, 100.0), (float("inf"), 100.0)]
+        v = capacity.judge(lim, NO_ROUTER, reading(running=256, waiting=4, kv=0.3, steps=steps))
+        self.assertEqual((v.status, v.binding), ("at-limit", "budget"))
+        self.assertIn("batch-slot limit is unknown (--max-num-seqs not on the command line)",
+                      v.why)
+        self.assertNotIn("nothing waits", v.why)
+
+    def test_unknown_slots_do_not_blame_waiting_on_a_full_kv_cache(self):
+        v = capacity.judge(EngineLimits(pod="srv-0"), NO_ROUTER,
+                           reading(running=256, waiting=4, kv=0.99))
+        self.assertEqual((v.status, v.binding), ("at-limit", "kv"))
+
+    def test_unknown_slots_still_saturate_on_preemption(self):
+        v = capacity.judge(EngineLimits(pod="srv-0"), NO_ROUTER,
+                           reading(running=256, waiting=4, kv=0.97, preemptions=0.2))
+        self.assertEqual((v.status, v.binding), ("saturated", "kv"))
+
     def test_the_router_limit_is_at_limit_never_saturated(self):
         router = RouterLimits(flow_control=True, filters=[
             {"name": "guard", "kind": "concurrency-detector", "mode": "requests",

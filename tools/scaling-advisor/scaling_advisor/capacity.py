@@ -533,6 +533,7 @@ def judge(lim: EngineLimits, router: RouterLimits, r: PodReading) -> PodVerdict:
     held = r.waiting_capacity if r.waiting_capacity is not None else waiting
     seqs = lim.max_num_seqs * r.engines if lim.max_num_seqs else None
     slots_full = bool(seqs and r.running is not None and r.running >= AT_LIMIT * seqs)
+    slots_free = bool(seqs) and not slots_full
     kv_full = r.kv is not None and r.kv >= AT_LIMIT
     preempting = (r.preemptions or 0.0) > 0
 
@@ -543,7 +544,7 @@ def judge(lim: EngineLimits, router: RouterLimits, r: PodReading) -> PodVerdict:
                             + f"), {_fmt(waiting)} waiting"))
     if r.kv is not None:
         res.append(Resource("kv", r.kv, kv_full or preempting,
-                            preempting or (kv_full and held > 0 and not slots_full),
+                            preempting or (kv_full and held > 0 and slots_free),
                             f"{r.kv * 100:.0f}% used"
                             + (f", {r.preemptions:.2g} preemptions/s" if preempting else "")
                             + (f", {_fmt(waiting)} waiting" if waiting else "")))
@@ -551,7 +552,7 @@ def judge(lim: EngineLimits, router: RouterLimits, r: PodReading) -> PodVerdict:
     if share is not None:
         busy = share >= FULL_STEPS
         res.append(Resource("budget", share / FULL_STEPS if FULL_STEPS else share, busy,
-                            busy and held > 0 and not slots_full and not kv_full,
+                            busy and held > 0 and slots_free and not kv_full,
                             f"{share * 100:.0f}% of steps over half the "
                             f"{lim.max_batched_tokens:,}-token budget"
                             + (f", {_fmt(waiting)} waiting" if waiting else "")))
@@ -572,6 +573,7 @@ def judge(lim: EngineLimits, router: RouterLimits, r: PodReading) -> PodVerdict:
     sat = [x for x in res if x.at_limit and x.pressure]
     full = [x for x in res if x.at_limit]
     near = [x for x in res if x.use is not None and x.use >= NEAR]
+    unattributed = not seqs and held > 0
     if not res:
         return PodVerdict(r.pod, "unknown", "", res, r, "no vLLM reading")
     if sat:
@@ -584,11 +586,15 @@ def judge(lim: EngineLimits, router: RouterLimits, r: PodReading) -> PodVerdict:
         b = full[0]
         status = "at-limit"
         why = (f"the router stops sending it requests ({b.text})" if b.key == "router" else
-               f"{RESOURCES[b.key]} is at its limit ({b.text}), and nothing waits for it")
+               f"{RESOURCES[b.key]} is at its limit ({b.text})"
+               + ("" if unattributed else ", and nothing waits for it"))
     else:
         b = max(res, key=lambda x: x.use or 0.0)
         status = "near" if near else "headroom"
         why = f"the most used is {RESOURCES[b.key]} ({b.text})"
+    if unattributed and not sat:
+        why += (f"; the batch-slot limit is unknown (--max-num-seqs not on the command line), "
+                f"so the {_fmt(held)} waiting cannot be attributed")
     return PodVerdict(r.pod, status, b.key, res, r, why)
 
 
