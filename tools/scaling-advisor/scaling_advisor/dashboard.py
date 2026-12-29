@@ -17,8 +17,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from . import (check, config, deployed, discover, metrics, pages, prom, template, throughput,
-               timeline, topology)
+from . import (capacity, check, config, deployed, discover, metrics, pages, prom, template,
+               throughput, timeline, topology)
 from .cli import Setup
 from .kube import Kube, KubectlError
 
@@ -31,6 +31,13 @@ MODEL_TTL = 600
 # A namespace's ScaledObjects are listed at most this often: the page and its template
 # details share one listing.
 SO_TTL = 10
+# The capacity check: its limits and whether Prometheus answers are re-read this often;
+# read from the pods, a reading spans at least CAPACITY_WINDOW seconds, follows on from the
+# last one when that is under CAPACITY_STALE seconds old, and the last CAPACITY_KEEP stay.
+CAPACITY_TTL = 300
+CAPACITY_WINDOW = 10
+CAPACITY_STALE = 600
+CAPACITY_KEEP = 720
 
 
 class ApiError(Exception):
@@ -62,6 +69,8 @@ class State:
         self.models: Dict[Tuple, Tuple[float, discover.Model]] = {}
         self.listed: Dict[Tuple[str, str], Tuple[float, List[dict]]] = {}
         self.locks: Dict[Tuple, threading.Lock] = {}
+        self.capacities: Dict[Tuple, dict] = {}        # (cluster, ns, model, endpoint key)
+        self.probed: Dict[Tuple, Tuple[float, bool]] = {}
 
     def kube(self, cluster: Optional[str]) -> Kube:
         return Kube(cluster or self.context, self.kubeconfig)
@@ -385,6 +394,91 @@ class State:
         d["throughput"] = throughput.attach(d)
         return d
 
+    def capacity(self, body: dict) -> dict:
+        """`scaling-advisor capacity` for the page: each model server against its hard
+        capacity, whatever the template. From Prometheus over the range when it answers,
+        else from the pods through the API server's pod proxy: then each call adds one
+        reading, since the last call or over CAPACITY_WINDOW, to a history kept here."""
+        cluster = str(body.get("cluster") or self.context or self.kube(None).current_context())
+        ns, name = body.get("namespace") or None, body.get("model") or None
+        use = body.get("use") or None
+        try:
+            start = float(body.get("start", -3600))
+            end = body.get("end")
+            end = None if end is None else float(end)
+        except (TypeError, ValueError):
+            raise ApiError(400, "start and end must be numbers.") from None
+        kube = self.kube(cluster)
+        p = self._capacity_prom(cluster, use)
+        key = (cluster, ns, name, p.ep.key if p else None)
+        with self.lock:
+            st = self.capacities.setdefault(key, {"lock": threading.Lock(), "t": 0.0})
+        with st["lock"]:
+            if time.time() - st["t"] > CAPACITY_TTL:
+                found = discover.pick_model(kube, ns, name)
+                roles = list(discover.scalable_roles(found.get("roles") or {})) or ["decode"]
+                m = discover.model(kube, p, found, roles)
+                st.update(t=time.time(), plan=capacity.plan(kube, m), notes=list(m.notes))
+            pl = st["plan"]
+            if not pl.engines:
+                raise ApiError(404, f"No Running model server of "
+                               f"{pl.model.roles[pl.role].workload()}.")
+            notes: List[str] = []
+            now = time.time()
+            if p is not None:
+                begin = now + start if start <= 0 else start
+                times, step = capacity.prom_grid(begin, end)
+                results = capacity.prom_results(p, pl, times, step, step, notes)
+                source = "prometheus"
+            else:
+                if end is not None:
+                    raise ApiError(400, "Without a Prometheus that answers, the capacity check "
+                                   "reads the pods live: it has no history to show.")
+                results = self._capacity_scrape(kube, st, pl, notes)
+                since = now + start if start <= 0 else start
+                results = [x for x in results if x[0].t >= since]
+                source = "pods"
+        out = capacity.series(pl, results)
+        out.update(source=source, notes=st["notes"] + out["notes"] + notes,
+                   start=(now + start if start <= 0 else start),
+                   end=end if end is not None else now, live=end is None, now=now)
+        return out
+
+    def _capacity_prom(self, cluster: str, use: Optional[str]) -> Optional[prom.Prom]:
+        """The Prometheus to read, None when it does not answer (probed every CAPACITY_TTL)."""
+        try:
+            p = self.prom_for(cluster, use)
+        except ApiError:
+            return None
+        with self.lock:
+            hit = self.probed.get((cluster, p.ep.key))
+        if not hit or time.time() - hit[0] > CAPACITY_TTL:
+            ok, _ = prom.probe(prom.Prom(self.kube(cluster), p.ep, timeout=15))
+            hit = (time.time(), ok)
+            with self.lock:
+                self.probed[(cluster, p.ep.key)] = hit
+        return p if hit[1] else None
+
+    def _capacity_scrape(self, kube: Kube, st: dict, pl, notes: List[str]) -> list:
+        """One more reading of the pods: from the last snapshot when it is recent enough,
+        else from two snapshots CAPACITY_WINDOW apart. Keeps CAPACITY_KEEP readings."""
+        sc = capacity.Scraper(kube, pl.model.namespace, pl.engines, pl.epp_pods)
+        prev = st.get("snapshot")
+        if prev is None or time.time() - prev[0] > CAPACITY_STALE:
+            prev = sc.snapshot()
+            time.sleep(CAPACITY_WINDOW)
+        elif time.time() - prev[0] < CAPACITY_WINDOW:
+            time.sleep(CAPACITY_WINDOW - (time.time() - prev[0]))
+        cur = sc.snapshot()
+        st["snapshot"] = cur
+        notes += sc.notes
+        rd = sc.reading(prev, cur)
+        hist = st.setdefault("history", [])
+        if rd.pods:
+            hist.append((rd, capacity.evaluate(pl, rd)))
+            del hist[:-CAPACITY_KEEP]
+        return list(hist)
+
 
 def _templates() -> dict:
     out = []
@@ -514,6 +608,8 @@ class Handler(BaseHTTPRequestHandler):
                 out = st.timeline(body)
             elif method == "POST" and path == "/api/check":
                 out = st.check(body)
+            elif method == "POST" and path == "/api/capacity":
+                out = st.capacity(body)
             elif method == "GET" and path == "/api/contexts":
                 out = st.list_contexts()
             elif method == "POST" and path == "/api/contexts":

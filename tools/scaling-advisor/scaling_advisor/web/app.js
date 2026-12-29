@@ -1701,6 +1701,98 @@
     box.appendChild(list);
   }
 
+  // ---------- capacity: `scaling-advisor capacity`, whatever the template ----------
+  // Read from Prometheus over the range, or, when none answers, from the pods: each call
+  // then adds one live reading to the history the server keeps.
+  var cap = null, capKey = null, capSeq = 0, capBusy = false;
+  var CAP_STATUS = { saturated: 'bad', uneven: 'warn', 'at-limit': 'warn', near: 'warn', headroom: 'good', unknown: 'none' };
+  function loadCapacity(background) {
+    var p = currentModel();
+    if (!p || !state.cluster) return;
+    var live = state.mode === 'live';
+    if (!live && !(state.from && state.to)) return;
+    var key = [state.cluster, modelKey(p), state.context].join('|');
+    if (key !== capKey) { cap = { pending: true }; capKey = key; renderCapacity(); }
+    else if (capBusy) return;   // a reading of the pods takes a while: never two at once
+    var my = ++capSeq;
+    capBusy = true;
+    api('/api/capacity', { cluster: state.cluster, namespace: p.namespace, model: p.name, use: state.context,
+      start: live ? -state.range : state.from, end: live ? null : state.to })
+      .then(function (r) { if (my === capSeq) cap = r; })
+      .catch(function (e) { if (my === capSeq) cap = { error: e.message }; })
+      .then(function () { if (my !== capSeq) return; capBusy = false; renderCapacity(); });
+  }
+  function capStatus(s) { return statusEl(CAP_STATUS[s] || 'none', s || 'unknown'); }
+  function renderCapacity() {
+    var box = $('capacity');
+    if (!cap) { box.hidden = true; clear(box); return; }
+    box.hidden = false;
+    var title = el('h2', { id: 'capacity-title', text: 'Capacity' });
+    var fresh = el('section');
+    if (cap.pending || cap.error) {
+      fresh.appendChild(el('div', { class: 'card-head' }, el('div', { class: 'grow' }, title,
+        el('div', { class: 'meta', text: cap.pending ? 'Reading each model server against its hard limits…' : 'Could not read the capacity: ' + cap.error }))));
+      patchChildren(box, fresh);
+      return;
+    }
+    var c = cap, l = c.latest, n = c.times.length;
+    var from = c.source === 'pods'
+      ? 'Read live from the pods through the API server (no Prometheus answers): ' + n + ' reading' + (n === 1 ? '' : 's') + ' so far, one per refresh.'
+      : 'Read from Prometheus: ' + n + ' reading' + (n === 1 ? '' : 's') + ' over the range.';
+    fresh.appendChild(el('div', { class: 'card-head' }, el('div', { class: 'grow' }, title,
+      el('div', { class: 'meta', text: 'Each model server of ' + c.model + ' (' + c.role + ') against its own hard limits, whatever the template: saturated when a resource is at its limit and work waits for it. ' + from }))));
+    if (l) {
+      fresh.appendChild(el('div', { class: 'capacity-pool' }, capStatus(l.status),
+        el('span', { text: 'pool ' + l.status + ': ' + l.why }),
+        isNum(l.queue) || isNum(l.saturation) ? el('span', { class: 'meta', text: 'Flow Control: ' + fmtInt(l.queue) + ' queued, pool saturation ' + (isNum(l.saturation) ? l.saturation.toFixed(2) : 'no data') }) : null,
+        el('span', { class: 'meta', text: 'at ' + fmtClock(l.t, true) + ', over ' + l.window })));
+    }
+    fresh.appendChild(el('ul', { class: 'capacity-limits' }, (c.limits || []).map(function (t) { return el('li', { text: t }); })));
+    var sum = {};
+    (c.summary && c.summary.pods || []).forEach(function (p) { sum[p.pod] = p; });
+    if (l && l.pods.length) {
+      var slots = {};
+      c.pods.forEach(function (p) { slots[p.pod] = lastNum(p.slots); });
+      var rows = l.pods.map(function (p) {
+        var s = sum[p.pod] || {}, hc = s.capacity && Object.keys(s.capacity).length ? s.capacity : null;
+        var best = hc || s.atLeast || {};
+        return el('tr', { 'data-key': p.pod }, el('td', { class: 'mono', text: p.pod }), el('td', null, capStatus(p.status)),
+          el('td', { class: 'why', text: capital(p.why) }),
+          el('td', { text: fmtInt(p.running) + (isNum(slots[p.pod]) ? ' / ' + slots[p.pod] : '') }),
+          el('td', { text: fmtInt(p.waiting) }), el('td', { text: fmtPct(p.kv) }),
+          el('td', { text: fmtSI(p.computed) }), el('td', { text: fmtSI(p.output) }),
+          el('td', { title: hc ? 'The median while saturated: its hard capacity at the request mix it saw' : 'Never saturated: the most it delivered, a lower bound',
+            text: isNum(best.output) ? (hc ? '' : '≥ ') + fmtSI(best.output) + ' out, ' + fmtSI(best.computed) + ' prompt' : '' }));
+      });
+      fresh.appendChild(el('div', { class: 'capacity-table' }, el('table', { class: 'tpl-table' },
+        el('thead', null, el('tr', null, ['Model server', 'Status', 'Why', 'Running / slots', 'Waiting', 'KV cache', 'Prompt tok/s', 'Output tok/s', 'Capacity, tok/s']
+          .map(function (h) { return el('th', { text: h }); }))), el('tbody', null, rows))));
+    }
+    if (n > 1) {
+      var X = [c.source === 'pods' ? c.times[0] : c.start, c.end], blocks = [];
+      var colors = { saturated: 'var(--s8)', 'at-limit': 'var(--s2)', near: 'var(--s4)', headroom: 'var(--s3)' };
+      blocks.push(chartBlock({ id: 'capacity-status', title: 'Model servers by status', sub: 'at each reading', height: 180,
+        times: c.times, x: X, now: null, integer: true, yMin: 0, fmt: fmtInt,
+        series: Object.keys(colors).map(function (k) { return { label: capital(k), color: colors[k], values: c.pool.count[k], width: 2 }; }) }));
+      blocks.push(chartBlock({ id: 'capacity-running', title: 'Running requests', sub: 'per model server, against its batch slots', height: 180,
+        times: c.times, x: X, now: null, yMin: 0, fmt: fmtSI,
+        refs: uniq(c.pods.map(function (p) { return lastNum(p.slots); })).map(function (v) { return { y: v, label: 'slots ' + v, solid: true }; }),
+        series: c.pods.map(function (p, i) { return { label: p.pod, color: COLORS[i % COLORS.length], values: p.running, width: 1.75 }; }) }));
+      blocks.push(chartBlock({ id: 'capacity-kv', title: 'KV cache used', sub: 'per model server', height: 180,
+        times: c.times, x: X, now: null, yMin: 0, yMax: 100, fmt: function (v) { return isNum(v) ? trimNum(v.toFixed(1)) + '%' : 'no data'; },
+        series: c.pods.map(function (p, i) { return { label: p.pod, color: COLORS[i % COLORS.length], values: p.kv.map(function (v) { return isNum(v) ? v * 100 : v; }), width: 1.75 }; }) }));
+      blocks.push(chartBlock({ id: 'capacity-output', title: 'Output tokens', sub: 'per second, per model server', height: 180,
+        times: c.times, x: X, now: null, yMin: 0, fmt: fmtSI,
+        series: c.pods.map(function (p, i) { return { label: p.pod, color: COLORS[i % COLORS.length], values: p.output, width: 1.75 }; }) }));
+      fresh.appendChild(el('div', { class: 'chart-grid', 'data-key': 'capacity-charts' }, blocks));
+    }
+    if (c.notes && c.notes.length) fresh.appendChild(el('ul', { class: 'capacity-notes' }, c.notes.map(function (t) { return el('li', { text: t }); })));
+    patchChildren(box, fresh);
+    collectCharts();
+    charts.forEach(function (ch) { if (ch.host.closest('#capacity') && !ch.host.hidden) drawChart(ch.host, ch.spec); });
+  }
+  function uniq(a) { return a.filter(function (v, i) { return isNum(v) && a.indexOf(v) === i; }); }
+
   function loadTimeline(opts) {
     var background = !!(opts && opts.background);
     var miss = missingChoice();
@@ -1709,6 +1801,7 @@
       if (inflight) { inflight.abort(); inflight = null; }
       data = null; dataKey = null;
       compat = null; compatKey = null; renderCompat();
+      cap = null; capKey = null; renderCapacity();
       $('deployed-pill').hidden = true; $('deployed-pop').hidden = true; $('model-pill').hidden = true;
       setLoading(false); setLoading(false, true);
       showEmpty(miss[0], miss[1]);
@@ -1716,6 +1809,7 @@
       return;
     }
     runCheck();                     // a no-op unless the model or the template changed
+    loadCapacity(background);
     clearTimeout(refreshTimer);
     if (background && inflight) return;   // a load the user asked for is on its way
     if (!currentModel() || !state.template || !promReady) return;
@@ -2777,7 +2871,7 @@
   }
   // The charts on the page, from its chart hosts, each watched for a change of size.
   function collectCharts() {
-    charts = [].map.call(document.querySelectorAll('#content .chart-host, #zoom-body .chart-host'), function (h) { return { host: h, spec: h._spec }; });
+    charts = [].map.call(document.querySelectorAll('#content .chart-host, #capacity .chart-host, #zoom-body .chart-host'), function (h) { return { host: h, spec: h._spec }; });
     if (sizer) { sizer.disconnect(); charts.forEach(function (c) { sizer.observe(c.host); }); }
   }
   function lineKey(s, w) {

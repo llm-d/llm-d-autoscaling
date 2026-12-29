@@ -481,6 +481,17 @@ body.zoom-open { overflow: hidden; }
 .verdict.warning { border-color: var(--warning); background: var(--warning-wash); }
 .verdict.warning .verdict-note { color: var(--warning-ink); font-weight: 600; }
 
+/* Capacity: scaling-advisor capacity for the selected model. */
+.capacity { margin-bottom: 16px; }
+.capacity-pool { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 14px; margin: 2px 0 6px; }
+.capacity-pool .meta { color: var(--muted); font-size: 12.5px; }
+.capacity-limits, .capacity-notes { margin: 4px 0 8px; padding-left: 18px; font-size: 12.5px; color: var(--ink-2); line-height: 1.5; }
+.capacity-notes { color: var(--muted); }
+.capacity-table { overflow-x: auto; }
+.capacity-table td, .capacity-table th { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.capacity-table td.why { white-space: normal; min-width: 260px; color: var(--ink-2); }
+.capacity-table .mono { font-family: var(--font-mono); font-size: 12px; }
+
 /* Compatibility: scaling-advisor check for the selected stack and template. */
 .compat { margin: 0 0 14px; padding: 10px 14px; border: 1px solid var(--border); border-left-width: 3px; border-radius: 8px; background: var(--surface); }
 .compat.ok { border-left-color: var(--good); }

@@ -252,7 +252,8 @@ def out(obj):
 
 def deployment(role):
     spec = {"containers": [{"name": "vllm", "resources": {
-        "limits": {"nvidia.com/gpu": "1", "cpu": "8"}}}]}
+        "limits": {"nvidia.com/gpu": "1", "cpu": "8"}},
+        "args": ["--max-num-seqs", "64", "--max-num-batched-tokens", "8192", "--port", "8000"]}]}
     if role == "decode" and os.environ.get("FAKE_PROXY") == "1":
         spec["initContainers"] = [{"name": "routing-proxy", "restartPolicy": "Always",
                                    "image": "ghcr.io/llm-d/llm-d-routing-sidecar:v1.0.0"}]
@@ -318,6 +319,23 @@ def prom(api, qs):
         out({"status": "success", "data": {"resultType": "vector", "result": res}})
     start, end, step = (float(p[k][0]) for k in ("start", "end", "step"))
     n = int(round((end - start) / step)) + 1
+    if expr.startswith(("sum by (pod) ", "avg by (pod) ", "count by (pod) (count by (pod, engine)",
+                        "sum by (endpoint_name) ")):
+        # capacity's per-pod readings: decode's one pod runs full, with requests waiting.
+        pod = f"{STACK}-decode-5f6d7c8b9-x7k2p"
+        per_pod = {"vllm:num_requests_running": 64, "vllm:num_requests_waiting{": 3,
+                   "vllm:kv_cache_usage_perc": 0.5, "generation_tokens_total": 2000}
+        if expr.startswith("count by (pod) (count by (pod, engine)"):
+            v = 1
+        else:
+            v = next((x for k, x in per_pod.items() if k in expr), None)
+        if "inflight_requests" in expr:
+            m, v = {"endpoint_name": f"{pod}-rank-0"}, 64
+        else:
+            m = {"pod": pod}
+        res = [] if v is None or "by (pod, le)" in expr else [
+            {"metric": m, "values": [[start + i * step, str(v)] for i in range(n)]}]
+        out({"status": "success", "data": {"resultType": "matrix", "result": res}})
     if expr.startswith("sum by (le)"):
         hist = next((v for k, v in BUCKETS.items() if k in expr), [])
         if any(m in expr for m in missing):
@@ -370,6 +388,24 @@ def serve_proxy():
     httpd.serve_forever()
 
 
+def pod_metrics(path):
+    """A pod's /metrics through the pod proxy: decode pods run full, with requests waiting;
+    the counters grow with the clock, so two scrapes give rates."""
+    pod = path.split("/pods/")[1].split(":")[0]
+    t = time.time()
+    if "-decode-" in pod:
+        running, waiting = 64, 3
+    else:
+        running, waiting = 4, 0
+    sys.stdout.write(
+        f'vllm:num_requests_running{{engine="0",model_name="m"}} {running}\n'
+        f'vllm:num_requests_waiting{{engine="0",model_name="m"}} {waiting}\n'
+        f'vllm:kv_cache_usage_perc{{engine="0",model_name="m"}} 0.5\n'
+        f'vllm:generation_tokens_total{{engine="0",model_name="m"}} {t * 1000:.3f}\n'
+        f'vllm:request_success_total{{engine="0",model_name="m"}} {t:.3f}\n')
+    sys.exit(0)
+
+
 def main(argv):
     if os.environ.get("FAKE_KUBECTL_LOG"):
         with open(os.environ["FAKE_KUBECTL_LOG"], "a") as f:
@@ -405,6 +441,8 @@ def main(argv):
     ns_arg = argv[argv.index("-n") + 1] if "-n" in argv else None
     if argv[:2] == ["get", "--raw"]:
         path, _, qs = argv[2].partition("?")
+        if "/pods/" in path and path.endswith("/proxy/metrics"):
+            pod_metrics(path)
         if MIMIR and path.startswith(MIMIR_PATH):
             sys.stderr.write("Error from server (Unauthorized): no org id")
             sys.exit(1)

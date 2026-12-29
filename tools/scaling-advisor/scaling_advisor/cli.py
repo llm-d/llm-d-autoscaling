@@ -394,6 +394,81 @@ def cmd_check(args, kube: Kube) -> int:
     return 1 if rep.failed or rep.broken else 0
 
 
+def cmd_capacity(args, kube: Kube) -> int:
+    """How close each model server is to its hard capacity, from its own limits and
+    readings, whatever the template. See capacity.py."""
+    import json as _json
+    from . import capacity
+    source = args.source
+    p = None
+    if source in ("auto", "prom"):
+        try:
+            p = _prom(args, kube)
+            ok, msg = prom.probe(prom.Prom(kube, p.ep, timeout=15))
+        except SystemExit as e:
+            ok, msg = False, str(e.code)
+        if not ok:
+            if source == "prom":
+                raise SystemExit(f"scaling-advisor: Prometheus is unreachable: {msg}")
+            print(dim(f"note: Prometheus is unreachable ({msg}); reading the pods directly "
+                      f"through the API server's pod proxy"), file=sys.stderr)
+            p, source = None, "pods"
+        else:
+            source = "prom"
+    found = discover.pick_model(kube, args.namespace, args.model, args.pool)
+    roles = list(discover.scalable_roles(found.get("roles") or {})) or ["decode"]
+    st = discover.model(kube, p, found, roles, parse_set(args.set))
+    pl = capacity.plan(kube, st)
+    _notes(st.notes + pl.notes)
+    if not pl.engines:
+        print(f"scaling-advisor: no Running model server of {st.roles[pl.role].workload()}",
+              file=sys.stderr)
+        return 1
+    if not args.json:
+        print(bold(f"Model {st.name}") + f"  in {st.namespace}: {len(pl.engines)} model servers "
+              f"({st.roles[pl.role].workload()})")
+        for line in capacity.describe_limits(pl):
+            print(_wrap(line, 2))
+        print()
+    results = []
+    if source == "prom":
+        role = st.roles[pl.role]
+        epp = st.values().get(f"{pl.role}.epp.selector", "")
+        span = int(args.range or 0)
+        step = max(15, int(args.window)) if span else 15
+        times = collect.grid(span, None, step) if span else [time.time()]
+        notes: List[str] = []
+        reads = capacity.from_prometheus(p, role.selector, epp, times, step, args.window, notes)
+        _notes(notes)
+        results = [(rd, capacity.evaluate(pl, rd)) for rd in reads if rd.pods]
+        if results and not args.json:
+            shown = results if args.all else results[-1:]
+            sys.stdout.write(capacity.render(pl, shown, bold, warn, dim))
+    else:
+        sc = capacity.Scraper(kube, st.namespace, pl.engines, pl.epp_pods)
+        prev = sc.snapshot()
+        for _ in range(max(1, args.count or 1)):
+            time.sleep(args.window)
+            cur = sc.snapshot()
+            rd = sc.reading(prev, cur)
+            prev = cur
+            _notes(sc.notes)
+            sc.notes = []
+            if rd.pods:
+                results.append((rd, capacity.evaluate(pl, rd)))
+                if not args.json:
+                    sys.stdout.write(capacity.render(pl, results[-1:], bold, warn, dim))
+                    sys.stdout.flush()
+    if not results:
+        print("scaling-advisor: no reading of the model servers", file=sys.stderr)
+        return 1
+    if args.json:
+        print(_json.dumps(capacity.to_json(pl, results), indent=2, default=str))
+    elif len(results) > 1:
+        sys.stdout.write(capacity.render_summary(results, bold, dim))
+    return 0
+
+
 def cmd_dashboard(args, kube: Kube) -> int:
     from . import dashboard
     state = dashboard.State(args.kubeconfig, args.context, args.prom, args.prom_token,
@@ -612,6 +687,25 @@ def build_parser() -> argparse.ArgumentParser:
     _globals(sc, suppress=True)
     _model_args(sc)
 
+    sk = sub.add_parser("capacity", help="how close each model server is to its hard "
+                                         "capacity, whatever the template: its limits, "
+                                         "and which resource binds")
+    _globals(sk, suppress=True)
+    _model_args(sk, template_required=False)
+    sk.add_argument("--set", action="append", metavar="NAME=VALUE",
+                    help="override a discovered value (e.g. decode.deployment=NAME); repeatable")
+    sk.add_argument("--source", choices=["auto", "prom", "pods"], default="auto",
+                    help="read Prometheus, or the pods through the API server's pod proxy "
+                         "(default: Prometheus when it answers, else the pods)")
+    sk.add_argument("-w", "--window", type=parse_duration, default=30.0,
+                    help="the window rates are read over (default 30s)")
+    sk.add_argument("--range", type=parse_duration,
+                    help="prom: judge every window over this much history (e.g. 6h)")
+    sk.add_argument("--all", action="store_true", help="--range: print every reading")
+    sk.add_argument("--count", type=int, default=1,
+                    help="pods: take this many readings, one per window (default 1)")
+    sk.add_argument("--json", action="store_true", help="print the readings and verdicts as JSON")
+
     sb = sub.add_parser("dashboard", help="serve a local web dashboard: signals, replicas, "
                                           "SLO attainment and predictions")
     _globals(sb, suppress=True)
@@ -653,7 +747,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         migrate_context(args, kube)
     cmds = {"templates": cmd_templates, "discover": cmd_discover, "show": cmd_show,
             "run": cmd_run, "prom": cmd_prom, "dashboard": cmd_dashboard, "check": cmd_check,
-            "context": cmd_context}
+            "context": cmd_context, "capacity": cmd_capacity}
     try:
         return cmds[args.cmd](args, kube)
     except (template.TemplateError, discover.DiscoveryError) as e:
