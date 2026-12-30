@@ -1,0 +1,216 @@
+# CLOSED-LOOP — KEDA experiment: slo-error (BACKEND-AGNOSTIC)
+#
+# One Deployment, flow control off. The pool grows by one pod when TTFT p50 is
+# above the target and shrinks by one when it is below half the target and
+# nothing is still starting. There is no queue term and no arrivals/R.
+#
+# While a pod is not Ready, the formula holds, or adds one if TTFT is still
+# over target. Asking for ready+1 does not stack another pod on top of one
+# that has not become Ready yet. Scale-up is one pod per 60 s, so the +1 is
+# not multiplied by a percent policy.
+#
+# The 1 s / 0.5 s pair is the starting target from llm-d-autoscaling#1606's
+# shape (a bad TTFT of many seconds, a good one under a second). A pin-1 probe
+# may move it, before the scored runs, so that it sits between the low-N and
+# high-N one-pod TTFT. The verdict records the value used.
+#
+# Model is DeepSeek-V2-Lite: the step 3 plant this repo already prices, and
+# the one blis-signal-lab's catalog resolves. It is not the issue's Qwen3-32B.
+#
+# This scenario deliberately contains NO backend-specific settings (image,
+# accelerator, per-role resources, vLLM command, plugins). Pick a backend by
+# layering a cluster-config via --cluster-config.
+
+scenario:
+  - name: "closed-loop"
+
+    kustomize:
+      enabled: false
+      guideName: "closed-loop"
+      repoPath: ""
+      repoRef: "main"
+      gaieVersion: ""
+      acceleratorBackend: "gpu/vllm"
+      monitoring: false
+      overlayPath: ""
+      extraHelmValues: []
+      extraHelmSets: {}
+      guideVariableOverrides: {}
+      patches: []
+
+    model:
+      name: deepseek-ai/DeepSeek-V2-Lite
+      shortName: deepseek-v2-lite
+      path: models/deepseek-ai/DeepSeek-V2-Lite
+      huggingfaceId: deepseek-ai/DeepSeek-V2-Lite
+      maxModelLen: 8192
+      size: 40Gi
+
+    modelservice:
+      enabled: true
+      uriProtocol: hf
+      gateway:
+        className: epponly
+      routing:
+        proxy:
+          enabled: false
+      router:
+        epp:
+          replicas: 1
+          resources:
+            requests:
+              cpu: "100m"
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 2Gi
+        proxy:
+          resources:
+            requests:
+              cpu: "50m"
+              memory: 128Mi
+            limits:
+              cpu: "500m"
+              memory: 512Mi
+        monitoring:
+          interval: "5s"
+          prometheus:
+            enabled: true
+
+    decode:
+      replicas: 1
+      accelerator:
+        count: 1
+      parallelism:
+        tensor: 1
+        data: 1
+        dataLocal: 1
+        workers: 1
+      terminationGracePeriodSeconds: 75
+      extraContainerConfig:
+        lifecycle:
+          preStop:
+            exec:
+              command: ["/bin/sleep", "15"]
+        ports:
+          - containerPort: 8000
+            name: metrics
+            protocol: TCP
+      monitoring:
+        podmonitor:
+          enabled: false
+
+    prefill:
+      enabled: false
+      replicas: 0
+
+    standalone:
+      enabled: false
+
+    monitoring:
+      podmonitor:
+        enabled: true
+      scrapeInterval: "5s"
+
+    # Desired replica count. Helper triggers are threshold 1; AverageValue with
+    # target 1 makes desired = ceil(formula), the same pattern as
+    # pd-disaggregation/uncached-concurrency.yaml.
+    keda:
+      enabled: true
+      namespace: ""
+      prometheus:
+        baseUrl: http://prometheus-operated.monitoring.svc.cluster.local
+        port: 9090
+      scaledObjects:
+      - name: closed-loop-slo
+        scaleTargetRef:
+          kind: Deployment
+          name: ${model.idLabel}-decode
+        minReplicas: 1
+        maxReplicas: 8
+        pollingInterval: 15
+        fallback:
+          failureThreshold: 3
+          replicas: 1
+          behavior: currentReplicasIfHigher
+        behavior:
+          scaleUp:
+            stabilizationWindowSeconds: 0
+            selectPolicy: Max
+            policies:
+              - type: Pods
+                value: 1
+                periodSeconds: 60
+          scaleDown:
+            stabilizationWindowSeconds: 300
+            selectPolicy: Max
+            policies:
+              - type: Pods
+                value: 1
+                periodSeconds: 120
+        scalingModifiers:
+          target: "1"
+          metricType: AverageValue
+          formula: "ttft > 1 ? ready + 1 : (pending > 0 ? ready : max(1, ready - (ttft < 0.5 ? 1 : 0)))"
+        triggers:
+          - name: ttft
+            type: prometheus
+            metricType: AverageValue
+            query: |
+              histogram_quantile(0.5,
+                sum by (le) (rate(vllm:time_to_first_token_seconds_bucket{namespace="${namespace.name}"}[1m])))
+            threshold: "1"
+            activationThreshold: "0"
+          - name: ready
+            type: prometheus
+            metricType: AverageValue
+            query: |
+              sum(kube_deployment_status_replicas_ready{namespace="${namespace.name}",deployment="${model.idLabel}-decode"})
+            threshold: "1"
+            activationThreshold: "0"
+          - name: pending
+            type: prometheus
+            metricType: AverageValue
+            query: |
+              sum(kube_deployment_status_replicas{namespace="${namespace.name}",deployment="${model.idLabel}-decode"})
+              -
+              sum(kube_deployment_status_replicas_ready{namespace="${namespace.name}",deployment="${model.idLabel}-decode"})
+            threshold: "1"
+            activationThreshold: "0"
+
+    vllmCommon:
+      shmMemory: 500Mi
+      volumes:
+        - name: dshm
+          type: emptyDir
+          emptyDir:
+            medium: Memory
+            sizeLimit: 500Mi
+      volumeMounts:
+        - name: dshm
+          mountPath: /dev/shm
+
+    storage:
+      workloadPvc:
+        accessModes:
+          - ReadWriteMany
+        storageClassName: auto
+      modelPvc:
+        size: 40Gi
+        accessModes:
+          - ReadWriteMany
+        storageClassName: auto
+
+    timeouts:
+      controlWait: 300
+      harnessWait: 900000
+
+    workDir: "~/data/closed-loop-slo-error"
+
+    harness:
+      name: inference-perf
+      experimentProfile: sanity_random.yaml
+      pvcSize: 3Gi
+      resources:
+        cpu: "2"
+        memory: 4Gi

@@ -1,0 +1,15 @@
+[
+  {
+    "role": null,
+    "name": "closed-loop-slo",
+    "target": "deepseek-v2-lite-decode",
+    "triggers": [
+      "ttft",
+      "ready",
+      "pending"
+    ],
+    "composite": true,
+    "min_replicas": 1,
+    "max_replicas": 8
+  }
+]
