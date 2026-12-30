@@ -730,8 +730,13 @@ records prompt tokens and requests at dispatch, so `offered` and `lam` flatten; 
 the excess waits in `llm_d_epp_flow_control_queue_size`. Each scaler adds that queue to its
 need when its stage's `llm_d_epp_flow_control_pool_saturation` is the higher one and at
 least `flowControl.minCeiling`: as requests for decode, and as prompt work over
-`prefill.drain` seconds for prefill. It reads `prefill.epp.selector`, whose pool must hold
-both roles: a single P/D EPP, or a Coordinator's prefill EPP.
+`prefill.drain` seconds for prefill. Prompts that mostly hit the prefix cache are little
+prompt work but still fill a prefill concurrency guard, so prefill also asks for the
+replicas that bring its saturation back to `flowControl.minCeiling`. The saturation term
+expects the utilization detector's `stalenessPolicy: ignore`. Under the default `saturated`,
+a pod without fresh metrics reads as fully saturated and the term asks for more replicas
+(trap T9). The template reads `prefill.epp.selector`, whose pool must hold both roles: a
+single P/D EPP, or a Coordinator's prefill EPP.
 
 Its defaults are for GLM-5.3 on H100 behind the Coordinator, in 4-pod groups of 8 GPUs per
 pod, with `epp.prefixProducer` `prefill-prefix-producer`. `prefill.knee` (63,500 computed

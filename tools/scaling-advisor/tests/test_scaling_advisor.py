@@ -247,9 +247,41 @@ class Guides(unittest.TestCase):
         # Prefill: a tenth of the prompt work is uncached, and 600 queued requests of 100k
         # tokens double it over the 60 s drain: 2e5 tokens/s over 0.7 x 63500 per replica.
         reads = {"offered": 1e6, "comp": 1e5, "done": 1e6, "plen": 1e5, "queued": 600,
-                 "satp": 1.0, "satd": 0.5}
-        self.assertEqual(now(pre, reads, 2), (5, [3, 3, 5]))
-        self.assertEqual(now(pre, dict(reads, satp=0.4), 2), (3, [3, 3, 0]))
+                 "satp": 1.0, "satd": 0.5, "pods": 2}
+        self.assertEqual(now(pre, reads, 2), (5, [3, 3, 5, 3]))
+        self.assertEqual(now(pre, dict(reads, satp=0.4), 2), (3, [3, 3, 0, 2]))
+
+    def test_fc_prefill_scales_on_its_saturation_when_the_cache_absorbs_the_prompts(self):
+        # The run of #1678: a full prefill concurrency guard, and prompts that are mostly cached.
+        _, s = self.build("uncached-concurrency-fc", **{
+            "prefill.knee": "8000", "flowControl.minCeiling": "1", "prefill.minReplicas": "1"})
+        pre = s["prefill"]
+
+        def now(reads, replicas):
+            h = history(pre, flat(dict(reads, pods=replicas)), lambda i, n: replicas)
+            p = engine.decide(pre, h).now
+            return p.ask, p.terms
+
+        batch = {"offered": 332, "comp": 116, "done": 260, "plen": 2048, "queued": 15,
+                 "satp": 1.25, "satd": 0.1}
+        self.assertEqual(now(batch, 1), (2, [1, 1, 1, 2]))
+        # Two pods share the requests. The second one stays until the batch is done.
+        self.assertEqual(now(dict(batch, queued=0, satp=0.63), 2), (2, [1, 1, 0, 2]))
+        self.assertEqual(now(dict(batch, queued=0, satp=0.1), 2), (1, [1, 1, 0, 1]))
+
+    def test_fc_prefill_grows_an_idle_pool_of_stale_pods(self):
+        # Why the template expects `stalenessPolicy: ignore`. Under `saturated`, pods without
+        # fresh metrics hold the saturation at 1.0, and each step up asks for the next one.
+        _, s = self.build("uncached-concurrency-fc")
+        pre = s["prefill"]
+        idle = {"offered": 0, "comp": 0, "done": 0, "plen": 0, "queued": 0,
+                "satp": 1.0, "satd": 0}
+        pods, asks = 2, []
+        for _ in range(3):
+            h = history(pre, flat(dict(idle, pods=pods)), lambda i, n: pods)
+            pods = engine.decide(pre, h).now.ask
+            asks.append(pods)
+        self.assertEqual(asks, [3, 4, 6])
 
     def test_value_target_scales_the_whole_pool(self):
         _, s = self.build("saturation")

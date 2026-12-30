@@ -14,6 +14,13 @@
 # the point where Flow Control starts holding requests. Decode counts it as requests,
 # prefill as prompt work to clear within prefill.drain seconds.
 #
+# Prompt work misses a prefill stage that is full of requests instead of tokens: a
+# concurrency-detector counts requests, and prompts that hit the prefix cache still hold a
+# slot. So prefill also keeps its saturation at the point where holding starts. The
+# saturation term expects the utilization detector's `stalenessPolicy: ignore`. Under the
+# default `saturated`, a pod without fresh metrics reads as fully saturated and the term asks
+# for more replicas (trap T9).
+#
 # The signals read prefill.epp.selector: the model's one EPP, or behind the llm-d router
 # Coordinator with an EPP per role, the prefill EPP. That EPP's pool must hold both roles, as
 # the Coordinator's prefill pool does, for it to report both stages' saturation. It sees each
@@ -133,11 +140,12 @@ scalers:
       scalingModifiers:
         target: "1"
         metricType: AverageValue
-        formula: "max((done > 0 ? offered * comp / done : offered) / (${prefill.target} * ${prefill.knee}), comp / (${prefill.target} * ${prefill.knee}), satp >= satd && satp >= ${flowControl.minCeiling} ? (done > 0 ? comp / done : 1) * (offered + queued * plen / ${prefill.drain}) / (${prefill.target} * ${prefill.knee}) : 0)"
+        formula: "max((done > 0 ? offered * comp / done : offered) / (${prefill.target} * ${prefill.knee}), comp / (${prefill.target} * ${prefill.knee}), satp >= satd && satp >= ${flowControl.minCeiling} ? (done > 0 ? comp / done : 1) * (offered + queued * plen / ${prefill.drain}) / (${prefill.target} * ${prefill.knee}) : 0, pods * satp / ${flowControl.minCeiling})"
         terms:
           - the uncached prompt work the router sends it
           - the prompt work its pods already compute
           - the prompts Flow Control holds back for prefill
+          - its saturation to stay under the point where Flow Control holds requests
     flow:
       incoming: offered
       outgoing: done
@@ -205,7 +213,7 @@ scalers:
       - name: satp
         type: prometheus
         says: the prefill stage's saturation
-        explain: How saturated the EPP finds the prefill pods, from its saturation detectors. 1 or more holds every request.
+        explain: How saturated the EPP finds the prefill pods, from its saturation detectors. 1 or more holds every request. With the prefill replicas, it gives the number that keeps it at the point where holding starts.
         metadata:
           query: |
             max(llm_d_epp_flow_control_pool_saturation{${prefill.epp.selector},stage="prefill"}) or vector(0)
@@ -218,6 +226,15 @@ scalers:
         metadata:
           query: |
             max(llm_d_epp_flow_control_pool_saturation{${prefill.epp.selector},stage="decode"}) or vector(0)
+          threshold: "1"
+          activationThreshold: "0"
+      - name: pods
+        type: prometheus
+        says: the prefill replicas reporting metrics
+        explain: The prefill pods that report metrics, in replicas of prefill.size pods. It turns the stage's saturation into a need for the whole pool.
+        metadata:
+          query: |
+            (count(count by (pod) (vllm:num_requests_running{${prefill.selector}})) / ${prefill.size}) or vector(0)
           threshold: "1"
           activationThreshold: "0"
 
