@@ -114,11 +114,19 @@ need after).
 | 8 | Bursty | as 2 | B, a quiet phase Q at 0.2 × C, then three cycles of a spike R at 0.7 × C and a quiet phase Q | per cycle: scale-ups and scale-downs, replicas requested in a spike that were Ready only after it ended, A in the spike and in the quiet phase; requests failed when a replica was removed (`requests_errored_at_end`); replica-seconds | A < X in a quiet phase, or requests fail at a scale-down |
 | 9 | Short spikes | as 2 | B, 300 s at 0.2 × C, then six spikes of R/2 at 0.7 × C separated by gaps G at 0.2 × C, then Q at 0.2 × C | per spike: whether it caused a scale-up, and whether that replica was Ready before the spike ended; A in each spike and each gap; Ready replicas through the run and after the last spike; replica-seconds | A < X in a gap, or requests fail at a scale-down |
 | 10 | Scale-down | as 2 | B, H at 0.9 × C, then steps of length D at 0.6, 0.3 and 0.1 × C | per step down: time until Ready replicas reach the new need `ceil(q / μ_SLO(B))`, replica-seconds above that need, A, and requests failed when a replica was removed (`requests_errored_at_end`) | A < X after a step down, requests fail at a scale-down, or replicas have not reached the new need at the end of a step |
+| 11 | Priority burst | as 2, with flow-control priorities distinguishing critical and sheddable traffic (`Objectives.Priority`) | B, two concurrent priority bands: steady critical load at 0.3 × C throughout, plus a sheddable band at 0 for length T, a flood at 0.9 × C (1.2 × C combined) for `max(600 s, 2 T)`, then 0 for length T | per-band attainment `A_critical` and `A_sheddable`, critical TTFT/TPOT p50/p90/p99, Ready and requested replicas, and shed/429 counts per band | `A_critical < X` during the sheddable flood, or a priority-sliced trigger scales to `maxReplicaCount` when only sheddable load increases while critical demand fits within current Ready capacity |
+| 12a | Fault: pod kill (C1) | as 2, settled at 0.5 × C | B at 0.5 × C for `2 T`, delete one Ready serving pod mid-run (`inject_fault.sh -m pod-kill`) | time until Ready count recovers, A during outage and recovery, errors by type | trigger reads 0, Ready count does not recover, or A < X after recovery |
+| 12b | Fault: gray hang (C2) | as 2, settled at 0.5 × C | B at 0.5 × C for `2 T + F`, pause non-PID-1 serving workers on one pod for `F = max(180 s, 2 × pollingInterval)` then resume (`inject_fault.sh -m gray-hang`) | trigger reading during hang, routing/error counts, A during hang and recovery | hung pod stalls traffic with neither capacity response nor error visibility, or A < X after workers resume |
+| 12c | Fault: cold-start delay (C3) | as 2, startup-delay initContainer armed before step (`inject_fault.sh -m pd-coldstart`) | B, phase T at 0.2 × C, then step to 0.7 × C for `max(600 s, 2 T)` while new pods incur delay F | time to Ready, requested vs. Ready replicas during Pending/Init delay, A once Ready | controller overshoots or oscillates past stage need during cold start, or A < X after pods become Ready |
+| 12d | Fault: EPP restart (C4a) | as 2, settled at 0.5 × C | B at 0.5 × C for `2 T`, force-delete one EPP pod mid-run (`inject_fault.sh -m epp-restart`) | trigger continuity, fallback condition, Ready replicas across restart, A | Ready replicas scale down during EPP restart, or trigger fails to recover once EPP is Ready |
+| 12e | Fault: metric freeze (C4b) | as 2, settled at 0.5 × C | B at 0.5 × C for `2 T + F`, freeze EPP monitor scrape selector for F then restore (`inject_fault.sh -m metric-freeze`) | ScaledObject fallback condition (Rule P7), Ready replicas during freeze, recovery time after restore | ScaledObject silently reads 0 and scales down to `minReplicaCount` during freeze, or fails to resume scaling after restore |
+| 12f | Fault: quota stockout (C5) | as 2, settled at 0.3 × C | B, step from 0.3 × C to 0.8 × C while a temporary GPU or pod ResourceQuota blocks scale-up for F then lifts (`inject_fault.sh -m quota-stockout`) | HPA desired vs. Ready replicas, `FailedCreate` events, shed/timeout errors during stockout, recovery after quota removal | stockout wedges scaling after quota removal, or A < X once scale-up completes |
 
 Notes on the run set:
 
 - **Order.** The knees, then 2 to 5, then 8 to 10 (they need the cold start
-  read in run 2), then 6 (it needs run 3's peak), then 7.
+  read in run 2), then 6 (it needs run 3's peak), then 7, then optional
+  priority (11) and cluster fault (12a to 12f) runs.
 - **Knee stages.** The knee is a cliff: on one H100, A fell from 0.90 to
   0.03 within one +33 % stage (`npd-fcoff`'s knee, 8192:128), and between
   the last passing and the first failing rate, 4 to 8 % apart, P90 TTFT or
@@ -168,6 +176,20 @@ Notes on the run set:
   `maxReplicaCount` 6) measured μ_SLO = 2.42 req/s, so C = 14.5 req/s for that
   mix. Its 2.5× and 6.6× of one replica (6.0 and 16.0 req/s) were 0.41 × C and
   1.1 × C: the first was absorbed without overloading the pool.
+- **Priority burst (run 11)** requires a load generator and router setup that
+  assign distinct `Objectives.Priority` values to critical and sheddable traffic
+  bands. Configurations without priority-aware triggers still run 11 as a
+  baseline to measure critical-band protection under flow control alone.
+- **Fault runs (runs 12a to 12f)** run on a real cluster (step 5, or step 2
+  simulator verification for control-plane faults 12a, 12d, 12e and 12f) using
+  [`benchmark/hack/predictive-autoscale/inject_fault.sh`](../hack/predictive-autoscale/inject_fault.sh).
+  Pass `-o <run>/fault_audit.json` so `report.md` and `load-vs-supply.svg`
+  annotate exact fault start and end timestamps. On GPU clusters, pass
+  `-G <current_gpus>` to `quota-stockout` (12f) so the temporary `ResourceQuota`
+  blocks new serving pods without starving CPU-only EPP, Envoy or harness pods.
+  For `pd-coldstart` (12c), arm the initContainer delay before the scale-up
+  step because patching a Deployment template triggers a rolling rollout of
+  existing pods.
 
 ## 3. Reports
 
@@ -275,7 +297,7 @@ plants; each step adds its own.
 | per-request records present | `per_request_lifecycle_metrics.json` | missing or empty |
 | replica series populated | `metrics/processed/replica_status_timeseries.json` | empty, or holds `collection_error` |
 | HPA series populated (active arms) | `metrics/processed/autoscaler_timeseries.json` | no entry for the ScaledObject's HPA |
-| trigger series exported | `triggers/<trigger>.json` | missing, or reads 0 while load was sent |
+| trigger series exported | `triggers/<trigger>.json` | missing, or reads 0 while load was sent (except inside an audited `epp-restart` or `metric-freeze` window in runs 12d and 12e, where fallback must hold current replicas) |
 | placed in time | `stage_table.py`'s placement check | requests before the first stage or after the last (except the agentic run's later session rounds), or a stage's request count more than 3 standard deviations of a Poisson count from its set rate × length |
 | no context overflow | the per-request records | an error for a prompt longer than `--max-model-len` (the profile does not fit the plant) |
 
