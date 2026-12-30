@@ -20,7 +20,8 @@ read must be one the configuration of each EPP its role reads emits
 (eppconfig.requirement, as `check` judges it): Flow Control for flow_control_*, an in-flight producer of the name the template
 selects, a prefix cache producer and a prefill scheduling profile. A template with an
 epp.prefixProducer parameter is checked with it set to the EPP's one prefix producer, and
-the setting is reported.
+one with flowControl.minCeiling with the threshold the EPPs' usage-limit policies agree on
+(eppconfig.threshold); the setting is reported.
 
 The recommendation is the first template in PREFER that meets its requirements. The order
 follows Flow Control: with it on, the EPP counts requests when it dispatches them and holds
@@ -46,6 +47,7 @@ PREFER = {(True, True): ("uncached-concurrency-fc", "token-aware-pd"),
           (False, True): ("queue", "saturation", "inflight", "token-aware"),
           (False, False): ("inflight", "token-aware")}
 PREFIX_PARAMETER = "epp.prefixProducer"
+MIN_CEILING_PARAMETER = check.MIN_CEILING
 
 
 def read(kube: Kube, m: dict, parameters: Optional[Dict[str, Dict[str, str]]] = None) -> dict:
@@ -99,6 +101,10 @@ def requirements(t: template.Template, roles: set, pd: bool, fronts: discover.Mo
         have = sorted({n for c in cfgs.values() if not c.error for n in c.producers("prefix")})
         if len(have) == 1 and have[0] != t.parameters[PREFIX_PARAMETER]:
             assume[PREFIX_PARAMETER] = have[0]
+    if MIN_CEILING_PARAMETER in t.parameters and MIN_CEILING_PARAMETER not in values:
+        found = _threshold(t, fronts, cfgs)
+        if found is not None and not _same(found, t.parameters[MIN_CEILING_PARAMETER]):
+            assume[MIN_CEILING_PARAMETER] = f"{found:g}"
     try:
         scalers = template.instantiate(t, {**{p: "1" for p in t.needs()}, **values, **assume})
     except template.TemplateError as e:
@@ -126,6 +132,30 @@ def requirements(t: template.Template, roles: set, pd: bool, fronts: discover.Mo
     problems += [f"{why} (read by {', '.join(names)})" for why, names in unmet.items()]
     met = False if problems else None if unread else True
     return {"met": met, "problems": problems, "set": assume}
+
+
+def _same(v: float, text: str) -> bool:
+    try:
+        return abs(v - float(text)) <= 1e-6
+    except ValueError:
+        return False
+
+
+def _threshold(t: template.Template, fronts: discover.Model,
+               cfgs: Dict[str, eppconfig.EPPConfig]) -> Optional[float]:
+    """The fixed threshold at which Flow Control holds requests in every readable EPP with
+    Flow Control on that `t`'s roles read, when they agree; else None."""
+    found = set()
+    for role in t.roles():
+        for e in fronts.role_epps(role):
+            cfg = cfgs.get(e.service)
+            if cfg is None or cfg.error or not cfg.flow_control:
+                continue
+            th = eppconfig.threshold(cfg)
+            if th.value is None:
+                return None
+            found.add(round(th.value, 6))
+    return found.pop() if len(found) == 1 else None
 
 
 def _flow_control(fronts: discover.Model, cfgs: Dict[str, eppconfig.EPPConfig],

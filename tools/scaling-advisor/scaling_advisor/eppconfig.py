@@ -31,6 +31,9 @@ What enables each metric family:
                       not emit it, and neither does the default utilization-detector.
                       detector is the plugin's name. Since v1.1.0
 
+Flow Control starts holding requests at the threshold of its usage-limit policy
+(flowControl.usageLimitPolicyPluginRef, by default static-usage-limit-policy): see threshold.
+
 A metric also needs the EPP release the catalog (metrics.py) says first has it, read from the
 image tag: below it, the metric is not emitted whatever the configuration. An image the tag
 of which is not vX.Y.Z (main, a digest) has no version, and is not judged on it.
@@ -56,6 +59,12 @@ PREFIX_PRODUCERS = ("approx-prefix-cache-producer", "precise-prefix-cache-produc
 # The built-in default configuration (pkg/epp/config/loader/defaults.go): its
 # prefix-cache-scorer brings an approx-prefix-cache-producer; no gate, no in-flight producer.
 DEFAULT_PLUGINS = [("prefix-cache-scorer", "prefix-cache-scorer")]
+# Usage-limit policies (pkg/epp/framework/plugins/flowcontrol/usagelimits). Without
+# flowControl.usageLimitPolicyPluginRef, the EPP uses a static-usage-limit-policy.
+STATIC_POLICY = "static-usage-limit-policy"
+HOLDBACK_POLICY = "priority-holdback-policy"
+PEER_POLICY = "peer-demand-holdback-policy"
+SOFT_POLICY = "soft-reflective-ceiling-policy"
 
 
 @dataclass
@@ -68,6 +77,7 @@ class EPPConfig:
     plugins: List[Tuple[str, str]] = field(default_factory=list)   # (type, name)
     profiles: List[str] = field(default_factory=list)
     saturation_ref: str = ""    # flowControl.saturationDetector.pluginRef; "" when unset
+    usage_limit_ref: str = ""   # flowControl.usageLimitPolicyPluginRef; "" when unset
     detectors: Dict[str, List[str]] = field(default_factory=dict)   # max-saturation-detector name -> children
     params: Dict[str, dict] = field(default_factory=dict)      # plugin name -> its parameters
     profile_refs: Dict[str, List[str]] = field(default_factory=dict)  # profile -> pluginRefs
@@ -104,6 +114,93 @@ class EPPConfig:
             elif types.get(name) == COMPOSITE_DETECTOR:
                 todo.extend(self.detectors.get(name, []))
         return found
+
+
+@dataclass
+class Threshold:
+    """The saturation at which Flow Control starts holding requests."""
+    value: Optional[float]      # None: no fixed threshold, or one that cannot be resolved
+    policy: str = ""            # the usage-limit policy's type
+    source: str = ""            # where the value comes from, in words; why not, without one
+    notes: List[str] = field(default_factory=list)
+    adaptive: bool = False      # the policy's ceilings move with saturation
+
+
+def _number(v) -> Optional[float]:
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _ceilings(v) -> Dict[str, Optional[float]]:
+    """A priority -> ceiling map, as a mapping or the inline text the subset keeps."""
+    if isinstance(v, str):
+        pairs = [p.partition(":") for p in v.strip().strip("{}").split(",") if p.strip()]
+        v = {k.strip().strip("\"'"): x.strip().strip("\"'") for k, _, x in pairs}
+    return {str(k): _number(x) for k, x in v.items()} if isinstance(v, dict) else {}
+
+
+def threshold(cfg: EPPConfig) -> Threshold:
+    """The threshold of the usage-limit policy Flow Control runs: the plugin
+    flowControl.usageLimitPolicyPluginRef names, by default a static-usage-limit-policy."""
+    types = {n: t for t, n in cfg.plugins}
+    ref = cfg.usage_limit_ref or STATIC_POLICY
+    via: List[str] = []
+    seen: Set[str] = set()
+    while True:
+        kind = types.get(ref)
+        params = cfg.params.get(ref) or {}
+        if kind is None:
+            if ref == STATIC_POLICY:
+                return Threshold(1.0, STATIC_POLICY, "the default static-usage-limit-policy, "
+                                                     "whose threshold is 1" + _via(via))
+            return Threshold(None, "", f"flowControl.usageLimitPolicyPluginRef names {ref}, "
+                                       f"and no plugin has that name" + _via(via))
+        plugin = f"{kind} {ref}" if ref != kind else kind
+        if kind == STATIC_POLICY:
+            if params.get("threshold") is None:
+                return Threshold(1.0, kind, f"the threshold of {plugin}, 1 when unset" + _via(via))
+            v = _number(params["threshold"])
+            return Threshold(v, kind, f"the threshold of {plugin}" + _via(via) if v is not None
+                             else f"the threshold of {plugin} is not a number" + _via(via))
+        if kind == HOLDBACK_POLICY:
+            domain = str(params.get("domain") or "rank")
+            if domain == "explicit":
+                cs = [c for c in _ceilings(params.get("ceilings")).values() if c is not None]
+                if not cs:
+                    return Threshold(None, kind, f"{plugin} lists no ceilings" + _via(via))
+                return Threshold(min(cs), kind, f"the lowest of the ceilings of {plugin}"
+                                 + _via(via))
+            v = _number(params.get("minCeiling"))
+            if v is None:
+                return Threshold(None, kind, f"{plugin} sets no minCeiling" + _via(via))
+            top = _number(params.get("maxCeiling"))
+            top = 1.0 if top is None else top
+            return Threshold(v, kind, f"the minCeiling of {plugin}" + _via(via), [
+                f"with a single active priority, {plugin} skips the holdback and starts "
+                f"holding at its maxCeiling, {top:g}, so the minCeiling applies only with "
+                f"two or more priority levels"])
+        if kind == PEER_POLICY:
+            delegate = str(params.get("delegate") or "")
+            if not delegate:
+                return Threshold(1.0, kind, f"{plugin}, which has no delegate, so 1"
+                                 + _via(via))
+            seen.add(ref)
+            if delegate in seen:
+                return Threshold(None, kind, f"the delegates of {plugin} form a loop")
+            via.append(plugin)
+            ref = delegate
+            continue
+        if kind == SOFT_POLICY:
+            return Threshold(None, kind, f"{plugin} moves its ceilings with saturation"
+                             + _via(via), adaptive=True)
+        return Threshold(None, kind, f"{plugin} is not a usage-limit policy the advisor knows"
+                         + _via(via))
+
+
+def _via(chain: List[str]) -> str:
+    return f", the delegate of {', of '.join(reversed(chain))}" if chain else ""
 
 
 def _version(image: str) -> Optional[Tuple[int, int, int]]:
@@ -171,6 +268,8 @@ def parse(text: str, cfg: EPPConfig) -> None:
     sd = fc.get("saturationDetector") if isinstance(fc, dict) else None
     if isinstance(sd, dict) and sd.get("pluginRef"):
         cfg.saturation_ref = str(sd["pluginRef"])
+    if isinstance(fc, dict) and fc.get("usageLimitPolicyPluginRef"):
+        cfg.usage_limit_ref = str(fc["usageLimitPolicyPluginRef"])
     cfg.profiles = [str(p.get("name")) for p in doc.get("schedulingProfiles") or []
                     if isinstance(p, dict) and p.get("name")]
     for p in doc.get("schedulingProfiles") or []:
