@@ -88,10 +88,11 @@ runs these steps in this order, with the commands.
    3. **collect before anything is deleted**: the results directory, then the
       Prometheus range query of each trigger and of
       `kube_deployment_status_replicas_ready` over the run's window;
-   4. **gate after the run** (run-set.md §4 and §5.5). A run that fails the
+   4. **gate after the run** (run-set.md §4 and §5.5), including the plant's
+      KV transport and GPU health over the run's window. A run that fails the
       gate for a reason outside the configuration (node eviction, image pull,
-      a dead client) is **discarded**: rerun it and list the discarded
-      attempt with its reason;
+      a dead client, a slow KV path or GPU) is **discarded**: rerun it and
+      list the discarded attempt with its reason;
    5. **report it** (run-set.md §3 and §5.4) and commit, before arming the
       next run.
 6. **Close the summary** when the last run is reported, or when the
@@ -125,6 +126,38 @@ On top of run-set.md §4:
 | the generator kept up | `results.observability.load_generator.schedule_delay_seconds` | the delay grows through a stage: the run was not open loop |
 | no infrastructure fault | pod events in the namespace during the run | an eviction, OOM kill or image pull failure of a serving pod |
 | placed in time | `results.observability.load_generator` | `unavailable` |
+| KV transport (P/D) | `transport_gate.py`: per decode pod, `vllm:nixl_bytes_transferred_sum` / `vllm:nixl_xfer_time_seconds_sum` over the run's window, for pods with 5 or more transfers | a pod below 2 GB/s per transfer |
+| GPU health | `gpu_gate.py`: per decode pod, mean inter-token latency over the run's window, for pods with 1000 or more tokens; optionally each serving GPU's SM clock, read live after the run | a pod above 1.5 x the median of the other decode pods; a GPU under 1000 MHz |
+
+**Every run, not only the standup.** The standup checks see the pods of the
+standup. A scale-up or a rollout puts pods on other nodes, and a node fault
+there reaches the runs unseen. In the GPU evaluation of uncached-concurrency
+on the coord-disaggregation stack, three node faults were reached by pods
+created after the standup checks had passed: a lost GPU (a decode pod that
+could not be admitted), a broken RDMA path (a decode pod scaled up during a
+run pulled KV at 0.52 GB/s, against 8.3 to 8.9 GB/s on the others; 20 % of
+8192-token prompts missed TTFT; one run discarded), and a GPU stuck at
+495 MHz (a decode floor pod at about 2 x the others' inter-token latency; six
+runs discarded). See llm-d-autoscaling#1658,
+`verdicts/coord-disaggregation/uncached-concurrency-step5.md`. Both gates
+read the run's window from Prometheus, so they also judge pods that are gone
+by the end of the run.
+
+The thresholds are a floor for "broken", not a performance target: over a
+run, healthy decode pods on that plant read 6.0 to 10.5 GB/s per transfer
+(3.6 to 7.2 in a minute of smoke load, over a dozen transfers), and at most
+1.22 x the other decode pods' median inter-token latency. The inter-token
+latency check compares pods with each other, so it does not see a pool that
+is slow as a whole; the knee measures that. The clock check reads the GPUs at
+one instant, and a GPU may downclock when idle; it is optional for that
+reason.
+
+A run that fails either gate is discarded. The node of the failing pod is
+kept out with a node anti-affinity on the roles (recorded in the summary, as
+it changes where pods schedule), both gates pass on a minute of smoke load
+after the rollout, and the run is rerun. A gate with too few samples to judge
+(a pinned run on one decode pod) gives no verdict, which the run's row states;
+it is not a pass.
 
 ## 5.6 What step 5 does not settle
 
