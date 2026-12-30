@@ -1,0 +1,42 @@
+# Supplemental open-loop shape. Set rates from the target plant's measured knee.
+load:
+  type: poisson
+  base_seed: 149
+  # Size total client concurrency above peak rate times request_timeout.
+  num_workers: 2
+  worker_max_concurrency: 512
+  request_timeout: 311
+  stages:
+    - {rate: 0.1375, duration: 300}
+    - {rate: 1.2, duration: 360}
+    - {rate: 0.1375, duration: 300}
+api:
+  type: completion
+  streaming: true
+server:
+  type: vllm
+  model_name: REPLACE_ENV_LLMDBENCH_DEPLOY_CURRENT_MODEL
+  base_url: REPLACE_ENV_LLMDBENCH_HARNESS_STACK_ENDPOINT_URL
+  ignore_eos: true
+tokenizer:
+  pretrained_model_name_or_path: REPLACE_ENV_LLMDBENCH_DEPLOY_CURRENT_TOKENIZER
+data:
+  type: random
+  input_distribution: {min: 24576, max: 24576, mean: 24576, std_dev: 0}
+  output_distribution: {min: 512, max: 512, mean: 512, std_dev: 0}
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true
+    per_request: true
+    per_request_fields:
+      request: false
+      response: false
+      response_chunks: false
+      info: true
+      computed_metrics: true
+  goodput:
+    constraints: {ttft: 2, tpot: 0.05}
+storage:
+  local_storage:
+    path: /workspace
