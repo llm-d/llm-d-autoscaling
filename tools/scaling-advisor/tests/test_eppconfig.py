@@ -141,5 +141,83 @@ class VersionedMetrics(unittest.TestCase):
             "llm_d_epp_prefix_prompt_tokens_sum", "")[0])
 
 
+def policy(plugins, ref="limits"):
+    return config("featureGates:\n- flowControl\nplugins:\n" + plugins
+                  + (f"flowControl:\n  usageLimitPolicyPluginRef: {ref}\n" if ref else ""))
+
+
+class UsageLimitThreshold(unittest.TestCase):
+    def test_unset_ref_is_the_default_static_policy(self):
+        th = eppconfig.threshold(policy("- type: queue-scorer\n", ref=""))
+        self.assertEqual((th.value, th.policy), (1.0, "static-usage-limit-policy"))
+        self.assertIn("the default static-usage-limit-policy", th.source)
+
+    def test_unset_ref_reads_a_listed_static_policy(self):
+        th = eppconfig.threshold(policy(
+            "- type: static-usage-limit-policy\n  parameters:\n    threshold: 0.9\n", ref=""))
+        self.assertEqual(th.value, 0.9)
+
+    def test_static_threshold_and_its_default(self):
+        th = eppconfig.threshold(policy("- type: static-usage-limit-policy\n  name: limits\n"
+                                        "  parameters:\n    threshold: 0.8\n"))
+        self.assertEqual(th.value, 0.8)
+        self.assertEqual(th.source, "the threshold of static-usage-limit-policy limits")
+        th = eppconfig.threshold(policy("- type: static-usage-limit-policy\n  name: limits\n"))
+        self.assertEqual(th.value, 1.0)
+
+    def test_priority_holdback_rank_and_value(self):
+        for domain in ("", "    domain: value\n"):
+            th = eppconfig.threshold(policy(
+                "- type: priority-holdback-policy\n  name: limits\n  parameters:\n"
+                + domain + "    minCeiling: 0.6\n"))
+            self.assertEqual(th.value, 0.6)
+            self.assertIn("the minCeiling of priority-holdback-policy limits", th.source)
+            self.assertIn("starts holding at its maxCeiling, 1", th.notes[0])
+            self.assertIn("two or more priority levels", th.notes[0])
+        th = eppconfig.threshold(policy(
+            "- type: priority-holdback-policy\n  name: limits\n  parameters:\n"
+            "    minCeiling: 0.6\n    maxCeiling: 0.9\n"))
+        self.assertIn("maxCeiling, 0.9", th.notes[0])
+
+    def test_priority_holdback_explicit_ceilings(self):
+        block = ("- type: priority-holdback-policy\n  name: limits\n  parameters:\n"
+                 "    domain: explicit\n    ceilings:\n      0: 0.7\n      10: 1.0\n")
+        inline = ("- type: priority-holdback-policy\n  name: limits\n  parameters:\n"
+                  "    domain: explicit\n    ceilings: {0: 0.7, 10: 1.0}\n")
+        for text in (block, inline):
+            th = eppconfig.threshold(policy(text))
+            self.assertEqual(th.value, 0.7)
+            self.assertIn("the lowest of the ceilings", th.source)
+            self.assertEqual(th.notes, [])
+
+    def test_peer_demand_follows_its_delegate(self):
+        th = eppconfig.threshold(policy(
+            "- type: priority-holdback-policy\n  name: shared\n  parameters:\n"
+            "    minCeiling: 0.5\n"
+            "- type: peer-demand-holdback-policy\n  name: limits\n  parameters:\n"
+            "    delegate: shared\n"))
+        self.assertEqual((th.value, th.policy), (0.5, "priority-holdback-policy"))
+        self.assertIn("the delegate of peer-demand-holdback-policy limits", th.source)
+        th = eppconfig.threshold(policy("- type: peer-demand-holdback-policy\n  name: limits\n"))
+        self.assertEqual(th.value, 1.0)
+        self.assertIn("no delegate", th.source)
+
+    def test_soft_reflective_has_no_fixed_threshold(self):
+        th = eppconfig.threshold(policy("- type: soft-reflective-ceiling-policy\n"
+                                        "  name: limits\n"))
+        self.assertIsNone(th.value)
+        self.assertTrue(th.adaptive)
+
+    def test_unresolvable(self):
+        th = eppconfig.threshold(policy("- type: queue-scorer\n"))
+        self.assertIsNone(th.value)
+        self.assertIn("no plugin has that name", th.source)
+        th = eppconfig.threshold(policy(
+            "- type: peer-demand-holdback-policy\n  name: limits\n  parameters:\n"
+            "    delegate: limits\n"))
+        self.assertIsNone(th.value)
+        self.assertFalse(th.adaptive)
+
+
 if __name__ == "__main__":
     unittest.main()

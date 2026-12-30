@@ -370,6 +370,52 @@ class Check(unittest.TestCase):
         self.assertIn('selects endpoint_role="prefill", which the EPP records only for a '
                       'scheduling profile named prefill', out)
 
+    def fc_config(self, policy, ref="limits"):
+        return ("featureGates:\n- flowControl\nplugins:\n- type: approx-prefix-cache-producer\n"
+                "  name: prefill-prefix-producer\n- type: prefix-cache-scorer\n"
+                "- type: active-request-scorer\n" + policy
+                + (f"flowControl:\n  usageLimitPolicyPluginRef: {ref}\n" if ref else "")
+                + "schedulingProfiles:\n- name: prefill\n- name: decode\n")
+
+    def test_min_ceiling_matches_the_epp(self):
+        cfg = self.fc_config("- type: priority-holdback-policy\n  name: limits\n"
+                             "  parameters:\n    minCeiling: 0.75\n")
+        code, out = self.run_("uncached-concurrency-fc", epp_config=cfg)
+        self.assertEqual(code, 0, out)
+        self.assertIn("✓ flowControl.minCeiling 0.75 is the saturation at which Flow Control "
+                      "starts holding requests: the minCeiling of priority-holdback-policy "
+                      "limits.", out)
+        self.assertIn("Note: with a single active priority, priority-holdback-policy limits "
+                      "skips the holdback and starts holding at its maxCeiling, 1, so the "
+                      "minCeiling applies only with two or more priority levels.", out)
+
+    def test_min_ceiling_differs_from_the_epp(self):
+        cfg = self.fc_config("- type: static-usage-limit-policy\n  name: limits\n"
+                             "  parameters:\n    threshold: 0.9\n")
+        code, out = self.run_("uncached-concurrency-fc", epp_config=cfg)
+        self.assertEqual(code, 0, out)
+        self.assertIn("! flowControl.minCeiling is 0.75, and Flow Control starts holding "
+                      "requests at 0.9: the threshold of static-usage-limit-policy limits.", out)
+        self.assertIn("Pass --set flowControl.minCeiling=0.9, or change the router's policy.",
+                      out)
+        code, out = self.run_("uncached-concurrency-fc", "--set", "flowControl.minCeiling=0.9",
+                              epp_config=cfg)
+        self.assertIn("✓ flowControl.minCeiling 0.9 is the saturation", out)
+        # Without a policy, the default static one holds at 1.
+        code, out = self.run_("uncached-concurrency-fc", epp_config=self.fc_config("", ref=""))
+        self.assertIn("starts holding requests at 1: the default static-usage-limit-policy", out)
+
+    def test_min_ceiling_under_a_soft_reflective_policy(self):
+        cfg = self.fc_config("- type: soft-reflective-ceiling-policy\n  name: limits\n")
+        code, out = self.run_("uncached-concurrency-fc", epp_config=cfg)
+        self.assertIn("! Flow Control has no fixed threshold: soft-reflective-ceiling-policy "
+                      "limits moves its ceilings with saturation, so the saturation terms aim "
+                      "at flowControl.minCeiling 0.75, a point the router does not hold at.", out)
+
+    def test_min_ceiling_is_not_checked_without_flow_control(self):
+        code, out = self.run_("uncached-concurrency-fc")
+        self.assertNotIn("minCeiling", out)
+
     def test_built_in_default_configuration(self):
         code, out = self.run_("inflight", epp_args=["--pool-name", "ds-lite"])
         self.assertIn("configured by the EPP's built-in default configuration", out)

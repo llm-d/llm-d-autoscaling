@@ -16,8 +16,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 
-from scaling_advisor import (dashboard, diagnose, engine, flowrate, predict, slo,  # noqa: E402
-                             kube, template, throughput, timeline, topology, tune)
+from scaling_advisor import (dashboard, diagnose, discover, engine, eppconfig,  # noqa: E402
+                             flowrate, kube, predict, slo, template, throughput, timeline,
+                             topology, tune)
 from scaling_advisor.prom import PromError  # noqa: E402
 from test_scaling_advisor import DECODE, PREFILL, flat, history, scalers, UNCACHED  # noqa: E402
 
@@ -787,6 +788,50 @@ class Recommend(unittest.TestCase):
         self.assertIn("not checked", r["caveat"])
 
 
+class AssumedMinCeiling(unittest.TestCase):
+    """flowControl.minCeiling, assumed from the EPPs' usage-limit policies."""
+
+    FC = "uncached-concurrency-fc"
+
+    def cfg(self, policy=""):
+        c = eppconfig.EPPConfig(source="the test config")
+        eppconfig.parse("featureGates:\n- flowControl\nplugins:\n"
+                        "- type: approx-prefix-cache-producer\n  name: prefill-prefix-producer\n"
+                        + policy + "schedulingProfiles:\n- name: prefill\n", c)
+        return c
+
+    def assumed(self, *cfgs, values=None):
+        fronts = discover.Model(namespace="ns", name="m")
+        roles = ["prefill", "decode"][:len(cfgs)] if len(cfgs) > 1 else [""]
+        for i, role in enumerate(roles):
+            fronts.epps.append(discover.EPP(service=f"epp{i}", role=role))
+        req = topology.requirements(template.load(self.FC), {"prefill", "decode"}, True,
+                                    fronts, {f"epp{i}": c for i, c in enumerate(cfgs)},
+                                    values or {})
+        return req["set"].get("flowControl.minCeiling")
+
+    def holdback(self, v):
+        return (f"- type: priority-holdback-policy\n  name: hb\n  parameters:\n"
+                f"    minCeiling: {v}\nflowControl:\n  usageLimitPolicyPluginRef: hb\n")
+
+    def test_the_epps_threshold_is_assumed(self):
+        self.assertEqual(self.assumed(self.cfg(self.holdback(0.6))), "0.6")
+        self.assertEqual(self.assumed(self.cfg()), "1")
+
+    def test_the_default_or_a_set_value_is_not_assumed(self):
+        self.assertIsNone(self.assumed(self.cfg(self.holdback(0.75))))
+        self.assertIsNone(self.assumed(self.cfg(self.holdback(0.6)),
+                                       values={"flowControl.minCeiling": "0.5"}))
+
+    def test_disagreeing_or_unresolvable_epps_assume_nothing(self):
+        self.assertIsNone(self.assumed(self.cfg(self.holdback(0.6)), self.cfg()))
+        self.assertEqual(self.assumed(self.cfg(self.holdback(0.6)),
+                                      self.cfg(self.holdback(0.6))), "0.6")
+        soft = ("- type: soft-reflective-ceiling-policy\n  name: s\n"
+                "flowControl:\n  usageLimitPolicyPluginRef: s\n")
+        self.assertIsNone(self.assumed(self.cfg(soft)))
+
+
 class Server(unittest.TestCase):
     """The API end to end, against the fake cluster."""
 
@@ -1254,10 +1299,13 @@ class Server(unittest.TestCase):
              "--feature-gates=flowControl"]))[1]
         self.assertEqual((t["workloads"], t["flowControl"], t["recommended"]),
                          ("DisaggregatedSet ds-lite", True, "uncached-concurrency-fc"))
-        # Its default prefix producer is not the EPP's: checked with the EPP's, and said.
+        # Its default prefix producer is not the EPP's, nor its minCeiling the threshold of
+        # the EPP's default usage-limit policy: checked with the EPP's, and said.
         self.assertEqual(t["templates"]["uncached-concurrency-fc"]["set"],
-                         {"epp.prefixProducer": "approx-prefix-cache-producer"})
-        self.assertIn("epp.prefixProducer=approx-prefix-cache-producer", t["caveat"])
+                         {"epp.prefixProducer": "approx-prefix-cache-producer",
+                          "flowControl.minCeiling": "1"})
+        self.assertIn("epp.prefixProducer=approx-prefix-cache-producer, "
+                      "flowControl.minCeiling=1 to match the EPP's plugins", t["caveat"])
 
     def test_topology_checks_template_requirements(self):
         t = self.topology()[1]

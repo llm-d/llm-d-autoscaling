@@ -214,9 +214,10 @@ def _signal(rep: Report, area: str, p: prom.Prom, tr: template.Trigger, namespac
 
 
 def _epp(rep: Report, kube: Kube, st: discover.Model,
-         scalers: List[template.Scaler]) -> Verdicts:
+         scalers: List[template.Scaler], min_ceiling: Optional[str] = None) -> Verdicts:
     """Does the configuration of each EPP a scaler reads emit each EPP metric its signals
-    use? A scaler reads the EPPs that place its role's requests."""
+    use? A scaler reads the EPPs that place its role's requests. `min_ceiling` is the
+    template's flowControl.minCeiling, when it has one."""
     verdicts: Verdicts = {}
     if not st.epps:
         rep.add("epp", WARN, "No EPP fronts the model, so no configuration can be read.")
@@ -226,12 +227,13 @@ def _epp(rep: Report, kube: Kube, st: discover.Model,
         for e in st.role_epps(sc.role):
             by_service.setdefault(e.service, []).append(sc)
     for svc, scs in by_service.items():
-        _epp_config(rep, kube, st, svc, scs, verdicts)
+        _epp_config(rep, kube, st, svc, scs, verdicts, min_ceiling)
     return verdicts
 
 
 def _epp_config(rep: Report, kube: Kube, st: discover.Model, service: str,
-                scalers: List[template.Scaler], verdicts: Verdicts) -> None:
+                scalers: List[template.Scaler], verdicts: Verdicts,
+                min_ceiling: Optional[str] = None) -> None:
     cfg = eppconfig.read(kube, st.namespace, service)
     if cfg.error:
         rep.add("epp", WARN, f"Cannot read the EPP's configuration: {cfg.error}.",
@@ -245,6 +247,8 @@ def _epp_config(rep: Report, kube: Kube, st: discover.Model, service: str,
                        f"{'on' if cfg.flow_control else 'off'}; in-flight producer: "
                        f"{', '.join(sorted(infl)) or 'none'}; prefix cache producer: "
                        f"{', '.join(sorted(pref)) or 'none'}.")
+    if min_ceiling is not None and cfg.flow_control:
+        _min_ceiling(rep, cfg, min_ceiling)
     seen = set()
     for sc in scalers:
         for tr in sc.triggers + sc.observed:
@@ -274,6 +278,37 @@ def _epp_config(rep: Report, kube: Kube, st: discover.Model, service: str,
                                          f"there, so their sum undercounts.",
                             "Use an EPP of v1.1.0 or later (llm-d-router#3439 keeps them pruned), "
                             "or restart the EPP after scaling down.")
+
+
+MIN_CEILING = "flowControl.minCeiling"
+
+
+def _min_ceiling(rep: Report, cfg: eppconfig.EPPConfig, value: str) -> None:
+    """Does the template's flowControl.minCeiling match the saturation at which the EPP's
+    usage-limit policy starts holding requests?"""
+    th = eppconfig.threshold(cfg)
+    fix = "Change the router's usage-limit policy, or the template's saturation terms."
+    if th.adaptive:
+        rep.add("epp", WARN, f"Flow Control has no fixed threshold: {th.source}, so the "
+                             f"saturation terms aim at {MIN_CEILING} {value}, a point the "
+                             f"router does not hold at.", fix)
+        return
+    if th.value is None:
+        rep.add("epp", WARN, f"Cannot tell the saturation at which Flow Control starts holding "
+                             f"requests: {th.source}; {MIN_CEILING} {value} is not checked.")
+        return
+    try:
+        mine = float(value)
+    except ValueError:
+        mine = None
+    notes = "".join(f" Note: {n}." for n in th.notes)
+    if mine is not None and abs(mine - th.value) <= 1e-6:
+        rep.add("epp", OK, f"{MIN_CEILING} {value} is the saturation at which Flow Control "
+                           f"starts holding requests: {th.source}.{notes}")
+        return
+    rep.add("epp", WARN, f"{MIN_CEILING} is {value}, and Flow Control starts holding requests "
+                         f"at {th.value:g}: {th.source}.{notes}",
+            f"Pass --set {MIN_CEILING}={th.value:g}, or change the router's policy.")
 
 
 # EPP metrics that count each request the EPP schedules: behind a Coordinator, each phase.
@@ -505,7 +540,8 @@ def check(kube: Kube, prom_: Optional[prom.Prom], tpl_ref: str, namespace: Optio
         except template.TemplateError:
             pass                        # a placeholder only --set fills: compare with it
 
-    verdicts = _epp(rep, kube, st, scalers)
+    verdicts = _epp(rep, kube, st, scalers,
+                    {**tpl.parameters, **values}.get(MIN_CEILING))
     _coordinator(rep, st, scalers)
 
     if prom_ is None:

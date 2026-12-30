@@ -57,8 +57,10 @@ calibration:
 parameters:
   # The EPP's prefix cache producer, as `name:` in its EndpointPickerConfig.
   epp.prefixProducer: prefill-prefix-producer
-  # Saturation at which Flow Control starts holding requests: the priority-holdback
-  # policy's minCeiling, or 1 without one.
+  # Saturation at which Flow Control starts holding requests: the threshold of the EPP's
+  # usage-limit policy (flowControl.usageLimitPolicyPluginRef): a priority-holdback-policy's
+  # minCeiling, a static-usage-limit-policy's threshold, 1 by default. `check` compares it
+  # with the EPP's.
   flowControl.minCeiling: 0.75
 
   # Pods per replica (a LeaderWorkerSet group). Discovery replaces these.
