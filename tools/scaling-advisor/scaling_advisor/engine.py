@@ -8,7 +8,7 @@ sync, so it does not depend on how long the advisor has been running:
          trigger's consecutive failures and falls back once one exceeds failureThreshold.
          With minReplicaCount 0 it scales to zero after cooldownPeriod without activity.
   HPA    turns the metric into replicas (AverageValue: ceil(metric / target); Value:
-         ceil(current x metric / target)), skips changes
+         ceil(ready x metric / target), with the Ready pods), skips changes
          within the tolerance, records the recommendation, then applies the stabilization
          windows (up: the lowest recommendation in its window; down: the highest), the rate
          policies (selectPolicy over Pods and Percent per period) and the replica bounds.
@@ -121,20 +121,32 @@ def _read(s: Scaler, h: History, i: int) -> Tuple[Dict[str, float], Dict[str, st
     return vals, missing
 
 
-def within(s: Scaler, metric: float, target: float, current: int) -> bool:
-    """The HPA's tolerance test, per direction."""
-    if current <= 0 or target <= 0:
-        return False
-    ratio = metric / (target * current)
+def within(s: Scaler, metric: float, target: float, current: int,
+           ratio: Optional[float] = None) -> bool:
+    """The HPA's tolerance test, per direction, on `ratio` when given, else on
+    metric / (target x current)."""
+    if ratio is None:
+        if current <= 0 or target <= 0:
+            return False
+        ratio = metric / (target * current)
     return 1 - s.tolerance_down <= ratio <= 1 + s.tolerance_up
 
 
-def _replicas(s: Scaler, metric: float, target: float, current: int) -> Tuple[int, bool]:
-    """The HPA's replica count for an AverageValue metric, and whether tolerance held it."""
+def _replicas(s: Scaler, metric: float, target: float, current: int,
+              ratio: Optional[float] = None) -> Tuple[int, bool]:
+    """The HPA's replica count for a metric, and whether tolerance held it. A Value metric
+    passes its usage ratio, which the tolerance tests instead of metric / (target x current)."""
     want = int(math.ceil(metric / target - 1e-9)) if target > 0 else current
-    if within(s, metric, target, current):
+    if current > 0 and within(s, metric, target, current, ratio):
         return current, want != current
     return max(want, 0), False
+
+
+def _ready(h: History, i: int, current: int) -> int:
+    """The Ready replicas at point `i`, or `current` when Prometheus has no Ready count."""
+    if h.ready is not None and i < len(h.ready) and h.ready[i] is not None:
+        return h.ready[i]
+    return current
 
 
 def _fallback(s: Scaler, current: int) -> int:
@@ -190,16 +202,23 @@ def point(s: Scaler, h: History, i: int, fails: Dict[str, int]) -> Point:
     p.active = False
     for tr in s.triggers:
         if tr.name in vals:
-            # A Value target sizes the pool to current x metric / target; that is the
-            # AverageValue rule applied to metric x current, tolerance included.
-            v = vals[tr.name] * current if tr.metric_type == "Value" else vals[tr.name]
-            r, held = _replicas(s, v, tr.threshold, current)
+            raw = v = vals[tr.name]
+            ratio = None
+            if tr.metric_type == "Value" and tr.threshold > 0:
+                # The HPA tests the tolerance on metric / target and keeps the current
+                # size within it. Outside it, it sizes the pool to that ratio times the
+                # Ready pods, not the requested replicas: pods still starting do not count.
+                ratio = v / tr.threshold
+                in_tolerance = current > 0 and within(s, v, tr.threshold, current, ratio)
+                v *= current if in_tolerance else _ready(h, i, current)
+            r, held = _replicas(s, v, tr.threshold, current, ratio)
             a = int(math.ceil(v / tr.threshold - 1e-9))
             p.terms.append(a)
             p.needs.append(v / tr.threshold)
             recs.append(r)
             p.held = p.held or held
-            p.active = p.active or v > tr.activation
+            # KEDA compares the trigger's own value with activationThreshold.
+            p.active = p.active or raw > tr.activation
             if best is None or a > best[0]:
                 best = (a, v, tr.threshold)
         elif tr.name in in_fallback:
