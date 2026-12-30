@@ -422,3 +422,4 @@ Entries before 2026-11-25 02:00 UTC are about the first plant.
   router's `…-epp` ClusterRole and ClusterRoleBinding). `llmdbenchmark
   teardown` was not used, since it also deletes the shared
   `llmdbench-modelservice-*` ClusterRoles.
+- 2026-12-01: amended [run 2](uncached-concurrency-step5/stair/report.md): decode stage 3's need is 3, not 4 (a floating-point `ceil` in `stage_table.py`, found by step 6). No outcome changes.

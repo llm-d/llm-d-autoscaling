@@ -1,0 +1,211 @@
+{
+ "run": "overload-over",
+ "plant": "step5",
+ "objective": 0.95,
+ "sent": 50761,
+ "good": 9906,
+ "errors": {
+  "error": 36579
+ },
+ "A": 0.19514981974350387,
+ "a_factor": 0.20542086288789882,
+ "cost": 14864.0,
+ "cost_star": 20160.0,
+ "ratio": 1.356297093649085,
+ "eta": 0.2786117193097444,
+ "eta_capped": 0.20542086288789885,
+ "eta_capped_mu_range": [
+  0.2054208628878988,
+  0.20542086288789885
+ ],
+ "waste": {
+  "surplus": 1260.0,
+  "floor": 1260.0,
+  "starting": 0.0,
+  "under_cold": 1324.0,
+  "under_unrequested": 6556.0,
+  "under_cap": 3780.0
+ },
+ "identity_residual": 0.0,
+ "flags": [
+  "Cost < Cost*: the run held less than the oracle; \u03b7 > \u03b7_capped, rank by \u03b7_capped",
+  "decode: the need exceeds maxReplicaCount in stage(s) [2]: \u03b7 there measures the cap"
+ ],
+ "settle": {
+  "margin_s": 60.0,
+  "min_settled_s": 120.0,
+  "stages": [
+   {
+    "stage": 1,
+    "need_gpus": 3.0,
+    "change_s": 0.0,
+    "change_over": 0.0,
+    "change_under": 0.0,
+    "change_A": null,
+    "settled_s": 1260.0,
+    "settled": true,
+    "held_gpus": 4.0,
+    "A": 0.9970926829268293,
+    "eta": 0.75
+   },
+   {
+    "stage": 2,
+    "need_gpus": 13.0,
+    "change_s": 1163.35,
+    "change_over": 0.0,
+    "change_under": 7395.0,
+    "change_A": 0.0,
+    "settled_s": 96.65000000000009,
+    "settled": false
+   }
+  ]
+ },
+ "pools": [
+  {
+   "role": "decode",
+   "gpus_per_replica": 1.0,
+   "max_replicas": 6,
+   "min_replicas": 2,
+   "index": "benchmark/protocol/verdicts/pd-disaggregation/uncached-concurrency-step5/index.json",
+   "totals": {
+    "cost": 9824.0,
+    "cost_star": 13860.0,
+    "surplus": 0.0,
+    "floor": 0.0,
+    "starting": 0.0,
+    "under_cold": 1324.0,
+    "under_unrequested": 4036.0,
+    "under_cap": 3780.0,
+    "requested_s": 9824.0
+   },
+   "cost_star_sensitivity": {
+    "0.9": 15120.0,
+    "1.1": 13860.0
+   },
+   "stages_over_cap": [
+    2
+   ],
+   "rows": [
+    {
+     "stage": 1,
+     "seconds": 1260,
+     "rate": 7.9584,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 6.632,
+     "need": 2,
+     "ready": [
+      2.0,
+      2.0
+     ],
+     "A": 0.9967236613084878,
+     "sent": 9767,
+     "cost": 2520.0,
+     "cost_star": 2520.0,
+     "surplus": 0.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 2,
+     "seconds": 1260,
+     "rate": 59.688,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 6.632,
+     "need": 9,
+     "ready": [
+      2.0,
+      6.0
+     ],
+     "A": 0.004171342147631361,
+     "sent": 40994,
+     "cost": 7304.0,
+     "cost_star": 11340.0,
+     "surplus": 0.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 1324.0,
+     "under_unrequested": 4036.0,
+     "under_cap": 3780.0
+    }
+   ],
+   "notes": [
+    "schedule aligned by assumed: first request at offset 0 (error under one inter-arrival gap)"
+   ]
+  },
+  {
+   "role": "prefill",
+   "gpus_per_replica": 1.0,
+   "max_replicas": 4,
+   "min_replicas": 2,
+   "index": "benchmark/protocol/verdicts/pd-disaggregation/uncached-concurrency-step5/index-prefill.json",
+   "totals": {
+    "cost": 5040.0,
+    "cost_star": 6300.0,
+    "surplus": 1260.0,
+    "floor": 1260.0,
+    "starting": 0.0,
+    "under_cold": 0.0,
+    "under_unrequested": 2520.0,
+    "under_cap": 0.0,
+    "requested_s": 5040.0
+   },
+   "cost_star_sensitivity": {
+    "0.9": 7560.0,
+    "1.1": 6300.0
+   },
+   "stages_over_cap": [],
+   "rows": [
+    {
+     "stage": 1,
+     "seconds": 1260,
+     "rate": 7.9584,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 15.205,
+     "need": 1,
+     "ready": [
+      2.0,
+      2.0
+     ],
+     "A": 0.9967236613084878,
+     "sent": 9767,
+     "cost": 2520.0,
+     "cost_star": 1260.0,
+     "surplus": 1260.0,
+     "floor": 1260.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 0.0,
+     "under_cap": 0.0
+    },
+    {
+     "stage": 2,
+     "seconds": 1260,
+     "rate": 59.688,
+     "mix": "8192:256,2048:2048,256:4096",
+     "mu": 15.205,
+     "need": 4,
+     "ready": [
+      2.0,
+      2.0
+     ],
+     "A": 0.004171342147631361,
+     "sent": 40994,
+     "cost": 2520.0,
+     "cost_star": 5040.0,
+     "surplus": 0.0,
+     "floor": 0.0,
+     "starting": 0.0,
+     "under_cold": 0.0,
+     "under_unrequested": 2520.0,
+     "under_cap": 0.0
+    }
+   ],
+   "notes": [
+    "schedule aligned by assumed: first request at offset 0 (error under one inter-arrival gap)"
+   ]
+  }
+ ]
+}

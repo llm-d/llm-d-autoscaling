@@ -1,0 +1,20 @@
+| run | plant | A | Cost*/Cost | η_capped | μ ±10 % | Δη_capped | surplus | starting | cold-start lag | not requested | flags |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| stair | step3 | 0.929 | 0.894 | 0.874 | 0.807–0.908 |  | 15 % | 2 % | 3 % | 5 % | 0 |
+| stair | step5 | 0.813 | 0.829 | 0.709 | 0.655–0.764 | -0.165 (ranges apart) | 17 % | 4 % | 2 % | 1 % | 0 |
+| mixshift | step3 | 0.947 | 0.660 | 0.658 | 0.598–0.777 |  | 58 % | 4 % | 1 % | 10 % | 0 |
+| mixshift | step5 | 0.881 | 0.517 | 0.480 | 0.480–0.528 | -0.178 (ranges apart) | 84 % | 10 % | 1 % | 1 % | 0 |
+| overload-under | step3 | 0.231 | 1.007 | 0.243 | 0.222–0.243 |  | 9 % | 1 % | 4 % | 10 % | 1 |
+| overload-under | step5 | 0.218 | 1.110 | 0.230 | 0.230–0.230 | -0.013 (ranges overlap) | 9 % | 0 % | 3 % | 19 % | 1 |
+| overload-over | step3 | 0.120 | 1.317 | 0.127 | 0.127–0.127 |  | 6 % | 0 % | 3 % | 30 % | 2 |
+| overload-over | step5 | 0.195 | 1.356 | 0.205 | 0.205–0.205 | +0.079 (ranges apart) | 6 % | 0 % | 7 % | 33 % | 2 |
+| bursty | step3 | 0.630 | 0.659 | 0.437 | 0.418–0.437 |  | 52 % | 1 % | 1 % | 2 % | 0 |
+| bursty | step5 | 0.617 | 0.666 | 0.432 | 0.414–0.450 | -0.005 (ranges overlap) | 51 % | 1 % | 2 % | 2 % | 0 |
+| short-spikes | step3 | 0.553 | 0.710 | 0.413 | 0.393–0.413 |  | 44 % | 1 % | 3 % | 4 % | 0 |
+| short-spikes | step5 | 0.533 | 0.675 | 0.379 | 0.360–0.398 | -0.034 (ranges overlap) | 51 % | 1 % | 4 % | 5 % | 0 |
+| scale-down | step3 | 0.067 | 0.595 | 0.042 | 0.041–0.042 |  | 71 % | 1 % | 1 % | 4 % | 0 |
+| scale-down | step5 | 0.706 | 0.643 | 0.478 | 0.465–0.478 | +0.436 (ranges apart) | 57 % | 1 % | 1 % | 2 % | 0 |
+| baseline | step3 | 1.000 | 0.407 | 0.407 | 0.370–0.481 |  | 145 % | 0 % | 0 % | 0 % | 0 |
+| baseline | step5 | 0.997 | 0.333 | 0.333 | 0.333–0.367 | -0.074 (ranges apart) | 200 % | 0 % | 0 % | 0 % | 0 |
+
+waste columns are shares of the run's own Cost*; Δη_capped is step 5 minus step 3
