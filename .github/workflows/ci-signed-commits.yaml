@@ -1,5 +1,11 @@
 name: Check Signed Commits
-on: pull_request_target
+# pull_request, not pull_request_target: from 2026-12-02 GitHub blocks
+# pull_request_target in public repositories by default, and this job is a
+# required check on main (#1648). The check reads the PR's commits, which a
+# read-only token can do. On fork PRs the token is read-only, so the action
+# can't post its signing-instructions comment, but it still fails on unsigned
+# commits.
+on: pull_request
 
 jobs:
   signed-commits:
