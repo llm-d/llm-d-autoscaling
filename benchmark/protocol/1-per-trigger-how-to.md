@@ -1,7 +1,7 @@
 # How to analyze one trigger
 
 Part of [step 1, static signal analysis](1-static-signal-analysis.md). That
-document defines the properties (§1.2) and the kinds and roles (§1.3); this one
+document defines the properties (section 1.2) and the kinds and roles (section 1.3); this one
 says how to establish each of them for one trigger, where to look, and what
 counts as evidence. The
 [`static-signal-analysis` skill](../../.claude/skills/static-signal-analysis/SKILL.md)
@@ -131,20 +131,20 @@ at the deployed version.
   `EndOfStream`.
 
 So with the default config the gauge counts from dispatch to first token: a
-prefill backlog (§1.3, "Placing a gauge"). With `addEstimatedOutputTokens: true`
+prefill backlog (section 1.3, "Placing a gauge"). With `addEstimatedOutputTokens: true`
 it counts, on decode endpoints, until the last token. The plugin's config
 belongs in the record, not just its version. *From the metric's source.*
 
 `6ab5c74` is a `main` commit. On the `v0.11.0` and `v1.0.0` releases the same
-package is at `…/plugins/requestcontrol/dataproducer/inflightload/`; it moved to
+package is at `.../plugins/requestcontrol/dataproducer/inflightload/`; it moved to
 `requesthandling/` on `main` (#3830). The release points above are the same on
-`v1.0.0` (`b9393d1a`, `producer.go` lines 77–78 and 592–612). The two differ in
+`v1.0.0` (`b9393d1a`, `producer.go` lines 77-78 and 592-612). The two differ in
 what happens after a scale-in (trap T3b; fixed in `v1.1.0`, where the package is under `requesthandling/`). A path, and a behavior, is only valid
 at its commit: read the source at the deployed version.
 
 ## 4. Classify the kind and the role it can play
 
-With step 3's answer, place the trigger in §1.3's table:
+With step 3's answer, place the trigger in section 1.3's table:
 
 - a gauge: by the event that removes a request ("Placing a gauge");
 - a counter under `rate()`: by the event that increments it ("Placing a
@@ -159,9 +159,9 @@ failure in itself.
 
 ## 5. Check the properties the role requires
 
-§1.3 lists which properties each role must pass. Check only those, plus any
+section 1.3 lists which properties each role must pass. Check only those, plus any
 other property that obviously fails. Each check below gives the question to
-answer, how to answer it from what steps 1–3 produced, when it passes, and an
+answer, how to answer it from what steps 1-3 produced, when it passes, and an
 example.
 
 All the examples use one trigger: the prefill trigger of
@@ -186,10 +186,10 @@ the time counted includes queue wait, estimate that wait with the simplest
 queue that has one, M/D/1, using the scenario's own constants:
 
 ```
-service time   S = prompt tokens ÷ capacity           (8,192 ÷ 2,696 = 3.04 s)
-utilization    ρ = load per pod ÷ capacity
-time counted   W = S + ρ × S ÷ (2 × (1 − ρ))          (prefill + queue wait)
-per-pod value  s = ρ × W                               (Little's law, in seconds of work)
+service time   S = prompt tokens / capacity           (8,192 / 2,696 = 3.04 s)
+utilization    rho = load per pod / capacity
+time counted   W = S + rho * S / (2 * (1 - rho))          (prefill + queue wait)
+per-pod value  s = rho * W                               (Little's law, in seconds of work)
 ```
 
 The model gets the shape right and the numbers only roughly: real servers batch,
@@ -203,18 +203,18 @@ mix and cache hit rate?
 
 **How.**
 
-1. Write the value as Little's law gives it: rate × time counted, for a gauge;
+1. Write the value as Little's law gives it: rate * time counted, for a gauge;
    just the rate, for a counter under `rate()`.
 2. Decide whether the time counted depends on load. Queue wait does: it is
    near 0 at low load and grows without limit near capacity. Prefill time and
    decode time depend on load only mildly.
 3. If it depends on load, compute the value at 20 %, 50 %, 80 % and 95 % of
-   capacity and the elasticity between each pair (§1.2, P1). Do not skip 95 %:
-   queue wait grows as `ρ / (1 − ρ)`, so a signal can stay in range up to 80 %
+   capacity and the elasticity between each pair (section 1.2, P1). Do not skip 95 %:
+   queue wait grows as `rho / (1 - rho)`, so a signal can stay in range up to 80 %
    and explode above it, where the pool runs during a burst or a cold start.
 
-**Passes when** the time counted does not include queue wait, or `ε` stays
-within 0.8–1.25 over 20–95 % of capacity.
+**Passes when** the time counted does not include queue wait, or `epsilon` stays
+within 0.8-1.25 over 20-95 % of capacity.
 
 **Example.** The gauge counts until first token, so the time counted includes
 queue wait. With `S = 3.04 s`:
@@ -223,7 +223,7 @@ queue wait. With `S = 3.04 s`:
 |---|---:|---:|---:|---:|
 | `s` (seconds of work per pod) | 0.684 | 2.279 | 7.293 | 30.31 |
 
-`ε = ln(2.279 / 0.684) / ln(2.5) = 1.31` from 20 % to 50 %, and
+`epsilon = ln(2.279 / 0.684) / ln(2.5) = 1.31` from 20 % to 50 %, and
 `ln(7.293 / 2.279) / ln(1.6) = 2.47` from 50 % to 80 %, and
 `ln(30.31 / 7.293) / ln(1.1875) = 8.29` from 80 % to 95 %. **Fail**, from 50 % of
 capacity upward. *From the metric's source*; the real curve *needs
@@ -235,11 +235,11 @@ measurement*.
 ask for the same count?
 
 **How.** Fix a load. Compute the query's total `U` and the desired count at
-the pod count `R` and at `R + 1`, with the §1.1 rule for the trigger's
+the pod count `R` and at `R + 1`, with the section 1.1 rule for the trigger's
 `metricType`.
 
 **Passes when** `U`, and so the desired count, is the same at `R` and `R + 1`.
-For a per-pod value this is `η = −1` (§1.2, P2).
+For a per-pod value this is `eta = -1` (section 1.2, P2).
 
 **Example.** Load of 6,740 prompt tokens per second,
 `6,740 / 2,696 = 2.5` replicas' capacity:
@@ -251,7 +251,7 @@ For a per-pod value this is `η = −1` (§1.2, P2).
 
 The ask falls as pods are added, from 18 to 7, while the right answer stays
 `ceil(2.5 / 0.7) = 4`. **Fail**: adding pods drains the queue, which lowers `U`
-(`η = ln(2.279 / 3.482) / ln(5 / 4) = −1.9` from 4 to 5 pods). *From the
+(`eta = ln(2.279 / 3.482) / ln(5 / 4) = -1.9` from 4 to 5 pods). *From the
 metric's source.*
 
 ### P3, a target that means a fixed busyness
@@ -263,7 +263,7 @@ for, and is it the same for every traffic mix the pool will see?
 
 1. Find the utilization at which one pod reads exactly the threshold. For a
    rate divided by a capacity, that is the threshold itself. Otherwise solve
-   `s(ρ) = threshold` with the model above.
+   `s(rho) = threshold` with the model above.
 2. Repeat for the shortest and longest prompts or answers the benchmark sends.
    For a signal that weights tokens, repeat for the extremes of the mix.
 3. If the query or the threshold divides by a capacity constant, find where the
@@ -278,7 +278,7 @@ bursts (70 % leaves 43 %), and the constant is a capacity measured at the SLO
 on the deployed stack, with the deployed cache setup, in the same tokens the
 query counts. The constant's value always *needs measurement*.
 
-**Example.** `s(ρ) = 1.5` at 37.8 % utilization for 8,192-token prompts and at
+**Example.** `s(rho) = 1.5` at 37.8 % utilization for 8,192-token prompts and at
 76.1 % for 2,048-token prompts: the same threshold buys twice the busyness on
 short prompts. The constant 2696 is, per the scenario's own comment, "the
 reference P/D stack's calibrated figure"; upstream lists 15,928 for the same
@@ -311,12 +311,12 @@ type is `AverageValue` (`token-aware.yaml:306`). **Pass.** *From the config.*
 
 **How.**
 
-- **Capped.** Name the ceiling: KV-cache usage ≤ 1; `running` ≤
+- **Capped.** Name the ceiling: KV-cache usage <= 1; `running` <=
   `--max-num-seqs`, from the vLLM command in the backend overlay (vLLM's
-  default if absent); a saturation ratio ≤ 1. Compute `ceiling / threshold`.
+  default if absent); a saturation ratio <= 1. Compute `ceiling / threshold`.
 - **Integrating.** A gauge that counts queued work grows by the excess
   arrivals every second. Estimate the ask after one cold start at a given
-  overload, `(queued work after the cold start) ÷ threshold`, and compare it
+  overload, `(queued work after the cold start) / threshold`, and compare it
   with `maxReplicaCount` and the scale-up policy.
 
 **Passes when**, for a capped signal, `ceiling / threshold > 1.1` (the HPA's
@@ -324,9 +324,9 @@ tolerance), and the ceiling is the resource the trigger guards. For an
 integrating signal, when `maxReplicaCount` and `behavior` keep the overshoot at
 a cost the configuration accepts.
 
-**Example.** No ceiling: the gauge integrates. One pod at 1.5× its capacity
+**Example.** No ceiling: the gauge integrates. One pod at 1.5x its capacity
 gains 0.5 s of work per second, so after a 180 s cold start the ask is
-`0.5 × 180 / 1.5 = 60` pods. `maxReplicas: 10` and one pod per 180 s cap it.
+`0.5 * 180 / 1.5 = 60` pods. `maxReplicas: 10` and one pod per 180 s cap it.
 **Pass** as bounded, with the overshoot noted. *From the config*; the cold start
 *needs measurement*.
 
@@ -365,7 +365,7 @@ error, or a reading that looks like low load?
 **How.** Look for `or vector(0)`, `or on() vector(0)` or a default in the
 query. Then check `ignoreNullValues` and `fallback` in the rendered
 ScaledObject; with this repo's template they are always `true` and absent
-(§1). Follow an outage through: the reading, the HPA's response, and what stops
+(section 1). Follow an outage through: the reading, the HPA's response, and what stops
 it.
 
 **Passes when** an outage makes the scaler fail and `fallback.replicas`
@@ -391,7 +391,7 @@ jump between samples at steady load?
   them. `pollingInterval` is KEDA's 30 s if not rendered.
 - **Noise.** For a gauge, compute one request's step: what one request adds
   when it enters, divided by the threshold. For a `rate()` over a window `w`,
-  the relative noise is about `1 / √(events per second × w)`.
+  the relative noise is about `1 / sqrt(events per second * w)`.
 
 **Passes when** lag is well below the cold start, and one sample's noise is
 well below the 10 % tolerance.
@@ -416,7 +416,7 @@ absent or worked around in the query.
 
 **Example.** The driver needs offered work; the gauge is a prefill backlog.
 **Fail.** EPP `v0.11.0` is in the range of trap T3b, which needs three things
-on that release: the liveness intersection, `clamp_min(…, 0)` on each series,
+on that release: the liveness intersection, `clamp_min(..., 0)` on each series,
 and `namespace` pinned on both sides. The query has the intersection
 (`and on (target_pod)` with `per_endpoint_queue_size`, `token-aware.yaml:315`)
 and pins `namespace` on the `inflight_tokens` side only (`:311`); the
@@ -432,11 +432,11 @@ match all of the scaled pool's series and nothing else?
 **How.**
 
 1. List every vector selector in the query: both sides of each arithmetic
-   operator, of each `and on (…)`, and the numerator and denominator of each
+   operator, of each `and on (...)`, and the numerator and denominator of each
    ratio.
 2. For each, find the metric's family in the table below, and the labels the
    selector pins.
-3. Check each selector against the four neighbours of step 1 §1.2, P10: N1
+3. Check each selector against the four neighbours of step 1 section 1.2, P10: N1
    another model in the namespace, N2 the scenario in another namespace, N3
    the other role, N4 a second scrape. A regex matches a neighbour if the
    neighbour's names fit it: `.*decode.*` matches every model's decode pods.
@@ -483,14 +483,14 @@ the `and on (target_pod)` keeps only pods that also appear in
 `per_endpoint_queue_size{name="${model.idLabel}-router"}` (`:318`), which is
 this pool's. That side has no `namespace` (N2): it holds only if no pod in
 another namespace has the same name, which is true of Deployments' random
-suffixes and false of LeaderWorkerSets and StatefulSets (`…-prefill-0`).
+suffixes and false of LeaderWorkerSets and StatefulSets (`...-prefill-0`).
 **Pass** on N1 and N3, conditional on N2. *From the config.*
 
 The decode trigger of the same scenario,
 `sum(vllm:kv_cache_usage_perc{namespace="${namespace.name}", pod=~".*decode.*"})`
 (`token-aware.yaml:365-366`), sums every model's decode pods in the namespace.
 With this pool's 2 pods at 0.5 and another model's 4 pods at 0.6, it reads
-`2 × 0.5 + 4 × 0.6 = 3.4` against a threshold of 0.8: it asks for
+`2 * 0.5 + 4 * 0.6 = 3.4` against a threshold of 0.8: it asks for
 `ceil(3.4 / 0.8) = 5` pods, where this pool's own reading, 1.0, asks for 2.
 **Fail** on N1. Fix: `pod=~"${model.idLabel}-decode-.*"`. *From the config.*
 
@@ -502,7 +502,7 @@ trigger's role needs?
 
 **How.**
 
-1. Build the effective plugin set from §2's record: the plugins the file
+1. Build the effective plugin set from section 2's record: the plugins the file
    lists, plus what the loader adds (trap T18). The `utilization-detector`
    saturation detector and the vLLM metrics data source are always there
    unless replaced. For each plugin, list the data it requires; if nothing
@@ -518,7 +518,7 @@ trigger's role needs?
 
 Producers, at llm-d-router `v1.0.0`, `v1.1.0` and `main` (`26871a0e`):
 
-| Series (`llm_d_epp_…`) | Written only when | Instance label |
+| Series (`llm_d_epp_...`) | Written only when | Instance label |
 |---|---|---|
 | `request_*`, `model_rewrite_decisions_total` | always | none |
 | `inflight_requests`, `inflight_tokens` | `inflight-load-producer` is in the effective set; `inflight_tokens` also needs a `token-producer` (estimate backend by default) | `producer_name` |
@@ -537,14 +537,14 @@ Parameters that change what a trigger reads:
 
 | Parameter (default) | Plugin | Series it changes | Check |
 |---|---|---|---|
-| `addEstimatedOutputTokens` (`false`) | `inflight-load-producer` | `inflight_tokens`: prompt tokens until the first token, or plus an estimate of 100, 1000 or 4096 output tokens held to the last token on decode endpoints | the gauge's kind (§1.3) matches the role |
+| `addEstimatedOutputTokens` (`false`) | `inflight-load-producer` | `inflight_tokens`: prompt tokens until the first token, or plus an estimate of 100, 1000 or 4096 output tokens held to the last token on decode endpoints | the gauge's kind (section 1.3) matches the role |
 | `prefixMatchInfoProducerName` (the approximate producer) | `inflight-load-producer` | which cached prefix `inflight_tokens` subtracts | names a producer in the effective set |
 | `blockSizeTokens` (64), `maxPrefixTokensToMatch` (131072), `lruCapacityPerServer`, `autoTune` (`true`) | `approx-prefix-cache-producer` | `prefix_*_cached_tokens`: 64-token steps, capped; an LRU smaller than the pods' KV cache predicts fewer hits | a capacity divisor is in the same tokens |
 | `queueDepthThreshold` (5), `kvCacheUtilThreshold` (0.8), `headroom` (0), `metricsStalenessThreshold` (200 ms) | `utilization-detector` (default) | per-pod `vllm:num_requests_waiting` and `vllm:kv_cache_usage_perc` levelled at these limits (trap T19); `flow_control_pool_saturation` | a per-pod `max()` threshold above a limit fires only when every pod is past it |
 | `stalenessPolicy` (`saturated`) | `utilization-detector` | `flow_control_pool_saturation` reads 1.0 for a stale pod (trap T9) | the query gates on `flow_control_stale_endpoints == 0` |
-| `maxConcurrency` (100), `concurrencyMode` (`requests`), `maxTokenConcurrency`, `failOpen` (`true`) | `concurrency-detector` | with the gate on, per-pod `running + waiting ≤ maxConcurrency` and the excess in `flow_control_queue_size` (trap T20) | a `running` trigger's threshold `< maxConcurrency / 1.1` (P5); no `waiting` trigger is meant to see overload |
-| the `flowControl` feature gate (off) | — | `vllm:num_requests_waiting` bounded (T4); `request_total` counts at dispatch (T8); vLLM's TTFT misses the router queue (T10) | the trigger reads the backlog where it now accumulates |
-| `defaultRequestTTL` (60 s), band `maxRequests` (5000), `maxBytes` | `flowControl` | `flow_control_queue_size` stops growing; the rest leaves as 429 in `request_error_total{error_code="ResourceExhausted"}` | an integrating alarm on the queue is capped (P5) |
+| `maxConcurrency` (100), `concurrencyMode` (`requests`), `maxTokenConcurrency`, `failOpen` (`true`) | `concurrency-detector` | with the gate on, band gating is separate from endpoint filtering: in `requests` mode `flow_control_pool_saturation` is `(EPP in-flight requests + pending dispatches) / sum of eligible per-endpoint request capacities` (endpoint override or pool-level `maxConcurrency`), and the processor skips a band when saturation is at or above its ceiling; `hybrid` mode takes the maximum of the per-endpoint mean, the aggregate request ratio including pending dispatches, and the aggregate token ratio, and `tokens` mode uses the aggregate token ratio (pinned `v1.1.0` `16d145f30`: `detector.go:145-155,256-288,333-372`, `processor.go:538-586`). In `requests` mode the filter drops an endpoint whose EPP-tracked in-flight requests reach `maxConcurrency * (1 + headroom)` truncated to an integer (8 at `headroom: 0.1` gives 8.8, truncated to 8; an endpoint override replaces the pool-level value); `tokens` mode ignores the request cap and tests only token fit, and `hybrid` mode tests both (`detector.go:326-373`). With the default `failOpen: true` the filter returns every endpoint when none admits; requests in a gated band queue in `flow_control_queue_size` (trap T20). Setting `maxConcurrency` far above the measured KV-limited serving plateau `P` (for example matching `--max-num-seqs`) can keep saturation below the band ceilings; in the measured Arm B (`128`), EPP queues stayed at 0 and up to 13 requests waited in FCFS `vllm:num_requests_waiting` with no error logged in that arm, while a cap of `100` reaches the `0.30` ceiling at 30 active requests (`30 / 100 = 0.30`) ([calibration verdict](verdicts/keda-epp/maxconcurrency-calibration.md)) | calibrate `maxConcurrency` to the measured `vllm:num_requests_running` plateau `P` for the workload mix, not `--max-num-seqs`, and verify both EPP and vLLM queues under sustained load; check a `running` trigger's threshold `T < s_max / 1.1` (P5) against the attainable running ceiling for the workload mix rather than raw `--max-num-seqs` (`T = 20` passes `128 / 1.1` yet Arm B peaked at 17 running requests); no `waiting` trigger is meant to see overload below `P` |
+| the `flowControl` feature gate (off) | - | `vllm:num_requests_waiting` bounded (T4); `request_total` counts at dispatch (T8); vLLM's TTFT misses the router queue (T10) | the trigger reads the backlog where it now accumulates |
+| `defaultRequestTTL` (60 s), band `maxRequests` (5000), `maxBytes` | `flowControl` | `flow_control_queue_size` stops growing; the rest leaves as 429 in `request_error_total{error_code="ResourceExhausted"}`; `main` since PR `#5564` (`eeb0d6bd2`, 2026-12-20; absent in `v1.1.0` `16d145f30`) adds `SetLiveRequestCapacity`, which couples implicit queue capacity to live intake capacity unless `maxRequests` is set explicitly | an integrating alarm on the queue is capped (P5) |
 | `conditions[].maxValue`, `fallbackOnEmpty` (`false`) | `utilization-filter` | per-pod caps on running, waiting or KV usage; past them, 503 instead of queueing | a trigger on the capped series has `T < cap / 1.1` |
 | `affinityThreshold` (0.80), `maxTTFTPenaltyMs` (18000) | `prefix-cache-affinity-filter` | load concentrates on cache-warm pods: per-pod `max()` reads above the pool's mean | a `max()` trigger is meant to follow the hottest pod |
 | the profile weights of `prefix-cache-scorer` against the load scorers | scorers | the same concentration, softer | as above |

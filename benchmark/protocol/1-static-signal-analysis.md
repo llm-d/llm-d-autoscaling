@@ -14,11 +14,11 @@ query returns the total `U` and whose threshold is `T`:
 
 ```
 AverageValue:  desired = ceil(U / T)                 (pod count cancels)
-Value:         desired = ceil(N_ready × U / T)       (N_ready = Running and Ready pods)
+Value:         desired = ceil(N_ready * U / T)       (N_ready = Running and Ready pods)
 ```
 
 The HPA does nothing while the ratio of current to target lies within 10 %
-(tolerance `τ = 0.1`).
+(tolerance `tau = 0.1`).
 
 Several triggers are combined in one of two ways:
 
@@ -34,11 +34,11 @@ External metrics get none of the per-pod corrections resource
 metrics get: pods that are still starting are not set aside. The signal itself
 has to behave.
 
-**Load** `λ = (λ_in, λ_out) = (q × ISL, q × OSL)` is the work clients send
+**Load** `lambda = (lambda_in, lambda_out) = (q * ISL, q * OSL)` is the work clients send
 while the pool meets the SLO, in input and output tokens per second. `q` is the
 request rate at the SLO, and ISL and OSL are the mean prompt and output
 lengths. Input tokens are counted whether or not they hit the prefix cache. A
-prefill pool's load is `λ_in`, a decode pool's `λ_out`.
+prefill pool's load is `lambda_in`, a decode pool's `lambda_out`.
 
 `q` follows from the load generator's settings, not from the throughput it
 reports: that counts completed requests, so it stops at capacity under
@@ -49,7 +49,7 @@ overload.
   it at any replica count.
 - **Closed loop**: `N` users each send their next request `Z` seconds after
   the previous answer ends (inference-perf `concurrent`, with `Z = 0`). By
-  Little's law, `q = N / (W_SLO + Z)`, where `W_SLO = TTFT_SLO + OSL × TPOT_SLO`
+  Little's law, `q = N / (W_SLO + Z)`, where `W_SLO = TTFT_SLO + OSL * TPOT_SLO`
   is a request's duration at the SLO. The pool sees this rate only at the right
   replica count: with fewer replicas answers are slower and users send less,
   with more they send more. The measured rate is therefore not the load, and a
@@ -57,7 +57,7 @@ overload.
   answers lower it too, so on prefill/decode a slow decode pool lowers what the
   prefill pool receives.
 
-**Capacity** `μ_SLO` is the load one replica sustains at the SLO, in the same
+**Capacity** `mu_SLO` is the load one replica sustains at the SLO, in the same
 units. It depends on the traffic mix (prompt and output lengths, prefix
 sharing) and on what makes a replica faster without changing the load: prefix
 caching, KV-cache offloading, batching. The hit rate moves with load and with
@@ -65,33 +65,33 @@ the replica count (KV pressure evicts prefixes, new pods start with an empty
 cache), so capacity can too. A capacity constant holds only for the mix and
 cache setup it was measured with.
 
-**Utilization** `ρ = λ / (R · μ_SLO)`, and the right replica count is
-`ceil(λ / (ρ_target · μ_SLO))`.
+**Utilization** `rho = lambda / (R * mu_SLO)`, and the right replica count is
+`ceil(lambda / (rho_target * mu_SLO))`.
 
 ## 1.2 Properties of a signal
 
 A trigger is judged against the properties below. Which ones it must pass
-depends on its role (§1.3): the driver, which sets the replica count in normal
+depends on its role (section 1.3): the driver, which sets the replica count in normal
 operation, must pass all of them; guards, alarms and vetoes must pass a subset.
-Symbols (§1.1): `λ` load, `q` request rate at the SLO, `μ_SLO` capacity,
-`ρ` utilization, `R` replicas, `s` the signal, `M` the traffic mix.
+Symbols (section 1.1): `lambda` load, `q` request rate at the SLO, `mu_SLO` capacity,
+`rho` utilization, `R` replicas, `s` the signal, `M` the traffic mix.
 
 | # | Property | Definition | Passes when |
 |---|---|---|---|
-| P1 | **Proportional to load** | elasticity `ε` of `s` with respect to `λ`, at fixed capacity, over `ρ` from 0.2 to 0.95 | `ε` within 0.8–1.25 between every pair of points: double the load, double the signal. No dead band (`ε ≈ 0`) and no explosion (`ε ≫ 1`) |
-| P2 | **Coupled to actuation** | elasticity `η` of the per-pod signal with respect to `R`, at fixed `λ` and capacity | `η = −1`: adding a pod spreads the same total over more pods. The total `U` does not change with `R` |
-| P3 | **Target means a fixed busyness** | mix sensitivity `V`: for each traffic mix `M` and cache hit rate, read the signal when one replica is exactly at capacity; `V` is the largest reading divided by the smallest | `V ≈ 1`: one threshold is the same fraction of capacity for every mix, and it leaves spare room for bursts and cold starts |
-| P4 | **Metric type matches aggregation** | extensive (`sum`, grows with `R` at fixed per-pod load) or intensive (`max`, `avg`, ratio, quantile) | extensive → `AverageValue`; intensive → `Value`; an absolute replica count from `scalingModifiers` → `AverageValue`, target `1` |
-| P5 | **Bounded the right way** | *capped*: saturation point `ρ_sat`, the lowest utilization at which `ε` drops below 0.1 (the signal stops responding). *Integrating*: the signal keeps growing while load exceeds supply | capped: `ρ_sat > 1`, or the cap is the binding resource and `T < s_max / 1.1`. Integrating: the overshoot during a cold start is bounded |
-| P6 | **Defined at zero replicas** | value when no replica is Ready (`R = 0`) and `λ > 0` | if `minReplicaCount` is 0: informative (`s > 0`) and above `activationThreshold`. Otherwise it passes; record the value anyway |
+| P1 | **Proportional to load** | elasticity `epsilon` of `s` with respect to `lambda`, at fixed capacity, over `rho` from 0.2 to 0.95 | `epsilon` within 0.8-1.25 between every pair of points: double the load, double the signal. No dead band (`epsilon ~ 0`) and no explosion (`epsilon >> 1`) |
+| P2 | **Coupled to actuation** | elasticity `eta` of the per-pod signal with respect to `R`, at fixed `lambda` and capacity | `eta = -1`: adding a pod spreads the same total over more pods. The total `U` does not change with `R` |
+| P3 | **Target means a fixed busyness** | mix sensitivity `V`: for each traffic mix `M` and cache hit rate, read the signal when one replica is exactly at capacity; `V` is the largest reading divided by the smallest | `V ~ 1`: one threshold is the same fraction of capacity for every mix, and it leaves spare room for bursts and cold starts |
+| P4 | **Metric type matches aggregation** | extensive (`sum`, grows with `R` at fixed per-pod load) or intensive (`max`, `avg`, ratio, quantile) | extensive -> `AverageValue`; intensive -> `Value`; an absolute replica count from `scalingModifiers` -> `AverageValue`, target `1` |
+| P5 | **Bounded the right way** | *capped*: saturation point `rho_sat`, the lowest utilization at which `epsilon` drops below 0.1 (the signal stops responding). *Integrating*: the signal keeps growing while load exceeds supply | capped: `rho_sat > 1`, or the cap is the binding resource and `T < s_max / 1.1`. Integrating: the overshoot during a cold start is bounded |
+| P6 | **Defined at zero replicas** | value when no replica is Ready (`R = 0`) and `lambda > 0` | if `minReplicaCount` is 0: informative (`s > 0`) and above `activationThreshold`. Otherwise it passes; record the value anyway |
 | P7 | **Fails visibly** | value when the source is down (scrape failure, EPP restart, wrong label) | the scaler errors and `fallback` applies; it does not read 0 |
-| P8 | **Bounded lag and noise** | lag ≈ scrape interval + ½ `rate` window + `pollingInterval`; noise = sample-to-sample swing at steady load against `T` | lag well below cold start; noise well below the 10 % tolerance |
+| P8 | **Bounded lag and noise** | lag ~ scrape interval + half a `rate` window + `pollingInterval`; noise = sample-to-sample swing at steady load against `T` | lag well below cold start; noise well below the 10 % tolerance |
 | P9 | **Measures what it claims** | what the metric's source counts, and when: arrival, admission, first token, last token, completion | the query reads the quantity its role needs, and no known trap applies |
 | P10 | **Selects its own pool** | the series each selector matches on a cluster that also serves other models: another pool in the same namespace, the same scenario in another namespace, the other role of the same model, a second scrape of the same pods | every selector, on both sides of every operator, matches all of the scaled pool's series and no other |
 | P11 | **Matches the router's configuration** | the EPP's effective plugin set and parameters: which plugin or feature gate produces each EPP series the query reads, and which plugin parameters change what any series in the query reads | every EPP series is produced by a plugin or gate the deployed configuration enables, with one producer per selector, and no parameter changes the quantity the trigger's role needs |
 
-P1–P3 are the core of the assessment. A queue or prefill backlog fails all
-three: by Little's law, per pod it equals utilization × time to first token, and
+P1-P3 are the core of the assessment. A queue or prefill backlog fails all
+three: by Little's law, per pod it equals utilization * time to first token, and
 time to first token rises without limit near saturation.
 
 The notes below explain each property with an example. The examples use a
@@ -99,15 +99,15 @@ prefill pool whose replica reads 15,928 prompt tokens per second, serving
 8,192-token prompts.
 
 **P1, proportional to load.** `desired = ceil(U / T)` is a pod count only if
-`U` grows in step with the load. The test is the **elasticity** `ε` of the
+`U` grows in step with the load. The test is the **elasticity** `epsilon` of the
 signal with respect to load: the percentage change in the signal per 1 % change
-in load. Between two measurements `(λ₁, s₁)` and `(λ₂, s₂)`:
+in load. Between two measurements `(lambda_1, s_1)` and `(lambda_2, s_2)`:
 
 ```
-ε = ln(s₂ / s₁) / ln(λ₂ / λ₁)
+epsilon = ln(s_2 / s_1) / ln(lambda_2 / lambda_1)
 ```
 
-`ε = 1` means proportional, `ε ≈ 0` flat (a dead band), `ε ≫ 1` an explosion.
+`epsilon = 1` means proportional, `epsilon ~ 0` flat (a dead band), `epsilon >> 1` an explosion.
 P2 and P5 use the same measure.
 
 The two measurements must share a capacity: the same mix and the same cache
@@ -115,19 +115,19 @@ hit rate. With prompts that share no prefix, every input token is computed and
 capacity is fixed. With shared prefixes, record the hit rate at each load point
 (for vLLM, `vllm:prompt_tokens_by_source` and
 `vllm:prompt_tokens_cached_by_source`, if the deployed version has them). If it
-moves with load, the change in `ε` is a capacity effect, judged under P3, not a
+moves with load, the change in `epsilon` is a capacity effect, judged under P3, not a
 P1 failure.
 
 Compare two prefill signals as one pod's utilization rises from 50 % to 95 %, a
 factor of 1.9. For the backlog,
-`ε = ln(5.130 / 0.386) / ln(1.9) = 2.59 / 0.64 = 4.0`:
+`epsilon = ln(5.130 / 0.386) / ln(1.9) = 2.59 / 0.64 = 4.0`:
 
-| Signal | At 50 % | At 95 % | Factor | `ε` |
+| Signal | At 50 % | At 95 % | Factor | `epsilon` |
 |---|---:|---:|---:|---:|
-| Prompt tokens dispatched per second ÷ 15,928 | 0.50 | 0.95 | 1.9 | 1.0 |
-| In-flight prompt tokens ÷ 15,928 (a backlog) | 0.386 | 5.130 | 13.3 | 4.0 |
+| Prompt tokens dispatched per second / 15,928 | 0.50 | 0.95 | 1.9 | 1.0 |
+| In-flight prompt tokens / 15,928 (a backlog) | 0.386 | 5.130 | 13.3 | 4.0 |
 
-The backlog equals utilization × time to first token, and time to first token
+The backlog equals utilization * time to first token, and time to first token
 grows as the queue builds. With a 1.5 s target it reads 26 % of target at half
 load (dead band) and 342 % at 95 % (explosion).
 
@@ -138,11 +138,11 @@ pods to 4:
 
 | Signal | Per pod at 3 | Per pod at 4 | Total at 3 | Total at 4 | Desired at 4 |
 |---|---:|---:|---:|---:|---:|
-| Dispatched rate ÷ 15,928, target 0.7 | 0.837 | 0.628 | 2.511 | 2.511 | 4 |
+| Dispatched rate / 15,928, target 0.7 | 0.837 | 0.628 | 2.511 | 2.511 | 4 |
 | Backlog, target 1.5 s | 1.537 | 0.595 | 4.610 | 2.381 | 2 |
 
-The rate's per-pod value falls by 3/4 (`η = −1`), so the ask stays at 4. The
-backlog's falls to 39 % (`η = ln(0.595 / 1.537) / ln(4 / 3) = −3.3`) because the queue drains too, so the ask
+The rate's per-pod value falls by 3/4 (`eta = -1`), so the ask stays at 4. The
+backlog's falls to 39 % (`eta = ln(0.595 / 1.537) / ln(4 / 3) = -3.3`) because the queue drains too, so the ask
 drops to 2 pods, which cannot carry 2.511 replicas' capacity. The pool shrinks,
 congests, and scales up again: oscillation at constant load.
 
@@ -151,21 +151,21 @@ names the same fraction of capacity for every traffic mix the pool sees. Take a
 request-rate trigger on a replica that serves 20 req/s with short answers and
 4 req/s with long ones, so `V = 20 / 4 = 5`. A threshold of 14 req/s per pod is
 70 % of capacity for short answers and 350 % for long ones: when the mix turns
-long, the pool runs at 3.5× overload while the trigger reads on target.
+long, the pool runs at 3.5x overload while the trigger reads on target.
 Weighting by tokens narrows `V`; dividing by capacity measured for the current
 mix removes it. The target must also leave room: 70 % leaves
-`1 / 0.7 − 1 = 43 %` spare to absorb a burst during a cold start.
+`1 / 0.7 - 1 = 43 %` spare to absorb a burst during a cold start.
 
 When the query or threshold divides by a per-replica capacity, the target is
 only as right as that constant. Check where it came from. An idle-replica peak,
 or a rate the pool once served, overstates the capacity a replica sustains at
-the SLO, by 1.2–6× in measurements; the pool then runs that much too small at
+the SLO, by 1.2-6x in measurements; the pool then runs that much too small at
 "70 %". So does a constant measured with a different cache setup: with or
 without KV-cache offloading, or at another prefix hit rate. The constant's
 value *needs measurement*.
 
 A signal that counts only the prompt tokens the prefix cache misses reads
-`λ_in × (1 − hit rate)`. It follows the speed-up from caching the way dividing
+`lambda_in * (1 - hit rate)`. It follows the speed-up from caching the way dividing
 by capacity does, so its `V` across hit rates can be lower than that of a
 signal that counts every prompt token. Its divisor must then be a capacity in
 computed prompt tokens per second, not in prompt tokens sent.
@@ -177,7 +177,7 @@ carries the same load, does the query's value double?
 - Yes, it is a total (extensive): use `AverageValue`. `sum(rate(requests[1m]))`
   = 20 req/s with target 5 gives `ceil(20 / 5) = 4`, whatever the pod count.
 - No, it is a per-pod level (intensive): use `Value`. 4 pods at
-  `avg(kv_cache_usage)` = 0.9 with target 0.7 give `ceil(4 × 0.9 / 0.7) = 6`.
+  `avg(kv_cache_usage)` = 0.9 with target 0.7 give `ceil(4 * 0.9 / 0.7) = 6`.
 
 The mismatches:
 
@@ -186,14 +186,14 @@ The mismatches:
   than `ceil(1 / 0.7) = 2`, and it scales a busy pool *in* toward 2.
 - A total under `Value` multiplies by the pod count twice.
   `sum(rate(requests[1m]))` = 30 req/s, target 10, 2 pods:
-  `ceil(2 × 30 / 10) = 6`, then 18, then 54, until `maxReplicaCount`. The answer
+  `ceil(2 * 30 / 10) = 6`, then 18, then 54, until `maxReplicaCount`. The answer
   was 3.
 - A `scalingModifiers` formula that computes the replica count itself uses
   `AverageValue` with target `1`, so the HPA passes `ceil(formula)` through.
 
 A correct type does not make a signal proportional:
 `sum(vllm:num_requests_waiting)` under `AverageValue` passes P4 and still fails
-P1–P3.
+P1-P3.
 
 **P5, bounded the right way.** A signal can fail in two opposite ways once
 load exceeds supply.
@@ -206,7 +206,7 @@ once it hits it.
   threshold must be below `1 / 1.1 = 0.909`.
 - vLLM's `running` stops at `max_num_seqs`. With 256 slots and
   `sum(vllm:num_requests_running)` at target 200 per pod, a saturated pool asks
-  for at most 1.28× its size per step: 2 → 3 → 4 → 6 → 8 → 11 pods takes five
+  for at most 1.28x its size per step: 2 -> 3 -> 4 -> 6 -> 8 -> 11 pods takes five
   cold starts, about 15 minutes at 3 minutes each.
 
 Capped signals are guards for the resource they measure, not drivers. A guard
@@ -215,9 +215,9 @@ still needs `T < s_max / 1.1`, or it never fires.
 An *integrating* signal has no ceiling: a global queue (router queue, total
 waiting) grows by the excess arrivals every second, including while the pods
 it asked for are still starting. Pending pods do not lower it, so the ask
-overshoots by about growth rate × cold start ÷ `T`. A router queue growing by
+overshoots by about growth rate * cold start / `T`. A router queue growing by
 100 requests per second, a 180 s cold start and `T = 20` overshoot by
-`100 × 180 / 20 = 900` replicas; only `maxReplicaCount` and the scale-up policy
+`100 * 180 / 20 = 900` replicas; only `maxReplicaCount` and the scale-up policy
 stop it. A per-pod signal summed over Ready pods cannot run away this way,
 because pending pods export nothing.
 
@@ -257,7 +257,7 @@ scaler error, and after `fallback.failureThreshold` errors KEDA sets
 **P9, measures what it claims.** A metric's name does not say what it counts;
 its source does. For a gauge, find when a request stops being counted:
 `inflight_tokens` stops at the first token, so it is a backlog, while a running
-count stops at the last token, so it is a count in progress (§1.3).
+count stops at the last token, so it is a count in progress (section 1.3).
 
 Then check the trigger against the [metric traps](traps.md): known cases where
 a query does not measure what its name suggests, such as EPP average gauges
@@ -327,24 +327,56 @@ Plugin parameters also change what a series reads, including vLLM's own:
 - `inflight-load-producer`'s `addEstimatedOutputTokens` adds an estimate of
   each request's output tokens to `inflight_tokens` and, on endpoints that
   decode, holds them until the last token: a prefill backlog becomes a count of
-  work in progress (§1.3, "Placing a gauge").
+  work in progress (section 1.3, "Placing a gauge").
 - The saturation detector is also a scheduling filter, added to every
   profile. With the default thresholds, a pod with 5 requests waiting or 80 %
   KV-cache usage receives no new request while another pod is below both, so a
   per-pod `max()` above those values fires only once every pod is past them
   (trap T19).
 - With the `flowControl` gate on, the detector holds requests in the EPP's
-  queue. Under `concurrency-detector` with `maxConcurrency` 8, a pod never has
-  more than 8 requests in flight: `vllm:num_requests_running` is capped at 8
-  (P5) and `vllm:num_requests_waiting` stays near 0 under any overload (KV
-  preemption aside), while the backlog moves to `flow_control_queue_size`
-  (traps T4, T20).
+  queue. Band gating is separate from endpoint filtering. In `requests` mode,
+  `Saturation` is `(EPP in-flight requests + pending dispatches) / sum of
+  eligible per-endpoint request capacities` (endpoint override or pool-level
+  `maxConcurrency`); the processor takes the maximum over prefill and decode
+  stages and skips a band when saturation is at or above that band's ceiling
+  (pinned router `v1.1.0` `16d145f30`: `detector.go:145-155,256-288,333-372`,
+  `processor.go:538-586`); `hybrid` mode takes the maximum of the per-endpoint
+  mean, the aggregate request ratio including pending dispatches, and the
+  aggregate token ratio, and `tokens` mode uses the aggregate token ratio. The
+  filter checks each endpoint on its own (`detector.go:326-373`). In `requests`
+  mode, the mode the calibration verdict measured, it drops an endpoint whose
+  EPP-tracked in-flight requests reach `maxConcurrency * (1 + headroom)`
+  truncated to an integer (an endpoint override replaces the pool-level value).
+  By that arithmetic, capacity 8 with `headroom: 0.1` gives 8.8, truncated to
+  8: with 8 requests on one endpoint and a second one idle in the same stage,
+  the filter keeps only the idle endpoint, while the stage's saturation is
+  8 / 16 = 0.5. `tokens` mode ignores the request cap and tests only token fit;
+  `hybrid` mode tests both. With the default `failOpen: true` the filter returns
+  every endpoint when none admits. With one endpoint and 8 in-flight requests at
+  capacity 8 in `requests` mode without overrides, the filter returns the
+  endpoint while the processor gates dispatch at 8 / 8 = 1.0; an endpoint
+  override of 16 gives 8 / 16 = 0.5 and admits a ninth premium request (ceiling
+  `0.95`), and
+  `tokens` mode uses 100 / 1,000 = 0.1 for 8 requests and 100 of 1,000 tokens
+  (traps T4, T20). Setting
+  `maxConcurrency` far above the engine's live KV-limited serving width plateau
+  `P` (for example copying `--max-num-seqs` or leaving the default 100) can
+  keep the ratio below every band ceiling: in the measured Arm B (`128`),
+  saturation peaked at `30 / 128 = 0.234`, below the `0.30` best-effort
+  ceiling, EPP queues stayed at 0, up to 13 requests waited in vLLM, and
+  priority separation collapsed with no error logged in that arm. A cap above `P` does not
+  guarantee that outcome: a cap of `100` reaches the `0.30` ceiling at 30
+  active requests (`30 / 100 = 0.30`), while `128` does not (`30 / 128 =
+  0.234`) ([calibration verdict](verdicts/keda-epp/maxconcurrency-calibration.md)).
+  Use the measured running plateau `P` under representative sequence lengths as
+  the starting point for `maxConcurrency`, and verify both EPP and vLLM queues
+  under sustained load.
 
 Take a pool scaled by `sum(vllm:num_requests_waiting)` with target 4,
 behind an EPP with flow control and `concurrency-detector` at
 `maxConcurrency: 8` on pods with `--max-num-seqs 16`. At twice the pool's
 capacity the router queue grows by hundreds of requests, and the trigger reads
-about 0: the pool stays at its size. Read alone, the query is an alarm (§1.3)
+about 0: the pool stays at its size. Read alone, the query is an alarm (section 1.3)
 that grows under overload; only the router's configuration shows that the
 overload never reaches the series.
 
@@ -352,12 +384,12 @@ overload never reaches the series.
 
 The kind of signal predicts which properties it can have, and therefore which
 role it can play. A role says when a trigger should decide the replica count.
-With the default maximum (§1.1), that means when it should win the maximum;
+With the default maximum (section 1.1), that means when it should win the maximum;
 with a `scalingModifiers` formula, the formula must give it that say.
 
 - **Driver.** Sets the replica count in normal operation, so it alone decides
-  how many pods run at steady load. It must pass P1–P4. Example: dispatched
-  prompt tokens per second ÷ per-replica capacity, target 0.7.
+  how many pods run at steady load. It must pass P1-P4. Example: dispatched
+  prompt tokens per second / per-replica capacity, target 0.7.
 - **Guard.** Protects one resource the driver does not see. It stays below the
   driver until that resource runs out, then takes over and adds pods. Example:
   `avg(vllm:kv_cache_usage_perc)` under `Value`, target 0.85, which fires only
@@ -380,22 +412,22 @@ Each role must pass these properties:
 
 | Role | Must pass | Why the others do not apply |
 |---|---|---|
-| Driver | P1–P11 | — |
+| Driver | P1-P11 | - |
 | Guard | P4, P5 (capped, `T < s_max / 1.1`), P8, P9, P10, P11 | it is not proportional by design; reading 0 on an outage is safe while the driver runs |
 | Alarm | P4, P5 (integrating, overshoot bounded by `maxReplicaCount` and `behavior`), P8, P9, P10, P11 | it reads 0 in normal operation by design |
 | Scale-in veto | P4 (`Value`, since a quantile is intensive), P8, P9, P10, P11, and it never asks for more than the current count | it holds the pool and does not size it |
 
-| Kind | Looks like | P1–P3 | Role |
+| Kind | Looks like | P1-P3 | Role |
 |---|---|---|---|
-| Offered work rate, counted before any queue | `rate()` of a gateway or router counter at arrival, optionally token-weighted, ÷ per-replica capacity | pass at a fixed mix; token weighting narrows `V` (2.6 against 7.6 for request rate) but does not reach 1 | **driver** |
+| Offered work rate, counted before any queue | `rate()` of a gateway or router counter at arrival, optionally token-weighted, / per-replica capacity | pass at a fixed mix; token weighting narrows `V` (2.6 against 7.6 for request rate) but does not reach 1 | **driver** |
 | Completed work rate | `rate()` of a completion or served-tokens counter | flat at capacity: equals supply under overload | not a driver |
 | Queue or prefill backlog | waiting requests, router queue, `inflight_tokens` (send to first token), even when divided by a throughput | fail: dead band, then explosion, then a target that means congestion | **alarm** (fast scale-up, alert) |
-| Requests in progress (send to last token) | running or in-flight request gauge | close to P1 below saturation (`ε` 1.0–1.24); `V` up to 31 across output lengths | driver only for a stable output-length mix |
+| Requests in progress (send to last token) | running or in-flight request gauge | close to P1 below saturation (`epsilon` 1.0-1.24); `V` up to 31 across output lengths | driver only for a stable output-length mix |
 | Capped saturation | KV-cache usage, slot use, pool saturation | only below the cap | **guard** for the resource it measures |
 | Latency outcome | `histogram_quantile(...)` of TTFT, ITL | fail: lags, flat until steep | **scale-in veto** |
 
 **Placing a gauge.** A gauge of requests or tokens adds each request at one
-event and removes it at a later one, so by Little's law it reads arrival rate ×
+event and removes it at a later one, so by Little's law it reads arrival rate *
 time counted. The removal event decides the row. Removed at admission or at the
 first token, the time is mostly queue wait: a backlog. Removed at the last
 token, the time is mostly decode: requests in progress. The metric's name
@@ -416,7 +448,7 @@ not the arrivals, while a queue grows or drains (trap T8).
 
 ## 1.4 Running the analysis
 
-The procedure that applies §1.2 and §1.3 is in two places:
+The procedure that applies section 1.2 and section 1.3 is in two places:
 
 - [How to analyze one trigger](1-per-trigger-how-to.md): where to find the
   rendered ScaledObject, the deployed versions and the metric's source, and how
@@ -426,7 +458,7 @@ The procedure that applies §1.2 and §1.3 is in two places:
   combination, and writes the verdict. Invoke it with
   `/static-signal-analysis <scenario.yaml> [backend overlay]`.
 
-A configuration with no trigger that passes P1–P4 in its intended load range is
+A configuration with no trigger that passes P1-P4 in its intended load range is
 **rejected** at this step; running it measures a known failure.
 
 Verdicts are kept in [`verdicts/`](verdicts/), one file per scenario, for
