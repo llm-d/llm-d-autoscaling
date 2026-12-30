@@ -6,7 +6,8 @@ resource at its limit with nothing waiting is busy, not saturated. The resources
 limits and the evidence of pressure:
 
   slots    requests running against --max-num-seqs (times the data-parallel engines the
-           pod runs); pressure: requests waiting in vLLM
+           pod runs; unset, vLLM's default for the pod's hardware); pressure: requests
+           waiting in vLLM
   kv       KV cache use against 1 (vllm:kv_cache_usage_perc, from 0 to 1); pressure: the
            engine preempts (vllm:num_preemptions_total rises), or requests wait while
            batch slots are free
@@ -24,8 +25,9 @@ NEAR of its limit or more) or `headroom`. The pool is saturated when the router 
 requests in Flow Control at a pool saturation of 1 or more, or when every pod is; when
 only some pods are, the load is uneven, a routing problem rather than a capacity one.
 
-The limits come from configuration, never from defaults: each pod's vLLM arguments, and the
-configuration of each EPP in front of the model (eppconfig). The readings come from
+The limits come from configuration: each pod's vLLM arguments (and, for an unset
+--max-num-seqs, the default vLLM picks for its hardware), and the configuration of each EPP in
+front of the model (eppconfig). The readings come from
 Prometheus, over a window or a range, or straight from the pods through the API server's
 pod proxy (scrape.py) when no Prometheus can be queried: two scrapes a window apart give
 the counters' rates.
@@ -71,6 +73,7 @@ class EngineLimits:
     pod: str
     port: str = "8000"
     max_num_seqs: Optional[int] = None
+    max_num_seqs_default: str = ""   # why vLLM's default applies, when the flag is unset
     max_batched_tokens: Optional[int] = None
     max_model_len: Optional[int] = None
     notes: List[str] = field(default_factory=list)
@@ -115,9 +118,60 @@ def serving_container(spec: dict) -> Optional[dict]:
     return next((c for c in cs if c.get("name") == "vllm"), cs[0] if len(cs) == 1 else None)
 
 
-def engine_limits(pod: dict) -> EngineLimits:
+_PARALLEL = r"(?:^|\s)(?:--{long}(?:=|\s+)|-{short}\s+)['\"]?(\d+)"
+
+
+def _parallel(text: str, long: str, short: str) -> int:
+    m = re.search(_PARALLEL.format(long=long, short=short), text)
+    return int(m.group(1)) if m else 1
+
+
+def _gpu_gib(labels: Dict[str, str]) -> Optional[float]:
+    mib = _int(labels.get("nvidia.com/gpu.memory"))
+    if mib:
+        return mib / 1024
+    m = re.search(r"(\d+)GB", labels.get("nvidia.com/gpu.product", ""), re.I)
+    return float(m.group(1)) if m else None
+
+
+def default_max_num_seqs(c: dict, text: str, node: Dict[str, str]) -> Tuple[Optional[int], str]:
+    """vLLM's --max-num-seqs when the flag is unset, as `vllm serve` picks it per engine
+    (v0.10.0 and later): 1024 on a GPU of 70 GiB or more other than an A100 or a GB10, else
+    256; on CPU 128 x the tensor- and pipeline-parallel size; twice that with
+    --performance-mode throughput. The GPU is read from its node's GPU Feature Discovery
+    labels (`node`). Returns the value and the hardware it was picked for, or None and why
+    it cannot be told."""
+    image = (c.get("image") or "").lower()
+    if "inference-sim" in image or "model-sim" in image:
+        return None, "the server is a simulator, not vLLM"
+    res = c.get("resources") or {}
+    accel = {**(res.get("requests") or {}), **(res.get("limits") or {})}
+    accel = {k: v for k, v in accel.items() if k not in ("cpu", "memory")
+             and not k.startswith(("ephemeral-storage", "hugepages-"))}
+    if accel.get("nvidia.com/gpu") and len(accel) == 1:
+        product = node.get("nvidia.com/gpu.product", "")
+        gib = _gpu_gib(node)
+        if gib is None:
+            return None, "the GPU's memory is unknown (no nvidia.com/gpu.memory node label)"
+        small = gib < 70 or "A100" in product.upper() or "GB10" in product.upper().split("-")
+        seqs, why = 256 if small else 1024, f"{product or 'a GPU'} ({gib:.0f} GiB)"
+    elif not accel and ("cpu" in image or any(str(e.get("name", "")).startswith("VLLM_CPU_")
+                                                for e in c.get("env") or [])):
+        ranks = _parallel(text, "tensor-parallel-size", "tp") * \
+            _parallel(text, "pipeline-parallel-size", "pp")
+        seqs, why = 128 * ranks, "CPU" + (f", {ranks} ranks" if ranks > 1 else "")
+    else:
+        return None, "its accelerator is unknown"
+    if _arg(text, "performance-mode") == "throughput":
+        seqs, why = seqs * 2, why + ", --performance-mode throughput"
+    return seqs, why
+
+
+def engine_limits(pod: dict, node_labels: Callable[[], Dict[str, str]] = dict) -> EngineLimits:
     """The limits a pod's vLLM arguments set. Its command line may be a shell script (as a
-    LeaderWorkerSet's often is); a flag whose value is a variable cannot be read."""
+    LeaderWorkerSet's often is); a flag whose value is a variable cannot be read. Without
+    --max-num-seqs, vLLM's default for the pod's hardware (see default_max_num_seqs), whose
+    node's labels `node_labels` reads."""
     name = (pod.get("metadata") or {}).get("name", "")
     out = EngineLimits(pod=name)
     c = serving_container(pod.get("spec") or {})
@@ -133,6 +187,13 @@ def engine_limits(pod: dict) -> EngineLimits:
         setattr(out, attr, v)
         if raw is not None and v is None:
             out.notes.append(f"{name}: --{flag} is {raw}, which cannot be read")
+    if _arg(text, "max-num-seqs") is None:
+        out.max_num_seqs, why = default_max_num_seqs(c, text, node_labels())
+        if out.max_num_seqs:
+            out.max_num_seqs_default = why
+        else:
+            out.notes.append(f"{name}: --max-num-seqs is not set and vLLM's default cannot be "
+                             f"told: {why}")
     port = _int(_arg(text, "port"))
     if port:
         out.port = str(port)
@@ -533,6 +594,7 @@ def judge(lim: EngineLimits, router: RouterLimits, r: PodReading) -> PodVerdict:
     held = r.waiting_capacity if r.waiting_capacity is not None else waiting
     seqs = lim.max_num_seqs * r.engines if lim.max_num_seqs else None
     slots_full = bool(seqs and r.running is not None and r.running >= AT_LIMIT * seqs)
+    slots_free = bool(seqs) and not slots_full
     kv_full = r.kv is not None and r.kv >= AT_LIMIT
     preempting = (r.preemptions or 0.0) > 0
 
@@ -540,10 +602,11 @@ def judge(lim: EngineLimits, router: RouterLimits, r: PodReading) -> PodVerdict:
         res.append(Resource("slots", r.running / seqs, slots_full, slots_full and held > 0,
                             f"{_fmt(r.running)} running of {seqs} (--max-num-seqs"
                             + (f" {lim.max_num_seqs} x {r.engines} engines" if r.engines > 1 else "")
+                            + (", vLLM's default" if lim.max_num_seqs_default else "")
                             + f"), {_fmt(waiting)} waiting"))
     if r.kv is not None:
         res.append(Resource("kv", r.kv, kv_full or preempting,
-                            preempting or (kv_full and held > 0 and not slots_full),
+                            preempting or (kv_full and held > 0 and slots_free),
                             f"{r.kv * 100:.0f}% used"
                             + (f", {r.preemptions:.2g} preemptions/s" if preempting else "")
                             + (f", {_fmt(waiting)} waiting" if waiting else "")))
@@ -551,7 +614,7 @@ def judge(lim: EngineLimits, router: RouterLimits, r: PodReading) -> PodVerdict:
     if share is not None:
         busy = share >= FULL_STEPS
         res.append(Resource("budget", share / FULL_STEPS if FULL_STEPS else share, busy,
-                            busy and held > 0 and not slots_full and not kv_full,
+                            busy and held > 0 and slots_free and not kv_full,
                             f"{share * 100:.0f}% of steps over half the "
                             f"{lim.max_batched_tokens:,}-token budget"
                             + (f", {_fmt(waiting)} waiting" if waiting else "")))
@@ -572,6 +635,7 @@ def judge(lim: EngineLimits, router: RouterLimits, r: PodReading) -> PodVerdict:
     sat = [x for x in res if x.at_limit and x.pressure]
     full = [x for x in res if x.at_limit]
     near = [x for x in res if x.use is not None and x.use >= NEAR]
+    unattributed = not seqs and held > 0
     if not res:
         return PodVerdict(r.pod, "unknown", "", res, r, "no vLLM reading")
     if sat:
@@ -584,11 +648,16 @@ def judge(lim: EngineLimits, router: RouterLimits, r: PodReading) -> PodVerdict:
         b = full[0]
         status = "at-limit"
         why = (f"the router stops sending it requests ({b.text})" if b.key == "router" else
-               f"{RESOURCES[b.key]} is at its limit ({b.text}), and nothing waits for it")
+               f"{RESOURCES[b.key]} is at its limit ({b.text})"
+               + ("" if unattributed else ", and nothing waits for it"))
     else:
         b = max(res, key=lambda x: x.use or 0.0)
         status = "near" if near else "headroom"
         why = f"the most used is {RESOURCES[b.key]} ({b.text})"
+    if unattributed and not sat:
+        why += (f"; the batch-slot limit is unknown (--max-num-seqs not on the command line, "
+                f"and vLLM's default unknown for its hardware), "
+                f"so the {_fmt(held)} waiting cannot be attributed")
     return PodVerdict(r.pod, status, b.key, res, r, why)
 
 
@@ -697,7 +766,9 @@ def plan(kube: Kube, model: discover.Model) -> Plan:
             and (p.get("status") or {}).get("phase", "Running") == "Running"]
     if role.kind == "LeaderWorkerSet":
         pods = [p for p in pods if (p["metadata"].get("labels") or {}).get(LWS_WORKER, "0") == "0"]
-    engines = [engine_limits(p) for p in sorted(pods, key=lambda p: p["metadata"]["name"])]
+    nodes: Dict[str, Dict[str, str]] = {}
+    engines = [engine_limits(p, lambda p=p: _node_labels(kube, p, nodes))
+               for p in sorted(pods, key=lambda p: p["metadata"]["name"])]
     for e in engines:
         notes += e.notes
     router = RouterLimits()
@@ -714,6 +785,19 @@ def plan(kube: Kube, model: discover.Model) -> Plan:
         notes.append("no InferencePool or EPP picks the model's pods: the router's limits and "
                      "Flow Control are not read")
     return Plan(model, role.name, engines, epp_pods, router, notes)
+
+
+def _node_labels(kube: Kube, pod: dict, cache: Dict[str, Dict[str, str]]) -> Dict[str, str]:
+    """The labels of the pod's node, or its nodeSelector when the node cannot be read."""
+    spec = pod.get("spec") or {}
+    node = spec.get("nodeName", "")
+    if node and node not in cache:
+        try:
+            cache[node] = (kube.json(["get", "node", node], timeout=30).get("metadata")
+                           or {}).get("labels") or {}
+        except KubectlError:
+            cache[node] = {}
+    return {**(spec.get("nodeSelector") or {}), **cache.get(node, {})}
 
 
 def _epp_pods(kube: Kube, ns: str, deployment: str) -> List[Tuple[str, str]]:
@@ -741,12 +825,15 @@ def describe_limits(pl: Plan) -> List[str]:
     seqs = {e.max_num_seqs for e in pl.engines}
     tok = {e.max_batched_tokens for e in pl.engines}
 
-    def one(vals, flag, unit):
+    defaults = sorted({e.max_num_seqs_default for e in pl.engines if e.max_num_seqs_default})
+
+    def one(vals, flag, unit, default=""):
         vals = sorted(v for v in vals if v is not None)
         if not vals:
             return f"{flag} not set on the command line (vLLM's default, which depends on the GPU)"
-        return f"{flag} {', '.join(f'{v:,}' for v in vals)}{unit}"
-    out.append("vLLM: " + one(seqs, "--max-num-seqs", " requests per engine") + "; "
+        return f"{flag} {', '.join(f'{v:,}' for v in vals)}{unit}" + default
+    out.append("vLLM: " + one(seqs, "--max-num-seqs", " requests per engine",
+                              f" (vLLM's default for {'; '.join(defaults)})" if defaults else "") + "; "
                + one(tok, "--max-num-batched-tokens", " tokens per step"))
     r = pl.router
     if r.error or r.flow_control is None and not r.filters:
