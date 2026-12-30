@@ -1,0 +1,107 @@
+{
+  "autoscaler": {
+    "hpa_by_role": {
+      "prefill": {
+        "sync_period_s": 15,
+        "tolerance": 0.1,
+        "min_replicas": 2,
+        "max_replicas": 4,
+        "metrics_delay_s": 0.0,
+        "polling_interval_s": 15,
+        "behavior": {
+          "scale_up": {
+            "stabilization_window_s": 120,
+            "select_policy": "Max",
+            "policies": [
+              {
+                "type": "Percent",
+                "value": 100,
+                "period_s": 15
+              }
+            ]
+          },
+          "scale_down": {
+            "stabilization_window_s": 300,
+            "select_policy": "Max",
+            "policies": [
+              {
+                "type": "Percent",
+                "value": 100,
+                "period_s": 15
+              }
+            ]
+          }
+        },
+        "triggers": [
+          {
+            "name": "queued",
+            "target_type": "AverageValue",
+            "target": 1.0,
+            "terms": [
+              {
+                "metric": "waiting",
+                "aggregation": "sum",
+                "role": "prefill"
+              }
+            ]
+          }
+        ]
+      },
+      "decode": {
+        "sync_period_s": 15,
+        "tolerance": 0.1,
+        "min_replicas": 2,
+        "max_replicas": 6,
+        "metrics_delay_s": 0.0,
+        "polling_interval_s": 15,
+        "behavior": {
+          "scale_up": {
+            "stabilization_window_s": 120,
+            "select_policy": "Max",
+            "policies": [
+              {
+                "type": "Percent",
+                "value": 100,
+                "period_s": 15
+              }
+            ]
+          },
+          "scale_down": {
+            "stabilization_window_s": 300,
+            "select_policy": "Max",
+            "policies": [
+              {
+                "type": "Percent",
+                "value": 100,
+                "period_s": 15
+              }
+            ]
+          }
+        },
+        "triggers": [
+          {
+            "name": "queued",
+            "target_type": "AverageValue",
+            "target": 1.0,
+            "terms": [
+              {
+                "metric": "waiting",
+                "aggregation": "sum",
+                "role": "decode"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "instance_lifecycle": {
+    "loading_delay": {
+      "mean": 120.0,
+      "stddev": 0
+    }
+  },
+  "signals": {
+    "scrape_interval_s": 15.0
+  }
+}

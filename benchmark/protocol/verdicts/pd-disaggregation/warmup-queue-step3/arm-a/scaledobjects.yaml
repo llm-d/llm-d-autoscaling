@@ -1,0 +1,83 @@
+# Arm A (control) for llm-d-autoscaling#1640.
+# Queue trigger only, scale-up stabilization 0. Bounds copied from
+# uncached-concurrency-step3/scaledobjects.json. The PromQL is the guide's
+# flow-control queue; terms.json maps it to per-role waiting because blis
+# does not record llm_d_epp_flow_control_queue_size (3-blis-evaluation.md §3.4).
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: pd-disaggregation-prefill
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: deepseek-78616ec3--v2-lite-prefill
+  minReplicaCount: 2
+  maxReplicaCount: 4
+  pollingInterval: 15
+  triggers:
+  - type: prometheus
+    name: queued
+    metricType: AverageValue
+    metadata:
+      query: |
+        sum(llm_d_epp_flow_control_queue_size)
+      threshold: "1"
+      activationThreshold: "0"
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          selectPolicy: Max
+          policies:
+          - type: Percent
+            value: 100
+            periodSeconds: 15
+        scaleDown:
+          stabilizationWindowSeconds: 300
+          selectPolicy: Max
+          policies:
+          - type: Percent
+            value: 100
+            periodSeconds: 15
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: pd-disaggregation-decode
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: deepseek-78616ec3--v2-lite-decode
+  minReplicaCount: 2
+  maxReplicaCount: 6
+  pollingInterval: 15
+  triggers:
+  - type: prometheus
+    name: queued
+    metricType: AverageValue
+    metadata:
+      query: |
+        sum(llm_d_epp_flow_control_queue_size)
+      threshold: "1"
+      activationThreshold: "0"
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          selectPolicy: Max
+          policies:
+          - type: Percent
+            value: 100
+            periodSeconds: 15
+        scaleDown:
+          stabilizationWindowSeconds: 300
+          selectPolicy: Max
+          policies:
+          - type: Percent
+            value: 100
+            periodSeconds: 15

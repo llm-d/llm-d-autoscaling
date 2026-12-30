@@ -1,0 +1,8 @@
+{
+  "pd-disaggregation-prefill": {
+    "queued": [{"metric": "waiting", "aggregation": "sum", "role": "prefill"}]
+  },
+  "pd-disaggregation-decode": {
+    "queued": [{"metric": "waiting", "aggregation": "sum", "role": "decode"}]
+  }
+}
