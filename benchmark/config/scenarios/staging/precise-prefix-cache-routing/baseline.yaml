@@ -1,0 +1,335 @@
+# PRECISE PREFIX-CACHE ROUTING — KEDA experiment: baseline
+#
+# Control for render-cpu.yaml (this dir). What scales here is the tokenizer pool
+# of llm-d's precise-prefix-cache-routing guide: the `vllm launch render` pods
+# that turn every prompt into tokens before the router picks a model server
+# (#1560). The guide runs two of them and never scales them, so the control is a
+# static fleet: minReplicas and maxReplicas are both renderPool.minReplicas. The
+# triggers are those of render-cpu.yaml, so a run still records their values.
+# Everything else, and the reason for every constant, is in render-cpu.yaml.
+
+scenario:
+  - name: "precise-prefix-cache-routing"
+
+    # =========================================================================
+    # RENDER POOL CONSTANTS — referenced below via ${renderPool.*}, so that a run
+    # can override one number: --set renderPool.targetCores=0.7
+    # =========================================================================
+    renderPool:
+      workers: "4"                # --renderer-num-workers of a pod
+      cpuRequest: "2"             # requests and limits of the guide's pods
+      cpuLimit: "4"
+      targetCores: "2.8"          # 0.7 x the cores one pod can use; see render-cpu.yaml
+      minReplicas: 2              # the guide's pool
+      maxReplicas: 6
+
+    common:
+      # Qwen3-32B is the guide's model. The simulator needs only its name, and the
+      # render pods only its tokenizer.
+      model:
+        name: Qwen/Qwen3-32B
+        shortName: qwen3-32b
+        path: models/Qwen/Qwen3-32B
+        huggingfaceId: Qwen/Qwen3-32B
+        maxModelLen: 32768
+        gpuMemoryUtilization: 0
+        size: 20Gi
+
+      images:
+        vllm:
+          repository: ${images.inferenceSim.repository}
+          tag: ${images.inferenceSim.tag}
+
+      accelerator:
+        count: 0
+        memory: 80                # passes the capacity planner's sanity check
+      acceleratorType:
+        labelKey: kubernetes.io/os
+        labelValue: linux
+      affinity:
+        enabled: true
+        nodeSelector:
+          kubernetes.io/os: linux
+
+      vllmCommon:
+        shmMemory: 500Mi
+
+      storage:
+        modelPvc:
+          size: 1Gi
+          storageClassName: auto
+          accessModes:
+            - ReadWriteOnce
+        workloadPvc:
+          size: 3Gi
+          storageClassName: auto
+          accessModes:
+            - ReadWriteOnce
+
+      # -----------------------------------------------------------------------
+      # The guide's tokenizer pool. Its pods must not match
+      # router.modelServers.matchLabels, or the router would send them inference
+      # requests.
+      # -----------------------------------------------------------------------
+      extraObjects:
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: precise-prefix-cache-routing-tokenizer
+          spec:
+            # No `replicas`: KEDA owns the count.
+            selector:
+              matchLabels: &pool
+                app.kubernetes.io/component: tokenizer
+                app.kubernetes.io/part-of: precise-prefix-cache-routing
+            template:
+              metadata:
+                labels: *pool
+              spec:
+                automountServiceAccountToken: false
+                containers:
+                  - name: tokenizer
+                    image: docker.io/vllm/vllm-openai-cpu:${images.vllmOpenai.tag}
+                    command: ["vllm", "launch", "render"]
+                    args:
+                      - "${model.huggingfaceId}"
+                      - "--served-model-name=${model.name}"
+                      - "--max-model-len=${model.maxModelLen}"
+                      - "--port=8000"
+                      - "--renderer-num-workers=${renderPool.workers}"
+                    ports:
+                      - name: http
+                        containerPort: 8000
+                    env:
+                      - name: HF_HOME
+                        value: /tmp/hf
+                      - name: DO_NOT_TRACK
+                        value: "1"
+                    resources:
+                      requests:
+                        cpu: "${renderPool.cpuRequest}"
+                        memory: 2Gi
+                      limits:
+                        cpu: "${renderPool.cpuLimit}"
+                        memory: 12Gi
+                    startupProbe:
+                      httpGet:
+                        path: /health
+                        port: http
+                      periodSeconds: 2
+                      failureThreshold: 300
+                    readinessProbe:
+                      httpGet:
+                        path: /health
+                        port: http
+                      periodSeconds: 2
+                    volumeMounts:
+                      - name: hf-cache
+                        mountPath: /tmp/hf
+                volumes:
+                  - name: hf-cache
+                    emptyDir: {}
+        - apiVersion: v1
+          kind: Service
+          metadata:
+            name: precise-prefix-cache-routing-tokenizer
+          spec:
+            selector: *pool
+            ports:
+              - name: http
+                port: 8000
+                targetPort: http
+        - apiVersion: monitoring.coreos.com/v1
+          kind: PodMonitor
+          metadata:
+            name: precise-prefix-cache-routing-tokenizer
+          spec:
+            selector:
+              matchLabels: *pool
+            podMetricsEndpoints:
+              - port: http
+                path: /metrics
+                interval: 5s
+
+    standalone:
+      enabled: false
+
+    modelservice:
+      enabled: true
+      uriProtocol: hf
+
+      gateway:
+        className: epponly
+      routing:
+        proxy:
+          enabled: false
+
+      router:
+        epp:
+          replicas: 1
+          pluginsConfigFile: "precise-prefix-cache-routing-plugins.yaml"
+          pluginsCustomConfig:
+            # The guide's plugins. The simulator publishes no KV events, so the
+            # prefix index stays empty. The prompts are rendered all the same.
+            precise-prefix-cache-routing-plugins.yaml: |
+              apiVersion: llm-d.ai/v1
+              kind: EndpointPickerConfig
+              plugins:
+                - type: token-producer
+                  parameters:
+                    modelName: ${model.name}
+                    vllm:
+                      url: "http://precise-prefix-cache-routing-tokenizer:8000"
+                - type: endpoint-notification-source
+                - type: precise-prefix-cache-producer
+                  parameters:
+                    tokenProcessorConfig:
+                      blockSizeTokens: 64
+                    speculativeIndexing: true
+                    indexerConfig:
+                      kvBlockIndexConfig:
+                        enableMetrics: true
+                    kvEventsConfig:
+                      engineType: "vllm"
+                      topicFilter: "kv@"
+                      concurrency: 8
+                      discoverPods: true
+                      podDiscoveryConfig:
+                        socketPort: 5556
+                        replaySocketPort: 5559
+                - type: inflight-load-producer
+                  parameters:
+                    prefixMatchInfoProducerName: precise-prefix-cache-producer
+                - type: prefix-cache-affinity-filter
+                  parameters:
+                    prefixMatchInfoProducerName: precise-prefix-cache-producer
+                    peakPrefillThroughput: 15926
+                - type: token-load-scorer
+              dataLayer:
+                sources:
+                  - pluginRef: endpoint-notification-source
+                    extractors:
+                      - pluginRef: precise-prefix-cache-producer
+              schedulingProfiles:
+                - name: default
+                  plugins:
+                    - pluginRef: prefix-cache-affinity-filter
+                    - pluginRef: token-load-scorer
+          resources:
+            requests:
+              cpu: "500m"
+              memory: 512Mi
+            limits:
+              cpu: "4"
+              memory: 4Gi
+        proxy:
+          resources:
+            requests:
+              cpu: "250m"
+              memory: 256Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+        modelServers:
+          type: vllm
+          targetPorts:
+            - number: 8000
+          matchLabels:
+            llm-d.ai/guide: "precise-prefix-cache-routing"
+        monitoring:
+          interval: "5s"
+          prometheus:
+            enabled: true
+
+      prefill:
+        enabled: false
+        replicas: 0
+
+      # Model servers: simulator pods that answer at once.
+      decode:
+        replicas: 2
+        parallelism:
+          tensor: 0
+          data: 1
+          dataLocal: 1
+          workers: 1
+        resources:
+          requests:
+            cpu: "100m"
+            memory: 256Mi
+          limits:
+            cpu: "1"
+            memory: 1Gi
+        vllm:
+          modelCommand: imageDefault
+          additionalFlags:
+            - "--max-model-len=${model.maxModelLen}"
+            - "--max-num-seqs=1024"
+
+    # =========================================================================
+    # SCALING STRATEGY (KEDA) — static pool; triggers kept for the record
+    # =========================================================================
+    keda:
+      enabled: true
+      namespace: ""               # defaults to deploy namespace (first slot of `-p`)
+      prometheus:
+        baseUrl: http://prometheus-operated.monitoring.svc.cluster.local
+        port: 9090
+      scaledObjects:
+      - name: render-static
+        scaleTargetRef:
+          kind: Deployment
+          name: precise-prefix-cache-routing-tokenizer
+        minReplicas: ${renderPool.minReplicas}
+        maxReplicas: ${renderPool.minReplicas}
+        pollingInterval: 15
+        fallback:
+          failureThreshold: 3
+          replicas: ${renderPool.minReplicas}
+          behavior: currentReplicasIfHigher
+        triggers:
+          - name: cores-used
+            type: prometheus
+            metricType: AverageValue
+            query: |
+              sum(rate(process_cpu_seconds_total{namespace="${namespace.name}",
+                pod=~"precise-prefix-cache-routing-tokenizer-.*"}[1m]))
+            threshold: "${renderPool.targetCores}"
+            ignoreNullValues: "false"
+          - name: renders-in-progress
+            type: prometheus
+            metricType: AverageValue
+            query: |
+              sum(rate(http_request_duration_seconds_sum{namespace="${namespace.name}",
+                pod=~"precise-prefix-cache-routing-tokenizer-.*",
+                handler=~"/v1/.+/render"}[1m])) or vector(0)
+            threshold: "${renderPool.workers}"
+        behavior:
+          scaleUp:
+            stabilizationWindowSeconds: 0
+            policies:
+              - type: Percent
+                value: 100
+                periodSeconds: 60
+          scaleDown:
+            stabilizationWindowSeconds: 300
+            policies:
+              - type: Pods
+                value: 1
+                periodSeconds: 60
+
+    timeouts:
+      controlWait: 300
+      harnessWait: 900000
+
+    workDir: "~/data/precise-prefix-cache-routing-baseline"
+
+    # The load is workloads/render-pool/stair.yaml.in, passed with
+    # --workload-file-path. sanity_random.yaml is only the smoke default.
+    harness:
+      name: inference-perf
+      experimentProfile: sanity_random.yaml
+      pvcSize: 3Gi
+      resources:
+        cpu: "2"
+        memory: 4Gi

@@ -1,0 +1,53 @@
+# STAIRCASE FOR THE RENDER POOL — for the scenarios in
+# scenarios/staging/precise-prefix-cache-routing/ with the laptop constants
+# (one worker and one core per render pod, target 0.7 cores).
+#
+# Every prompt has 20,800 tokens. In signals.md such a render took about 27 ms of
+# CPU, so the stages need 0.5 / 1.4 / 2.2 / 1.1 cores, and cores-used should ask
+# for 1 (held at the minimum of 2) / 2 / 4 / 2 pods. Two pods can render about 70
+# prompts/s, so in the third stage the pool has to grow before the queue drains.
+# For larger pods, multiply the rates by the cores per pod.
+#
+# Run with --workload-file-path <this file>
+load:
+  type: constant
+  stages:
+    - rate: 20
+      duration: 300
+    - rate: 50
+      duration: 300
+    - rate: 80
+      duration: 600
+    - rate: 40
+      duration: 900               # longer than the scale-down window
+  request_timeout: 60
+  num_workers: 2
+  worker_max_concurrency: 512
+api:
+  type: completion
+  streaming: true
+server:
+  type: vllm
+  model_name: REPLACE_ENV_LLMDBENCH_DEPLOY_CURRENT_MODEL
+  base_url: REPLACE_ENV_LLMDBENCH_HARNESS_STACK_ENDPOINT_URL
+  ignore_eos: true
+tokenizer:
+  pretrained_model_name_or_path: REPLACE_ENV_LLMDBENCH_DEPLOY_CURRENT_TOKENIZER
+data:
+  # A render costs the same whether the prefix was seen before or not, and few
+  # distinct prefixes keep the load generator cheap.
+  type: shared_prefix
+  shared_prefix:
+    num_groups: 8
+    num_prompts_per_group: 32
+    system_prompt_len: 20000
+    question_len: 800
+    output_len: 1
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true
+    per_request: false
+storage:
+  local_storage:
+    path: /workspace
