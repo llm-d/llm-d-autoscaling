@@ -37,11 +37,15 @@ benchmark/
     │       │   ├── queue-aggressive.yaml # variant (<strategy>.yaml)
     │       │   ├── kv-early.yaml          # variant
     │       │   └── token-aware.yaml       # variant
-    │       └── optimized-baseline/        # single Deployment, no P/D
-    │           ├── baseline.yaml         # control = static fleet
-    │           └── npd-fcoff.yaml        # variant: EPP work-rate law
+    │       ├── optimized-baseline/        # single Deployment, no P/D
+    │       │   ├── baseline.yaml         # control = static fleet
+    │       │   └── npd-fcoff.yaml        # variant: EPP work-rate law
+    │       └── precise-prefix-cache-routing/ # tokenizer pool, simulated servers
+    │           ├── baseline.yaml         # control = the guide's two render pods
+    │           └── render-cpu.yaml       # variant: cores used + renders in progress
     ├── workloads/            # repo-local harness profiles (--workload-file-path)
-    │   └── npd-fcoff/        #   research GPU benchmark port + README
+    │   ├── npd-fcoff/        #   research GPU benchmark port + README
+    │   └── render-pool/      #   staircase of long prompts for the tokenizer pool
     └── cluster-configs/      # swappable backend overlays (--cluster-config), grouped by platform
         ├── k8s/
         │   ├── inference-sim.yaml          #   llm-d-inference-sim
@@ -280,6 +284,8 @@ for the discovery semantics and warnings.
 | `staging/lws-pd-disaggregation` | WIP / test bed | dry-run render only |
 | `staging/optimized-baseline/npd-fcoff` | experiment | live on kind (`k8s/model-sim-qwen3-8b-npd`): standup → staircase / mix-shift / overload runs; dry-run on `ocp/vllm-npd` |
 | `staging/optimized-baseline/baseline` | experiment (control) | dry-run on kind; live knee run on `ocp/vllm-npd` (pokprod001, 1× H100) |
+| `staging/precise-prefix-cache-routing/baseline` | experiment (control) | dry-run render |
+| `staging/precise-prefix-cache-routing/render-cpu` | experiment | dry-run render |
 
 Dry-run composition is confirmed for the three P/D backend overlays. A live
 end-to-end run on a cluster has been exercised only for
